@@ -13,6 +13,8 @@
 #import "../../shared/TLinkLicenseVerifier.h"
 #include <math.h>
 #include <stdlib.h>
+#include <mach/mach_time.h>
+#include "../../shared/TLinkLicenseRetry.h"
 
 NSString *const SCLicenseLifecycleDidChangeNotification = @"SCLicenseLifecycleDidChangeNotification";
 
@@ -141,7 +143,9 @@ static NSString *SCLicenseRequestDaemonReload(void)
 @property(nonatomic, assign) double uiSnapshotMaxRefreshMs;
 @end
 
-@implementation SCLicenseLifecycleCoordinator
+@implementation SCLicenseLifecycleCoordinator {
+    TLinkLicenseRetry::Window _retryWindow;
+}
 
 + (instancetype)sharedCoordinator
 {
@@ -635,29 +639,49 @@ static NSString *SCLicenseRequestDaemonReload(void)
     return YES;
 }
 
+// BEGIN continuous license retry window.
+- (uint64_t)monotonicMilliseconds
+{
+    static const mach_timebase_info_data_t scale = [] {
+        mach_timebase_info_data_t value{};
+        if (mach_timebase_info(&value) != KERN_SUCCESS) value = {};
+        return value;
+    }();
+    if (!scale.numer || !scale.denom) return TLinkLicenseRetry::Window::Invalid;
+    const __uint128_t value = (__uint128_t)mach_continuous_time() * scale.numer / ((uint64_t)scale.denom * 1000000);
+    return value >= UINT64_MAX ? TLinkLicenseRetry::Window::Invalid : (uint64_t)value;
+}
+
 - (BOOL)backoffAllowsAttempt:(NSString **)reason
 {
-    NSDictionary *state = [NSDictionary dictionaryWithContentsOfFile:kTLinkLicenseLifecycleDiagnosticsPath];
-    uint64_t nextAttempt = [state[@"next_attempt_at_ms"] unsignedLongLongValue];
-    uint64_t now = [self nowMilliseconds];
-    if (nextAttempt > now) {
-        if (reason) *reason = [NSString stringWithFormat:@"refresh_backoff_until_%llu",
-                              (unsigned long long)nextAttempt];
-        return NO;
+    @synchronized (self) {
+        NSDictionary *state = [NSDictionary dictionaryWithContentsOfFile:kTLinkLicenseLifecycleDiagnosticsPath];
+        uint64_t nextAttempt = [state[@"next_attempt_at_ms"] unsignedLongLongValue];
+        if (!_retryWindow.allows(nextAttempt, [self nowMilliseconds], [self monotonicMilliseconds])) {
+            if (reason) *reason = [NSString stringWithFormat:@"refresh_backoff_until_%llu",
+                                  (unsigned long long)nextAttempt];
+            return NO;
+        }
+        return YES;
     }
-    return YES;
 }
+// END continuous license retry window.
 
 - (void)recordRefreshFailure:(NSString *)message trigger:(NSString *)trigger historyEvent:(NSDictionary *)event
 {
     [self updateDiagnostics:nil refreshHistoryEvent:event stateMutation:^(NSMutableDictionary *existing) {
-        NSInteger failures = MIN(16, [existing[@"consecutive_failures"] integerValue] + 1);
+        NSInteger failures = (NSInteger)TLinkLicenseRetry::FailureCount([existing[@"consecutive_failures"] integerValue]);
         NSInteger exponent = MIN(8, failures - 1);
         NSTimeInterval delay = MIN(kTLinkLicenseBackoffMaximum,
                                    kTLinkLicenseBackoffBase * pow(2.0, (double)exponent));
         uint32_t jitterValue = arc4random_uniform(4001);
         double jitter = 0.8 + ((double)jitterValue / 10000.0);
-        uint64_t nextAttempt = [self nowMilliseconds] + (uint64_t)(delay * jitter * 1000.0);
+        uint64_t retryDelay = (uint64_t)(delay * jitter * 1000.0);
+        uint64_t monotonic = [self monotonicMilliseconds];
+        uint64_t nextAttempt = TLinkLicenseRetry::Deadline([self nowMilliseconds], retryDelay);
+        // The next eligibility check must still observe this same persisted
+        // epoch. A failed/changed write cannot authorize a cached deadline.
+        self->_retryWindow.start(nextAttempt, monotonic, retryDelay);
         [existing addEntriesFromDictionary:@{
             @"last_result": @"failed",
             @"last_error": message ?: @"license_refresh_failed",

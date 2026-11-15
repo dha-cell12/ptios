@@ -5,6 +5,11 @@ Checkpoint: **S011**
 Last completed scope: license verifier generation/cache control plane + signed rootfull authority + StreamControl license refresh/background lifecycle.
 All intentionally in-scope rows in `COVERAGE.md` are now first-pass DONE; vendor/decompiled/reference trees remain explicitly excluded unless a measured live path requires them.
 
+## Implementation C06af — 2026-11-14
+
+- User reported the preceding build passed (`6121c3fd`) and requested larger batches. Bundle shared license retry: continuous local/imported windows keyed by freshly read persisted epochs, non-renewing expiry, restart/invalid-clock wall fallback and checked signed failure/UINT64 deadline arithmetic. Keep lease/authority absolute time, force gates, jitter/normal metadata, diagnostics batching and manager/UI/reload/cancellation bodies. No timer, new link target or TouchPOC work.
+- All91 Windows workflow runners pass (37 source/build,54 safety portable subsets), including lifecycle/UI/reload/background and all prior runtime checks. The new child runner passes100k portable clock/identity/deadline cases. All521 source assertions (16 artifact-only skipped), five-file assertion preprocessing, four-script JavaScript syntax, complete immediate-predecessor restoration/unrelated-edit refusal and diff whitespace pass. Expand the existing actual lifecycle fixture with real diagnostics files, wall jumps/replacement/missing/zero/fault boundaries and public foreground/background/forced recovery. Apple native execution and device qualification remain pending. Details: `IMPLEMENTATION-C06AF.md`.
+
 ## Rootless Makefile baseline compatibility correction — 2026-11-14
 
 - User CI rejected `pccontrol/Makefile` hash82dd7d5f… against C03aq b073444e… after the rootless addition (workspace `9f046ea8`). Rootless added one default and one/two compile flags to six Makefiles; stripping exactly those additions reproduces the complete user-passed `b3ee3280` files. Add an independent current/prior full-hash adapter before persistence/indicator historical restoration. Keep all old hashes, JSON linkage checks, production Makefiles, runtime code and build variants unchanged.

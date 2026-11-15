@@ -1,6 +1,8 @@
 #import <Foundation/Foundation.h>
 #import <CoreFoundation/CoreFoundation.h>
 #import <dispatch/dispatch.h>
+#include <mach/mach_time.h>
+#include "../shared/TLinkLicenseRetry.h"
 #include <atomic>
 #include <cassert>
 #include <cstdio>
@@ -140,6 +142,8 @@ static void waitSemaphore(dispatch_semaphore_t value){assert(dispatch_semaphore_
 @interface SCLicenseLifecycleCoordinator(FixturePrivate)
 PRIVATE_LIFECYCLE_METHODS
 - (void)recordRefreshFailure:(NSString *)message trigger:(NSString *)trigger historyEvent:(NSDictionary *)event;
+- (uint64_t)monotonicMilliseconds;
+- (BOOL)backoffAllowsAttempt:(NSString **)reason;
 @end
 @interface SCLegacyLifecycleCoordinator(FixturePrivate)
 PRIVATE_LIFECYCLE_METHODS
@@ -541,6 +545,7 @@ static void subscriptionLifetimeAndFaultCases(){
     }
 }
 #include "license-diagnostics-batch-runtime-fixture.inc"
+#include "license-retry-runtime-fixture.inc"
 int main(){@autoreleasepool{
     setvbuf(stdout,nullptr,_IONBF,0);
     NSString *directory=[NSTemporaryDirectory() stringByAppendingPathComponent:[@"tlink-lifecycle-" stringByAppendingString:[[NSUUID UUID] UUIDString]]];
@@ -548,6 +553,7 @@ int main(){@autoreleasepool{
     currentPath=[directory stringByAppendingPathComponent:@"current.plist"];legacyPath=[directory stringByAppendingPathComponent:@"legacy.plist"];beforeBatchPath=[directory stringByAppendingPathComponent:@"before-batch.plist"];
     puts("License lifecycle Foundation: complete current/frozen coordinator, real plist IO and controlled manager/authority publication");
     diagnosticsBatchCases();
+    licenseRetryClockCases();
     failureDiagnosticsCases();parityCases();puts("License lifecycle: coalesced decisions and late manual force");
     coalescingCases();puts("License lifecycle: stale/duplicate results and busy operation gates");
     staleAndBusyCases();puts("License lifecycle: NS/C++ provider/result faults and ownership recovery");

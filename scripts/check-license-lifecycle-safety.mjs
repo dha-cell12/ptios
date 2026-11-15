@@ -76,3 +76,4 @@ else{
         const binary=join(temp,'runtime');run(process.env.CXX||'clang++',['-std=c++11','-Wall','-Wextra','-Werror','-Wno-deprecated-declarations','-fobjc-arc','-g','-fsanitize=address,undefined','-fno-omit-frame-pointer','-framework','Foundation','-framework','CoreFoundation','-I',temp,join(root,'test/license-lifecycle-runtime-test.mm'),'-o',binary]);run(binary,[]);
     }finally{assert.equal(dirname(temp),tempRoot);assert.ok(basename(temp).startsWith('tlink-license-lifecycle-'));await rm(temp,{recursive:true,force:true});}
 }
+await import('./check-license-retry-safety.mjs');
