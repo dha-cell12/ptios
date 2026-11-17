@@ -5,6 +5,11 @@ Checkpoint: **S011**
 Last completed scope: license verifier generation/cache control plane + signed rootfull authority + StreamControl license refresh/background lifecycle.
 All intentionally in-scope rows in `COVERAGE.md` are now first-pass DONE; vendor/decompiled/reference trees remain explicitly excluded unless a measured live path requires them.
 
+## Implementation C03bf — 2026-11-16
+
+- User reported the preceding build passed (`d52c2723`) and requested larger batches. Bundle same-boot cross-process Run History elapsed timing: optional fixed161-byte inode xattr after begin index ACK, boot/run/start/device/inode/corruption checks, local memory lookup first and legacy wall fallback on missing/invalid/denied metadata or clock. Preserve JSON/schema/epochs, required writes, recovery, locks, diagnostics and all build/link targets. No sidecar files or TouchPOC work; optional metadata IO adds cost and has no durability/time-bound claim.
+- All91 Windows workflow runners pass (37 source/build,54 safety portable subsets), including rootless/roothide, history, Event/socket, native bridge, logger, license and VPN regressions. New100k portable proof/lookup cases pass; all521 source checks (16 artifact-only skipped), eight-file assertion preprocessing, three-script JavaScript syntax, complete predecessor restoration/unrelated-edit rejection and whitespace checks pass. The existing macOS runner now includes real xattrs, independent-process public finish,128 artifact/status/event comparisons and optional NS/C++/NO faults. Apple native execution, device boot-query availability/sleep/reboot/clock behavior and IO cost remain pending. Details: `IMPLEMENTATION-C03BF.md`.
+
 ## Implementation C06af — 2026-11-14
 
 - User reported the preceding build passed (`6121c3fd`) and requested larger batches. Bundle shared license retry: continuous local/imported windows keyed by freshly read persisted epochs, non-renewing expiry, restart/invalid-clock wall fallback and checked signed failure/UINT64 deadline arithmetic. Keep lease/authority absolute time, force gates, jitter/normal metadata, diagnostics batching and manager/UI/reload/cancellation bodies. No timer, new link target or TouchPOC work.

@@ -1,0 +1,26 @@
+{
+  "file": "shared/TLinkRunHistory.mm",
+  "currentHash": "207a314cacd7bf82a6b4155516e8a38ff629a852f4d47e7c322e1e1c5ad18623",
+  "beforeHash": "21e8f52e81c21d3942f2f671acc5ba2213c221e81d95263f25dec0c80e6961c9",
+  "parts": [
+    {
+      "before": "#include \"TLinkRunElapsed.h\"\n",
+      "current": "#include \"TLinkRunElapsed.h\"\n#include \"TLinkHistoryElapsedPOSIX.h\"\n"
+    },
+    {
+      "before": "        if (TLinkRunHistoryElapsedIDValid(runId))\n            return sTLinkRunHistoryElapsed.duration(TLinkRunHistoryRootPath().UTF8String, runId.UTF8String, start, end, TLinkRunHistoryMonotonicMs());\n",
+      "current": "        if (TLinkRunHistoryElapsedIDValid(runId)) {\n            const uint64_t now = TLinkRunHistoryMonotonicMs();\n            uint64_t elapsed = 0;\n            if (sTLinkRunHistoryElapsed.lookup(TLinkRunHistoryRootPath().UTF8String, runId.UTF8String, start, now, elapsed)) return elapsed;\n            if (TLinkHistoryElapsedPOSIX::load(TLinkRunHistoryRunsPath().fileSystemRepresentation, runId.UTF8String,\n                                             start, now, TLinkHistoryElapsedPOSIX::boot(), elapsed)) return elapsed;\n        }\n"
+    },
+    {
+      "before": "    return TLinkRunElapsed<50>::wallDuration(start, end);\n",
+      "current": "    return TLinkRunElapsed<50>::wallDuration(start, end);\n}\nstatic void TLinkRunHistoryStoreElapsedProof(NSString *runId, uint64_t wall, uint64_t mono)\n{\n    @try { try {\n        if (TLinkRunHistoryElapsedIDValid(runId))\n            TLinkHistoryElapsedPOSIX::store(TLinkRunHistoryRunsPath().fileSystemRepresentation, runId.UTF8String,\n                                           wall, mono, TLinkHistoryElapsedPOSIX::boot());\n    } catch (...) {} } @catch (__unused NSException *exception) {}\n"
+    },
+    {
+      "before": "            TLinkRunHistoryRememberElapsed(runId, now, monotonicStarted);\n",
+      "current": "            TLinkRunHistoryRememberElapsed(runId, now, monotonicStarted);\n            TLinkRunHistoryStoreElapsedProof(runId, now, monotonicStarted);\n"
+    }
+  ],
+  "coreHash": "3cf7275e84d2b5abcd4d9db74b7b06a99a491b27ee6ef1db5ef2b0e677bdc672",
+  "coreBeforeHash": "ca133590314146fab7e6caaa8c99227cee41e23fa088fb6c3bc60629c5518868",
+  "lookup": "    bool lookup(const char *scope,const char *id,uint64_t wallStart,uint64_t monoNow,uint64_t &out) const {\n        if(!bounded(scope,4096)||!bounded(id,96)||monoNow==UINT64_MAX)return false;\n        const size_t index=find(scope,id);\n        if(index==size_||entries_[index].wall!=wallStart||monoNow<entries_[index].mono)return false;\n        out=monoNow-entries_[index].mono;return true;\n    }\n"
+}

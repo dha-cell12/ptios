@@ -8,6 +8,7 @@
 #include "TLinkTextTail.h"
 #import "TLinkEventChannel.h"
 #include "TLinkRunElapsed.h"
+#include "TLinkHistoryElapsedPOSIX.h"
 #include <mach/mach_time.h>
 
 #include <fcntl.h>
@@ -73,10 +74,23 @@ static void TLinkRunHistoryRememberElapsed(NSString *runId, uint64_t wall, uint6
 static uint64_t TLinkRunHistoryDuration(NSString *runId, uint64_t start, uint64_t end)
 {
     @try { try {
-        if (TLinkRunHistoryElapsedIDValid(runId))
-            return sTLinkRunHistoryElapsed.duration(TLinkRunHistoryRootPath().UTF8String, runId.UTF8String, start, end, TLinkRunHistoryMonotonicMs());
+        if (TLinkRunHistoryElapsedIDValid(runId)) {
+            const uint64_t now = TLinkRunHistoryMonotonicMs();
+            uint64_t elapsed = 0;
+            if (sTLinkRunHistoryElapsed.lookup(TLinkRunHistoryRootPath().UTF8String, runId.UTF8String, start, now, elapsed)) return elapsed;
+            if (TLinkHistoryElapsedPOSIX::load(TLinkRunHistoryRunsPath().fileSystemRepresentation, runId.UTF8String,
+                                             start, now, TLinkHistoryElapsedPOSIX::boot(), elapsed)) return elapsed;
+        }
     } catch (...) {} } @catch (__unused NSException *exception) {}
     return TLinkRunElapsed<50>::wallDuration(start, end);
+}
+static void TLinkRunHistoryStoreElapsedProof(NSString *runId, uint64_t wall, uint64_t mono)
+{
+    @try { try {
+        if (TLinkRunHistoryElapsedIDValid(runId))
+            TLinkHistoryElapsedPOSIX::store(TLinkRunHistoryRunsPath().fileSystemRepresentation, runId.UTF8String,
+                                           wall, mono, TLinkHistoryElapsedPOSIX::boot());
+    } catch (...) {} } @catch (__unused NSException *exception) {}
 }
 static void TLinkRunHistoryForgetElapsed(NSString *runId)
 {
@@ -686,6 +700,7 @@ NSDictionary *TLinkRunHistoryBegin(NSString *runtime,
             stage = @"index";
             if (!TLinkRunHistoryWriteIndex(runs)) { TLinkRunHistoryPersistenceFailure(@"begin", stage, @"write_failed"); return @{}; }
             TLinkRunHistoryRememberElapsed(runId, now, monotonicStarted);
+            TLinkRunHistoryStoreElapsedProof(runId, now, monotonicStarted);
             stage = @"commit_marker";
             (void)TLinkRunHistorySetPending(lockFd, NO, @"begin", stage);
             TLinkRunHistoryPrune(retired, runs);

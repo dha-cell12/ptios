@@ -23,6 +23,7 @@
 #include <stdexcept>
 #include <vector>
 #include "../shared/TLinkRunElapsed.h"
+#include "../shared/TLinkHistoryElapsedPOSIX.h"
 #include "../shared/TLinkASCIIPreparation.h"
 #include "../shared/TLinkTextTail.h"
 #include "../shared/TLinkHistoryRetirement.h"
@@ -120,6 +121,25 @@ static std::atomic<uint64_t> historyClockMs{1000000};
 static bool historyMonotonicOverride=false;
 static uint64_t historyMonotonicMs=0;
 static unsigned historyElapsedRememberFault=0;
+static bool historyElapsedProofEnabled=false;
+static unsigned historyElapsedProofFault=0,historyElapsedProofStores=0,historyElapsedProofLoads=0;
+static TLinkHistoryElapsedProof::Boot historyElapsedBoot(){TLinkHistoryElapsedProof::Boot value{};value[0]=1;return value;}
+static bool historyElapsedStore(const char *path,const char *id,uint64_t wall,uint64_t mono,const TLinkHistoryElapsedProof::Boot &boot){
+    if(!historyElapsedProofEnabled)return false;
+    ++historyElapsedProofStores;
+    if(historyElapsedProofFault==1)[NSException raise:@"HistoryFixture" format:@"optional proof"];
+    if(historyElapsedProofFault==2)throw std::runtime_error("optional proof");
+    if(historyElapsedProofFault==3)return false;
+    return TLinkHistoryElapsedPOSIX::store(path,id,wall,mono,boot);
+}
+static bool historyElapsedLoad(const char *path,const char *id,uint64_t wall,uint64_t mono,const TLinkHistoryElapsedProof::Boot &boot,uint64_t &out){
+    if(!historyElapsedProofEnabled)return false;
+    ++historyElapsedProofLoads;
+    if(historyElapsedProofFault==1)[NSException raise:@"HistoryFixture" format:@"optional proof"];
+    if(historyElapsedProofFault==2)throw std::runtime_error("optional proof");
+    if(historyElapsedProofFault==3)return false;
+    return TLinkHistoryElapsedPOSIX::load(path,id,wall,mono,boot,out);
+}
 static uint64_t historyMonotonicNow(){return historyMonotonicOverride?historyMonotonicMs:historyClockMs.load();}
 static bool historyRememberElapsedHook(TLinkRunElapsed<50> &clock,const char *scope,const char *id,uint64_t wall,uint64_t mono){
     if(historyElapsedRememberFault==1)[NSException raise:@"HistoryFixture" format:@"elapsed registration failed"];
@@ -374,6 +394,7 @@ static id historyDecodeIndex(NSData *data,NSJSONReadingOptions options){
 static void historyIndexValidationOwner(){if(historyIndexWorkOwners)TLinkAXFixtureAutoreleaseOwner();}
 static void historyRecoveryValidationOwner(){if(historyRecoveryWorkOwners)TLinkAXFixtureAutoreleaseOwner();}
 namespace Current {
+NSString *TLinkRunHistoryRunsPath(void);
 static NSString *fixtureRoot;
 NSString *TLinkRunHistoryRootPath(void);
 #include "HistoryUnderTest.inc"
@@ -1106,6 +1127,7 @@ static void historyCompactIndexCases(){
 #include "history-console-tail-runtime-fixture.inc"
 #include "history-permission-runtime-fixture.inc"
 #include "history-elapsed-runtime-fixture.inc"
+#include "history-elapsed-proof-runtime-fixture.inc"
 #include "history-work-runtime-fixture.inc"
 #include "history-index-work-runtime-fixture.inc"
 #include "history-status-memo-runtime-fixture.inc"
@@ -1120,6 +1142,14 @@ int main(int argc,char **argv){@autoreleasepool{
     uint64_t clockSample=RealHistoryClock::TLinkRunHistoryMonotonicMs();assert(clockSample!=UINT64_MAX);
     for(unsigned n=0;n<32;++n){const uint64_t next=RealHistoryClock::TLinkRunHistoryMonotonicMs();assert(next>=clockSample&&next!=UINT64_MAX);clockSample=next;}
     assert(argc==2||argc==3||argc==5||argc==6);historyTestRoot=[NSString stringWithUTF8String:argv[1]];historyEvents=[NSMutableArray array];historyWriteAttempts=[NSMutableArray array];historyPruneAttempts=[NSMutableArray array];
+    if(argc==5&&std::string(argv[2])=="--elapsed-proof"){
+        Current::fixtureRoot=[NSString stringWithUTF8String:argv[3]];historyMonotonicOverride=true;
+        historyElapsedProofEnabled=true;historyClockMs.store(5000);historyMonotonicMs=350;
+        assert(Current::sTLinkRunHistoryElapsed.size()==0);
+        NSDictionary *done=Current::TLinkRunHistoryFinish([NSString stringWithUTF8String:argv[4]],@"finished",@"",@[],@"",@"",nil,@{});
+        assert(done.count&&[done[@"duration_ms"] unsignedLongLongValue]==250&&historyElapsedProofLoads==1);
+        assert([historyEvents.lastObject[@"payload"][@"duration_ms"] unsignedLongLongValue]==250);return 0;
+    }
     if(argc==5){assert([[NSString stringWithUTF8String:argv[2]] isEqualToString:@"--marker-worker"]);return historyMarkerWorker([[NSString stringWithUTF8String:argv[3]] intValue],[NSString stringWithUTF8String:argv[4]]);}
     if(argc==6){
         assert([[NSString stringWithUTF8String:argv[2]] isEqualToString:@"--marker-crash"]);Current::fixtureRoot=[NSString stringWithUTF8String:argv[3]];
@@ -1237,6 +1267,7 @@ int main(int argc,char **argv){@autoreleasepool{
     historyConsoleTailCases();
     historyConditionalPermissionCases();
     historyElapsedCases();
+    historyElapsedProofCases(argv[0]);
     historyWorkCases();
     historyIndexWorkCases();
     historyRecoveryCodecCases();

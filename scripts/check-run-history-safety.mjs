@@ -1,4 +1,5 @@
 import {restoreOwnedReadSource} from './lib/owned-read-buffer-baseline.mjs';
+import {checkHistoryElapsedLookup} from './lib/history-elapsed-proof-baseline.mjs';
 import {persistenceJSONBeforeStorage} from './lib/persistence-json-storage-baseline.mjs';
 import {restoreHistoryRecoveryCodec,checkHistoryRecoveryCompare} from './lib/history-recovery-codec-baseline.mjs';
 import {checkPersistenceJSON} from './lib/persistence-json-baseline.mjs';
@@ -21,6 +22,13 @@ const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const read=async path=>(await readFile(join(root,path),'utf8')).replaceAll('\r\n','\n');
 const between=(text,a,b)=>{const x=text.indexOf(a),y=text.indexOf(b,x+a.length);assert.ok(x>=0&&y>x,a);return text.slice(x,y);};
 const [actualHistory,frozen,commitFrozen]=await Promise.all(['shared/TLinkRunHistory.mm','test/fixtures/run-history-legacy-v1.inc','test/fixtures/run-history-commit-legacy-v1.inc'].map(read));
+checkHistoryElapsedLookup(await read('shared/TLinkRunElapsed.h'));
+const proofBegin=between(actualHistory,'NSDictionary *TLinkRunHistoryBegin','NSDictionary *TLinkRunHistoryFinish');
+assert.ok(proofBegin.indexOf('TLinkRunHistoryStoreElapsedProof(')>proofBegin.indexOf('if (!TLinkRunHistoryWriteIndex('));
+const proofDuration=between(actualHistory,'static uint64_t TLinkRunHistoryDuration(','static void TLinkRunHistoryStoreElapsedProof(');
+assert.ok(proofDuration.indexOf('.lookup(')<proofDuration.indexOf('TLinkHistoryElapsedPOSIX::load('));
+assert.match(proofDuration,/catch \(\.\.\.\)[\s\S]*@catch[\s\S]*wallDuration/);
+console.log('History elapsed supplement source passed: optional inode metadata after begin ACK, local lookup before cross-process IO, caught faults and complete prior transaction/schema restoration.');
 const beforeOwnedRead=restoreOwnedReadSource(actualHistory,'history');
 const beforeRecoveryCodec=restoreHistoryRecoveryCodec(beforeOwnedRead);
 checkHistoryRecoveryCompare(await read('shared/TLinkHistoryRecoveryCompare.h'));
@@ -290,6 +298,9 @@ console.log('History bounded index source passed: 32-MiB preallocation/read and 
 console.log('History checked snapshot source passed: no unlocked read/fallback, fixed errors, read-only recovery state, caught read/format faults and complete frozen success/mutation source.');
 console.log('Run history source passed: compact index with unchanged artifact formatting and logical payloads, checked per-ID retirement and retained-reference protection, lock-inode pending marker coordinates warm owners, required-write recovery, fail-closed reads, checked commit/cleanup, diagnostics, finally and frozen record/status fields.');
 const adapt=text=>text.replace(/^#(?:import|include).*\n/gm,'')
+        .replaceAll('TLinkHistoryElapsedPOSIX::store(', 'historyElapsedStore(')
+        .replaceAll('TLinkHistoryElapsedPOSIX::load(', 'historyElapsedLoad(')
+        .replaceAll('TLinkHistoryElapsedPOSIX::boot()', 'historyElapsedBoot()')
         .replace(monotonicFunction,'static uint64_t TLinkRunHistoryMonotonicMs(void) { return historyMonotonicNow(); }\n\n')
         .replace('sTLinkRunHistoryElapsed.remember(','historyRememberElapsedHook(sTLinkRunHistoryElapsed,')
         .replace('return @"/var/mobile/Library/TLinkauto/run-history";','return fixtureRoot;')
@@ -355,6 +366,14 @@ try{
     const execute=(command,args)=>{const r=spawnSync(command,args,{cwd:root,encoding:'utf8',timeout:120000});if(r.stdout)process.stdout.write(r.stdout);if(r.stderr)process.stderr.write(r.stderr);if(r.error)throw r.error;assert.equal(r.status,0,`${command} failed (signal=${r.signal})`);};
     execute(compiler,msvc?['/nologo','/std:c++14','/W4','/WX','/EHsc',file,`/Fe${binary}`,`/Fo${join(coreTemp,'core.obj')}`]:['-std=c++14','-Wall','-Wextra','-Werror','-fsanitize=address,undefined','-fno-omit-frame-pointer',file,'-o',binary]);
     execute(binary,[]);
+    const proofBinary=join(coreTemp,windows?'proof.exe':'proof'),proof=join(root,'test/history-elapsed-proof-safety-test.cpp');
+    execute(compiler,msvc?['/nologo','/std:c++14','/W4','/WX','/EHsc',proof,`/Fe${proofBinary}`,`/Fo${join(coreTemp,'proof.obj')}`]:['-std=c++14','-Wall','-Wextra','-Werror','-fsanitize=address,undefined','-fno-omit-frame-pointer',proof,'-o',proofBinary]);
+    execute(proofBinary,[]);
+    if(process.platform==='darwin'){
+        const native=join(coreTemp,'proof-posix');
+        execute(compiler,['-std=c++14','-Wall','-Wextra','-Werror','-g','-fsanitize=address,undefined','-fno-omit-frame-pointer',join(root,'test/history-elapsed-proof-posix-test.cpp'),'-o',native]);
+        execute(native,[coreTemp]);
+    }
 }finally{assert.equal(dirname(coreTemp),coreRoot);assert.ok(basename(coreTemp).startsWith('tlink-history-elapsed-'));await rm(coreTemp,{recursive:true,force:true});}
 if(process.platform!=='darwin'){
     console.log('macOS actual/frozen history Foundation/POSIX/redaction/lock integration included in CI; not run on this host.');

@@ -23,7 +23,8 @@ FOUNDATION_EXPORT NSString *TLinkRunHistoryEvidencePath(void);
 // Post-commit retirement only unlinks owned per-ID leaves not referenced by retained runs.
 // Cleanup errors preserve committed success and are reported through those diagnostics.
 // Duration prefers a bounded same-process continuous-clock start after begin's index ACK.
-// Untracked/restarted/mismatched starts retain wall-clock fallback; persisted epochs stay wall based.
+// Untracked starts may use optional inode-bound record metadata from the same boot.
+// Missing/invalid metadata or clock retains wall fallback; JSON epochs/schema stay wall based.
 FOUNDATION_EXPORT NSDictionary *TLinkRunHistoryBegin(NSString *runtime,
                                                      NSString *bundlePath,
                                                      NSString *entryPath,

@@ -40,6 +40,12 @@ public:
         if(!bounded(scope,4096)||!bounded(id,96))return;
         const size_t index=find(scope,id);if(index<size_)erase(index);
     }
+    bool lookup(const char *scope,const char *id,uint64_t wallStart,uint64_t monoNow,uint64_t &out) const {
+        if(!bounded(scope,4096)||!bounded(id,96)||monoNow==UINT64_MAX)return false;
+        const size_t index=find(scope,id);
+        if(index==size_||entries_[index].wall!=wallStart||monoNow<entries_[index].mono)return false;
+        out=monoNow-entries_[index].mono;return true;
+    }
     uint64_t duration(const char *scope,const char *id,uint64_t wallStart,uint64_t wallEnd,uint64_t monoNow) const {
         const uint64_t fallback=wallDuration(wallStart,wallEnd);
         if(!bounded(scope,4096)||!bounded(id,96)||monoNow==UINT64_MAX)return fallback;
