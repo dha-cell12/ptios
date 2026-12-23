@@ -314,13 +314,11 @@ static void POCPostEvent(IOHIDEventRef event)
 }
 
 // ---------------------------------------------------------------------------
-// Wire-protocol parsing (legacy task-10 format, 13 chars/finger)
+// Frame injection, shared by numeric calls and legacy task-10 wire parsing.
 // ---------------------------------------------------------------------------
-bool POCPerformTouchFromRawData(const unsigned char *eventData, size_t eventDataLength)
+bool POCPerformTouchFrame(const TLinkTouchPoint *points, int touchCount)
 {
-    TLinkTouchPoint points[kTLinkTouchMaxCount];
-    int touchCount = 0;
-    if (!TLinkParseTouchPayload(eventData, eventDataLength, points, &touchCount)) return false;
+    if (!TLinkValidateTouchFrame(points, touchCount)) return false;
 
     IOHIDEventRef parent = IOHIDEventCreateDigitizerEvent(kCFAllocatorDefault, mach_absolute_time(), 3, 99, 1, 0, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0, 0);
     if (!parent) return false;
@@ -368,6 +366,14 @@ bool POCPerformTouchFromRawData(const unsigned char *eventData, size_t eventData
     POCPostEvent(parent);
     CFRelease(parent);
     return true;
+}
+
+bool POCPerformTouchFromRawData(const unsigned char *eventData, size_t eventDataLength)
+{
+    TLinkTouchPoint points[kTLinkTouchMaxCount];
+    int touchCount = 0;
+    return TLinkParseTouchPayload(eventData, eventDataLength, points, &touchCount) &&
+        POCPerformTouchFrame(points, touchCount);
 }
 
 // ---------------------------------------------------------------------------

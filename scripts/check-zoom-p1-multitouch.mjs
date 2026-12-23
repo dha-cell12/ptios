@@ -121,22 +121,21 @@ assertZoomImplementation("TrollStore", trollServer, {
   exceptionCleanup: /if \(fingersDown\) \{[\s\S]*?TLinkPerformTouchFrame\(POC_TOUCH_UP/,
 });
 
-for (const [label, source, frameName, rawName] of [
-  ["rootfull", rootTask, "zx_performTouchFrame", "performTouchFromRawData"],
-  ["TrollStore", trollServer, "TLinkPerformTouchFrame", "POCPerformTouchFromRawData"],
+const numericFrames=await read('shared/TLinkNativeTouchFrames.h');
+assert.match(numericFrames,/for\(int n=0;n<count;\+\+n\)/);
+assert.match(numericFrames,/out\[n\]=\{type,baseFinger\+n,/);
+assert.match(numericFrames,/return TLinkValidateTouchFrame\(out,count\)/);
+for (const [label, source, frameName, injectionName] of [
+  ["rootfull", rootTask, "zx_performTouchFrame", "performTouchFrame"],
+  ["TrollStore", trollServer, "TLinkPerformTouchFrame", "POCPerformTouchFrame"],
 ]) {
   const start = source.indexOf(`static void ${frameName}`);
   const end = source.indexOf("\n}\n", start) + 3;
   const frame = source.slice(start, end);
   assert.ok(start >= 0 && end > start, `${label} multi-touch frame helper is missing`);
-  assert.match(frame, /for \(int i = 0; i < count; i\+\+\)/);
-  if (label === "rootfull") {
-    assert.match(frame, /performTouchFrame\(frame, count\)/);
-    assert.doesNotMatch(frame, /stringWithFormat|appendFormat|UTF8String|performTouchFromRawData/);
-  } else {
-    assert.match(frame, /stringWithFormat:@"%d", count/);
-    assert.match(frame, new RegExp(`${rawName}\\(`));
-  }
+  assert.match(frame,/TLinkNativeTouchFrames::frame\(type,\s*baseFinger,\s*points,\s*count,\s*frame\)/);
+  assert.match(frame,new RegExp(`${injectionName}\\(frame,\\s*count\\)`));
+  assert.doesNotMatch(frame,/stringWithFormat|appendFormat|UTF8String|performTouchFromRawData|POCPerformTouchFromRawData/);
 }
 
 assert.match(rootTouch, /for \(int i = 0; i < touchCount; i\+\+\)/);

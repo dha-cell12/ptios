@@ -1,0 +1,62 @@
+{
+  "task": {
+    "file": "pccontrol/Task.xm",
+    "currentHash": "0c9f74849f596f53dad477c69f2003edb5eeb9b8a87d3be27abb2c916c9683b9",
+    "beforeHash": "789affc03c98eebb922dd63d91311ed6ca99c1354a08e5caff61e3241c12d2e6",
+    "parts": [
+      {
+        "before": "#include \"../shared/TLinkAXWireOutput.h\"\n#include \"../shared/TLinkNativeBudget.h\"\n#include \"../shared/TLinkGestureTiming.h\"\n#include \"../shared/TLinkC01Ingress.h\"\n#include \"Task.h\"\n#import \"../shared/TLinkAccessibilityTree.h\"\n",
+        "current": "#include \"../shared/TLinkAXWireOutput.h\"\n#include \"../shared/TLinkNativeBudget.h\"\n#include \"../shared/TLinkGestureTiming.h\"\n#include \"../shared/TLinkNativeTouchFrames.h\"\n#include \"../shared/TLinkC01Ingress.h\"\n#include \"Task.h\"\n#import \"../shared/TLinkAccessibilityTree.h\"\n"
+      },
+      {
+        "before": "\nstatic int zx_clampTouchCoord(CGFloat value)\n{\n    if (value < 0) value = 0;\n    if (value >= 9999.9) return 99999;\n    int fixed = (int)(value * 10.0f + 0.5f);\n    if (fixed > 99999) fixed = 99999;\n    return fixed;\n}\n\n// Internal numeric frames preserve legacy fixed-point rounding then integer-pixel\n",
+        "current": "\nstatic int zx_clampTouchCoord(CGFloat value)\n{\n    return TLinkNativeTouchFrames::fixedCoordinate(value);\n}\n\n// Internal numeric frames preserve legacy fixed-point rounding then integer-pixel\n"
+      },
+      {
+        "before": "{\n    if (!points || count < 1 || count > kTLinkTouchMaxCount) return;\n    TLinkTouchPoint frame[kTLinkTouchMaxCount];\n    for (int i = 0; i < count; i++) {\n        frame[i] = {type, baseFinger + i, zx_clampTouchCoord(points[i].x) / 10, zx_clampTouchCoord(points[i].y) / 10};\n    }\n    performTouchFrame(frame, count);\n    sTLinkZoomFrameCount.fetch_add(1, std::memory_order_relaxed);\n}\n\n",
+        "current": "{\n    if (!points || count < 1 || count > kTLinkTouchMaxCount) return;\n    TLinkTouchPoint frame[kTLinkTouchMaxCount];\n    if (TLinkNativeTouchFrames::frame(type, baseFinger, points, count, frame))\n        performTouchFrame(frame, count);\n    sTLinkZoomFrameCount.fetch_add(1, std::memory_order_relaxed);\n}\n\n"
+      }
+    ]
+  },
+  "server": {
+    "file": "stream-app/streamd/POCSocketServer.mm",
+    "currentHash": "7b896b4b3e5d28f9c352ad4082a62d1738c84f7a323d9103948bfb8852807320",
+    "beforeHash": "893594983edcdf0d673908fae4f51704d8916119f6dc9649f8140426b3c17c5b",
+    "parts": [
+      {
+        "before": "#include \"../../shared/TLinkAXWireOutput.h\"\n#include \"../../shared/TLinkNativeBudget.h\"\n#include \"../../shared/TLinkOCRPolicy.h\"\n#include \"../../shared/TLinkVisionOCRWire.h\"\n#import <Foundation/Foundation.h>\n#import <UIKit/UIKit.h>\n",
+        "current": "#include \"../../shared/TLinkAXWireOutput.h\"\n#include \"../../shared/TLinkNativeBudget.h\"\n#include \"../../shared/TLinkOCRPolicy.h\"\n#include \"../../shared/TLinkNativeTouchFrames.h\"\n#include \"../../shared/TLinkVisionOCRWire.h\"\n#import <Foundation/Foundation.h>\n#import <UIKit/UIKit.h>\n"
+      },
+      {
+        "before": "    return frameId;\n}\n\nstatic int TLinkClampTouchCoord(CGFloat value)\n{\n    if (value < 0) value = 0;\n    int fixed = (int)(value * 10.0f + 0.5f);\n    if (fixed > 99999) fixed = 99999;\n    return fixed;\n}\n\nstatic NSString *TLinkTouchPayload(int type, int finger, CGFloat x, CGFloat y)\n{\n    if (finger < 0) finger = 0;\n    if (finger > 99) finger = 99;\n    return [NSString stringWithFormat:@\"1%d%02d%05d%05d\",\n            type, finger, TLinkClampTouchCoord(x), TLinkClampTouchCoord(y)];\n}\n\nstatic void TLinkPerformSingleTouch(int type, int finger, CGFloat x, CGFloat y)\n{\n    NSString *payload = TLinkTouchPayload(type, finger, x, y);\n    TLinkRecordTouchIndicator(x, y, type, @\"native-touch\");\n    POCPerformTouchFromRawData((const unsigned char *)[payload UTF8String],\n                              [payload lengthOfBytesUsingEncoding:NSUTF8StringEncoding]);\n}\n\nstatic void TLinkPerformTouchFrame(int type, int baseFinger, const CGPoint *points, int count)\n{\n    NSMutableString *payload = [NSMutableString stringWithFormat:@\"%d\", count];\n    for (int i = 0; i < count; i++) {\n        [payload appendFormat:@\"%d%02d%05d%05d\",\n                              type,\n                              baseFinger + i,\n                              TLinkClampTouchCoord(points[i].x),\n                              TLinkClampTouchCoord(points[i].y)];\n        TLinkRecordTouchIndicator(points[i].x, points[i].y, type, @\"native-zoom\");\n    }\n    POCPerformTouchFromRawData((const unsigned char *)[payload UTF8String],\n                              [payload lengthOfBytesUsingEncoding:NSUTF8StringEncoding]);\n    sTLinkZoomFrameCount.fetch_add(1, std::memory_order_relaxed);\n}\n\n",
+        "current": "    return frameId;\n}\n\nstatic void TLinkPerformSingleTouch(int type, int finger, CGFloat x, CGFloat y)\n{\n    TLinkTouchPoint point;\n    const bool ready=TLinkNativeTouchFrames::single(type,finger,x,y,point);\n    TLinkRecordTouchIndicator(x, y, type, @\"native-touch\");\n    if(ready)POCPerformTouchFrame(&point,1);\n}\n\nstatic void TLinkPerformTouchFrame(int type, int baseFinger, const CGPoint *points, int count)\n{\n    if(!points||count<1||count>kTLinkTouchMaxCount)return;\n    TLinkTouchPoint frame[kTLinkTouchMaxCount];\n    const bool ready=TLinkNativeTouchFrames::frame(type,baseFinger,points,count,frame);\n    for(int n=0;n<count;++n)\n        TLinkRecordTouchIndicator(points[n].x,points[n].y,type,@\"native-zoom\");\n    if(ready)POCPerformTouchFrame(frame,count);\n    sTLinkZoomFrameCount.fetch_add(1, std::memory_order_relaxed);\n}\n\n"
+      }
+    ]
+  },
+  "injector": {
+    "file": "stream-app/streamd/TouchInjector.mm",
+    "currentHash": "45fb43a63794d02faf371948f7417165f68158646ce70fce25d96337b6f813c7",
+    "beforeHash": "7f15e46783a5f46ea9a67fec8b7f25375d74ea4ad45d03773ce3699ab254f2c7",
+    "parts": [
+      {
+        "before": "}\n\n// ---------------------------------------------------------------------------\n// Wire-protocol parsing (legacy task-10 format, 13 chars/finger)\n// ---------------------------------------------------------------------------\nbool POCPerformTouchFromRawData(const unsigned char *eventData, size_t eventDataLength)\n{\n    TLinkTouchPoint points[kTLinkTouchMaxCount];\n    int touchCount = 0;\n    if (!TLinkParseTouchPayload(eventData, eventDataLength, points, &touchCount)) return false;\n\n    IOHIDEventRef parent = IOHIDEventCreateDigitizerEvent(kCFAllocatorDefault, mach_absolute_time(), 3, 99, 1, 0, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0, 0);\n    if (!parent) return false;\n",
+        "current": "}\n\n// ---------------------------------------------------------------------------\n// Frame injection, shared by numeric calls and legacy task-10 wire parsing.\n// ---------------------------------------------------------------------------\nbool POCPerformTouchFrame(const TLinkTouchPoint *points, int touchCount)\n{\n    if (!TLinkValidateTouchFrame(points, touchCount)) return false;\n\n    IOHIDEventRef parent = IOHIDEventCreateDigitizerEvent(kCFAllocatorDefault, mach_absolute_time(), 3, 99, 1, 0, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0, 0);\n    if (!parent) return false;\n"
+      },
+      {
+        "before": "    POCPostEvent(parent);\n    CFRelease(parent);\n    return true;\n}\n\n// ---------------------------------------------------------------------------\n",
+        "current": "    POCPostEvent(parent);\n    CFRelease(parent);\n    return true;\n}\n\nbool POCPerformTouchFromRawData(const unsigned char *eventData, size_t eventDataLength)\n{\n    TLinkTouchPoint points[kTLinkTouchMaxCount];\n    int touchCount = 0;\n    return TLinkParseTouchPayload(eventData, eventDataLength, points, &touchCount) &&\n        POCPerformTouchFrame(points, touchCount);\n}\n\n// ---------------------------------------------------------------------------\n"
+      }
+    ]
+  },
+  "header": {
+    "file": "stream-app/streamd/TouchInjector.h",
+    "currentHash": "466b46018627550d42b43652748bb1e114258892875543dc4102c2927aa921bf",
+    "beforeHash": "58545b4f470f583e76134d31e8c7be9531920f0c575131554fb83236cb65c21b",
+    "parts": [
+      {
+        "before": "// Length excludes the NUL terminator; malformed frames have no HID/state side effects.\nbool POCPerformTouchFromRawData(const unsigned char *eventData, size_t eventDataLength);\n\n// Convenience for the self-test button: synthesize a down+up at (x, y) in points.\nvoid POCSelfTestTapAtPoint(double xPoint, double yPoint);\n\n",
+        "current": "// Length excludes the NUL terminator; malformed frames have no HID/state side effects.\nbool POCPerformTouchFromRawData(const unsigned char *eventData, size_t eventDataLength);\n\n// Internal numeric frames share the exact RAW injector/active-finger transaction.\n// Validate the entire frame before allocating HID events or changing state.\nbool POCPerformTouchFrame(const TLinkTouchPoint *points, int touchCount);\n\n// Convenience for the self-test button: synthesize a down+up at (x, y) in points.\nvoid POCSelfTestTapAtPoint(double xPoint, double yPoint);\n\n"
+      }
+    ]
+  }
+}

@@ -41,6 +41,10 @@ void POCTouchInit(void);
 // Length excludes the NUL terminator; malformed frames have no HID/state side effects.
 bool POCPerformTouchFromRawData(const unsigned char *eventData, size_t eventDataLength);
 
+// Internal numeric frames share the exact RAW injector/active-finger transaction.
+// Validate the entire frame before allocating HID events or changing state.
+bool POCPerformTouchFrame(const TLinkTouchPoint *points, int touchCount);
+
 // Convenience for the self-test button: synthesize a down+up at (x, y) in points.
 void POCSelfTestTapAtPoint(double xPoint, double yPoint);
 

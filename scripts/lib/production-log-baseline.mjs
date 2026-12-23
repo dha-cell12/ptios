@@ -1,11 +1,13 @@
 import {restoreProductionLogBackend} from './production-log-batch-baseline.mjs';
 import assert from 'node:assert/strict';
 import {restoreTouchProfileFile} from './touch-profile-baseline.mjs';
+import {restoreNativeTouchFrames} from './native-touch-frames-baseline.mjs';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 const hash=s=>createHash('sha256').update(s).digest('hex');
 export const productionLogSpecs=JSON.parse(readFileSync(new URL('./production-log-specs.json',import.meta.url),'utf8'));
 export function restoreProductionLog(source,kind='server'){
+    if(kind==='injector'||kind==='header')source=restoreNativeTouchFrames(source,kind);
     if(kind==='server')source=restoreTouchProfileFile(source,'troll');
     const spec=productionLogSpecs.files[kind];
     const marker=kind==='server'?'#include "TLinkScriptLogBuffer.inc"':kind==='injector'?'#include "TLinkProductionLog.inc"':'// BEGIN bounded production log API.';

@@ -81,6 +81,8 @@ Trước khi gửi, JS kiểm tra đầy đủ kế hoạch. Native kiểm tra l
 
 ## Kiểm tra
 
+Từ 24/12/2026, executor touch native root/TrollStore dùng chung cách dựng frame số nhiều ngón; TrollStore phát trực tiếp qua injector số, đường RAW vẫn là adapter tương thích. Kế hoạch preset, seed và thời gian không đổi. Xem `native-touch-frames.md` về biên tọa độ, trạng thái HID và đối chiếu hồi quy.
+
 `node scripts/check-touch-profile-safety.mjs` kiểm tra planner JS chung, seed, biên, thời gian, fallback và executor portable. Runner native-budget hiện có gọi check này trên cả hai workflow. macOS CI bổ sung JavaScriptCore/JSExport thật, entry root/TrollStore, quyền/hủy/deadline, cleanup NS/C++, replay/collision và vòng đời batch. HID được mô phỏng trong fixture; chuyển động thực tế trên thiết bị cần kiểm tra sau build.
 
 Demo cài cùng app: `Touch Profile Demo.tl`. Demo tap và swipe trên UI hiện tại, sau đó đưa profile về exact trong `finally`.

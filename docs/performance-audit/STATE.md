@@ -5,6 +5,11 @@ Checkpoint: **S011**
 Last completed scope: license verifier generation/cache control plane + signed rootfull authority + StreamControl license refresh/background lifecycle.
 All intentionally in-scope rows in `COVERAGE.md` are now first-pass DONE; vendor/decompiled/reference trees remain explicitly excluded unless a measured live path requires them.
 
+## Legacy consolidation: native touch frames — 2026-12-24
+
+- Continue on `codex/consolidate-legacy-implementations` from user-committed `af0116a2`. Give TrollStore one numeric injection entry shared with its RAW adapter; route native producers directly without per-frame NSString/UTF8/reparsing. Share coordinate quantization and multi-finger frame construction with root, retaining handler/timing/authority/cancellation contracts, HID ordering, staged state commit and indicators. Reject nonfinite coordinates and extreme base fingers before unsafe integer casts/addition.
+- Both production injectors/producers pass Windows compilation and runtime checks: each has7000 preceding-wire/HID/state cases,3000 numeric/wire comparisons, allocation rollback, retained fingers, indicator/counter parity,100k numeric and100k RAW lifecycles. All91 Windows runners have passing results after correcting the Zoom source check for the shared numeric builder; the first10 were rerun after the final production change. Six-file macro/assert, JavaScript syntax and whitespace checks pass. Four-file exact predecessor restoration preserves prior audit hashes. Apple build/ASan/private HID and device gains remain pending. Details: `../native-touch-frames.md`.
+
 ## Legacy consolidation: OCR transport — 2026-12-24
 
 - Continue on `codex/consolidate-legacy-implementations` from user-committed `ee721342`. Consolidate UI-service OCR transport2/3/4 into one shared Foundation codec and retained normalized request, with common payload admission and checked RGBA geometry. Streamd keeps thin PNG/RGBA adapters; UI-service ingress/decoder/image provider share policy. Preserve task27, profile/fallback/availability/error ordering, wire bytes, file prefix, engine and watchdog behavior; the foreground diagnostic host remains separate. Fix undefined signed sender width multiplication for extreme invalid dimensions.

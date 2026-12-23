@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <string>
 #include <vector>
 #ifdef _WIN32
@@ -16,6 +17,7 @@
 #include <unistd.h>
 #endif
 #include "../shared/TLinkTouchPayload.h"
+#include "../shared/TLinkNativeTouchFrames.h"
 
 using UInt8 = uint8_t;
 #define TOUCH_UP 0
@@ -92,12 +94,23 @@ static void postIOHIDEvent(Event *event) {
 #define sEventsToAppend eventsToAppend
 #define POCPostEvent postIOHIDEvent
 #define POCPerformTouchFromRawData performTouchFromRawData
+#define POCPerformTouchFrame performTouchFrame
 #endif
 #include "TouchInjectionUnderTest.inc"
-#ifndef TLINK_TEST_TROLLSTORE
 using CGFloat = double;
 struct CGPoint {CGFloat x, y;};
 static std::atomic<uint64_t> sTLinkZoomFrameCount{0};
+#ifdef TLINK_TEST_TROLLSTORE
+static unsigned indicatorCalls=0;
+struct Indicator {CGFloat x,y;int type;const char *source;};
+static std::vector<Indicator> indicators;
+static void TLinkRecordTouchIndicator(CGFloat x,CGFloat y,int type,const char *source){
+    ++indicatorCalls;indicators.push_back({x,y,type,source});
+}
+#define zx_performSingleTouch TLinkPerformSingleTouch
+#define zx_performTouchFrame TLinkPerformTouchFrame
+#include "TrollTouchHelpersUnderTest.inc"
+#else
 #include "TaskTouchHelpersUnderTest.inc"
 #endif
 
@@ -118,6 +131,10 @@ static void reset() {
     createAttempts = 0;
     failAt = -1;
     dispatchCount = 0;
+    sTLinkZoomFrameCount.store(0);
+#ifdef TLINK_TEST_TROLLSTORE
+    indicatorCalls=0;indicators.clear();
+#endif
 }
 static void rejected(const std::string &payload) {
     int before[MAX_FINGER_INDEX][4];
@@ -244,7 +261,94 @@ static void testLongRun() {
     assert(dispatchCount == 100002 && liveEvents == 0);
 }
 
-#ifndef TLINK_TEST_TROLLSTORE
+// Independent preceding producer formula plus the real RAW parser/injector is
+// the oracle, including fixed-point rounding BEFORE integer-pixel truncation.
+static int precedingFixedCoordinate(double value) {
+    if(value<0)value=0;
+    const int fixed=int(value*10.0f+0.5f);
+    return fixed>99999?99999:fixed;
+}
+struct FrameObservation {
+    std::vector<Sample> frame=lastFrame;
+    int state[MAX_FINGER_INDEX][4];
+    int dispatched=dispatchCount;
+    FrameObservation(){std::memcpy(state,eventsToAppend,sizeof(state));}
+    void check()const{
+        assert(dispatched==dispatchCount&&frame.size()==lastFrame.size()&&liveEvents==0);
+        assert(std::memcmp(state,eventsToAppend,sizeof(state))==0);
+        for(size_t n=0;n<frame.size();++n)
+            assert(frame[n].type==lastFrame[n].type&&frame[n].index==lastFrame[n].index&&
+                frame[n].x==lastFrame[n].x&&frame[n].y==lastFrame[n].y);
+    }
+};
+static void seedHeldFinger(){assert(inject("1"+field(TOUCH_DOWN,19)));}
+static void testNativeHelperParity(){
+    const double edges[]={-1e6,-0.0,0.0,0.049,0.05,0.949999,0.95,0.999999,
+        1.049,1234.89,5678.91,9999.89,9999.9,10000,1e6};
+    const int fingers[]={INT32_MIN,-100,-3,-1,0,1,18,19,20,21,22,98,99,100,INT32_MAX};
+    uint32_t random=9821;
+    const auto next=[&random]()->uint32_t{random=random*1664525U+1013904223U;return random;};
+    for(unsigned trial=0;trial<5000;++trial){
+        const int type=int(next()%5)-1,finger=fingers[next()%15];
+        const double x=edges[next()%15],y=edges[next()%15];
+        int oldFinger=finger;
+#ifdef TLINK_TEST_TROLLSTORE
+        if(oldFinger<0)oldFinger=0;
+        if(oldFinger>99)oldFinger=99;
+#endif
+        reset();seedHeldFinger();
+        inject("1"+field(type,oldFinger,precedingFixedCoordinate(x),precedingFixedCoordinate(y)));
+        const FrameObservation expected;
+        reset();seedHeldFinger();zx_performSingleTouch(type,finger,x,y);expected.check();
+#ifdef TLINK_TEST_TROLLSTORE
+        assert(indicatorCalls==1&&indicators[0].x==x&&indicators[0].y==y&&indicators[0].type==type);
+        assert(std::strcmp(indicators[0].source,"native-touch")==0);
+#endif
+    }
+    for(unsigned trial=0;trial<2000;++trial){
+        const int count=1+int(next()%9),type=int(next()%5)-1,base=int(next()%24)-2;
+        CGPoint points[9];std::string wire(1,char('0'+count));
+        for(int n=0;n<count;++n){
+            points[n]={edges[next()%15],edges[next()%15]};
+            wire+=field(type,base+n,precedingFixedCoordinate(points[n].x),precedingFixedCoordinate(points[n].y));
+        }
+        reset();seedHeldFinger();inject(wire);const FrameObservation expected;
+        reset();seedHeldFinger();zx_performTouchFrame(type,base,points,count);expected.check();
+        assert(sTLinkZoomFrameCount.load()==1);
+#ifdef TLINK_TEST_TROLLSTORE
+        assert(indicatorCalls==unsigned(count));
+        for(int n=0;n<count;++n)assert(indicators[n].x==points[n].x&&indicators[n].y==points[n].y&&
+            indicators[n].type==type&&std::strcmp(indicators[n].source,"native-zoom")==0);
+#endif
+    }
+    // Invalid floating input is refused without an undefined float-to-int cast.
+    for(double invalid:{std::numeric_limits<double>::infinity(),-std::numeric_limits<double>::infinity(),
+                        std::numeric_limits<double>::quiet_NaN()}){
+        reset();seedHeldFinger();const FrameObservation expected;
+        zx_performSingleTouch(TOUCH_UP,19,invalid,0);expected.check();
+        const CGPoint points[]={{1,2},{3,invalid}};
+        zx_performTouchFrame(TOUCH_UP,18,points,2);expected.check();
+    }
+    for(int base:{INT32_MIN,INT32_MAX}){
+        reset();seedHeldFinger();const FrameObservation expected;
+        const CGPoint points[]={{1,2},{3,4}};
+        zx_performTouchFrame(TOUCH_UP,base,points,2);expected.check();
+        assert(sTLinkZoomFrameCount.load()==1);
+    }
+    // Each failed allocation must preserve an already-held finger and original
+    // indicator ordering, including failures while appending unchanged fingers.
+    for(int failure=1;failure<=4;++failure){
+        reset();seedHeldFinger();const FrameObservation expected;failAt=createAttempts+failure;
+        const CGPoint points[]={{0.95,12.3},{45.6,78.9}};
+        zx_performTouchFrame(TOUCH_DOWN,0,points,2);expected.check();
+        assert(sTLinkZoomFrameCount.load()==1);
+#ifdef TLINK_TEST_TROLLSTORE
+        assert(indicatorCalls==2&&indicators[0].x==0.95&&indicators[1].x==45.6);
+#endif
+    }
+    puts("Native touch helpers passed: 7000 preceding-wire/HID/state cases, fixed-point edges, retained fingers, indicators, nonfinite refusal and allocation rollback.");
+}
+
 static void testTypedFrames() {
     reset();
     const TLinkTouchPoint valid[] = {{TOUCH_DOWN, 0, 0, 9999}, {TOUCH_MOVE, 19, 1234, 6789}};
@@ -281,7 +385,7 @@ static void testTypedFrames() {
         reset();failAt = failure;assert(!performTouchFrame(valid, 2) && liveEvents == 0 && dispatchCount == 0);
         for (const auto &state : eventsToAppend) assert(state[EVENT_VALID_INDEX] == NOT_VALID);
     }
-    // Compile the actual Task numeric helpers on every host, including concrete
+    // Compile each backend's actual numeric helpers on every host, including
     // fixed-point boundaries and all fingers in each synchronized zoom frame.
     reset();
     zx_performSingleTouch(TOUCH_DOWN, 19, -1, 0.95);
@@ -302,7 +406,6 @@ static void testTypedFrames() {
     point.type = TOUCH_UP;assert(performTouchFrame(&point, 1) && liveEvents == 0);
     puts("Typed touch passed: all-or-nothing validation, 3000 wire/HID parity frames, allocation rollback and 100k numeric frames.");
 }
-#endif
 
 int main() {
     testValidAndState();
@@ -310,8 +413,7 @@ int main() {
     testGuardedTruncation();
     testAllocationFailures();
     testLongRun();
-#ifndef TLINK_TEST_TROLLSTORE
+    testNativeHelperParity();
     testTypedFrames();
-#endif
     std::puts("Touch safety OK: guarded truncation, invalid frames, 0/19 fingers, allocation rollback, 100k-frame ownership");
 }

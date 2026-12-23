@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
+import {restoreNativeTouchFrames, nativeTouchFrameSpecs} from './lib/native-touch-frames-baseline.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const read = async (path) => (await readFile(join(root, path), "utf8")).replaceAll("\r\n", "\n");
@@ -12,6 +13,14 @@ const [touch, task, ipc, bridge, trollTouch, trollServer] = await Promise.all([
   read("pccontrol/IPCMessagePort.xm"), read("pccontrol/jsruntime/TLinkInProcessNativeBridge.mm"),
   read("stream-app/streamd/TouchInjector.mm"), read("stream-app/streamd/POCSocketServer.mm"),
 ]);
+for(const [kind,source] of Object.entries({task,server:trollServer,injector:trollTouch,
+  header:await read('stream-app/streamd/TouchInjector.h')})){
+  const before=restoreNativeTouchFrames(source,kind);
+  assert.notEqual(before,source,'numeric touch change must have a complete preceding source: '+kind);
+  assert.equal(restoreNativeTouchFrames(before,kind),before,'idempotent preceding source: '+kind);
+  assert.throws(()=>restoreNativeTouchFrames(source+'\n// unrelated edit\n',kind),/complete numeric touch/);
+  assert.ok(nativeTouchFrameSpecs[kind].parts.length>0);
+}
 // Compile the production injection functions themselves, not a second implementation.
 const start = touch.indexOf("static IOHIDEventRef generateChildEventTouchDown(");
 const end = touch.indexOf("\n/**\nPost the parent event", start);
@@ -19,7 +28,7 @@ assert.ok(start >= 0 && end > start, "Cannot find production touch injection fun
 const injection = touch.slice(start, end);
 const trollChildrenStart = trollTouch.indexOf("static IOHIDEventRef POCChildDown(");
 const trollChildrenEnd = trollTouch.indexOf("\n// ---------------------------------------------------------------------------\n// Dispatch", trollChildrenStart);
-const trollPerformStart = trollTouch.indexOf("bool POCPerformTouchFromRawData(");
+const trollPerformStart = trollTouch.indexOf("bool POCPerformTouchFrame(");
 const trollPerformEnd = trollTouch.indexOf("\n// ---------------------------------------------------------------------------\n// Public API", trollPerformStart);
 assert.ok(trollChildrenStart >= 0 && trollChildrenEnd > trollChildrenStart && trollPerformStart >= 0 && trollPerformEnd > trollPerformStart);
 const trollInjection = trollTouch.slice(trollChildrenStart, trollChildrenEnd) + trollTouch.slice(trollPerformStart, trollPerformEnd);
@@ -27,6 +36,9 @@ assert.match(trollServer, /touch_ack_bad_payload/);
 assert.match(trollServer, /POCPerformTouchFromRawData[\s\S]*lengthOfBytesUsingEncoding:NSUTF8StringEncoding/);
 assert.match(injection, /bool performTouchFrame\(const TLinkTouchPoint \*points, int touchCount\)/);
 assert.match(injection, /TLinkValidateTouchFrame\(points, touchCount\)/);
+assert.match(trollInjection, /bool POCPerformTouchFrame\(const TLinkTouchPoint \*points, int touchCount\)/);
+assert.match(trollInjection, /TLinkValidateTouchFrame\(points, touchCount\)/);
+assert.match(trollInjection, /TLinkParseTouchPayload[\s\S]*POCPerformTouchFrame\(points, touchCount\)/);
 assert.match(injection, /bool performTouchFromRawData\(const UInt8 \*eventData, size_t eventDataLength\)/);
 assert.match(task, /actualLength < 2/);
 assert.doesNotMatch(task, /processTaskWithContext\(buff, SIZE_MAX/);
@@ -43,6 +55,13 @@ try {
   const helpersEnd = task.indexOf("static NSArray<NSString *> *zx_splitTaskParts", helpersStart);
   assert.ok(helpersStart >= 0 && helpersEnd > helpersStart);
   await writeFile(join(temp, "TaskTouchHelpersUnderTest.inc"), task.slice(helpersStart, helpersEnd));
+  const trollHelpersStart=trollServer.indexOf('static void TLinkPerformSingleTouch(');
+  const trollHelpersEnd=trollServer.indexOf('static BOOL TLinkHandleNativeTap(',trollHelpersStart);
+  assert.ok(trollHelpersStart>=0&&trollHelpersEnd>trollHelpersStart);
+  const trollHelpers=trollServer.slice(trollHelpersStart,trollHelpersEnd);
+  assert.doesNotMatch(trollHelpers,/stringWithFormat|appendFormat|UTF8String|POCPerformTouchFromRawData/);
+  assert.match(trollHelpers,/POCPerformTouchFrame/);
+  await writeFile(join(temp,'TrollTouchHelpersUnderTest.inc'),trollHelpers.replaceAll('@"native-touch"','"native-touch"').replaceAll('@"native-zoom"','"native-zoom"'));
   for (const [runtime, code, troll] of [["rootfull", injection, false], ["TrollStore", trollInjection, true]]) {
     await writeFile(join(temp, "TouchInjectionUnderTest.inc"), code);
     console.log(`Testing ${runtime} production touch injection`);

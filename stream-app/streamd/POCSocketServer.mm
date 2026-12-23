@@ -3,6 +3,7 @@
 #include "../../shared/TLinkAXWireOutput.h"
 #include "../../shared/TLinkNativeBudget.h"
 #include "../../shared/TLinkOCRPolicy.h"
+#include "../../shared/TLinkNativeTouchFrames.h"
 #include "../../shared/TLinkVisionOCRWire.h"
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
@@ -3112,43 +3113,22 @@ static uint32_t TLinkStoreFrameObject(TLinkFrameObject *frame)
     return frameId;
 }
 
-static int TLinkClampTouchCoord(CGFloat value)
-{
-    if (value < 0) value = 0;
-    int fixed = (int)(value * 10.0f + 0.5f);
-    if (fixed > 99999) fixed = 99999;
-    return fixed;
-}
-
-static NSString *TLinkTouchPayload(int type, int finger, CGFloat x, CGFloat y)
-{
-    if (finger < 0) finger = 0;
-    if (finger > 99) finger = 99;
-    return [NSString stringWithFormat:@"1%d%02d%05d%05d",
-            type, finger, TLinkClampTouchCoord(x), TLinkClampTouchCoord(y)];
-}
-
 static void TLinkPerformSingleTouch(int type, int finger, CGFloat x, CGFloat y)
 {
-    NSString *payload = TLinkTouchPayload(type, finger, x, y);
+    TLinkTouchPoint point;
+    const bool ready=TLinkNativeTouchFrames::single(type,finger,x,y,point);
     TLinkRecordTouchIndicator(x, y, type, @"native-touch");
-    POCPerformTouchFromRawData((const unsigned char *)[payload UTF8String],
-                              [payload lengthOfBytesUsingEncoding:NSUTF8StringEncoding]);
+    if(ready)POCPerformTouchFrame(&point,1);
 }
 
 static void TLinkPerformTouchFrame(int type, int baseFinger, const CGPoint *points, int count)
 {
-    NSMutableString *payload = [NSMutableString stringWithFormat:@"%d", count];
-    for (int i = 0; i < count; i++) {
-        [payload appendFormat:@"%d%02d%05d%05d",
-                              type,
-                              baseFinger + i,
-                              TLinkClampTouchCoord(points[i].x),
-                              TLinkClampTouchCoord(points[i].y)];
-        TLinkRecordTouchIndicator(points[i].x, points[i].y, type, @"native-zoom");
-    }
-    POCPerformTouchFromRawData((const unsigned char *)[payload UTF8String],
-                              [payload lengthOfBytesUsingEncoding:NSUTF8StringEncoding]);
+    if(!points||count<1||count>kTLinkTouchMaxCount)return;
+    TLinkTouchPoint frame[kTLinkTouchMaxCount];
+    const bool ready=TLinkNativeTouchFrames::frame(type,baseFinger,points,count,frame);
+    for(int n=0;n<count;++n)
+        TLinkRecordTouchIndicator(points[n].x,points[n].y,type,@"native-zoom");
+    if(ready)POCPerformTouchFrame(frame,count);
     sTLinkZoomFrameCount.fetch_add(1, std::memory_order_relaxed);
 }
 

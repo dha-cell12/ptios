@@ -3,6 +3,7 @@
 #include "../shared/TLinkAXWireOutput.h"
 #include "../shared/TLinkNativeBudget.h"
 #include "../shared/TLinkGestureTiming.h"
+#include "../shared/TLinkNativeTouchFrames.h"
 #include "../shared/TLinkC01Ingress.h"
 #include "Task.h"
 #import "../shared/TLinkAccessibilityTree.h"
@@ -120,11 +121,7 @@ static int getTaskType(UInt8* dataArray)
 
 static int zx_clampTouchCoord(CGFloat value)
 {
-    if (value < 0) value = 0;
-    if (value >= 9999.9) return 99999;
-    int fixed = (int)(value * 10.0f + 0.5f);
-    if (fixed > 99999) fixed = 99999;
-    return fixed;
+    return TLinkNativeTouchFrames::fixedCoordinate(value);
 }
 
 // Internal numeric frames preserve legacy fixed-point rounding then integer-pixel
@@ -139,10 +136,8 @@ static void zx_performTouchFrame(int type, int baseFinger, const CGPoint *points
 {
     if (!points || count < 1 || count > kTLinkTouchMaxCount) return;
     TLinkTouchPoint frame[kTLinkTouchMaxCount];
-    for (int i = 0; i < count; i++) {
-        frame[i] = {type, baseFinger + i, zx_clampTouchCoord(points[i].x) / 10, zx_clampTouchCoord(points[i].y) / 10};
-    }
-    performTouchFrame(frame, count);
+    if (TLinkNativeTouchFrames::frame(type, baseFinger, points, count, frame))
+        performTouchFrame(frame, count);
     sTLinkZoomFrameCount.fetch_add(1, std::memory_order_relaxed);
 }
 
