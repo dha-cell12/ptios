@@ -5,6 +5,11 @@ Checkpoint: **S011**
 Last completed scope: license verifier generation/cache control plane + signed rootfull authority + StreamControl license refresh/background lifecycle.
 All intentionally in-scope rows in `COVERAGE.md` are now first-pass DONE; vendor/decompiled/reference trees remain explicitly excluded unless a measured live path requires them.
 
+## CI correction: fixture-only TrollStore triggers — 2026-12-24
+
+- User's repeated log still contains pre-fix `config.read()` at lines29/39; committed `fb58e135` already uses a pointer-capturing provider. That commit changes only this fixture and STATE.md, neither matched the prior TrollStore push path filters. Add helper-config test/fixture patterns to push and PR triggers, plus a checked-out SHA step before native validation to make source selection visible. Re-running an older Actions run keeps its original commit; validate a new run on the branch containing the fix.
+- Verify against the actual commit's changed-file list that old filters excluded it and both updated trigger sets include it, all helper-config dependencies match and preceding filters remain. Helper-config source/identity/direct-read runner and whitespace pass on Windows. Hosted workflow execution and macOS Foundation compilation remain pending.
+
 ## CI correction: helper config fixture capture — 2026-12-24
 
 - User CI after `8f50b8a1` reached helper-config Foundation compilation: two Objective-C blocks captured a noncopyable `TLinkHelperConfigSnapshot` by value, causing deleted-copy and const-read errors. Use one provider capturing a pointer to the function-local snapshot for all three policy call sites. The policy invokes providers synchronously; the snapshot outlives the provider and request lambda. Keep production snapshot/policy and fresh-admin/zero-ordinary-read assertions intact.

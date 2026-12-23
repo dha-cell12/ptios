@@ -24,6 +24,8 @@ on:
       - 'test/autolaunch-transaction-test.mm'
       - 'test/native-budget-*.cpp'
       - 'test/native-bridge-budget-runtime-test.mm'
+      - 'test/helper-config-*'
+      - 'test/fixtures/helper-config-*'
       - 'test/event-channel-*.cpp'
       - 'test/event-channel-*.mm'
       - 'test/ocr-*.cpp'
@@ -79,6 +81,8 @@ on:
       - 'test/autolaunch-transaction-test.mm'
       - 'test/native-budget-*.cpp'
       - 'test/native-bridge-budget-runtime-test.mm'
+      - 'test/helper-config-*'
+      - 'test/fixtures/helper-config-*'
       - 'test/event-channel-*.cpp'
       - 'test/event-channel-*.mm'
       - 'test/ocr-*.cpp'
@@ -125,6 +129,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Show checked-out commit
+        run: git rev-parse HEAD
 
       - name: Sanity check StreamControl sources
         run: |
