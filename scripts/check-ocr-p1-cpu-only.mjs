@@ -68,7 +68,7 @@ assert.match(server, /isEqualToString:@"worker_cpu"[\s\S]*?isEqualToString:@"xxt
 assert.match(server, /vision_profile_app_cpu_uiservice[\s\S]*?TLinkRunUIServiceVisionOCRRawRGBA/);
 assert.match(server, /vision_profile_worker_cpu[\s\S]*?VNRecognizeTextRequest/);
 assert.match(server, /isEqualToString:@"app_cpu"\] \|\| \[profile isEqualToString:@"xxt_compat"\][\s\S]*?vision_profile_xxt_compat_uiservice[\s\S]*?TLinkRunUIServiceVisionOCRRawRGBA/);
-assert.match(server, /@"4;;%lu;;%d;;%d;;%d;;[\s\S]*?TLinkBase64UTF8String\(customWords\)[\s\S]*?TLinkBase64UTF8String\(languages\)/);
+assert.match(server, /TLinkVisionOCRWireEncode\(TLinkVisionOCRWire::Version::InlineRGBA[\s\S]*?TLinkBase64UTF8String\(customWords\)[\s\S]*?TLinkBase64UTF8String\(languages\)/);
 assert.doesNotMatch(server, /vision_xxt_compat_perform_requests/);
 assert.match(server, /vision-ocr-debug\.log/);
 assert.match(server, /subtask == 3[\s\S]*?vision_debug_base64/);
@@ -96,7 +96,7 @@ assert.match(server, /@"ocrVisionAppBridgeProbe": @"task275_uiservice_v1"/);
 assert.match(server, /@"ocrVisionQualification": @"background_direct_raw_fast20_accurate1_largefast1_v5"/);
 assert.match(server, /htons\(6018\)/);
 assert.match(server, /uiservice_ocr_bridge_probe_empty_response/);
-assert.match(server, /@"4;;%lu;;%d;;%d;;%d;;/);
+assert.match(await read('shared/TLinkVisionOCRWire.h'), /@"4;;%lu;;%d;;%d;;%d;;/);
 assert.match(server, /inline_bytes/);
 assert.match(server, /vision_png_v3_fallback/);
 assert.match(server, /dispatch=direct_streamd_to_uiservice_no_worker_v1/);

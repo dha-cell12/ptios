@@ -1,4 +1,5 @@
 #import "VisionOCRService.h"
+#include "../../shared/TLinkVisionOCRWire.h"
 
 #import <CoreML/CoreML.h>
 #import <CoreVideo/CoreVideo.h>
@@ -220,9 +221,7 @@ static CGImageRef TLinkVisionCreateRGBAImage(NSData *imageData,
                                               size_t bytesPerRow,
                                               NSString **error) CF_RETURNS_RETAINED
 {
-    if (width == 0 || height == 0 || width > 12000 || height > 12000 ||
-        bytesPerRow < width * 4 || height > SIZE_MAX / bytesPerRow ||
-        imageData.length != height * bytesPerRow) {
+    if (!TLinkVisionOCRWire::rgbaExtent(width,height,bytesPerRow,imageData.length)) {
         if (error) *error = @"raw_rgba_bad_dimensions_or_length";
         return nil;
     }
@@ -279,34 +278,14 @@ static BOOL TLinkVisionPerform(CGImageRef image,
 
 static NSString *TLinkVisionPerformRequest(NSString *line, NSData *inlineImageData)
 {
-    NSArray<NSString *> *parts = [[line ?: @"" stringByTrimmingCharactersInSet:
-        NSCharacterSet.whitespaceAndNewlineCharacterSet] componentsSeparatedByString:@";;"];
-    BOOL version2Request = parts.count >= 12 && [parts[0] isEqualToString:@"2"];
-    BOOL version3Request = parts.count >= 12 && [parts[0] isEqualToString:@"3"];
-    BOOL version4Request = parts.count >= 15 && [parts[0] isEqualToString:@"4"];
-    if (!version2Request && !version3Request && !version4Request) {
-        return @"-1;;uiservice_ocr_bad_request protocol=2_or_3_or_4_required\r\n";
-    }
-
-    NSData *imageData = inlineImageData;
-    if (version2Request) {
-        NSString *imagePath = parts[1];
-        if (![imagePath hasPrefix:@"/var/mobile/Library/TLinkauto/tmp/appocr-"]) {
-            return @"-1;;uiservice_ocr_path_rejected\r\n";
-        }
-        imageData = [NSData dataWithContentsOfFile:imagePath];
-        if (imageData.length == 0 || imageData.length > (32 * 1024 * 1024)) {
-            return [NSString stringWithFormat:@"-1;;uiservice_ocr_png_missing_or_too_large path=%@\r\n", imagePath];
-        }
-    } else {
-        unsigned long long declaredLength = [parts[1] longLongValue];
-        if (declaredLength == 0 || declaredLength > (32ULL * 1024ULL * 1024ULL) ||
-            imageData.length != (NSUInteger)declaredLength) {
-            return [NSString stringWithFormat:
-                @"-1;;uiservice_ocr_inline_length_mismatch declared=%llu actual=%lu\r\n",
-                declaredLength, (unsigned long)imageData.length];
-        }
-    }
+    TLinkVisionOCRWireRequest decoded;
+    NSString *wireError=TLinkVisionOCRWireDecode(line,inlineImageData,^NSData *(NSString *path){
+        return [NSData dataWithContentsOfFile:path];
+    },decoded);
+    if(wireError)return wireError;
+    NSArray<NSString *> *parts=decoded.parts;
+    NSData *imageData=decoded.imageData;
+    BOOL version4Request=decoded.version==TLinkVisionOCRWire::Version::InlineRGBA;
     if (@available(iOS 13.0, *)) {
         // Continue below. Keeping this check local makes the RPC fail closed
         // on an older runtime without touching the toast service.
@@ -314,7 +293,7 @@ static NSString *TLinkVisionPerformRequest(NSString *line, NSData *inlineImageDa
         return @"-1;;uiservice_ocr_requires_ios13\r\n";
     }
 
-    NSUInteger metadataOffset = version4Request ? 5 : 2;
+    NSUInteger metadataOffset = decoded.metadataOffset;
     CGFloat originX = [parts[metadataOffset] doubleValue];
     CGFloat originY = [parts[metadataOffset + 1] doubleValue];
     CGFloat regionW = MAX(1.0, [parts[metadataOffset + 2] doubleValue]);
@@ -450,7 +429,7 @@ static NSString *TLinkVisionReadLine(int client)
 
 static NSData *TLinkVisionReadExact(int client, NSUInteger expectedLength)
 {
-    if (expectedLength == 0 || expectedLength > (32 * 1024 * 1024)) return nil;
+    if (!TLinkVisionOCRWire::validLength(expectedLength)) return nil;
     struct timeval timeout = {18, 0};
     setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
     NSMutableData *data = [NSMutableData dataWithLength:expectedLength];
@@ -514,11 +493,10 @@ static void TLinkRunVisionServer(void)
             NSString *request = TLinkVisionReadLine(client);
             NSData *inlineImageData = nil;
             NSString *preflightError = nil;
-            NSArray<NSString *> *headerParts = [request componentsSeparatedByString:@";;"];
-            if (headerParts.count >= 2 &&
-                ([headerParts[0] isEqualToString:@"3"] || [headerParts[0] isEqualToString:@"4"])) {
-                unsigned long long declaredLength = [headerParts[1] longLongValue];
-                if (declaredLength == 0 || declaredLength > (32ULL * 1024ULL * 1024ULL)) {
+            const auto ingress=TLinkVisionOCRWirePlanIngress(request);
+            if (ingress.inlinePayload) {
+                unsigned long long declaredLength=ingress.length;
+                if (!TLinkVisionOCRWire::validLength(declaredLength)) {
                     preflightError = [NSString stringWithFormat:
                         @"-1;;uiservice_ocr_inline_length_rejected declared=%llu\r\n", declaredLength];
                 } else {

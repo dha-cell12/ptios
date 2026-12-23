@@ -1,0 +1,60 @@
+{
+  "server": {
+    "file": "stream-app/streamd/POCSocketServer.mm",
+    "currentHash": "893594983edcdf0d673908fae4f51704d8916119f6dc9649f8140426b3c17c5b",
+    "beforeHash": "642f770404b104da3ff0d0bee4d8b40710781dde56b42b74e1e5f772ec047e14",
+    "parts": [
+      {
+        "before": "#include \"../../shared/TLinkOCRPolicy.h\"\n",
+        "current": "#include \"../../shared/TLinkOCRPolicy.h\"\n#include \"../../shared/TLinkVisionOCRWire.h\"\n"
+      },
+      {
+        "before": "    if (line.length == 0 || payload.length == 0 || payload.length > (32 * 1024 * 1024))\n",
+        "current": "    if (line.length == 0 || !TLinkVisionOCRWire::validLength(payload.length))\n"
+      },
+      {
+        "before": "    NSString *line = [NSString stringWithFormat:@\"3;;%lu;;%.0f;;%.0f;;%.0f;;%.0f;;%.8f;;%d;;%@;;%@;;%d;;%@\\n\",\n                      (unsigned long)pngData.length, region.origin.x, region.origin.y,\n                      region.size.width, region.size.height, minimumTextHeight, levelValue,\n                      TLinkBase64UTF8String(customWords), TLinkBase64UTF8String(languages),\n                      languageCorrection ? 1 : 0, profile ?: @\"app_cpu\"];\n",
+        "current": "    NSString *line=TLinkVisionOCRWireEncode(TLinkVisionOCRWire::Version::InlinePNG,pngData.length,0,0,0,\n        region,minimumTextHeight,levelValue,TLinkBase64UTF8String(customWords),\n        TLinkBase64UTF8String(languages),languageCorrection,profile);\n"
+      },
+      {
+        "before": "    if (rgbaData.length == 0 || width <= 0 || height <= 0 || bytesPerRow < width * 4 ||\n        rgbaData.length != (NSUInteger)bytesPerRow * (NSUInteger)height) {\n",
+        "current": "    if (rgbaData.length == 0 || width <= 0 || height <= 0 || bytesPerRow <= 0 ||\n        !TLinkVisionOCRWire::rgbaPayloadSize((size_t)width,(size_t)height,(size_t)bytesPerRow,rgbaData.length)) {\n"
+      },
+      {
+        "before": "    NSString *line = [NSString stringWithFormat:\n        @\"4;;%lu;;%d;;%d;;%d;;%.0f;;%.0f;;%.0f;;%.0f;;%.8f;;%d;;%@;;%@;;%d;;%@\\n\",\n        (unsigned long)rgbaData.length, width, height, bytesPerRow,\n        region.origin.x, region.origin.y, region.size.width, region.size.height,\n        minimumTextHeight, levelValue, TLinkBase64UTF8String(customWords),\n        TLinkBase64UTF8String(languages), languageCorrection ? 1 : 0,\n        profile ?: @\"app_cpu\"];\n",
+        "current": "    NSString *line=TLinkVisionOCRWireEncode(TLinkVisionOCRWire::Version::InlineRGBA,rgbaData.length,width,height,bytesPerRow,\n        region,minimumTextHeight,levelValue,TLinkBase64UTF8String(customWords),\n        TLinkBase64UTF8String(languages),languageCorrection,profile);\n"
+      }
+    ]
+  },
+  "service": {
+    "file": "stream-app/uiservice/VisionOCRService.mm",
+    "currentHash": "f6413c06353a8c2f9872988f1d836b3cb4abca63aa823a2adcfa3e6b68da6d34",
+    "beforeHash": "0beda3097af4e495999058812291f8d0921acf06ae72ecf1a3af44849179c5f2",
+    "parts": [
+      {
+        "before": "#import \"VisionOCRService.h\"\n",
+        "current": "#import \"VisionOCRService.h\"\n#include \"../../shared/TLinkVisionOCRWire.h\"\n"
+      },
+      {
+        "before": "    if (width == 0 || height == 0 || width > 12000 || height > 12000 ||\n        bytesPerRow < width * 4 || height > SIZE_MAX / bytesPerRow ||\n        imageData.length != height * bytesPerRow) {\n",
+        "current": "    if (!TLinkVisionOCRWire::rgbaExtent(width,height,bytesPerRow,imageData.length)) {\n"
+      },
+      {
+        "before": "    NSArray<NSString *> *parts = [[line ?: @\"\" stringByTrimmingCharactersInSet:\n        NSCharacterSet.whitespaceAndNewlineCharacterSet] componentsSeparatedByString:@\";;\"];\n    BOOL version2Request = parts.count >= 12 && [parts[0] isEqualToString:@\"2\"];\n    BOOL version3Request = parts.count >= 12 && [parts[0] isEqualToString:@\"3\"];\n    BOOL version4Request = parts.count >= 15 && [parts[0] isEqualToString:@\"4\"];\n    if (!version2Request && !version3Request && !version4Request) {\n        return @\"-1;;uiservice_ocr_bad_request protocol=2_or_3_or_4_required\\r\\n\";\n    }\n\n    NSData *imageData = inlineImageData;\n    if (version2Request) {\n        NSString *imagePath = parts[1];\n        if (![imagePath hasPrefix:@\"/var/mobile/Library/TLinkauto/tmp/appocr-\"]) {\n            return @\"-1;;uiservice_ocr_path_rejected\\r\\n\";\n        }\n        imageData = [NSData dataWithContentsOfFile:imagePath];\n        if (imageData.length == 0 || imageData.length > (32 * 1024 * 1024)) {\n            return [NSString stringWithFormat:@\"-1;;uiservice_ocr_png_missing_or_too_large path=%@\\r\\n\", imagePath];\n        }\n    } else {\n        unsigned long long declaredLength = [parts[1] longLongValue];\n        if (declaredLength == 0 || declaredLength > (32ULL * 1024ULL * 1024ULL) ||\n            imageData.length != (NSUInteger)declaredLength) {\n            return [NSString stringWithFormat:\n                @\"-1;;uiservice_ocr_inline_length_mismatch declared=%llu actual=%lu\\r\\n\",\n                declaredLength, (unsigned long)imageData.length];\n        }\n    }\n",
+        "current": "    TLinkVisionOCRWireRequest decoded;\n    NSString *wireError=TLinkVisionOCRWireDecode(line,inlineImageData,^NSData *(NSString *path){\n        return [NSData dataWithContentsOfFile:path];\n    },decoded);\n    if(wireError)return wireError;\n    NSArray<NSString *> *parts=decoded.parts;\n    NSData *imageData=decoded.imageData;\n    BOOL version4Request=decoded.version==TLinkVisionOCRWire::Version::InlineRGBA;\n"
+      },
+      {
+        "before": "    NSUInteger metadataOffset = version4Request ? 5 : 2;\n",
+        "current": "    NSUInteger metadataOffset = decoded.metadataOffset;\n"
+      },
+      {
+        "before": "    if (expectedLength == 0 || expectedLength > (32 * 1024 * 1024)) return nil;\n",
+        "current": "    if (!TLinkVisionOCRWire::validLength(expectedLength)) return nil;\n"
+      },
+      {
+        "before": "            NSArray<NSString *> *headerParts = [request componentsSeparatedByString:@\";;\"];\n            if (headerParts.count >= 2 &&\n                ([headerParts[0] isEqualToString:@\"3\"] || [headerParts[0] isEqualToString:@\"4\"])) {\n                unsigned long long declaredLength = [headerParts[1] longLongValue];\n                if (declaredLength == 0 || declaredLength > (32ULL * 1024ULL * 1024ULL)) {\n",
+        "current": "            const auto ingress=TLinkVisionOCRWirePlanIngress(request);\n            if (ingress.inlinePayload) {\n                unsigned long long declaredLength=ingress.length;\n                if (!TLinkVisionOCRWire::validLength(declaredLength)) {\n"
+      }
+    ]
+  }
+}

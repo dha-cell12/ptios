@@ -3,6 +3,7 @@
 #include "../../shared/TLinkAXWireOutput.h"
 #include "../../shared/TLinkNativeBudget.h"
 #include "../../shared/TLinkOCRPolicy.h"
+#include "../../shared/TLinkVisionOCRWire.h"
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 #import <Vision/Vision.h>
@@ -5271,7 +5272,7 @@ static NSData *TLinkSendUIServiceVisionOCRRequest(NSString *line,
                                                   NSData *payload,
                                                   int protocolVersion)
 {
-    if (line.length == 0 || payload.length == 0 || payload.length > (32 * 1024 * 1024))
+    if (line.length == 0 || !TLinkVisionOCRWire::validLength(payload.length))
         return TLinkError(@"uiservice_ocr_bridge_invalid_payload");
 
     int sock = socket(AF_INET, SOCK_STREAM, 0);
@@ -5328,11 +5329,9 @@ static NSData *TLinkRunUIServiceVisionOCRPNG(NSData *pngData,
                                              NSString *profile)
 {
     if (pngData.length == 0) return TLinkError(@"uiservice_ocr_bridge_empty_png");
-    NSString *line = [NSString stringWithFormat:@"3;;%lu;;%.0f;;%.0f;;%.0f;;%.0f;;%.8f;;%d;;%@;;%@;;%d;;%@\n",
-                      (unsigned long)pngData.length, region.origin.x, region.origin.y,
-                      region.size.width, region.size.height, minimumTextHeight, levelValue,
-                      TLinkBase64UTF8String(customWords), TLinkBase64UTF8String(languages),
-                      languageCorrection ? 1 : 0, profile ?: @"app_cpu"];
+    NSString *line=TLinkVisionOCRWireEncode(TLinkVisionOCRWire::Version::InlinePNG,pngData.length,0,0,0,
+        region,minimumTextHeight,levelValue,TLinkBase64UTF8String(customWords),
+        TLinkBase64UTF8String(languages),languageCorrection,profile);
     return TLinkSendUIServiceVisionOCRRequest(line, pngData, 3);
 }
 
@@ -5348,17 +5347,13 @@ static NSData *TLinkRunUIServiceVisionOCRRawRGBA(NSData *rgbaData,
                                                  BOOL languageCorrection,
                                                  NSString *profile)
 {
-    if (rgbaData.length == 0 || width <= 0 || height <= 0 || bytesPerRow < width * 4 ||
-        rgbaData.length != (NSUInteger)bytesPerRow * (NSUInteger)height) {
+    if (rgbaData.length == 0 || width <= 0 || height <= 0 || bytesPerRow <= 0 ||
+        !TLinkVisionOCRWire::rgbaPayloadSize((size_t)width,(size_t)height,(size_t)bytesPerRow,rgbaData.length)) {
         return TLinkError(@"uiservice_ocr_bridge_invalid_raw_rgba");
     }
-    NSString *line = [NSString stringWithFormat:
-        @"4;;%lu;;%d;;%d;;%d;;%.0f;;%.0f;;%.0f;;%.0f;;%.8f;;%d;;%@;;%@;;%d;;%@\n",
-        (unsigned long)rgbaData.length, width, height, bytesPerRow,
-        region.origin.x, region.origin.y, region.size.width, region.size.height,
-        minimumTextHeight, levelValue, TLinkBase64UTF8String(customWords),
-        TLinkBase64UTF8String(languages), languageCorrection ? 1 : 0,
-        profile ?: @"app_cpu"];
+    NSString *line=TLinkVisionOCRWireEncode(TLinkVisionOCRWire::Version::InlineRGBA,rgbaData.length,width,height,bytesPerRow,
+        region,minimumTextHeight,levelValue,TLinkBase64UTF8String(customWords),
+        TLinkBase64UTF8String(languages),languageCorrection,profile);
     return TLinkSendUIServiceVisionOCRRequest(line, rgbaData, 4);
 }
 

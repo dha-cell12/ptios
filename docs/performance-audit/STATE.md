@@ -5,6 +5,11 @@ Checkpoint: **S011**
 Last completed scope: license verifier generation/cache control plane + signed rootfull authority + StreamControl license refresh/background lifecycle.
 All intentionally in-scope rows in `COVERAGE.md` are now first-pass DONE; vendor/decompiled/reference trees remain explicitly excluded unless a measured live path requires them.
 
+## Legacy consolidation: OCR transport — 2026-12-24
+
+- Continue on `codex/consolidate-legacy-implementations` from user-committed `ee721342`. Consolidate UI-service OCR transport2/3/4 into one shared Foundation codec and retained normalized request, with common payload admission and checked RGBA geometry. Streamd keeps thin PNG/RGBA adapters; UI-service ingress/decoder/image provider share policy. Preserve task27, profile/fallback/availability/error ordering, wire bytes, file prefix, engine and watchdog behavior; the foreground diagnostic host remains separate. Fix undefined signed sender width multiplication for extreme invalid dimensions.
+- All91 Windows workflow runners pass, including the new100k version/header/32-MiB/geometry/SIZE_MAX plans and exact preceding production-file restoration. Four-file macro/assert preprocessing, JavaScript syntax and whitespace checks pass. The existing OCR workflow runner includes Foundation current/frozen sender/receiver/error/ownership coverage for macOS CI, with matching runtime/fixture change filters; Apple compilation and device OCR/latency qualification remain pending. Details: `../ocr-p4-direct-inline.md`.
+
 ## Legacy consolidation: frontend — 2026-12-23
 
 - Work on `codex/consolidate-legacy-implementations`, created from `newjs` at `a547296f` with the pre-existing uncommitted work retained and separately backed up. Remove the66-file duplicate web frontend, vanilla entry, uninstantiated stream/control controllers, legacy-only store mutations and DOM synchronization. Keep one shared stream profile definition, current service/worker implementations and scrcpy v3.1 assets; remove unused v2.7 binaries and move unchanged HTML design prototypes into the documentation archive. Native compatibility routes and historical test/baseline packages remain.

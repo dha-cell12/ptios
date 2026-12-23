@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import {restoreVisionOCRWire} from './vision-ocr-wire-baseline.mjs';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 const hash=s=>createHash('sha256').update(s).digest('hex');
 export const touchProfileSpecs=JSON.parse(readFileSync(new URL('./touch-profile-specs.json',import.meta.url),'utf8'));
 export function restoreTouchProfileFile(source,kind){
+    if(kind==='troll')source=restoreVisionOCRWire(source);
     const spec=touchProfileSpecs[kind];if(!spec)return source;
     if(hash(source)===spec.beforeHash)return source;
     if(!source.includes('TLinkTouchProfile')&&!source.includes('TLinkInstallTouchProfile')&&!source.includes('TLinkExecuteProfiledTouch')&&!source.includes('__touch_profile_v1:')&&!source.includes('Helper batch adds only'))return source;

@@ -44,3 +44,4 @@ try{
    '-framework','Foundation','-framework','CoreGraphics','-I',temp,'-I',join(root,'shared'),join(root,'test/ocr-runtime-test.mm'),'-o',runtime]);run(runtime,[]);
  }else console.log('macOS actual root OCR adapter/provider ownership and vendor nil cleanup integration is wired to CI; not run on Windows. CV and OCR engine remain controlled doubles in that fixture.');
 }finally{assert.equal(dirname(temp),tempRoot);assert.ok(basename(temp).startsWith('tlink-ocr-'));await rm(temp,{recursive:true,force:true});}
+await import('./check-vision-ocr-wire-safety.mjs');
