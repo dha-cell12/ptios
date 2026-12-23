@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {createHash} from 'node:crypto';
 import {restoreTouchProfileFile} from './lib/touch-profile-baseline.mjs';
 import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -6,6 +7,8 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const numberOracle=(await readFile(join(root,'test/fixtures/native-number-before-consolidation.inc'),'utf8')).replaceAll('\r\n','\n');
+assert.equal(createHash('sha256').update(numberOracle).digest('hex'),'595936c7dcecc6d45050bdfbb8e34215735da497e6be31d3af5dc36767791df3','frozen preceding numeric codec/counting oracle');
 const read = async path => {const source=(await readFile(join(root, path), "utf8")).replaceAll("\r\n", "\n");return path==='pccontrol/Task.xm'?restoreTouchProfileFile(source,'task'):path==='pccontrol/jsruntime/TLinkInProcessNativeBridge.mm'?restoreTouchProfileFile(source,'bridge'):source;};
 const [bridge, task, socket, image, template, tess, vision, ax, context] = await Promise.all([
   "pccontrol/jsruntime/TLinkInProcessNativeBridge.mm", "pccontrol/Task.xm", "pccontrol/SocketResponder.xm",
@@ -71,7 +74,7 @@ try {
   const compiler = process.env.CXX || (windows ? "cl" : "clang++");
   const msvc = /^(cl|cl\.exe)$/i.test(basename(compiler));
   const binary = join(temp, windows ? "native-budget-test.exe" : "native-budget-test");
-  const files = ["test/native-budget-safety-test.cpp", "test/native-budget-scope-peer.cpp"].map(p => join(root, p));
+  const files = ["test/native-budget-safety-test.cpp", "test/native-budget-scope-peer.cpp", "test/native-number-codec-test.cpp"].map(p => join(root, p));
   run(compiler, msvc
     ? ["/nologo", "/std:c++14", "/W4", "/WX", "/EHsc", `/I${temp}`, ...files, `/Fe${binary}`, `/Fo${temp}\\`]
     : ["-std=c++14", "-Wall", "-Wextra", "-Werror", "-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-pthread", "-I", temp, ...files, "-o", binary]);

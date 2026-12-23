@@ -20,8 +20,7 @@ inline bool TLinkNativeColorMultiParameters(const TLinkNativeColorMultiRequest &
 }
 inline bool TLinkNativeColorMultiInputFits(const TLinkNativeColorMultiRequest &r){
     // Task 28 + action 3 + eight ;; separators, ROI, table, mode, tolerance, skip; all ASCII.
-    char mode[32],skip[32];const int m=std::snprintf(mode,sizeof(mode),"%d",r.colors.mode),s=std::snprintf(skip,sizeof(skip),"%d",r.skip);
-    size_t used=19+size_t(m)+size_t(s);
+    size_t used=19+TLinkNativeIntegerBytes(r.colors.mode)+TLinkNativeIntegerBytes(r.skip);
     const size_t units[]={r.regionUnits,r.colors.tableUnits,r.colors.toleranceUnits};
     for(size_t length:units){if(length>8192-used)return false;used+=length;}
     return true;

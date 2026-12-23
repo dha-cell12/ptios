@@ -5,6 +5,11 @@ Checkpoint: **S011**
 Last completed scope: license verifier generation/cache control plane + signed rootfull authority + StreamControl license refresh/background lifecycle.
 All intentionally in-scope rows in `COVERAGE.md` are now first-pass DONE; vendor/decompiled/reference trees remain explicitly excluded unless a measured live path requires them.
 
+## Legacy consolidation: native numeric codecs — 2026-12-24
+
+- Continue from user-committed `e5101c36` on the same branch. Share explicit-locale decimal parsing/round-trips and signed integer lengths across typed touch/frame/color/image/OCR headers. Remove three RGB counting formats per live-color point and request-size-only integer formats; retain precision, narrow/wide, signed-zero/nonfinite, ingress/saturation and frontend-specific policies. Production locale/authority/timing/preset behavior stays with its existing adapters.
+- All 91 Windows runners pass in one complete run. The new native-budget translation unit passes 100k frozen round-trip/integer and 10k full table/ingress comparisons, five Windows locales, supported rounding modes, ordinary and optimized MSVC builds. Existing budget/touch/profile tests pass. Ten-file macro/assert, JS syntax and both workflow filter checks pass. Golden fixture checksum is separate from existing audit baselines; Apple/sanitizer/device qualification remains pending. Details: `../native-number-consolidation.md`.
+
 ## CI correction: fixture-only TrollStore triggers — 2026-12-24
 
 - User's repeated log still contains pre-fix `config.read()` at lines29/39; committed `fb58e135` already uses a pointer-capturing provider. That commit changes only this fixture and STATE.md, neither matched the prior TrollStore push path filters. Add helper-config test/fixture patterns to push and PR triggers, plus a checked-out SHA step before native validation to make source selection visible. Re-running an older Actions run keeps its original commit; validate a new run on the branch containing the fix.

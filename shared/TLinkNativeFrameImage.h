@@ -1,7 +1,7 @@
 #ifndef TLINK_NATIVE_FRAME_IMAGE_H
 #define TLINK_NATIVE_FRAME_IMAGE_H
 #include "TLinkModernImagePolicy.h"
-#include <cstdio>
+#include "TLinkNativeNumber.h"
 struct TLinkNativeFrameImageRequest {
     int frameId=0,imageId=0,x=0,y=0,width=0,height=0,pixelSkip=0,maxAgeMs=1000;
     double acceptable=.95,low=1,high=1,step=1;
@@ -26,8 +26,9 @@ inline bool TLinkNativeFrameImageParameters(const TLinkNativeFrameImageRequest &
         TLinkModernImageParameters(r.acceptable,r.scaleMin,r.scaleMax,r.scaleStep,r.pixelSkip)&&std::fabs(r.high-r.low)/r.step<=63;
 }
 inline bool TLinkNativeFrameImageInputFits(const TLinkNativeFrameImageRequest &r,size_t coordUnits){
-    char text[160];const int count=std::snprintf(text,sizeof(text),"%d%d%d%d",r.frameId,r.imageId,r.pixelSkip,r.maxAgeMs);
-    size_t used=26+size_t(count);const size_t parts[]={r.regionUnits,r.scalarUnits,coordUnits};
+    size_t used=26+TLinkNativeIntegerBytes(r.frameId)+TLinkNativeIntegerBytes(r.imageId)+
+        TLinkNativeIntegerBytes(r.pixelSkip)+TLinkNativeIntegerBytes(r.maxAgeMs);
+    const size_t parts[]={r.regionUnits,r.scalarUnits,coordUnits};
     for(size_t units:parts){if(units>8192-used)return false;used+=units;}return true;
 }
 struct TLinkNativeFrameImageValue {

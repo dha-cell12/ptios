@@ -13,9 +13,8 @@ struct TLinkNativeColorPointsRequest {
         const bool xf=TLinkNativeDecimal(xs,sizeof(xs),0,x),yf=TLinkNativeDecimal(ys,sizeof(ys),0,y);
         const bool xv=xf&&TLinkColorInt(xs,point.dx),yv=yf&&TLinkColorInt(ys,point.dy);
         tableValid=tableValid&&xv&&yv&&TLinkColorRGB(red)&&TLinkColorRGB(green)&&TLinkColorRGB(blue);
-        const auto integerUnits=[](int v)->size_t{char text[32];const int length=std::snprintf(text,sizeof(text),"%d",v);return size_t(length);};
         const size_t extra=(xf?std::strlen(xs):0)+(yf?std::strlen(ys):0)+8+
-            integerUnits(red)+integerUnits(green)+integerUnits(blue)+(pointCount?1:0);
+            TLinkNativeIntegerBytes(red)+TLinkNativeIntegerBytes(green)+TLinkNativeIntegerBytes(blue)+(pointCount?1:0);
         tableUnits=tableUnits>131072||extra>131072-tableUnits?131073:tableUnits+extra;
         if(points.size()<512)points.push_back(point);
         if(pointCount<513)++pointCount;
@@ -24,7 +23,7 @@ struct TLinkNativeColorPointsRequest {
 inline bool TLinkNativeColorPointsParameters(const TLinkNativeColorPointsRequest &r){return r.toleranceValid&&TLinkColorMode(r.mode,r.tolerance);}
 inline bool TLinkNativeColorPointsInputFits(const TLinkNativeColorPointsRequest &r){
     // Task 28 + action 2 + three ;; separators, table, mode and tolerance. All fields are ASCII.
-    char text[32];const int length=std::snprintf(text,sizeof(text),"%d",r.mode);const size_t fixed=9+size_t(length);
+    const size_t fixed=9+TLinkNativeIntegerBytes(r.mode);
     return r.tableUnits<=8192-fixed&&r.toleranceUnits<=8192-fixed-r.tableUnits;
 }
 inline const char *TLinkNativeColorPointsTableError(const TLinkNativeColorPointsRequest &r){

@@ -13,6 +13,7 @@
 #include <string>
 #include <functional>
 TLinkNativeBudgetPtr nativeBudgetFromPeer();
+void testNativeNumberCodec();
 struct Mat {
     int cols, rows;
     std::vector<unsigned char> bytes;
@@ -142,6 +143,7 @@ static void testGestureTimeline() {
     puts("Gesture timing policy passed: 1..512 intervals, exact endpoint/remainder, overflow, consumed frame work/oversleep and overdue cancellation/deadline.");
 }
 int main() {
+    testNativeNumberCodec();
     testTypedTouchCompatibility();
     testGestureTimeline();
     auto b = makeBudget({}, 0, 1024);

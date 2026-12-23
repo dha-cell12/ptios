@@ -9,21 +9,10 @@
 #include <vector>
 // Same JS %.0f -> strict double value, without an aggregate request string.
 inline double TLinkNativeFrameJSCoordinate(double value,size_t *bytes=nullptr) {
-    if(bytes)*bytes=0;
-    if(!std::isfinite(value))return NAN;
-    char text[384];if(!TLinkNativeDecimal(text,sizeof(text),0,value))return NAN;
-    if(bytes)*bytes=std::strlen(text);
-#ifdef _WIN32
-    return _strtod_l(text,nullptr,TLinkNativeNumberLocale());
-#elif defined(__APPLE__)
-    return strtod_l(text,nullptr,TLinkNativeNumberLocale());
-#else
-    return std::strtod(text,nullptr);
-#endif
+    return TLinkNativeDecimalRoundTrip(value,0,false,bytes);
 }
 inline size_t TLinkFramePickIntegerBytes(int value) {
-    uint32_t magnitude=value<0?0U-uint32_t(value):uint32_t(value);size_t bytes=value<0?2:1;
-    while(magnitude>=10){magnitude/=10;++bytes;}return bytes;
+    return TLinkNativeIntegerBytes(value);
 }
 inline bool TLinkFramePickInputFits(int frame,int age,size_t xBytes,size_t yBytes,size_t coordUnits) {
     // 69 + frame;;pick;;x;;y;;coord;;age

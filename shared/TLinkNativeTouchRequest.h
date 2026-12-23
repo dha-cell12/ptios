@@ -23,25 +23,15 @@ inline int TLinkNativeTouchTask(TLinkNativeTouchKind kind) {
 // Preserve NSString %.2f -> floatValue and %.0f -> intValue compatibility
 // without allocating a request string or mutating the process/thread locale.
 inline double TLinkNativeTouchJSNumber(double value,bool narrow,size_t *encodedBytes=nullptr) {
-    if(encodedBytes)*encodedBytes=0;
-    if(!std::isfinite(value))return value;
-    char text[384];if(!TLinkNativeDecimal(text,sizeof(text),2,value))return NAN;
-    if(encodedBytes)*encodedBytes=std::strlen(text);
-#ifdef _WIN32
-    const auto locale=TLinkNativeNumberLocale();if(!locale)return NAN;
-    return narrow?double(_strtof_l(text,nullptr,locale)):_strtod_l(text,nullptr,locale);
-#elif defined(__APPLE__)
-    const auto locale=TLinkNativeNumberLocale();if(!locale)return NAN;
-    return narrow?double(strtof_l(text,nullptr,locale)):strtod_l(text,nullptr,locale);
-#else
-    return narrow?double(std::strtof(text,nullptr)):std::strtod(text,nullptr);
-#endif
+    // Touch preserves nonfinite input for the existing argument gate, while
+    // frame coordinates use the codec's rejected-NaN result.
+    if(!std::isfinite(value)){if(encodedBytes)*encodedBytes=0;return value;}
+    return TLinkNativeDecimalRoundTrip(value,2,narrow,encodedBytes);
 }
 inline double TLinkNativeTouchJSCoordinate(double value,size_t *encodedBytes=nullptr){return TLinkNativeTouchJSNumber(value,true,encodedBytes);}
 inline double TLinkNativeTouchJSZoomNumber(double value){return TLinkNativeTouchJSNumber(value,false);}
 inline size_t TLinkNativeTouchIntegerBytes(int value){
-    uint32_t magnitude=value<0?0U-uint32_t(value):uint32_t(value);size_t bytes=value<0?2:1;
-    while(magnitude>=10){magnitude/=10;++bytes;}return bytes;
+    return TLinkNativeIntegerBytes(value);
 }
 inline bool TLinkNativeGestureInputFits(size_t pointBytes,int finger,int duration){
     const size_t overhead=6+TLinkNativeTouchIntegerBytes(finger)+TLinkNativeTouchIntegerBytes(duration);
