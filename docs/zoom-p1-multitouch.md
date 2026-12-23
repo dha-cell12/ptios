@@ -6,6 +6,11 @@
 
 ## Implemented result
 
+The 2026-12-24 consolidation shares input parsers, parameter policy, geometry and
+preflight between root and TrollStore. Platform timing, screen providers and
+dispatch/cleanup remain in their existing adapters. See
+`native-zoom-consolidation.md` for compatibility and validation evidence.
+
 Zoom P1 implements the additive task `64` contract frozen by P0 on both
 rootfull and TrollStore. It is marked `experimental`, not production-ready,
 until device evidence confirms the visual result and three-finger interaction

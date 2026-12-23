@@ -4,6 +4,8 @@
 #include "../../shared/TLinkNativeBudget.h"
 #include "../../shared/TLinkOCRPolicy.h"
 #include "../../shared/TLinkNativeTouchFrames.h"
+#include "../../shared/TLinkNativeZoom.h"
+#include "../../shared/TLinkNativeTouchInput.h"
 #include "../../shared/TLinkVisionOCRWire.h"
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
@@ -3281,31 +3283,17 @@ static BOOL TLinkHandleNativeSwipe(NSString *body, NSString **error)
 
 static BOOL TLinkParseGesturePoint(NSString *text, CGFloat *x, CGFloat *y)
 {
-    NSArray<NSString *> *xy = [text componentsSeparatedByString:@","];
-    if (xy.count != 2) return NO;
-    if (x) *x = [xy[0] floatValue];
-    if (y) *y = [xy[1] floatValue];
-    return YES;
+    return TLinkNativeTouchInput::gesturePoint(text, x, y);
 }
 
 static BOOL TLinkParseZoomNumber(NSString *text, double *value)
 {
-    if (![text isKindOfClass:[NSString class]] || text.length == 0) return NO;
-    NSScanner *scanner = [NSScanner scannerWithString:text];
-    double parsed = 0.0;
-    if (![scanner scanDouble:&parsed] || !scanner.isAtEnd || !isfinite(parsed)) return NO;
-    if (value) *value = parsed;
-    return YES;
+    return TLinkNativeTouchInput::zoomNumber(text, value);
 }
 
 static BOOL TLinkParseZoomInteger(NSString *text, int *value)
 {
-    if (![text isKindOfClass:[NSString class]] || text.length == 0) return NO;
-    NSScanner *scanner = [NSScanner scannerWithString:text];
-    long long parsed = 0;
-    if (![scanner scanLongLong:&parsed] || !scanner.isAtEnd || parsed < INT_MIN || parsed > INT_MAX) return NO;
-    if (value) *value = (int)parsed;
-    return YES;
+    return TLinkNativeTouchInput::zoomInteger(text, value);
 }
 
 static BOOL TLinkZoomError(NSString **error, NSString *message)
@@ -3328,13 +3316,7 @@ static void TLinkZoomPoints(CGPoint *points,
                             double radius,
                             double angleDegrees)
 {
-    const double degreesToRadians = 3.14159265358979323846 / 180.0;
-    double baseAngle = angleDegrees * degreesToRadians;
-    for (int finger = 0; finger < fingerCount; finger++) {
-        double angle = baseAngle + (2.0 * 3.14159265358979323846 * (double)finger / (double)fingerCount);
-        points[finger] = CGPointMake((CGFloat)(centerX + cos(angle) * radius),
-                                    (CGFloat)(centerY + sin(angle) * radius));
-    }
+    TLinkNativeZoom::points(points, fingerCount, centerX, centerY, radius, angleDegrees);
 }
 
 static BOOL TLinkHandleNativeZoom(NSArray<NSString *> *parts, NSString **error)
@@ -3367,13 +3349,10 @@ static BOOL TLinkHandleNativeZoom(NSArray<NSString *> *parts, NSString **error)
     sTLinkZoomLastSteps.store(steps, std::memory_order_relaxed);
     sTLinkZoomLastDurationMs.store(durationMs, std::memory_order_relaxed);
 
-    if (durationMs < 50 || durationMs > 5000) return TLinkZoomError(error, @"zoom_duration_out_of_range min=50 max=5000");
-    if (fingerCount != 2 && fingerCount != 3) return TLinkZoomError(error, @"zoom_finger_count_unsupported allowed=2,3");
-    if (steps < 2 || steps > 120) return TLinkZoomError(error, @"zoom_steps_out_of_range min=2 max=120");
-    if (startRadius <= 0.0 || endRadius <= 0.0) return TLinkZoomError(error, @"zoom_radius_invalid positive_required=1");
-    if (startRadius == endRadius) return TLinkZoomError(error, @"zoom_radius_unchanged");
-    if (angleDegrees < -360.0 || angleDegrees > 360.0) return TLinkZoomError(error, @"zoom_angle_out_of_range min=-360 max=360");
-    if (baseFinger < 0 || baseFinger + fingerCount > 20) return TLinkZoomError(error, @"zoom_finger_range_invalid allowed=0..19");
+    const TLinkNativeZoom::Plan zoomPlan = {centerX, centerY, startRadius, endRadius, angleDegrees,
+                                            durationMs, fingerCount, steps, baseFinger};
+    if (const char *failure = TLinkNativeZoom::parametersError(zoomPlan))
+        return TLinkZoomError(error, [NSString stringWithUTF8String:failure]);
 
     CGFloat scale = [UIScreen mainScreen].scale;
     CGSize bounds = [UIScreen mainScreen].bounds.size;
@@ -3382,17 +3361,10 @@ static BOOL TLinkHandleNativeZoom(NSArray<NSString *> *parts, NSString **error)
     if (screenWidth <= 0.0 || screenHeight <= 0.0) return TLinkZoomError(error, @"zoom_screen_unavailable");
 
     CGPoint points[3];
-    for (int step = 0; step < steps; step++) {
-        double t = (double)step / (double)(steps - 1);
-        double radius = startRadius + (endRadius - startRadius) * t;
-        TLinkZoomPoints(points, fingerCount, centerX, centerY, radius, angleDegrees);
-        for (int finger = 0; finger < fingerCount; finger++) {
-            if (points[finger].x < 0.0 || points[finger].x >= screenWidth ||
-                points[finger].y < 0.0 || points[finger].y >= screenHeight) {
-                return TLinkZoomError(error, [NSString stringWithFormat:@"zoom_point_out_of_bounds step=%d finger=%d screen=%.0fx%.0f",
-                                               step, baseFinger + finger, screenWidth, screenHeight]);
-            }
-        }
+    TLinkNativeZoom::InvalidPoint invalid;
+    if (!TLinkNativeZoom::preflight(zoomPlan, screenWidth, screenHeight, points, invalid)) {
+        return TLinkZoomError(error, [NSString stringWithFormat:@"zoom_point_out_of_bounds step=%d finger=%d screen=%.0fx%.0f",
+                                  invalid.step, invalid.finger, screenWidth, screenHeight]);
     }
 
     BOOL fingersDown = NO;
@@ -3404,8 +3376,7 @@ static BOOL TLinkHandleNativeZoom(NSArray<NSString *> *parts, NSString **error)
         int sleepPerIntervalUs = durationMs * 1000 / (steps - 1);
         for (int step = 1; step < steps; step++) {
             if (sleepPerIntervalUs > 0) usleep((useconds_t)sleepPerIntervalUs);
-            double t = (double)step / (double)(steps - 1);
-            double radius = startRadius + (endRadius - startRadius) * t;
+            double radius = TLinkNativeZoom::radiusAt(zoomPlan, step);
             TLinkZoomPoints(points, fingerCount, centerX, centerY, radius, angleDegrees);
             TLinkPerformTouchFrame(POC_TOUCH_MOVE, baseFinger, points, fingerCount);
         }

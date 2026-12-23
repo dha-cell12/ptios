@@ -5,6 +5,11 @@ Checkpoint: **S011**
 Last completed scope: license verifier generation/cache control plane + signed rootfull authority + StreamControl license refresh/background lifecycle.
 All intentionally in-scope rows in `COVERAGE.md` are now first-pass DONE; vendor/decompiled/reference trees remain explicitly excluded unless a measured live path requires them.
 
+## Legacy consolidation: touch input and zoom — 2026-12-24
+
+- Continue on the same branch from user-committed `bcd6c623`. Share permissive gesture/strict zoom Foundation parsing and portable zoom parameter/error policy, radial geometry, interpolation and bounded all-point preflight. Keep platform screen/timing/authority/stop/counters/cleanup and natural-light preset contracts in existing adapters. Replace TrollStore's overflowing base-finger addition with the equivalent checked subtraction.
+- Both actual geometry adapters pass100k frozen error-order and10k exact point/interpolation/preflight comparisons, ordinary and optimized MSVC builds, plus prior touch/HID/ownership regressions. All91 Windows runners have passing results; the sole initial failure was temporary executable deletion (`EPERM`) after helper-change-wait passed, with its full unchanged rerun successful. Eight-file macro/assert, JS syntax, whitespace and both trigger filter checks pass. Exact two-file restoration preserves earlier baselines. Add real Foundation parser/wrapper comparisons and matching TrollStore workflow filters; Apple/sanitizer/device execution remains pending. Details: `../native-zoom-consolidation.md`.
+
 ## Legacy consolidation: native touch frames — 2026-12-24
 
 - Continue on `codex/consolidate-legacy-implementations` from user-committed `af0116a2`. Give TrollStore one numeric injection entry shared with its RAW adapter; route native producers directly without per-frame NSString/UTF8/reparsing. Share coordinate quantization and multi-finger frame construction with root, retaining handler/timing/authority/cancellation contracts, HID ordering, staged state commit and indicators. Reject nonfinite coordinates and extreme base fingers before unsafe integer casts/addition.

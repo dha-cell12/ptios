@@ -77,22 +77,29 @@ const [
   read("tlinkauto-jsd/TLinkJSHelperServer.mm"),
 ]);
 
+const zoomPolicy=await read('shared/TLinkNativeZoom.h');
+const touchInput=await read('shared/TLinkNativeTouchInput.h');
+assert.match(touchInput,/scanDouble:&parsed/);
+assert.match(touchInput,/scanLongLong:&parsed/);
+assert.match(touchInput,/!scanner\.isAtEnd \|\| !std::isfinite\(parsed\)/);
+assert.match(zoomPolicy,/plan.durationMs < 50 \|\| plan.durationMs > 5000/);
+assert.match(zoomPolicy,/plan.fingerCount != 2 && plan.fingerCount != 3/);
+assert.match(zoomPolicy,/plan.steps < 2 \|\| plan.steps > 120/);
+assert.match(zoomPolicy,/plan.startRadius <= 0\.0 \|\| plan.endRadius <= 0\.0/);
+assert.match(zoomPolicy,/plan.baseFinger < 0 \|\| plan.baseFinger > 20 - plan.fingerCount/);
+assert.match(zoomPolicy,/scratch\[finger\]\.x < 0\.0[\s\S]*scratch\[finger\]\.y >= screenHeight/);
+assert.match(zoomPolicy,/const double t = \(double\)step \/ \(double\)\(plan.steps - 1\)/);
+assert.match(zoomPolicy,/std::cos\(angle\) \* radius/);
+assert.match(zoomPolicy,/std::sin\(angle\) \* radius/);
+
 function assertZoomImplementation(label, source, names) {
   assert.match(source, names.handler, `${label} Zoom handler is missing`);
   assert.match(source, /parts\.count < 8 \|\| parts\.count > 10/);
-  assert.match(source, /scanDouble:&parsed/);
-  assert.match(source, /scanLongLong:&parsed/);
-  assert.match(source, /!scanner\.isAtEnd \|\| !isfinite\(parsed\)/);
-  assert.match(source, /durationMs < 50 \|\| durationMs > 5000/);
-  assert.match(source, /fingerCount != 2 && fingerCount != 3/);
-  assert.match(source, /steps < 2 \|\| steps > 120/);
-  assert.match(source, /startRadius <= 0\.0 \|\| endRadius <= 0\.0/);
-  if(label === "rootfull") assert.match(source,/baseFinger < 0 \|\| baseFinger > 20 - fingerCount/);
-  else assert.match(source, /baseFinger < 0 \|\| baseFinger \+ fingerCount > 20/);
-  assert.match(source, /points\[finger\]\.x < 0\.0[\s\S]*points\[finger\]\.y >= screenHeight/);
-  assert.match(source, /double t = \(double\)step \/ \(double\)\(steps - 1\)/);
-  assert.match(source, /cos\(angle\) \* radius/);
-  assert.match(source, /sin\(angle\) \* radius/);
+  assert.match(source,/TLinkNativeTouchInput::zoomNumber\(text, value\)/);
+  assert.match(source,/TLinkNativeTouchInput::zoomInteger\(text, value\)/);
+  assert.match(source,/TLinkNativeZoom::parametersError\(zoomPlan\)/);
+  assert.match(source,/TLinkNativeZoom::points\(points, fingerCount, centerX, centerY, radius, angleDegrees\)/);
+  assert.match(source,/TLinkNativeZoom::radiusAt\(zoomPlan, step\)/);
   if (label === "rootfull") assert.match(source, /timeline\.wait\(unsigned\(step\), unsigned\(steps - 1\)\)/);
   else assert.match(source, /durationMs \* 1000 \/ \(steps - 1\)/);
   assert.match(source, names.downFrame);
@@ -101,7 +108,7 @@ function assertZoomImplementation(label, source, names) {
   assert.match(source, names.exceptionCleanup);
   assert.match(source, /zoom_dispatch_exception/);
 
-  const preflight = source.indexOf("for (int step = 0; step < steps; step++)");
+  const preflight = source.indexOf("TLinkNativeZoom::preflight(");
   const down = source.search(names.downFrame);
   assert.ok(preflight >= 0 && down > preflight, `${label} must preflight all geometry before DOWN`);
 }

@@ -18,6 +18,7 @@
 #endif
 #include "../shared/TLinkTouchPayload.h"
 #include "../shared/TLinkNativeTouchFrames.h"
+#include "../shared/TLinkNativeZoom.h"
 
 using UInt8 = uint8_t;
 #define TOUCH_UP 0
@@ -99,6 +100,7 @@ static void postIOHIDEvent(Event *event) {
 #include "TouchInjectionUnderTest.inc"
 using CGFloat = double;
 struct CGPoint {CGFloat x, y;};
+static CGPoint CGPointMake(CGFloat x,CGFloat y){return {x,y};}
 static std::atomic<uint64_t> sTLinkZoomFrameCount{0};
 #ifdef TLINK_TEST_TROLLSTORE
 static unsigned indicatorCalls=0;
@@ -109,10 +111,13 @@ static void TLinkRecordTouchIndicator(CGFloat x,CGFloat y,int type,const char *s
 }
 #define zx_performSingleTouch TLinkPerformSingleTouch
 #define zx_performTouchFrame TLinkPerformTouchFrame
+#define zx_zoomPoints TLinkZoomPoints
 #include "TrollTouchHelpersUnderTest.inc"
 #else
 #include "TaskTouchHelpersUnderTest.inc"
 #endif
+#include "ZoomPointsUnderTest.inc"
+#include "fixtures/native-zoom-before-consolidation.inc"
 
 static std::string field(int type, int index, int x = 12345, int y = 67890) {
     char buffer[32];
@@ -349,6 +354,59 @@ static void testNativeHelperParity(){
     puts("Native touch helpers passed: 7000 preceding-wire/HID/state cases, fixed-point edges, retained fingers, indicators, nonfinite refusal and allocation rollback.");
 }
 
+static void testSharedZoom(){
+    using TLinkNativeZoom::Plan;
+    uint32_t random=8871;
+    const auto next=[&random]()->uint32_t{random=random*1664525U+1013904223U;return random;};
+    for(unsigned trial=0;trial<100000;++trial){
+        const Plan plan={500,1000,double(int(next()%100)-2),double(next()%100),double(int(next()%800)-400),
+            int(next()%5100),int(next()%6),int(next()%130),int(next()%25)-2};
+        const char *expected=precedingZoomError(plan),*actual=TLinkNativeZoom::parametersError(plan);
+        assert((!expected&&!actual)||(expected&&actual&&std::strcmp(expected,actual)==0));
+    }
+    for(unsigned trial=0;trial<10000;++trial){
+        const Plan plan={double(int(next()%1300)-100),double(int(next()%2300)-100),
+            double(1+next()%200),double(201+next()%300),double(int(next()%721)-360),
+            50+int(next()%4951),2+int(next()%2),2+int(next()%119),int(next()%18)};
+        assert(!TLinkNativeZoom::parametersError(plan));
+        const int step=int(next()%unsigned(plan.steps));
+        const double t=(double)step/(double)(plan.steps-1);
+        const double oldRadius=plan.startRadius+(plan.endRadius-plan.startRadius)*t;
+        const double radius=TLinkNativeZoom::radiusAt(plan,step);
+        assert(std::memcmp(&oldRadius,&radius,sizeof(radius))==0);
+        CGPoint expected[3]={},actual[3]={};
+        preceding_zoomPoints(expected,plan.fingerCount,plan.centerX,plan.centerY,oldRadius,plan.angleDegrees);
+        zx_zoomPoints(actual,plan.fingerCount,plan.centerX,plan.centerY,radius,plan.angleDegrees);
+        for(int n=0;n<plan.fingerCount;++n){
+            assert(std::memcmp(&expected[n].x,&actual[n].x,sizeof(CGFloat))==0);
+            assert(std::memcmp(&expected[n].y,&actual[n].y,sizeof(CGFloat))==0);
+        }
+        TLinkNativeZoom::InvalidPoint oldBad,newBad;
+        const bool oldOK=precedingZoomPreflight(plan,1000,2000,oldBad);
+        const bool newOK=TLinkNativeZoom::preflight(plan,1000,2000,actual,newBad);
+        assert(oldOK==newOK&&oldBad.step==newBad.step&&oldBad.finger==newBad.finger);
+        if(newOK){
+            preceding_zoomPoints(expected,plan.fingerCount,plan.centerX,plan.centerY,
+                plan.startRadius+(plan.endRadius-plan.startRadius),plan.angleDegrees);
+            for(int n=0;n<plan.fingerCount;++n)assert(expected[n].x==actual[n].x&&expected[n].y==actual[n].y);
+        }
+    }
+    for(int base:{INT32_MIN,INT32_MAX}){
+        Plan plan={500,1000,10,20,0,500,3,120,base};
+        assert(std::strcmp(TLinkNativeZoom::parametersError(plan),"zoom_finger_range_invalid allowed=0..19")==0);
+    }
+    const Plan valid={500,1000,10,20,0,500,3,120,17};
+    CGPoint tiny[2]={{11,22},{33,44}};TLinkNativeZoom::InvalidPoint bad;
+    assert(!TLinkNativeZoom::preflight(valid,1000,2000,tiny,bad));
+    assert(bad.step==-1&&bad.finger==-1&&tiny[0].x==11&&tiny[1].y==44);
+    for(int value:{INT32_MIN,-1,0,1,121,INT32_MAX}){
+        Plan plan=valid;plan.steps=value;CGPoint output[3]={{11,22},{33,44},{55,66}};
+        assert(!TLinkNativeZoom::preflight(plan,1000,2000,output,bad));
+        assert(bad.step==-1&&bad.finger==-1&&output[0].x==11&&output[2].y==66);
+    }
+    puts("Shared zoom passed: 100k frozen validation/error-order cases, 10k actual geometry/interpolation/preflight comparisons, exact points and safe extreme IDs/capacity.");
+}
+
 static void testTypedFrames() {
     reset();
     const TLinkTouchPoint valid[] = {{TOUCH_DOWN, 0, 0, 9999}, {TOUCH_MOVE, 19, 1234, 6789}};
@@ -414,6 +472,7 @@ int main() {
     testAllocationFailures();
     testLongRun();
     testNativeHelperParity();
+    testSharedZoom();
     testTypedFrames();
     std::puts("Touch safety OK: guarded truncation, invalid frames, 0/19 fingers, allocation rollback, 100k-frame ownership");
 }

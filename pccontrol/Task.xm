@@ -4,6 +4,8 @@
 #include "../shared/TLinkNativeBudget.h"
 #include "../shared/TLinkGestureTiming.h"
 #include "../shared/TLinkNativeTouchFrames.h"
+#include "../shared/TLinkNativeZoom.h"
+#include "../shared/TLinkNativeTouchInput.h"
 #include "../shared/TLinkC01Ingress.h"
 #include "Task.h"
 #import "../shared/TLinkAccessibilityTree.h"
@@ -225,31 +227,17 @@ static bool zx_handleNativeSwipe(UInt8 *eventData, NSError **err)
 
 static bool zx_parseGesturePoint(NSString *text, CGFloat *x, CGFloat *y)
 {
-    NSArray<NSString *> *xy = [text componentsSeparatedByString:@","];
-    if (xy.count != 2) return false;
-    if (x) *x = [xy[0] floatValue];
-    if (y) *y = [xy[1] floatValue];
-    return true;
+    return TLinkNativeTouchInput::gesturePoint(text, x, y);
 }
 
 static bool zx_parseZoomNumber(NSString *text, double *value)
 {
-    if (![text isKindOfClass:[NSString class]] || text.length == 0) return false;
-    NSScanner *scanner = [NSScanner scannerWithString:text];
-    double parsed = 0.0;
-    if (![scanner scanDouble:&parsed] || !scanner.isAtEnd || !isfinite(parsed)) return false;
-    if (value) *value = parsed;
-    return true;
+    return TLinkNativeTouchInput::zoomNumber(text, value);
 }
 
 static bool zx_parseZoomInteger(NSString *text, int *value)
 {
-    if (![text isKindOfClass:[NSString class]] || text.length == 0) return false;
-    NSScanner *scanner = [NSScanner scannerWithString:text];
-    long long parsed = 0;
-    if (![scanner scanLongLong:&parsed] || !scanner.isAtEnd || parsed < INT_MIN || parsed > INT_MAX) return false;
-    if (value) *value = (int)parsed;
-    return true;
+    return TLinkNativeTouchInput::zoomInteger(text, value);
 }
 
 static bool zx_zoomError(NSError **err, NSString *message)
@@ -277,13 +265,7 @@ static void zx_zoomPoints(CGPoint *points,
                           double radius,
                           double angleDegrees)
 {
-    const double degreesToRadians = 3.14159265358979323846 / 180.0;
-    double baseAngle = angleDegrees * degreesToRadians;
-    for (int finger = 0; finger < fingerCount; finger++) {
-        double angle = baseAngle + (2.0 * 3.14159265358979323846 * (double)finger / (double)fingerCount);
-        points[finger] = CGPointMake((CGFloat)(centerX + cos(angle) * radius),
-                                    (CGFloat)(centerY + sin(angle) * radius));
-    }
+    TLinkNativeZoom::points(points, fingerCount, centerX, centerY, radius, angleDegrees);
 }
 
 static void zx_zoomBegin()
@@ -310,30 +292,20 @@ static bool zx_executeNativeZoom(const TLinkNativeTouchRequest &request,NSError 
     sTLinkZoomLastSteps.store(steps, std::memory_order_relaxed);
     sTLinkZoomLastDurationMs.store(durationMs, std::memory_order_relaxed);
 
-    if (durationMs < 50 || durationMs > 5000) return zx_zoomError(err, @"zoom_duration_out_of_range min=50 max=5000");
-    if (fingerCount != 2 && fingerCount != 3) return zx_zoomError(err, @"zoom_finger_count_unsupported allowed=2,3");
-    if (steps < 2 || steps > 120) return zx_zoomError(err, @"zoom_steps_out_of_range min=2 max=120");
-    if (startRadius <= 0.0 || endRadius <= 0.0) return zx_zoomError(err, @"zoom_radius_invalid positive_required=1");
-    if (startRadius == endRadius) return zx_zoomError(err, @"zoom_radius_unchanged");
-    if (angleDegrees < -360.0 || angleDegrees > 360.0) return zx_zoomError(err, @"zoom_angle_out_of_range min=-360 max=360");
-    if (baseFinger < 0 || baseFinger > 20 - fingerCount) return zx_zoomError(err, @"zoom_finger_range_invalid allowed=0..19");
+    const TLinkNativeZoom::Plan zoomPlan = {centerX, centerY, startRadius, endRadius, angleDegrees,
+                                            durationMs, fingerCount, steps, baseFinger};
+    if (const char *failure = TLinkNativeZoom::parametersError(zoomPlan))
+        return zx_zoomError(err, [NSString stringWithUTF8String:failure]);
 
     CGFloat screenWidth = [Screen getScreenWidth];
     CGFloat screenHeight = [Screen getScreenHeight];
     if (screenWidth <= 0.0 || screenHeight <= 0.0) return zx_zoomError(err, @"zoom_screen_unavailable");
 
     CGPoint points[3];
-    for (int step = 0; step < steps; step++) {
-        double t = (double)step / (double)(steps - 1);
-        double radius = startRadius + (endRadius - startRadius) * t;
-        zx_zoomPoints(points, fingerCount, centerX, centerY, radius, angleDegrees);
-        for (int finger = 0; finger < fingerCount; finger++) {
-            if (points[finger].x < 0.0 || points[finger].x >= screenWidth ||
-                points[finger].y < 0.0 || points[finger].y >= screenHeight) {
-                return zx_zoomError(err, [NSString stringWithFormat:@"zoom_point_out_of_bounds step=%d finger=%d screen=%.0fx%.0f",
-                                          step, baseFinger + finger, screenWidth, screenHeight]);
-            }
-        }
+    TLinkNativeZoom::InvalidPoint invalid;
+    if (!TLinkNativeZoom::preflight(zoomPlan, screenWidth, screenHeight, points, invalid)) {
+        return zx_zoomError(err, [NSString stringWithFormat:@"zoom_point_out_of_bounds step=%d finger=%d screen=%.0fx%.0f",
+                                  invalid.step, invalid.finger, screenWidth, screenHeight]);
     }
 
     bool fingersDown = false;
@@ -346,8 +318,7 @@ static bool zx_executeNativeZoom(const TLinkNativeTouchRequest &request,NSError 
 
         for (int step = 1; step < steps; step++) {
             if (!timeline.wait(unsigned(step), unsigned(steps - 1))) { sTLinkZoomCancelledCount.fetch_add(1); sTLinkZoomLastResult.store(4); return zx_nativeContinue(err); }
-            double t = (double)step / (double)(steps - 1);
-            double radius = startRadius + (endRadius - startRadius) * t;
+            double radius = TLinkNativeZoom::radiusAt(zoomPlan, step);
             zx_zoomPoints(points, fingerCount, centerX, centerY, radius, angleDegrees);
             zx_performTouchFrame(TOUCH_MOVE, baseFinger, points, fingerCount);
             if (!zx_nativeContinue(err)) { sTLinkZoomCancelledCount.fetch_add(1); sTLinkZoomLastResult.store(4); return false; }

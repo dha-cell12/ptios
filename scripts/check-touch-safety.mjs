@@ -5,6 +5,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import {restoreNativeTouchFrames, nativeTouchFrameSpecs} from './lib/native-touch-frames-baseline.mjs';
+import {restoreNativeZoom,checkNativeZoomFixtures} from './lib/native-zoom-baseline.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const read = async (path) => (await readFile(join(root, path), "utf8")).replaceAll("\r\n", "\n");
@@ -13,12 +14,19 @@ const [touch, task, ipc, bridge, trollTouch, trollServer] = await Promise.all([
   read("pccontrol/IPCMessagePort.xm"), read("pccontrol/jsruntime/TLinkInProcessNativeBridge.mm"),
   read("stream-app/streamd/TouchInjector.mm"), read("stream-app/streamd/POCSocketServer.mm"),
 ]);
+checkNativeZoomFixtures();
+for(const [kind,source] of Object.entries({task,server:trollServer})){
+  const before=restoreNativeZoom(source,kind);
+  assert.notEqual(before,source,'complete shared zoom preceding source: '+kind);
+  assert.equal(restoreNativeZoom(before,kind),before);
+  assert.throws(()=>restoreNativeZoom(source+'\n// unrelated edit\n',kind),/complete shared zoom/);
+}
 for(const [kind,source] of Object.entries({task,server:trollServer,injector:trollTouch,
   header:await read('stream-app/streamd/TouchInjector.h')})){
   const before=restoreNativeTouchFrames(source,kind);
   assert.notEqual(before,source,'numeric touch change must have a complete preceding source: '+kind);
   assert.equal(restoreNativeTouchFrames(before,kind),before,'idempotent preceding source: '+kind);
-  assert.throws(()=>restoreNativeTouchFrames(source+'\n// unrelated edit\n',kind),/complete numeric touch/);
+  assert.throws(()=>restoreNativeTouchFrames(source+'\n// unrelated edit\n',kind),/complete (numeric touch|shared zoom)/);
   assert.ok(nativeTouchFrameSpecs[kind].parts.length>0);
 }
 // Compile the production injection functions themselves, not a second implementation.
@@ -62,7 +70,14 @@ try {
   assert.doesNotMatch(trollHelpers,/stringWithFormat|appendFormat|UTF8String|POCPerformTouchFromRawData/);
   assert.match(trollHelpers,/POCPerformTouchFrame/);
   await writeFile(join(temp,'TrollTouchHelpersUnderTest.inc'),trollHelpers.replaceAll('@"native-touch"','"native-touch"').replaceAll('@"native-zoom"','"native-zoom"'));
+  const section=(source,start,end)=>{
+    const a=source.indexOf(start),b=source.indexOf(end,a+start.length);
+    assert.ok(a>=0&&b>a,start);return source.slice(a,b);
+  };
+  const geometry=[section(task,'static void zx_zoomPoints(', 'static void zx_zoomBegin('),
+    section(trollServer,'static void TLinkZoomPoints(', 'static BOOL TLinkHandleNativeZoom(')];
   for (const [runtime, code, troll] of [["rootfull", injection, false], ["TrollStore", trollInjection, true]]) {
+    await writeFile(join(temp,'ZoomPointsUnderTest.inc'),geometry[troll?1:0]);
     await writeFile(join(temp, "TouchInjectionUnderTest.inc"), code);
     console.log(`Testing ${runtime} production touch injection`);
     const windows = process.platform === "win32";
@@ -80,6 +95,23 @@ try {
       if (result.stderr) process.stderr.write(result.stderr);
       if (result.error) throw result.error;
       assert.equal(result.status, 0, `${command} failed (signal=${result.signal})`);
+    }
+  }
+  if(process.platform==='darwin'){
+    const parsers=section(task,'static bool zx_parseGesturePoint(', 'static bool zx_zoomError(')+
+      section(trollServer,'static BOOL TLinkParseGesturePoint(', 'static BOOL TLinkZoomError(');
+    assert.equal((parsers.match(/TLinkNativeTouchInput::/g)||[]).length,6);
+    await writeFile(join(temp,'NativeTouchInputUnderTest.inc'),parsers);
+    const binary=join(temp,'native-touch-input-runtime');
+    for(const [command,args] of [['clang++',['-std=c++14','-fobjc-arc','-Wall','-Wextra','-Werror',
+      '-fsanitize=address,undefined','-fno-omit-frame-pointer','-I',temp,
+      join(root,'test/native-touch-input-runtime-test.mm'),'-framework','Foundation','-framework','CoreGraphics','-o',binary]],
+      [binary,[]]]){
+      const result=spawnSync(command,args,{cwd:root,encoding:'utf8',timeout:120000});
+      if(result.stdout)process.stdout.write(result.stdout);
+      if(result.stderr)process.stderr.write(result.stderr);
+      if(result.error)throw result.error;
+      assert.equal(result.status,0,`${command} failed (signal=${result.signal})`);
     }
   }
 } finally {

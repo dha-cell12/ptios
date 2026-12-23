@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import {restoreNativeZoom} from './native-zoom-baseline.mjs';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 const hash=source=>createHash('sha256').update(source).digest('hex');
 export const nativeTouchFrameSpecs=JSON.parse(readFileSync(new URL('./native-touch-frames-specs.json',import.meta.url),'utf8'));
 export function restoreNativeTouchFrames(source,kind){
+    if(kind==='task'||kind==='server')source=restoreNativeZoom(source,kind);
     const spec=nativeTouchFrameSpecs[kind];assert.ok(spec,kind);
     if(hash(source)===spec.beforeHash)return source;
     const marker=kind==='injector'||kind==='header'?'bool POCPerformTouchFrame(':'TLinkNativeTouchFrames.h';
