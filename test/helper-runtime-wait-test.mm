@@ -71,7 +71,11 @@ static Script *script;
 - (NSDictionary *)statusWithTimeoutMs:(int)timeout {(void)timeout;return @{};}
 @end
 static NSDictionary *TLinkautoJSHelperConfigSnapshot(){return @{};}
-static NSDictionary *TLinkautoJSHelperRPCPolicy(NSString *method,NSArray *arguments,NSDictionary *config){(void)method;(void)arguments;(void)config;if(script.onPolicy)script.onPolicy();return @{@"allowed":@(true)};}
+// Preserve the controlled cancellation stage; actual policy/provider decisions
+// are compared with the full preceding implementation in helper-config-runtime.
+static NSDictionary *TLinkautoJSHelperRPCPolicy(NSString *method,NSArray *arguments,NSDictionary *(^configProvider)(void)){
+    (void)method;(void)arguments;(void)configProvider;if(script.onPolicy)script.onPolicy();return @{@"allowed":@(true)};
+}
 static BOOL TLinkautoJSIsFiniteNumber(double value){return std::isfinite(value);}
 struct TLinkautoJSCancelState {std::atomic<bool> aborted{false};};
 @interface RuntimeFixture : NSObject {

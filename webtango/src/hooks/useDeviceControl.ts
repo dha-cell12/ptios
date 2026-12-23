@@ -102,7 +102,7 @@ export function useDeviceControl(
         pressure: (type === 0 || type === 2) ? 1 : 0,
         actionButton: 1,
         buttons: e.buttons,
-      }).catch(err => {
+      }).catch((err: unknown) => {
         console.warn('[useDeviceControl] injectTouch failed', err);
       });
     };

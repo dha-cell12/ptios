@@ -177,6 +177,7 @@ NSDictionary *TLinkExecuteNativeFrameColors(const TLinkNativeFrameColorsRequest 
 NSDictionary *TLinkExecuteNativeFrameSearch(const TLinkNativeFrameSearchRequest &request,TLinkTaskExecutionContext *context);
 // Licensed numeric entry; preserves task context, deadlines and compatibility result fields.
 NSDictionary *TLinkExecuteNativeTouch(const TLinkNativeTouchRequest &request, TLinkTaskExecutionContext *context);
+NSDictionary *TLinkExecuteProfiledTouch(int task, NSDictionary *envelope, TLinkTaskExecutionContext *context);
 NSDictionary *TLinkExecuteNativeTouchBatch(const std::vector<TLinkNativeTouchRequest> &requests, TLinkTaskExecutionContext *context);
 NSDictionary *TLinkExecuteNativeCompatibilityBatch(NSArray<NSString *> *commands,TLinkTaskExecutionContext *context);
 NSDictionary *TLinkExecuteNativeColorPick(const TLinkNativeColorPickRequest &request, TLinkTaskExecutionContext *context);

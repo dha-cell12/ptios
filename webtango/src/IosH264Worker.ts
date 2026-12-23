@@ -166,7 +166,7 @@ function start(url: string, canvas?: OffscreenCanvas, feedbackUrl = '', port = 7
   }
 
   let configured = false;
-  let pending = new Uint8Array(0);
+  let pending: Uint8Array = new Uint8Array(0);
   let lastTimestamp = 0;
   let firstSourceTimestampUs: number | undefined;
   let fallbackFrameId = 0;

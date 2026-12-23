@@ -159,16 +159,29 @@ static NSSet<NSString *> *TLinkautoJSHelperRPCAllowlist(void)
     return methods;
 }
 
-static NSDictionary *TLinkautoJSHelperRPCPolicy(NSString *method, NSArray *arguments, NSDictionary *config)
+static NSDictionary *TLinkautoJSHelperRPCPolicy(NSString *method, NSArray *arguments, NSDictionary *(^configProvider)(void))
 {
     if (![method isKindOfClass:[NSString class]] || [method length] == 0) {
         return @{ @"allowed": @NO, @"reason": @"missing_method", @"admin": @YES };
+    }
+    // Helper batch adds only structured touch operations; RAW remains refused.
+    if([method isEqualToString:@"batch"]){
+        id commands=arguments.count?arguments[0]:nil;
+        BOOL valid=[commands isKindOfClass:[NSArray class]]&&[commands count]<=256;
+        if(valid)for(id command in commands){
+            if(![command isKindOfClass:[NSDictionary class]]){valid=NO;break;}
+            id type=command[@"type"];
+            if(![type isKindOfClass:[NSString class]]||![@[@"tap",@"swipe",@"gesture"] containsObject:[type lowercaseString]]){valid=NO;break;}
+        }
+        return valid?@{@"allowed":@YES,@"reason":@"allowed",@"admin":@NO}:@{@"allowed":@NO,@"reason":@"method_not_allowlisted",@"admin":@YES};
     }
     if (![TLinkautoJSHelperRPCAllowlist() containsObject:method]) {
         return @{ @"allowed": @NO, @"reason": @"method_not_allowlisted", @"admin": @YES };
     }
     BOOL admin = TLinkautoJSHelperRPCMethodIsAdmin(method, arguments);
-    BOOL allowAdmin = [config[@"allowAdminRPC"] boolValue];
+    // Ordinary methods never consume this flag. Keep fresh config admission for
+    // every new admin request, after the unchanged method/argument classification.
+    BOOL allowAdmin = admin && configProvider ? [configProvider()[@"allowAdminRPC"] boolValue] : NO;
     if (admin && !allowAdmin) {
         return @{ @"allowed": @NO, @"reason": @"admin_rpc_disabled", @"admin": @YES };
     }
@@ -1083,7 +1096,7 @@ static NSDictionary *TLinkautoJSOCRResultByAddingDecodedError(NSDictionary *resu
                 TLinkHelperRPCReplay::Decision decision;
                 NSDictionary *result = TLinkHelperRPCDispatch(_helperNativeRPCReplay, nativeRequestId, method, arguments, ^NSDictionary *{
                     NSString *stopped=stopReason();if(stopped)return @{@"ok":@(false),@"error":stopped};
-                    NSDictionary *policy = TLinkautoJSHelperRPCPolicy(method, arguments, TLinkautoJSHelperConfigSnapshot());
+                    NSDictionary *policy = TLinkautoJSHelperRPCPolicy(method, arguments, ^NSDictionary *{ return TLinkautoJSHelperConfigSnapshot(); });
                     if (![policy[@"allowed"] boolValue]) {
                         _helperBlockedRPCCount++;
                         return @{ @"ok": @(false), @"error": @"helper RPC method blocked by policy", @"method": method ?: @"", @"reason": policy[@"reason"] ?: @"blocked" };

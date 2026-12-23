@@ -9,7 +9,6 @@ import { AndroidDeviceTable } from './AndroidDeviceTable';
 import { IosDeviceTable } from './IosDeviceTable';
 import { DetailPane } from './DetailPane/DetailPane';
 import { AdbDeviceController } from '../../controllers/AdbDeviceController';
-import { IosDeviceController } from '../../controllers/IosDeviceController';
 import type { UnifiedDevice } from '../../services/deviceRegistry';
 
 export function DevicesPane() {

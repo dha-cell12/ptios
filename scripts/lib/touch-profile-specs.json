@@ -1,0 +1,119 @@
+{
+  "task": {
+    "file": "pccontrol/Task.xm",
+    "currentHash": "789affc03c98eebb922dd63d91311ed6ca99c1354a08e5caff61e3241c12d2e6",
+    "beforeHash": "8c41b63aec6217e5052b339dc4715cc9e2d757ccbafa7c07bf4b7a6c72c10b4f",
+    "parts": [
+      {
+        "before": "// END typed touch task entry.\n",
+        "current": "// END typed touch task entry.\n#include \"../shared/TLinkTouchProfileNative.h\"\n#include \"TouchProfileTask.inc\"\n"
+      }
+    ]
+  },
+  "header": {
+    "file": "pccontrol/Task.h",
+    "currentHash": "8ebd5ec1169e5d0c52ac47c0d45ea5eae42ec054d157e3b58e3203cefdd4c4d0",
+    "beforeHash": "491c35be9446bfcc4cc4ed28a342cbd9bb64d4b5908f2b44c8bf49fd82ee86ac",
+    "parts": [
+      {
+        "before": "NSDictionary *TLinkExecuteNativeTouch(const TLinkNativeTouchRequest &request, TLinkTaskExecutionContext *context);\n",
+        "current": "NSDictionary *TLinkExecuteNativeTouch(const TLinkNativeTouchRequest &request, TLinkTaskExecutionContext *context);\nNSDictionary *TLinkExecuteProfiledTouch(int task, NSDictionary *envelope, TLinkTaskExecutionContext *context);\n"
+      }
+    ]
+  },
+  "bridge": {
+    "file": "pccontrol/jsruntime/TLinkInProcessNativeBridge.mm",
+    "currentHash": "7aa0d6c6fb32fbfc1bd58938c9d234830119bc8762d3f3e42e1e08961ae9601e",
+    "beforeHash": "86d2ffd6ddc8e040016c4bc8cf84a3615ca5567d5791df8493f875daa817ee0e",
+    "parts": [
+      {
+        "before": "#import \"../Task.h\"\n",
+        "current": "#import \"../Task.h\"\n#include \"../../shared/TLinkTouchProfileNative.h\"\n"
+      },
+      {
+        "before": "    NSArray *args = request.arguments;\n",
+        "current": "    NSArray *args = request.arguments;\n    NSDictionary *touchProfile=nil;\n    if(TLinkTouchProfileTask(method)&&[args.lastObject isKindOfClass:[NSDictionary class]])touchProfile=args.lastObject[@\"__tlinkTouchProfileV1\"];\n"
+      },
+      {
+        "before": "    \n",
+        "current": "    \n    if(touchProfile)return [TLinkJSNativeResponse responseWithValue:TLinkExecuteProfiledTouch(TLinkTouchProfileTask(method),touchProfile,context)];\n"
+      }
+    ]
+  },
+  "core": {
+    "file": "pccontrol/jsruntime/TLinkJSRuntimeCore.mm",
+    "currentHash": "ca9180ce541cc1680eb34b48c5167c39a1c10e10e64690fd3b100550e72d3967",
+    "beforeHash": "4f1664f02b0c522801d0c620e0a7e613d81523474bb05a1cb5320a98fd3a514d",
+    "parts": [
+      {
+        "before": "#import \"../../shared/TLinkSmartWaitPrelude.h\"\n",
+        "current": "#import \"../../shared/TLinkSmartWaitPrelude.h\"\n#include \"../../shared/TLinkTouchProfilePrelude.h\"\n"
+      },
+      {
+        "before": "- (void)showDebugToast:(NSString *)message type:(int)type;\n",
+        "current": "- (void)showDebugToast:(NSString *)message type:(int)type;\n- (NSDictionary *)executeNativeRequest:(NSString *)method arguments:(NSArray *)arguments;\n"
+      },
+      {
+        "before": "              withSourceURL:[NSURL URLWithString:@\"tlinkauto://smart-wait-v1.js\"]];\n",
+        "current": "              withSourceURL:[NSURL URLWithString:@\"tlinkauto://smart-wait-v1.js\"]];\n    TLinkInstallTouchProfile(context,@\"root\",^NSDictionary *(NSString *method,NSArray *arguments){\n        id<TLinkJSRuntimeFacadePrivate> target=weakFacade;\n        return target?[target executeNativeRequest:method arguments:arguments]:@{@\"ok\":@(false),@\"error\":@\"runtime missing\"};\n    });\n"
+      }
+    ]
+  },
+  "runtime": {
+    "file": "pccontrol/TLinkautoJSRuntime.mm",
+    "currentHash": "90eebb6e5f113762b9f8c9002d58947a19ceebad9a7f2f9bcd69da69d42d6c2d",
+    "beforeHash": "903634216066022f79ff7bdebcb7117f84c575a0e2fae73429a1a5e242c8cc8f",
+    "parts": [
+      {
+        "before": "        return @{ @\"allowed\": @NO, @\"reason\": @\"missing_method\", @\"admin\": @YES };\n",
+        "current": "        return @{ @\"allowed\": @NO, @\"reason\": @\"missing_method\", @\"admin\": @YES };\n    }\n    // Helper batch adds only structured touch operations; RAW remains refused.\n    if([method isEqualToString:@\"batch\"]){\n        id commands=arguments.count?arguments[0]:nil;\n        BOOL valid=[commands isKindOfClass:[NSArray class]]&&[commands count]<=256;\n        if(valid)for(id command in commands){\n            if(![command isKindOfClass:[NSDictionary class]]){valid=NO;break;}\n            id type=command[@\"type\"];\n            if(![type isKindOfClass:[NSString class]]||![@[@\"tap\",@\"swipe\",@\"gesture\"] containsObject:[type lowercaseString]]){valid=NO;break;}\n        }\n        return valid?@{@\"allowed\":@YES,@\"reason\":@\"allowed\",@\"admin\":@NO}:@{@\"allowed\":@NO,@\"reason\":@\"method_not_allowlisted\",@\"admin\":@YES};\n"
+      }
+    ]
+  },
+  "helper": {
+    "file": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+    "currentHash": "631a897a730431fc398d0a23544f98fe5826010bd4fbd5d62d35e5da3dee77f9",
+    "beforeHash": "09806397347679e3d02544f26b0ad74eb0594a8d85844239d8a4728aba860935",
+    "parts": [
+      {
+        "before": "#include \"../shared/TLinkJSConsolePrelude.h\"\n",
+        "current": "#include \"../shared/TLinkJSConsolePrelude.h\"\n#include \"../shared/TLinkTouchProfilePrelude.h\"\n"
+      },
+      {
+        "before": "        };\n",
+        "current": "        };\n        device[@\"batch\"] = ^NSDictionary *(NSArray *commands) {\n            return [weakSelf executeNativeRPCMethod:@\"batch\" arguments:@[commands?:@[]] sessionId:sessionId];\n        };\n"
+      },
+      {
+        "before": "            if (!ctx.exception) {\n",
+        "current": "            if (!ctx.exception) {\n                TLinkInstallTouchProfile(ctx,@\"root\",^NSDictionary *(NSString *method,NSArray *arguments){\n                    return [weakSelf executeNativeRPCMethod:method arguments:arguments sessionId:sessionId];\n                });\n"
+      }
+    ]
+  },
+  "troll": {
+    "file": "stream-app/streamd/POCSocketServer.mm",
+    "currentHash": "642f770404b104da3ff0d0bee4d8b40710781dde56b42b74e1e5f772ec047e14",
+    "beforeHash": "e06a85e6118f05c0b16c7384bcff0cb8c62568d5dae2484b8b44acfe872ba0eb",
+    "parts": [
+      {
+        "before": "#import \"../../shared/TLinkSmartWaitPrelude.h\"\n",
+        "current": "#import \"../../shared/TLinkSmartWaitPrelude.h\"\n#include \"../../shared/TLinkTouchProfilePrelude.h\"\n#include \"../../shared/TLinkPersistenceJSON.h\"\n"
+      },
+      {
+        "before": "    context[@\"device\"] = device;\n",
+        "current": "    context[@\"device\"] = device;\n    TLinkInstallTouchProfile(context,@\"troll\",^NSDictionary *(NSString *method,NSArray *arguments){\n        int task=TLinkTouchProfileTask(method);id envelope=[arguments.lastObject isKindOfClass:[NSDictionary class]]?arguments.lastObject[@\"__tlinkTouchProfileV1\"]:nil;\n        if(!task||!envelope)return @{@\"ok\":@(false),@\"error\":@\"invalid_touch_profile_plan\"};\n        NSData *encoded=TLinkPersistenceJSONData(envelope,0,512*1024);\n        if(!encoded)return @{@\"ok\":@(false),@\"error\":@\"touch_profile_plan_too_large\"};\n        NSString *body=[@\"__touch_profile_v1:\" stringByAppendingString:[encoded base64EncodedStringWithOptions:0]];\n        TLinkScriptHelperStopScope profileOwner(weakSession,true);\n        return TLinkScriptTaskResult(weakSession,task,body);\n    });\n"
+      },
+      {
+        "before": "\n",
+        "current": "\n#include \"TouchProfileTask.inc\"\n"
+      },
+      {
+        "before": "    if (taskType >= 77 && taskType <= 81) {\n",
+        "current": "    if([body hasPrefix:@\"__touch_profile_v1:\"]) {\n        POCLogf(\"task-server: touch-profile task=%d payload_redacted=1\",taskType);\n    } else if (taskType >= 77 && taskType <= 81) {\n"
+      },
+      {
+        "before": "\n",
+        "current": "\n    if((taskType==62||taskType==63||taskType==64||taskType==65)&&[body hasPrefix:@\"__touch_profile_v1:\"])return TLinkHandleProfiledTouch(taskType,body);\n"
+      }
+    ]
+  }
+}

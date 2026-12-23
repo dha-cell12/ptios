@@ -3,8 +3,9 @@ import { fetchUnifiedDevices } from '../services/ios/IosBridgeApi';
 import { IosGridStreams } from '../services/ios/IosGridStreams';
 import { bridgeStore } from './BridgeStore';
 import type { UnifiedDevice } from '../services/deviceRegistry';
-import type { IosStreamProfile } from '../services/ios/IosStreamController';
-import type { IosControlMode } from '../services/ios/IosControlChannel';
+import type { IosStreamProfile } from '../services/ios/IosStreamTypes';
+
+type IosControlMode = 'persistent' | 'ephemeral';
 
 export type IosDeviceStoreState = {
   devices: UnifiedDevice[];

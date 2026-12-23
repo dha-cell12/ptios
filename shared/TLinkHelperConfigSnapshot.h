@@ -25,6 +25,16 @@ static const size_t TLinkHelperConfigMaxBytes=1024*1024;
 #include <fcntl.h>
 #include <unistd.h>
 #include <cerrno>
+#include <memory>
+#include "TLinkHelperConfigRead.h"
+using TLinkHelperConfigReadOwner=std::shared_ptr<TLinkJSFileReadStorage::Buffer>;
+static inline NSData *TLinkHelperConfigReadData(const TLinkHelperConfigReadOwner &owner){
+    if(!owner)return nil;
+    if(!owner->size())return [NSData data];
+    const auto held=owner;
+    return [[NSData alloc] initWithBytesNoCopy:const_cast<uint8_t *>(owner->data()) length:owner->size()
+        deallocator:^(void *bytes,NSUInteger length){(void)bytes;(void)length;(void)held->size();}];
+}
 static inline int TLinkHelperConfigOpen(const char *path){return ::open(path,O_RDONLY|O_CLOEXEC|O_NONBLOCK);}
 struct TLinkHelperConfigOps {
     int (*statPath)(const char *,struct stat *)=::stat;
@@ -32,6 +42,8 @@ struct TLinkHelperConfigOps {
     int (*statFile)(int,struct stat *)=::fstat;
     ssize_t (*readFile)(int,void *,size_t)=::read;
     int (*closeFile)(int)=::close;
+    TLinkPersistenceJSONStorage::Allocator allocator;
+    NSData *(*makeData)(const TLinkHelperConfigReadOwner &)=TLinkHelperConfigReadData;
 };
 static inline TLinkHelperConfigIdentity TLinkHelperConfigFileIdentity(const struct stat &s){
     TLinkHelperConfigIdentity out;out.device=uint64_t(s.st_dev);out.inode=uint64_t(s.st_ino);out.size=uint64_t(s.st_size);
@@ -50,7 +62,10 @@ class TLinkHelperConfigSnapshot {
         int fd_;int (*close_)(int);
     public:
         File(int fd,int (*closer)(int)):fd_(fd),close_(closer){}
-        ~File(){if(fd_>=0)close_(fd_);}
+        ~File() noexcept {
+            @try{try{if(fd_>=0){const int fd=fd_;fd_=-1;close_(fd);}}catch(...) {}}
+            @catch(__unused NSException *exception){}
+        }
         int close(){int fd=fd_;fd_=-1;return close_(fd);}
         File(const File &)=delete;File &operator=(const File &)=delete;
     };
@@ -83,18 +98,17 @@ class TLinkHelperConfigSnapshot {
         ++stats_.reloads;const int fd=ops_.openFile(path);if(fd<0)return failure(@"missing_or_empty_config");File file(fd,ops_.closeFile);
         struct stat opened;
         if(ops_.statFile(fd,&opened)!=0||!(identity==TLinkHelperConfigFileIdentity(opened)))return failure(@"config_changed_during_read");
-        NSMutableData *data=[NSMutableData data];uint8_t buffer[4096];unsigned interruptions=0;
-        while(true){
-            const size_t room=TLinkHelperConfigMaxBytes+1-data.length;
-            const ssize_t count=ops_.readFile(fd,buffer,room<sizeof(buffer)?room:sizeof(buffer));
-            if(count<0){if(errno==EINTR&&++interruptions<=32)continue;return failure(@"config_read_failed");}
-            if(!count)break;
-            if(size_t(count)>room||size_t(count)>sizeof(buffer))return failure(@"config_read_failed");
-            [data appendBytes:buffer length:size_t(count)];if(data.length>TLinkHelperConfigMaxBytes)return failure(@"config_size_limit");
-        }
+        auto owner=std::make_shared<TLinkJSFileReadStorage::Buffer>(TLinkHelperConfigMaxBytes+1,ops_.allocator);
+        const auto input=TLinkHelperConfigRead::Into(*owner,TLinkHelperConfigMaxBytes,
+            [this,fd](uint8_t *bytes,size_t count)->int64_t{return ops_.readFile(fd,bytes,count);});
+        if(input.error!=TLinkHelperConfigRead::Error::None)return failure(
+            input.error==TLinkHelperConfigRead::Error::Limit?@"config_size_limit":@"config_read_failed");
         struct stat after,current;
         if(ops_.statFile(fd,&after)!=0||ops_.statPath(path,&current)!=0||!(identity==TLinkHelperConfigFileIdentity(after))||!(identity==TLinkHelperConfigFileIdentity(current)))return failure(@"config_changed_during_read");
         if(file.close()!=0)return failure(@"config_read_failed");
+        if(!owner->seal(input.bytes)||!ops_.makeData)return failure(@"config_read_failed");
+        NSData *data=ops_.makeData(owner);
+        if(!data||data.length!=input.bytes)return failure(@"config_read_failed");
         snapshot_=decode(data);if(![snapshot_[@"configValid"] boolValue])++stats_.failures;
         memo_.publish(identity);return snapshot_;
     }

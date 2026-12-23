@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFile,writeFile,mkdtemp,rm} from 'node:fs/promises';
 import {helperReplayBefore} from './lib/helper-replay-owner-baseline.mjs';
+import {restoreHelperConfigDemand} from './lib/helper-config-demand-baseline.mjs';
 import {dirname,basename,join,resolve} from 'node:path';
 import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
@@ -15,7 +16,7 @@ assert.doesNotMatch(header,/requestId.UTF8String|method.UTF8String|dataWithBytes
 assert.match(runtime,/#include "\.\.\/shared\/TLinkHelperRPCReplay.h"/);
 assert.match(runtime,/TLinkHelperRPCReplay _helperNativeRPCReplay/);
 assert.match(runtime,/TLinkHelperRPCDispatch\(_helperNativeRPCReplay, nativeRequestId, method, arguments/);
-assert.match(runtime,/TLinkautoJSHelperRPCPolicy\(method, arguments, TLinkautoJSHelperConfigSnapshot\(\)\)/);
+assert.match(restoreHelperConfigDemand(runtime),/TLinkautoJSHelperRPCPolicy\(method, arguments, TLinkautoJSHelperConfigSnapshot\(\)\)/);
 assert.equal((runtime.match(/_helperNativeRPCReplay\.clear\(\)/g)||[]).length,2);
 assert.doesNotMatch(runtime,/helperNativeRPCCache|helperNativeRPCOrder|TLinkautoJSArgumentsFingerprint/);
 assert.match(header,/cache.begin\(idKey,methodKey,digest\)[\s\S]*result=execute\(\)[\s\S]*cache.finish/);

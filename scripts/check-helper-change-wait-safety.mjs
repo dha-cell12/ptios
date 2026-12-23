@@ -15,6 +15,8 @@ assert.match(server,/waitForChangeRequest:request deadline:deadline/);
 assert.match(server,/_statusChanges.stop\(\)/);
 for(const workflow of await Promise.all(['.github/workflows/build.yml','.github/workflows/stream-app.yml'].map(read)))assert.match(workflow,/node scripts\/check-helper-change-wait-safety\.mjs/);
 const begin=runtime.indexOf('// BEGIN helper runtime wait loop.'),end=runtime.indexOf('// END helper runtime wait loop.',begin);
+const fixture=await read('test/helper-runtime-wait-test.mm');
+assert.match(fixture,/TLinkautoJSHelperRPCPolicy\(NSString \*method,NSArray \*arguments,NSDictionary \*\(\^configProvider\)\(void\)\)/);
 assert.ok(begin>=0&&end>begin);const implementation=runtime.slice(begin,end);
 assert.match(implementation,/TLinkHelperRPCStatusError[\s\S]*TLinkHelperRPCDispatch[\s\S]*waitForChangeAfterSequence:sequence/);
 assert.match(implementation,/TLinkHelperRuntimeHintError/);

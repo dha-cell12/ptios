@@ -592,6 +592,8 @@ NSDictionary *TLinkExecuteNativeTouchBatch(const std::vector<TLinkNativeTouchReq
     @catch(__unused NSException *exception){return zx_typedTouchFailure(@"native_exception");}
 }
 // END typed touch task entry.
+#include "../shared/TLinkTouchProfileNative.h"
+#include "TouchProfileTask.inc"
 
 // BEGIN typed compatibility batch task entry.
 static NSDictionary *zx_nativeCompatibilityBatchExecute(NSArray<NSString *> *commands,TLinkTaskExecutionContext *context)

@@ -30,6 +30,7 @@ export function ShellTerminal({ serial }: Props) {
 
   useEffect(() => {
     if (!TerminalClass || !FitAddonClass || !terminalRef.current) return;
+    let active = true;
 
     const term = new TerminalClass({
       cursorBlink: true,
@@ -57,30 +58,45 @@ export function ShellTerminal({ serial }: Props) {
         return;
       }
       try {
-        const shell = await adb.subprocess.shell();
+        const shell = await adb.createSocket('shell:');
+        if (!active) {
+          await shell.close();
+          return;
+        }
         shellSocket.current = shell;
         setIsReady(true);
 
-        const writer = shell.stdin.getWriter();
+        const writer = shell.writable.getWriter();
+        const encoder = new TextEncoder();
         term.onData((data: string) => {
-          writer.write(data);
+          void writer.write(encoder.encode(data)).catch(() => {});
         });
 
         // Read output
-        for await (const data of shell.stdout) {
-          term.write(new Uint8Array(data));
+        try {
+          for await (const data of shell.readable) {
+            if (!active) break;
+            term.write(data);
+          }
+        } finally {
+          writer.releaseLock();
+          try { await shell.close(); } catch {}
+          if (shellSocket.current === shell) shellSocket.current = null;
         }
 
       } catch (e) {
-        term.writeln(`\r\n\x1b[31m[Error] ${e}\x1b[0m`);
+        if (active) term.writeln(`\r\n\x1b[31m[Error] ${e}\x1b[0m`);
       }
     };
 
     initShell();
 
     return () => {
+      active = false;
       resizeObserver.disconnect();
-      shellSocket.current?.kill?.();
+      const shell = shellSocket.current;
+      shellSocket.current = null;
+      if (shell) void Promise.resolve().then(() => shell.close()).catch(() => {});
       term.dispose();
       setIsReady(false);
     };

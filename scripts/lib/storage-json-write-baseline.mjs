@@ -1,4 +1,6 @@
 import {restoreProductionLog} from './production-log-baseline.mjs';
+import {restoreTouchProfileFile} from './touch-profile-baseline.mjs';
+import {restoreHelperConfigDemand} from './helper-config-demand-baseline.mjs';
 import {restoreConsoleRetention} from './console-retention-baseline.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -15,6 +17,7 @@ export function checkPreparedJSONText(source){
     assert.equal(source.replace(newWriter,oldWriter),before,'only invalid-target writer selection changes; no post-write retry');
 }
 export function restoreStorageJSONWrites(source,kind){
+    if(kind==='root')source=source.includes('@implementation TLinkInProcessNativeBridge')?restoreTouchProfileFile(source,'bridge'):restoreHelperConfigDemand(source);
     if(kind==='helper')source=restoreConsoleRetention(source,'helper');
     if(kind==='troll')source=restoreProductionLog(source);
     const spec=storageJSONWriteSpecs[kind];

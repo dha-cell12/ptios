@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { getAdbConnection } from '../../../stores/AdbConnectionRegistry';
+import { readAdbShellText } from '../../../services/adb/ShellText';
 
 type Props = {
   serial: string;
@@ -19,11 +20,7 @@ export function SystemInfo({ serial }: Props) {
     const fetchInfo = async () => {
       try {
         const [ipOut, archOut, versionOut, modelOut] = await Promise.all([
-          adb.createSocket('shell:ip route get 8.8.8.8').then(async s => {
-            const chunks = [];
-            for await (const c of s.readable) chunks.push(c);
-            return new TextDecoder().decode(Buffer.concat(chunks));
-          }).catch(() => ''),
+          readAdbShellText(adb, 'ip route get 8.8.8.8').catch(() => ''),
           adb.getProp('ro.product.cpu.abi').catch(() => 'arm64'),
           adb.getProp('ro.build.version.release').catch(() => 'Android OS'),
           adb.getProp('ro.product.model').catch(() => 'Device'),

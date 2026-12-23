@@ -1,5 +1,6 @@
 #import "TLinkInProcessNativeBridge.h"
 #import "../Task.h"
+#include "../../shared/TLinkTouchProfileNative.h"
 #import "../Screen.h"
 #import "../TLinkTaskContext.h"
 #import <UIKit/UIKit.h>
@@ -309,6 +310,8 @@ static NSDictionary *TLinkNativeFailure(NSString *code) {
                                     error:(NSError **)error {
     NSString *method = request.method;
     NSArray *args = request.arguments;
+    NSDictionary *touchProfile=nil;
+    if(TLinkTouchProfileTask(method)&&[args.lastObject isKindOfClass:[NSDictionary class]])touchProfile=args.lastObject[@"__tlinkTouchProfileV1"];
     BOOL cleanup = [method isEqualToString:TLinkJSNativeMethodReleaseFrame] ||
         [method isEqualToString:TLinkJSNativeMethodReleaseAllFrames] || [method isEqualToString:TLinkJSNativeMethodReleaseImage] ||
         ([method isEqualToString:TLinkJSNativeMethodHardwareKey] && args.count > 0 && [args[0] intValue] == 0);
@@ -329,6 +332,7 @@ static NSDictionary *TLinkNativeFailure(NSString *code) {
         return [TLinkJSNativeResponse responseWithValue:[self executeRawPayload:payload context:context]];
     }
     
+    if(touchProfile)return [TLinkJSNativeResponse responseWithValue:TLinkExecuteProfiledTouch(TLinkTouchProfileTask(method),touchProfile,context)];
     if ([method isEqualToString:TLinkJSNativeMethodGetScreenSize]) {
         CGFloat width = [Screen getScreenWidth];
         CGFloat height = [Screen getScreenHeight];

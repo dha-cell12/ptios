@@ -9,12 +9,20 @@
 #include <thread>
 #include <vector>
 #include <stdexcept>
+#include <algorithm>
+#include <map>
+#include <cstdlib>
+#include <cstring>
 static NSString *kTLinkautoJSHelperConfigPath;
 #include "HelperConfigRuntimeUnderTest.inc"
+#include "HelperConfigPolicyBefore.inc"
+#include "HelperConfigBefore.inc"
 #include "fixtures/helper-config-legacy-v1.inc"
 static std::mutex fdMutex;static std::set<int> liveFDs;
 static bool failStat=false,failOpen=false,failFstat=false,failRead=false,failClose=false;
 static int readThrows=0,interruptions=0;static size_t chunkBytes=4096;
+static unsigned closeThrows=0;static bool overRead=false;
+static std::vector<size_t> readRequests;
 static bool replaceOnRead=false,changeOnRead=false;
 static std::atomic<unsigned> opens{0},reads{0},closes{0};
 static NSData *replacement;
@@ -22,16 +30,24 @@ static int fixtureStat(const char *path,struct stat *value){if(failStat){errno=E
 static int fixtureOpen(const char *path){++opens;if(failOpen){errno=EACCES;return -1;}const int fd=TLinkHelperConfigOpen(path);if(fd>=0){std::lock_guard<std::mutex> guard(fdMutex);assert(liveFDs.insert(fd).second);}return fd;}
 static int fixtureFstat(int fd,struct stat *value){if(failFstat){errno=EIO;return -1;}return ::fstat(fd,value);}
 static ssize_t fixtureRead(int fd,void *bytes,size_t length){
+    readRequests.push_back(length);
     ++reads;if(readThrows==1)[NSException raise:@"FixtureConfig" format:@"read"];
     if(readThrows==2)throw std::runtime_error("read");
     if(interruptions>0){--interruptions;errno=EINTR;return -1;}
     if(failRead){errno=EIO;return -1;}
+    if(overRead)return (ssize_t)length+1;
     if(replaceOnRead||changeOnRead){bool atomic=replaceOnRead;replaceOnRead=false;changeOnRead=false;assert([replacement writeToFile:kTLinkautoJSHelperConfigPath atomically:atomic]);}
     return ::read(fd,bytes,length<chunkBytes?length:chunkBytes);
 }
-static int fixtureClose(int fd){++closes;{std::lock_guard<std::mutex> guard(fdMutex);assert(liveFDs.erase(fd)==1);}int rc=::close(fd);if(failClose){errno=EIO;return -1;}return rc;}
+static int fixtureClose(int fd){
+    ++closes;{std::lock_guard<std::mutex> guard(fdMutex);assert(liveFDs.erase(fd)==1);}
+    int rc=::close(fd);
+    if(closeThrows==1)[NSException raise:@"FixtureConfig" format:@"closed"];
+    if(closeThrows==2)throw std::runtime_error("closed");
+    if(failClose){errno=EIO;return -1;}return rc;
+}
 static TLinkHelperConfigOps ops(){TLinkHelperConfigOps io;io.statPath=fixtureStat;io.openFile=fixtureOpen;io.statFile=fixtureFstat;io.readFile=fixtureRead;io.closeFile=fixtureClose;return io;}
-static void resetFaults(){failStat=failOpen=failFstat=failRead=failClose=false;readThrows=interruptions=0;chunkBytes=4096;replaceOnRead=changeOnRead=false;}
+static void resetFaults(){failStat=failOpen=failFstat=failRead=failClose=false;readThrows=interruptions=0;closeThrows=0;overRead=false;chunkBytes=4096;replaceOnRead=changeOnRead=false;readRequests.clear();}
 static NSData *bytes(NSString *text){return [text dataUsingEncoding:NSUTF8StringEncoding];}
 static void writeConfig(NSData *data,bool atomic=true){assert([data writeToFile:kTLinkautoJSHelperConfigPath atomically:atomic]);}
 static NSData *flags(unsigned value){return bytes([NSString stringWithFormat:@"{\"javascript_helper_runtime_enabled\":%u,\"javascript_helper_runtime_default\":%u,\"javascript_helper_allow_admin_rpc\":%u}",value,value,value]);}
@@ -46,8 +62,8 @@ static void normalizerCases(){
             NSData *data=[NSJSONSerialization dataWithJSONObject:object options:0 error:nil];assert(data);writeConfig(data);
             NSDictionary *expected=legacyHelperConfigSnapshot(kTLinkautoJSHelperConfigPath),*actual=config.read();assert([actual isEqual:expected]);
             assert(![actual isKindOfClass:[NSMutableDictionary class]]);
-            NSDictionary *policy=TLinkautoJSHelperRPCPolicy(TLinkJSNativeMethodRunShell,@[],actual);assert([policy[@"allowed"] boolValue]==[actual[@"allowAdminRPC"] boolValue]);
-            assert([TLinkautoJSHelperRPCPolicy(TLinkJSNativeMethodTap,@[],actual)[@"allowed"] boolValue]);
+            NSDictionary *policy=TLinkautoJSHelperRPCPolicy(TLinkJSNativeMethodRunShell,@[],^NSDictionary *{return actual;});assert([policy[@"allowed"] boolValue]==[actual[@"allowAdminRPC"] boolValue]);
+            assert([TLinkautoJSHelperRPCPolicy(TLinkJSNativeMethodTap,@[],^NSDictionary *{return actual;})[@"allowed"] boolValue]);
         }
     }
     for(NSData *data in @[bytes(@"{}"),bytes(@"{\"enable_js_helper_execution\":true}"),bytes(@"[]"),bytes(@"invalid"),[NSData data]]){
@@ -93,8 +109,11 @@ static void boundsAndConcurrency(){
     for(unsigned t=0;t<8;++t)workers.emplace_back([&]{@autoreleasepool{for(unsigned n=0;n<1000;++n)assert([shared.read()[@"allowAdminRPC"] boolValue]);}});
     for(auto &thread:workers)thread.join();auto stats=shared.stats();assert(stats.checks==8000&&stats.parses==1&&stats.hits==7999);noFDs();
 }
+#include "helper-config-demand-runtime-fixture.inc"
 int main(int argc,char **argv){assert(argc==2);@autoreleasepool{
     kTLinkautoJSHelperConfigPath=[[NSString stringWithUTF8String:argv[1]] stringByAppendingPathComponent:@"config.json"];
-    normalizerCases();cacheCases();faultCases();boundsAndConcurrency();assert(opens.load()>=closes.load());noFDs();
+    normalizerCases();cacheCases();faultCases();boundsAndConcurrency();
+    demandPolicyCases();directConfigParityCases();directConfigOwnershipCases();
+    assert(opens.load()>=closes.load());noFDs();
     puts("Helper config Foundation passed: frozen normalization/policy, 10k cache hits without open/read/parse, identity/ctime/replacement invalidation, immutable readers, read/race/exception recovery, bounded files and 8k concurrent reads with zero live fixture FDs.");
 }return 0;}

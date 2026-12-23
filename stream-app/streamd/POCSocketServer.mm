@@ -18,6 +18,8 @@
 #import "../../shared/TLinkAdaptiveStreaming.h"
 #import "../../shared/TLinkLicenseVerifier.h"
 #import "../../shared/TLinkSmartWaitPrelude.h"
+#include "../../shared/TLinkTouchProfilePrelude.h"
+#include "../../shared/TLinkPersistenceJSON.h"
 #import "../../shared/TLinkRunHistory.h"
 #import "../../shared/TLinkAutoLaunchConfig.h"
 #import "../../shared/TLinkVPNDiagnostics.h"
@@ -2382,6 +2384,15 @@ static void TLinkConfigureScriptContext(JSContext *context, TLinkScriptSession *
     };
     context[@"vpnconf"] = vpnconf;
     context[@"device"] = device;
+    TLinkInstallTouchProfile(context,@"troll",^NSDictionary *(NSString *method,NSArray *arguments){
+        int task=TLinkTouchProfileTask(method);id envelope=[arguments.lastObject isKindOfClass:[NSDictionary class]]?arguments.lastObject[@"__tlinkTouchProfileV1"]:nil;
+        if(!task||!envelope)return @{@"ok":@(false),@"error":@"invalid_touch_profile_plan"};
+        NSData *encoded=TLinkPersistenceJSONData(envelope,0,512*1024);
+        if(!encoded)return @{@"ok":@(false),@"error":@"touch_profile_plan_too_large"};
+        NSString *body=[@"__touch_profile_v1:" stringByAppendingString:[encoded base64EncodedStringWithOptions:0]];
+        TLinkScriptHelperStopScope profileOwner(weakSession,true);
+        return TLinkScriptTaskResult(weakSession,task,body);
+    });
     [context evaluateScript:TLinkSmartWaitPreludeSource()
               withSourceURL:[NSURL URLWithString:@"tlinkauto://smart-wait-v1.js"]];
 }
@@ -10365,12 +10376,15 @@ static NSData *TLinkHandleLicenseStatus(BOOL invalidate, NSString *body)
     return TLinkSuccess([json base64EncodedStringWithOptions:0] ?: @"");
 }
 
+#include "TouchProfileTask.inc"
 static NSData *TLinkHandleTaskLine(const char *line)
 {
     if (!line) return TLinkError(@"empty request");
     int taskType = POCTaskTypeFromBuffer(line);
     NSString *body = TLinkBodyFromLine(line);
-    if (taskType >= 77 && taskType <= 81) {
+    if([body hasPrefix:@"__touch_profile_v1:"]) {
+        POCLogf("task-server: touch-profile task=%d payload_redacted=1",taskType);
+    } else if (taskType >= 77 && taskType <= 81) {
         POCLogf("task-server: ui-tree task=%d payload_redacted=1", taskType);
     } else {
         POCLogf("task-server: line='%s' task=%d", line, taskType);
@@ -10392,6 +10406,7 @@ static NSData *TLinkHandleTaskLine(const char *line)
         }
     }
 
+    if((taskType==62||taskType==63||taskType==64||taskType==65)&&[body hasPrefix:@"__touch_profile_v1:"])return TLinkHandleProfiledTouch(taskType,body);
     if (taskType == 11) {
         return TLinkHandleOpenApplication(body);
     }

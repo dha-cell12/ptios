@@ -666,7 +666,7 @@ export class TLinkautoDeviceSdk {
     return [0, 0, size.width, size.height];
   }
 
-  private async getNativeScale() {
+  private async getNativeScale(): Promise<number> {
     if (this.coordinateScale && this.coordinateScale > 0) return this.coordinateScale;
     const frame = await this.captureFrame({ gray: true, bgra: false, ttlMs: 1000 });
     try {
@@ -677,7 +677,7 @@ export class TLinkautoDeviceSdk {
     }
   }
 
-  private async getNativeScaleForSize(nativeWidth?: number, nativeHeight?: number, allowFallbackFrame = true) {
+  private async getNativeScaleForSize(nativeWidth?: number, nativeHeight?: number, allowFallbackFrame = true): Promise<number> {
     const size = await this.getScreenSize();
     if (!size || !nativeWidth || !nativeHeight) {
       if (allowFallbackFrame) return this.getNativeScale();

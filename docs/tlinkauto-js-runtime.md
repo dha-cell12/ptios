@@ -1,5 +1,9 @@
 # TLinkauto JavaScriptCore Runtime
 
+## Touch profiles
+
+Touch APIs default to exact execution. Opt in per script with `device.setTouchProfile("natural-light")` for bounded coordinate offsets, eased swipes and small default-duration jitter. `device.setTouchProfile("exact")` restores exact calls; per-action `{touchProfile: "exact"}` bypasses the profile. See [Touch profile v1](touch-profile-v1.md) for options, frontend timing units, batch fallback, seeds and diagnostics.
+
 ## Runtime selection policy
 
 JavaScriptCore scripts run in-process by default.

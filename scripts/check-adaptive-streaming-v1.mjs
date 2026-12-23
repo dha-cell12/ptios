@@ -13,14 +13,14 @@ assert.equal(fixture.limits.clientReconnectAttempts, 6);
 assert.equal(fixture.limits.feedbackMinimumIntervalMs, 750);
 
 const [header, core, rootH264, trollH264, rootServer, trollServer, rootTask,
-  rootPolicy, trollPolicy, worker, grid, controller, ide, doc, deviceTest,
+  rootPolicy, trollPolicy, worker, grid, ide, doc, deviceTest,
   streamService, rootMakefile, daemonMakefile, trollMakefile, rootWorkflow, trollWorkflow] = await Promise.all([
   read("shared/TLinkAdaptiveStreaming.h"), read("shared/TLinkAdaptiveStreaming.mm"),
   read("pccontrol/H264Stream.xm"), read("stream-app/streamd/H264Stream.mm"),
   read("tlinkauto-binary/SocketServer.mm"), read("stream-app/streamd/POCSocketServer.mm"),
   read("pccontrol/Task.xm"), read("license-rootfull-policy.json"), read("license-task-policy.json"),
   read("webtango/src/IosH264Worker.ts"), read("webtango/src/services/ios/IosGridStreams.ts"),
-  read("webtango/src/services/ios/IosStreamController.ts"), read("webtango/src/ide/IdeScreenPanel.tsx"),
+  read("webtango/src/ide/IdeScreenPanel.tsx"),
   read("docs/adaptive-streaming-self-healing-v1.md"), read("scripts/Test-TLinkAdaptiveStreamingV1.ps1"),
   read("webtango/src/services/ios/IosStreamService.ts"),
   read("pccontrol/Makefile"), read("tlinkauto-binary/Makefile"), read("stream-app/streamd/Makefile"),
@@ -58,7 +58,7 @@ assert.match(worker, /MAX_RECONNECT_ATTEMPTS = 6/);
 assert.match(worker, /performance\.now\(\) - lastFrameAt < 3000/);
 assert.match(worker, /94\$\{payload\}/);
 assert.match(worker, /scheduleReconnect\('decoder_error'\)/);
-for (const client of [grid, controller, ide]) {
+for (const client of [grid, ide]) {
   assert.match(client, /feedbackUrl/);
   assert.match(client, /port: 7004/);
 }

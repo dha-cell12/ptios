@@ -111,34 +111,3 @@ export function setAdbDeviceProperties(serial: string, properties: Record<string
 export function getAdbDevice(serial: string): AdbDeviceRecord | undefined {
   return adbDeviceStore.getState().devices[serial];
 }
-
-// Slice C: legacy connect/disconnect flow in main.ts pushes here directly
-// instead of relying on AdbDeviceManager polling (legacy owns the
-// AdbServerClient lifecycle and the connectedDevices Map for now).
-export function upsertLegacyDevice(record: AdbDeviceRecord) {
-  const state = adbDeviceStore.getState();
-  const devices = { ...state.devices, [record.serial]: record };
-  const order = state.order.includes(record.serial)
-    ? state.order
-    : [...state.order, record.serial];
-  adbDeviceStore.setState({
-    devices,
-    order,
-    lastRefreshAt: performance.now(),
-  });
-}
-
-export function removeLegacyDevice(serial: string) {
-  const state = adbDeviceStore.getState();
-  if (!(serial in state.devices)) return;
-  const devices = { ...state.devices };
-  delete devices[serial];
-  const order = state.order.filter((s) => s !== serial);
-  adbDeviceStore.setState({
-    devices,
-    order,
-    selectedSerial: state.selectedSerial === serial ? undefined : state.selectedSerial,
-    modalSerial: state.modalSerial === serial ? undefined : state.modalSerial,
-    lastRefreshAt: performance.now(),
-  });
-}

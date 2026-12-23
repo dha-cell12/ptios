@@ -1,0 +1,48 @@
+{
+  "runtime": {
+    "file": "pccontrol/TLinkautoJSRuntime.mm",
+    "beforeHash": "387da3f5f52a03a0cdeb00854895eb2bb35cb95231e1a685f38160b452341e01",
+    "currentHash": "903634216066022f79ff7bdebcb7117f84c575a0e2fae73429a1a5e242c8cc8f",
+    "parts": [
+      {
+        "before": "static NSDictionary *TLinkautoJSHelperRPCPolicy(NSString *method, NSArray *arguments, NSDictionary *config)\n",
+        "current": "static NSDictionary *TLinkautoJSHelperRPCPolicy(NSString *method, NSArray *arguments, NSDictionary *(^configProvider)(void))\n"
+      },
+      {
+        "before": "    BOOL allowAdmin = [config[@\"allowAdminRPC\"] boolValue];\n",
+        "current": "    // Ordinary methods never consume this flag. Keep fresh config admission for\n    // every new admin request, after the unchanged method/argument classification.\n    BOOL allowAdmin = admin && configProvider ? [configProvider()[@\"allowAdminRPC\"] boolValue] : NO;\n"
+      },
+      {
+        "before": "                    NSDictionary *policy = TLinkautoJSHelperRPCPolicy(method, arguments, TLinkautoJSHelperConfigSnapshot());\n",
+        "current": "                    NSDictionary *policy = TLinkautoJSHelperRPCPolicy(method, arguments, ^NSDictionary *{ return TLinkautoJSHelperConfigSnapshot(); });\n"
+      }
+    ]
+  },
+  "config": {
+    "file": "shared/TLinkHelperConfigSnapshot.h",
+    "beforeHash": "28300bef50a3fcc1b01bec8b65fc8a258f4f4cce2b06613c2557f35ece0b69c2",
+    "currentHash": "a948565e63b101d3c255917aa28a378307da3d26bde61631cfb1d8e614fc9c8d",
+    "parts": [
+      {
+        "before": "#include <cerrno>\n",
+        "current": "#include <cerrno>\n#include <memory>\n#include \"TLinkHelperConfigRead.h\"\nusing TLinkHelperConfigReadOwner=std::shared_ptr<TLinkJSFileReadStorage::Buffer>;\nstatic inline NSData *TLinkHelperConfigReadData(const TLinkHelperConfigReadOwner &owner){\n    if(!owner)return nil;\n    if(!owner->size())return [NSData data];\n    const auto held=owner;\n    return [[NSData alloc] initWithBytesNoCopy:const_cast<uint8_t *>(owner->data()) length:owner->size()\n        deallocator:^(void *bytes,NSUInteger length){(void)bytes;(void)length;(void)held->size();}];\n}\n"
+      },
+      {
+        "before": "    int (*closeFile)(int)=::close;\n",
+        "current": "    int (*closeFile)(int)=::close;\n    TLinkPersistenceJSONStorage::Allocator allocator;\n    NSData *(*makeData)(const TLinkHelperConfigReadOwner &)=TLinkHelperConfigReadData;\n"
+      },
+      {
+        "before": "        ~File(){if(fd_>=0)close_(fd_);}\n",
+        "current": "        ~File() noexcept {\n            @try{try{if(fd_>=0){const int fd=fd_;fd_=-1;close_(fd);}}catch(...) {}}\n            @catch(__unused NSException *exception){}\n        }\n"
+      },
+      {
+        "before": "        NSMutableData *data=[NSMutableData data];uint8_t buffer[4096];unsigned interruptions=0;\n        while(true){\n            const size_t room=TLinkHelperConfigMaxBytes+1-data.length;\n            const ssize_t count=ops_.readFile(fd,buffer,room<sizeof(buffer)?room:sizeof(buffer));\n            if(count<0){if(errno==EINTR&&++interruptions<=32)continue;return failure(@\"config_read_failed\");}\n            if(!count)break;\n            if(size_t(count)>room||size_t(count)>sizeof(buffer))return failure(@\"config_read_failed\");\n            [data appendBytes:buffer length:size_t(count)];if(data.length>TLinkHelperConfigMaxBytes)return failure(@\"config_size_limit\");\n        }\n",
+        "current": "        auto owner=std::make_shared<TLinkJSFileReadStorage::Buffer>(TLinkHelperConfigMaxBytes+1,ops_.allocator);\n        const auto input=TLinkHelperConfigRead::Into(*owner,TLinkHelperConfigMaxBytes,\n            [this,fd](uint8_t *bytes,size_t count)->int64_t{return ops_.readFile(fd,bytes,count);});\n        if(input.error!=TLinkHelperConfigRead::Error::None)return failure(\n            input.error==TLinkHelperConfigRead::Error::Limit?@\"config_size_limit\":@\"config_read_failed\");\n"
+      },
+      {
+        "before": "        if(file.close()!=0)return failure(@\"config_read_failed\");\n",
+        "current": "        if(file.close()!=0)return failure(@\"config_read_failed\");\n        if(!owner->seal(input.bytes)||!ops_.makeData)return failure(@\"config_read_failed\");\n        NSData *data=ops_.makeData(owner);\n        if(!data||data.length!=input.bytes)return failure(@\"config_read_failed\");\n"
+      }
+    ]
+  }
+}

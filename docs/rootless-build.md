@@ -61,3 +61,7 @@ CI macOS bổ sung đánh giá Makefile cho cả sáu runtime/mode và bốn nh�
 CI dừng tại `complete C03aq pccontrol/Makefile` vì bước thêm cờ rootless chưa được khôi phục trước khi đối chiếu baseline persistence/indicator cũ. `rootless-makefile-baseline.mjs` kiểm tra hash đầy đủ của sáu Makefile hiện tại, gỡ đúng dòng mặc định/cờ rootless với số lượng đã chốt rồi đối chiếu hash đầy đủ của bản trước (`b3ee3280`). Sau đó các gate C03aq, indicator, Event và History tiếp tục chạy với hash lịch sử nguyên vẹn. Makefile production và các biến thể build không đổi.
 
 Kiểm tra rootless bổ sung 24 trường hợp từ chối sửa ngoài phạm vi, thiếu/thừa cờ và thay license default. Toàn bộ 91 runner local đã pass trên Windows (37 source/build, 54 safety portable subsets), gồm indicator gây lỗi, Event, History và rootless artifact fixtures. Chuỗi persistence cũng từ chối sửa nguồn ngoài phạm vi; kiểm tra cú pháp JavaScript và whitespace đều pass. Compile/sign/package iOS thật vẫn cần CI.
+
+### Toast trên iOS 16.5 — 25/11/2026
+
+Presenter root dùng scene phù hợp khi có, root view controller, bounds/safe area theo point và timer sau khi tạo window trên main; không phụ thuộc kích thước pixel cache. Thay đổi dùng chung rootfull/rootless/roothide; TrollStore có UI service riêng. Sau khi cài bản sửa cần respring rồi thử demo JS. Nếu vẫn không thấy, lấy giá trị trả về của `device.toast` và syslog chứa `com.tlinkauto.toast`. Chi tiết và giới hạn kiểm chứng: [FIX-ROOTLESS-IOS16-TOAST.md](performance-audit/FIX-ROOTLESS-IOS16-TOAST.md).

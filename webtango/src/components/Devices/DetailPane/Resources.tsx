@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { getAdbConnection } from '../../../stores/AdbConnectionRegistry';
+import { readAdbShellText } from '../../../services/adb/ShellText';
 
 type Props = {
   serial: string;
@@ -18,16 +19,8 @@ export function Resources({ serial }: Props) {
     const fetchRes = async () => {
       try {
         const [batOut, dfOut] = await Promise.all([
-          adb.createSocket('shell:dumpsys battery').then(async s => {
-            const chunks = [];
-            for await (const c of s.readable) chunks.push(c);
-            return new TextDecoder().decode(Buffer.concat(chunks));
-          }).catch(() => ''),
-          adb.createSocket('shell:df /data').then(async s => {
-            const chunks = [];
-            for await (const c of s.readable) chunks.push(c);
-            return new TextDecoder().decode(Buffer.concat(chunks));
-          }).catch(() => '')
+          readAdbShellText(adb, 'dumpsys battery').catch(() => ''),
+          readAdbShellText(adb, 'df /data').catch(() => '')
         ]);
 
         if (!active) return;

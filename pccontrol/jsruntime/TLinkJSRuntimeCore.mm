@@ -1,6 +1,7 @@
 #import "TLinkJSRuntimeCore.h"
 #import "TLinkautoDeviceBridge.h"
 #import "../../shared/TLinkSmartWaitPrelude.h"
+#include "../../shared/TLinkTouchProfilePrelude.h"
 #import <os/lock.h>
 #include <atomic>
 #include <dlfcn.h>
@@ -23,6 +24,7 @@ typedef void (*TLinkautoJSClearExecutionTimeLimitFn)(JSContextGroupRef group);
 - (void)releaseOwnedHandles;
 - (void)recordLastScriptError:(NSString *)message;
 - (void)showDebugToast:(NSString *)message type:(int)type;
+- (NSDictionary *)executeNativeRequest:(NSString *)method arguments:(NSArray *)arguments;
 @end
 
 
@@ -768,6 +770,10 @@ struct TLinkConsoleLogEntry {
     [context evaluateScript:helperPrelude withSourceURL:[NSURL URLWithString:@"tlinkauto://helper-prelude.js"]];
     [context evaluateScript:TLinkSmartWaitPreludeSource()
               withSourceURL:[NSURL URLWithString:@"tlinkauto://smart-wait-v1.js"]];
+    TLinkInstallTouchProfile(context,@"root",^NSDictionary *(NSString *method,NSArray *arguments){
+        id<TLinkJSRuntimeFacadePrivate> target=weakFacade;
+        return target?[target executeNativeRequest:method arguments:arguments]:@{@"ok":@(false),@"error":@"runtime missing"};
+    });
     NSURL *sourceURL = [NSURL fileURLWithPath:scriptPath ?: @"script.js"];
     [context evaluateScript:script withSourceURL:sourceURL];
     BOOL success = !context.exception && ![self isAborted];

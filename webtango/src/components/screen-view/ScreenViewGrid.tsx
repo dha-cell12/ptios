@@ -8,6 +8,7 @@ import { modalActions } from '../../stores/ModalStore';
 import { useCanvasBinding } from '../../hooks/useCanvasBinding';
 import { useDeviceControl } from '../../hooks/useDeviceControl';
 import type { UnifiedDevice } from '../../services/deviceRegistry';
+import { deviceLabel } from '../../services/deviceRegistry';
 import type { AdbDeviceRecord } from '../../services/adb/AdbDeviceManager';
 
 // Multi-device grid. Android cells share CanvasDrawRegistry with the detail
@@ -187,7 +188,7 @@ function IosGridCard({ device, width }: { device: UnifiedDevice; width: number }
           {/* Canvas is injected here by useEffect */}
         </div>
       </div>
-      <div className="device-label">{device.name || device.id}</div>
+      <div className="device-label">{deviceLabel(device)}</div>
     </div>
   );
 }

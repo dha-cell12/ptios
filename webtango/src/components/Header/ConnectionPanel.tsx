@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { useStore } from '../../stores/useStore';
 import { bridgeStore, setBridgeUrl, markConnecting, markConnected, markDisconnected, markError, bridge } from '../../stores/BridgeStore';
 import { startAdbPolling, stopAdbPolling, adbDeviceManager } from '../../stores/AdbDeviceStore';
@@ -7,20 +7,11 @@ export function ConnectionPanel() {
   const url = useStore(bridgeStore, (s) => s.url);
   const status = useStore(bridgeStore, (s) => s.status);
   const lastError = useStore(bridgeStore, (s) => s.lastError);
-  const inputRef = useRef<HTMLInputElement>(null);
 
   const connected = status === 'connected';
   const connecting = status === 'connecting';
   const dotClass = connected ? 'online' : connecting ? 'connecting' : 'offline';
   const dotTitle = connected ? 'Online' : connecting ? 'Connecting…' : lastError || 'Offline';
-
-  // Keep the legacy endpoint input (still in the DOM until Slice H removes it)
-  // and this React input in sync so legacy code paths reading
-  // `endpointInput.value` keep working during the migration.
-  useEffect(() => {
-    const legacy = document.getElementById('endpoint') as HTMLInputElement | null;
-    if (legacy && legacy.value !== url) legacy.value = url;
-  }, [url]);
 
   useEffect(() => {
     // Listen for manager errors to mark the bridge as error
@@ -54,7 +45,6 @@ export function ConnectionPanel() {
         title={dotTitle}
       />
       <input
-        ref={inputRef}
         type="text"
         value={url}
         onChange={(e) => setBridgeUrl(e.target.value)}

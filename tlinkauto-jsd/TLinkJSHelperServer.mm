@@ -39,6 +39,7 @@ static const NSUInteger kTLinkJSHelperMaxOpenFiles = 32;
 static const double kTLinkJSHelperWatchdogInterval = 0.1;
 #include "../shared/TLinkHelperConsoleAsync.inc"
 #include "../shared/TLinkJSConsolePrelude.h"
+#include "../shared/TLinkTouchProfilePrelude.h"
 
 typedef bool (*TLinkJSHelperShouldTerminateCallback)(JSContextRef ctx, void *opaque);
 typedef void (*TLinkJSHelperSetExecutionTimeLimitFn)(JSContextGroupRef group, double limit, TLinkJSHelperShouldTerminateCallback callback, void *opaque);
@@ -899,6 +900,9 @@ static int TLinkJSHelperTouchIndicatorAction(NSString *action) {
         device[@"tap"] = ^NSDictionary *(double x, double y) {
             return [weakSelf executeNativeRPCMethod:@"tap" arguments:@[@(x), @(y)] sessionId:sessionId];
         };
+        device[@"batch"] = ^NSDictionary *(NSArray *commands) {
+            return [weakSelf executeNativeRPCMethod:@"batch" arguments:@[commands?:@[]] sessionId:sessionId];
+        };
         device[@"swipe"] = ^NSDictionary *(double x1, double y1, double x2, double y2, double duration) {
             return [weakSelf executeNativeRPCMethod:@"swipe" arguments:@[@(x1), @(y1), @(x2), @(y2), @(duration)] sessionId:sessionId];
         };
@@ -1021,6 +1025,9 @@ static int TLinkJSHelperTouchIndicatorAction(NSString *action) {
                 [ctx evaluateScript:modulePrelude withSourceURL:[NSURL URLWithString:@"tlinkauto-helper://module-prelude.js"]];
             }
             if (!ctx.exception) {
+                TLinkInstallTouchProfile(ctx,@"root",^NSDictionary *(NSString *method,NSArray *arguments){
+                    return [weakSelf executeNativeRPCMethod:method arguments:arguments sessionId:sessionId];
+                });
                 NSLog(@"tlinkauto-jsd: evaluate main script session=%@", sessionId);
                 [ctx evaluateScript:script withSourceURL:[NSURL fileURLWithPath:scriptPath]];
             }

@@ -3,7 +3,8 @@ import { useStore } from '../../stores/useStore';
 import { modalStore, modalActions } from '../../stores/ModalStore';
 import { bridgeStore } from '../../stores/BridgeStore';
 import { iosDeviceStore } from '../../stores/IosDeviceStore';
-import { IosStreamService, IosStreamProfile } from '../../services/ios/IosStreamService';
+import { IosStreamService } from '../../services/ios/IosStreamService';
+import { IOS_STREAM_PROFILES, type IosStreamProfile } from '../../services/ios/IosStreamTypes';
 import { IosControlService } from '../../services/ios/IosControlService';
 
 import { deriveBridgeBases } from '../../services/bridgeBase';
@@ -85,7 +86,7 @@ export function IosStreamModal() {
         <div className="modal-header" ref={headerRef}>
           <h2>{device.display_name || device.id}</h2>
           <div className="ios-mode-toggle">
-            {(['fast', 'rtc', 'worker', 'eco'] as IosStreamProfile[]).map((p) => (
+            {IOS_STREAM_PROFILES.map((p) => (
               <button
                 key={p}
                 className={`ios-mode-btn ${effectiveProfile === p ? 'active' : ''}`}

@@ -1,14 +1,6 @@
-import * as mpegts from 'mpegts.js';
+import mpegts from 'mpegts.js';
 import { TLinkautoWsClient } from '../../TLinkautoWsClient';
-
-export type IosStreamProfile = 'fast' | 'rtc' | 'worker' | 'eco';
-
-export type IosStreamUI = {
-  canvas: HTMLCanvasElement;
-  workerCanvas: HTMLCanvasElement;
-  video: HTMLVideoElement;
-  latencyOverlay: HTMLElement;
-};
+import type { IosStreamProfile, IosStreamUI } from './IosStreamTypes';
 
 export class IosStreamService {
   private runId = 0;
@@ -22,7 +14,7 @@ export class IosStreamService {
   private rtcPeer?: RTCPeerConnection;
   private rtcStatsTimer?: number;
 
-  private mpegPlayer?: mpegts.Player;
+  private mpegPlayer?: ReturnType<typeof mpegts.createPlayer>;
   private feedbackClient?: TLinkautoWsClient;
   private reconnectTimer?: number;
   private reconnectAttempts = 0;
@@ -227,7 +219,7 @@ export class IosStreamService {
         this.h264Decoder = decoder;
       };
 
-      let pending = new Uint8Array(0);
+      let pending: Uint8Array = new Uint8Array(0);
       let firstSourceTimestampUs: number | undefined;
       let lastTimestamp = 0;
 
@@ -464,6 +456,6 @@ export class IosStreamService {
     
     this.mpegPlayer.attachMediaElement(this.ui.video);
     this.mpegPlayer.load();
-    this.mpegPlayer.play().catch(() => {});
+    void Promise.resolve(this.mpegPlayer.play()).catch(() => {});
   }
 }

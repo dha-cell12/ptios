@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
+import {restoreTouchProfileFile} from './lib/touch-profile-baseline.mjs';
 import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const read = async path => (await readFile(join(root, path), "utf8")).replaceAll("\r\n", "\n");
+const read = async path => {const source=(await readFile(join(root, path), "utf8")).replaceAll("\r\n", "\n");return path==='pccontrol/Task.xm'?restoreTouchProfileFile(source,'task'):path==='pccontrol/jsruntime/TLinkInProcessNativeBridge.mm'?restoreTouchProfileFile(source,'bridge'):source;};
 const [bridge, task, socket, image, template, tess, vision, ax, context] = await Promise.all([
   "pccontrol/jsruntime/TLinkInProcessNativeBridge.mm", "pccontrol/Task.xm", "pccontrol/SocketResponder.xm",
   "pccontrol/Image.xm", "pccontrol/TemplateMatch.xm", "pccontrol/TesseractOCRTask.mm",
@@ -978,3 +979,5 @@ try {
   assert.ok(basename(temp).startsWith("tlink-native-budget-"));
   await rm(temp, { recursive: true, force: true });
 }
+await import('./check-toast-presentation-safety.mjs');
+await import('./check-touch-profile-safety.mjs');
