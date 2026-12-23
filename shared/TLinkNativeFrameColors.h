@@ -2,6 +2,7 @@
 #define TLINK_NATIVE_FRAME_COLORS_H
 #include "TLinkNativeFramePick.h"
 #include "TLinkModernImagePolicy.h"
+#include "TLinkNativeColorTable.h"
 struct TLinkNativeFrameColorsRequest {
     TLinkNativeFramePickRequest frame;
     std::vector<TLinkColorPoint> points;
@@ -10,15 +11,7 @@ struct TLinkNativeFrameColorsRequest {
     double tolerance=0;
     bool tableValid=true,toleranceValid=true;
     void append(double x,double y,int red,int green,int blue) {
-        char xs[384],ys[384];TLinkColorPoint point={0,0,red,green,blue};
-        const bool xf=TLinkNativeDecimal(xs,sizeof(xs),0,x),yf=TLinkNativeDecimal(ys,sizeof(ys),0,y);
-        const bool xv=xf&&TLinkColorInt(xs,point.dx),yv=yf&&TLinkColorInt(ys,point.dy);
-        tableValid=tableValid&&xv&&yv&&TLinkColorRGB(red)&&TLinkColorRGB(green)&&TLinkColorRGB(blue);
-        const size_t extra=(xf?std::strlen(xs):0)+(yf?std::strlen(ys):0)+8+
-            TLinkFramePickIntegerBytes(red)+TLinkFramePickIntegerBytes(green)+TLinkFramePickIntegerBytes(blue)+(pointCount?1:0);
-        tableUnits=tableUnits>32768||extra>32768-tableUnits?32769:tableUnits+extra;
-        if(points.size()<512)points.push_back(point);
-        if(pointCount<513)++pointCount;
+        TLinkNativeAppendColorPoint<32768>(points,pointCount,tableUnits,tableValid,x,y,red,green,blue);
     }
 };
 inline bool TLinkFrameColorsParameters(const TLinkNativeFrameColorsRequest &r){

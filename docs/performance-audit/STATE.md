@@ -5,6 +5,11 @@ Checkpoint: **S011**
 Last completed scope: license verifier generation/cache control plane + signed rootfull authority + StreamControl license refresh/background lifecycle.
 All intentionally in-scope rows in `COVERAGE.md` are now first-pass DONE; vendor/decompiled/reference trees remain explicitly excluded unless a measured live path requires them.
 
+## Legacy consolidation: native point tables — 2026-12-24
+
+- Continue from user-committed `517d4da6`. Share bounded vector/count/byte publication across live color, frame colors and frame pick-many; share RGB/coordinate preparation between color requests. Keep each table cap, complete late color validation, pick-many dual-saturation early return, request layouts and gate/wire contracts. Preserve validity/byte/vector/count update order across allocation failure.
+- All 91 Windows runners pass in one complete run. Ordinary and optimized MSVC pass 1000 frozen request sequences, per-point prefixes/metadata, 512/513 and byte-cap boundaries, nonfinite/extreme inputs, SIZE_MAX and denied allocator/recovery cases with zero live test blocks. Eight-file macro/assert, JS syntax and push/PR filters pass; source/new fixture/preceding encoder dependencies are covered. Apple/Foundation/sanitizer/device qualification remains pending. Details: `../native-point-table-consolidation.md`.
+
 ## Legacy consolidation: native numeric codecs — 2026-12-24
 
 - Continue from user-committed `e5101c36` on the same branch. Share explicit-locale decimal parsing/round-trips and signed integer lengths across typed touch/frame/color/image/OCR headers. Remove three RGB counting formats per live-color point and request-size-only integer formats; retain precision, narrow/wide, signed-zero/nonfinite, ingress/saturation and frontend-specific policies. Production locale/authority/timing/preset behavior stays with its existing adapters.

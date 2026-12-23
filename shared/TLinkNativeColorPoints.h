@@ -1,7 +1,6 @@
 #ifndef TLINK_NATIVE_COLOR_POINTS_H
 #define TLINK_NATIVE_COLOR_POINTS_H
-#include "TLinkNativeNumber.h"
-#include "TLinkColorPolicy.h"
+#include "TLinkNativeColorTable.h"
 struct TLinkNativeColorPointsRequest {
     std::vector<TLinkColorPoint> points;
     size_t pointCount=0,tableUnits=0,toleranceUnits=6;
@@ -9,15 +8,7 @@ struct TLinkNativeColorPointsRequest {
     double tolerance=0;
     bool tableValid=true,toleranceValid=true;
     void append(double x,double y,int red,int green,int blue){
-        char xs[384],ys[384];TLinkColorPoint point={0,0,red,green,blue};
-        const bool xf=TLinkNativeDecimal(xs,sizeof(xs),0,x),yf=TLinkNativeDecimal(ys,sizeof(ys),0,y);
-        const bool xv=xf&&TLinkColorInt(xs,point.dx),yv=yf&&TLinkColorInt(ys,point.dy);
-        tableValid=tableValid&&xv&&yv&&TLinkColorRGB(red)&&TLinkColorRGB(green)&&TLinkColorRGB(blue);
-        const size_t extra=(xf?std::strlen(xs):0)+(yf?std::strlen(ys):0)+8+
-            TLinkNativeIntegerBytes(red)+TLinkNativeIntegerBytes(green)+TLinkNativeIntegerBytes(blue)+(pointCount?1:0);
-        tableUnits=tableUnits>131072||extra>131072-tableUnits?131073:tableUnits+extra;
-        if(points.size()<512)points.push_back(point);
-        if(pointCount<513)++pointCount;
+        TLinkNativeAppendColorPoint<131072>(points,pointCount,tableUnits,tableValid,x,y,red,green,blue);
     }
 };
 inline bool TLinkNativeColorPointsParameters(const TLinkNativeColorPointsRequest &r){return r.toleranceValid&&TLinkColorMode(r.mode,r.tolerance);}

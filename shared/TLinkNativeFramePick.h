@@ -1,6 +1,7 @@
 #ifndef TLINK_NATIVE_FRAME_PICK_H
 #define TLINK_NATIVE_FRAME_PICK_H
 #include "TLinkNativeNumber.h"
+#include "TLinkNativePointTable.h"
 #include <cmath>
 #include <climits>
 #include <cstdint>
@@ -46,9 +47,7 @@ struct TLinkNativeFramePickManyRequest {
         TLinkNativeFramePoint point;point.x=TLinkNativeFrameJSCoordinate(x,&xBytes);point.y=TLinkNativeFrameJSCoordinate(y,&yBytes);
         // Keep complete JS validation outside this bounded plan. Count/byte failures remain lazy.
         size_t extra=xBytes+1+yBytes+(pointCount?1:0);
-        tableUnits=tableUnits>32768||extra>32768-tableUnits?32769:tableUnits+extra;
-        if(points.size()<512)points.push_back(point);
-        if(pointCount<513)++pointCount;
+        TLinkNativeAppendPoint<32768>(points,pointCount,tableUnits,point,extra);
     }
 };
 inline bool TLinkFramePickManyInputFits(int frame,int age,size_t tableUnits,size_t coordUnits) {
