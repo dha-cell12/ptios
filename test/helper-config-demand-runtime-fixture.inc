@@ -24,19 +24,23 @@ static void demandPolicyCases(){
     assert([TLinkautoJSHelperRPCPolicy(nil,@[],nil) isEqual:BeforeDemandTLinkautoJSHelperRPCPolicy(nil,@[],nil)]);
     assert(![TLinkautoJSHelperRPCPolicy(TLinkJSNativeMethodRunShell,@[],nil)[@"allowed"] boolValue]);
     resetFaults();writeConfig(flags(1));TLinkHelperConfigSnapshot config(kTLinkautoJSHelperConfigPath,ops());
+    // Policy invokes this provider synchronously; config outlives every call.
+    // Capture its pointer rather than copying the noncopyable snapshot into a block.
+    TLinkHelperConfigSnapshot *const configReader=&config;
+    NSDictionary *(^readConfig)(void)=^NSDictionary *{return configReader->read();};
     const unsigned initialOpens=opens.load(),initialReads=reads.load();
     for(unsigned n=0;n<1000;++n){
-        NSDictionary *result=TLinkautoJSHelperRPCPolicy(TLinkJSNativeMethodTap,@[],^NSDictionary *{return config.read();});
+        NSDictionary *result=TLinkautoJSHelperRPCPolicy(TLinkJSNativeMethodTap,@[],readConfig);
         assert([result[@"allowed"] boolValue]&&config.stats().checks==0);
     }
     assert(opens==initialOpens&&reads==initialReads);
-    auto request=[&]()->NSDictionary *{return TLinkautoJSHelperRPCPolicy(TLinkJSNativeMethodRunShell,@[],^NSDictionary *{return config.read();});};
+    auto request=[&]()->NSDictionary *{return TLinkautoJSHelperRPCPolicy(TLinkJSNativeMethodRunShell,@[],readConfig);};
     assert([request()[@"allowed"] boolValue]&&config.stats().checks==1);
     writeConfig(flags(0));assert(![request()[@"allowed"] boolValue]&&config.stats().checks==2);
     writeConfig(flags(1));assert([request()[@"allowed"] boolValue]&&config.stats().checks==3);
     assert(unlink(kTLinkautoJSHelperConfigPath.fileSystemRepresentation)==0);
     assert(![request()[@"allowed"] boolValue]&&config.stats().checks==4);
-    assert([TLinkautoJSHelperRPCPolicy(TLinkJSNativeMethodTap,@[],^NSDictionary *{return config.read();})[@"allowed"] boolValue]);
+    assert([TLinkautoJSHelperRPCPolicy(TLinkJSNativeMethodTap,@[],readConfig)[@"allowed"] boolValue]);
     assert(config.stats().checks==4);
     for(unsigned kind=1;kind<=2;++kind){
         __block unsigned calls=0;

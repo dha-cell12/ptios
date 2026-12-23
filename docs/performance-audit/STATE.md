@@ -5,10 +5,15 @@ Checkpoint: **S011**
 Last completed scope: license verifier generation/cache control plane + signed rootfull authority + StreamControl license refresh/background lifecycle.
 All intentionally in-scope rows in `COVERAGE.md` are now first-pass DONE; vendor/decompiled/reference trees remain explicitly excluded unless a measured live path requires them.
 
+## CI correction: helper config fixture capture — 2026-12-24
+
+- User CI after `8f50b8a1` reached helper-config Foundation compilation: two Objective-C blocks captured a noncopyable `TLinkHelperConfigSnapshot` by value, causing deleted-copy and const-read errors. Use one provider capturing a pointer to the function-local snapshot for all three policy call sites. The policy invokes providers synchronously; the snapshot outlives the provider and request lambda. Keep production snapshot/policy and fresh-admin/zero-ordinary-read assertions intact.
+- Helper-config source,100k identity and100k direct-read core checks pass on Windows. Foundation/ARC compilation and file/cache/policy runtime still require macOS CI. The supplied CI log confirms the preceding license Foundation/Security fixture fix passed.
+
 ## CI correction: license diagnostics fixture — 2026-12-24
 
 - User reported TrollStore macOS validation failing after `9d44c38d`: the license diagnostics fixture included neighboring `TouchProfileTask.inc`. Limit extraction to the complete root/TrollStore diagnostic functions instead of the interval before the next function, and reject include/import dependencies on every host. Production license/touch code is unchanged.
-- License hot source/core checks, exact function-body retention comparison, phase6/authority contracts, JS syntax and whitespace pass on Windows. The comparison confirms that only the neighboring include and boundary whitespace were excluded. macOS Foundation/Security runtime compilation and execution await CI.
+- License hot source/core checks, exact function-body retention comparison, phase6/authority contracts, JS syntax and whitespace pass on Windows. The comparison confirms that only the neighboring include and boundary whitespace were excluded. Subsequent user CI confirms Foundation/Security compilation and runtime passed.
 
 ## Legacy consolidation: touch input and zoom — 2026-12-24
 
