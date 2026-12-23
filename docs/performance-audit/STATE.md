@@ -5,6 +5,11 @@ Checkpoint: **S011**
 Last completed scope: license verifier generation/cache control plane + signed rootfull authority + StreamControl license refresh/background lifecycle.
 All intentionally in-scope rows in `COVERAGE.md` are now first-pass DONE; vendor/decompiled/reference trees remain explicitly excluded unless a measured live path requires them.
 
+## CI correction: license diagnostics fixture — 2026-12-24
+
+- User reported TrollStore macOS validation failing after `9d44c38d`: the license diagnostics fixture included neighboring `TouchProfileTask.inc`. Limit extraction to the complete root/TrollStore diagnostic functions instead of the interval before the next function, and reject include/import dependencies on every host. Production license/touch code is unchanged.
+- License hot source/core checks, exact function-body retention comparison, phase6/authority contracts, JS syntax and whitespace pass on Windows. The comparison confirms that only the neighboring include and boundary whitespace were excluded. macOS Foundation/Security runtime compilation and execution await CI.
+
 ## Legacy consolidation: touch input and zoom — 2026-12-24
 
 - Continue on the same branch from user-committed `bcd6c623`. Share permissive gesture/strict zoom Foundation parsing and portable zoom parameter/error policy, radial geometry, interpolation and bounded all-point preflight. Keep platform screen/timing/authority/stop/counters/cleanup and natural-light preset contracts in existing adapters. Replace TrollStore's overflowing base-finger addition with the equivalent checked subtraction.

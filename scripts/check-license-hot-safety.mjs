@@ -22,8 +22,14 @@ const serverKey = between(verifier, 'static SecKeyRef TLinkCreateServerPublicKey
 const signature = between(verifier, '// BEGIN license server signature artifact.', '// END license server signature artifact.');
 const artifactFixture = storage + decode + usable + serverKey + signature.replace('SecKeyVerifySignature(', 'FixtureVerifySignature(');
 const [rootSocket, trollSocket] = await Promise.all(['tlinkauto-binary/SocketServer.mm','stream-app/streamd/POCSocketServer.mm'].map(async p => (await readFile(join(root,p),'utf8')).replaceAll('\r\n','\n')));
-const diagnosticFixture = between(rootSocket, 'static NSData *zx_rootfullPhase6DiagnosticResponse(', 'static NSData *zx_handleLegacyRequestBytes(') +
- between(trollSocket, 'static NSData *TLinkHandleLicenseStatus(', 'static NSData *TLinkHandleTaskLine(');
+// Extract only each adapter's complete top-level function. The space before
+// the next function can contain unrelated includes (for example touch profile).
+const diagnosticFunction = (source, signature) => between(source, signature, '\n}\n') + '\n}\n';
+const diagnosticFixture = diagnosticFunction(rootSocket, 'static NSData *zx_rootfullPhase6DiagnosticResponse(') +
+ diagnosticFunction(trollSocket, 'static NSData *TLinkHandleLicenseStatus(');
+assert.doesNotMatch(diagnosticFixture, /^\s*#\s*(?:include|import)\b/m,
+ 'diagnostics fixture must not acquire neighboring implementation dependencies');
+console.log('License diagnostics fixture: isolated complete root/TrollStore adapters without neighboring includes.');
 const tempRoot = resolve(tmpdir()), temp = await mkdtemp(join(tempRoot,'tlink-license-hot-'));
 function run(command,args) {
  const r = spawnSync(command,args,{cwd:root,encoding:'utf8',timeout:120000});
