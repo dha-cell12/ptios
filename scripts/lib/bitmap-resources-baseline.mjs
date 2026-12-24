@@ -1,3 +1,4 @@
+import{restoreGraySAD}from'./gray-sad-consolidation-baseline.mjs';
 import assert from'node:assert/strict';
 import{readFileSync}from'node:fs';
 import{createHash}from'node:crypto';
@@ -71,6 +72,6 @@ const spec={
 };
 export function bitmapBefore(kind,name){return readFileSync(new URL('../../test/fixtures/bitmap-'+kind+'-'+name+'-before-d01b.inc',import.meta.url),'utf8').replaceAll('\r\n','\n');}
 export function bitmapPart(source,kind,name){const p=spec[kind].parts.find(p=>p.kind===name),a=source.indexOf(p.start),b=source.indexOf(p.end,a);assert.ok(a>=0&&b>a);return source.slice(a,b);}
-export function restoreBitmap(source,kind){const p=spec[kind];for(const inc of p.includes){assert.equal(source.split(inc).length-1,1);source=source.replace(inc,'');}for(const part of p.parts){const actual=bitmapPart(source,kind,part.kind);assert.equal(actual,part.current);source=source.replace(actual,bitmapBefore(kind,part.kind));}assert.equal(createHash('sha256').update(source).digest('hex'),p.hash,'complete preceding bitmap source');return source;}
+export function restoreBitmap(source,kind){if(kind==='image')source=restoreGraySAD(source,'image');const p=spec[kind];for(const inc of p.includes){assert.equal(source.split(inc).length-1,1);source=source.replace(inc,'');}for(const part of p.parts){const actual=bitmapPart(source,kind,part.kind);assert.equal(actual,part.current);source=source.replace(actual,bitmapBefore(kind,part.kind));}assert.equal(createHash('sha256').update(source).digest('hex'),p.hash,'complete preceding bitmap source');return source;}
 const headerHashes={"TLinkBitmapResourceCore.h":"913dffc245c414cfd81e27a7c607c749007f2e75bce08465167436c916b44b28","TLinkBitmapResources.h":"b863fa5ae32a620cd317dafb3583d5849034684508d6df942654b1a8fcd16c4b"};
 export function checkBitmapHeader(name,source){assert.equal(createHash('sha256').update(source).digest('hex'),headerHashes[name],name+' complete checked bitmap helper');}

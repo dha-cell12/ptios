@@ -5,6 +5,11 @@ Checkpoint: **S011**
 Last completed scope: license verifier generation/cache control plane + signed rootfull authority + StreamControl license refresh/background lifecycle.
 All intentionally in-scope rows in `COVERAGE.md` are now first-pass DONE; vendor/decompiled/reference trees remain explicitly excluded unless a measured live path requires them.
 
+## Legacy consolidation: grayscale SAD — 2026-12-24
+
+- Continue from user-committed `1765af43`. Replace Image/TemplateMatch's duplicate grayscale candidate/row/SAD/pruning loops with one synchronous Mat-compatible core. Keep separate whole-row versus 4096-pixel work policies, native/request stop order, earliest tie, output publication/null/alias behavior and borrowed request owner lifetime. Widen candidate increments to int64 to avoid large-step overflow.
+- All 91 Windows runners have passing results: the initial helper-change-wait runtime passed but Windows denied temporary executable deletion (`EPERM`); its complete unchanged rerun passed. Ordinary and optimized MSVC pass 24,114 complete frozen adapter/result/provider/stop/work/fault traces, 32-row/chunk boundaries, padded rows, output/owner and INT_MAX-step cases, plus existing template golden/policy checks. Six-file macro/assert, four JS syntax, whitespace and push/PR dependency checks pass. Exact two-file reversal equals committed `1765af43` and retains earlier bitmap audit hashes. Apple/Foundation/OpenCV/sanitizer/device qualification remains pending. Details: `../gray-sad-consolidation.md`.
+
 ## Legacy consolidation: color pixel traversal — 2026-12-24
 
 - Continue from user-committed `9fcf9c6b`. Share range/multi/table pixel kernels across six live/frame adapters, with explicit byte stride/crop origin and compile-time RGBA/BGRA/terminal-stop policy. TrollStore's actual RGB/similarity adapter now shares the predicate. Preserve coordinate-before-work ordering, first hit, output mutation, stop/throw and existing capture/task/authority/wire ownership.

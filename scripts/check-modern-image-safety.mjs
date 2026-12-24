@@ -41,7 +41,8 @@ const scale=section('static BOOL zx_findTemplateSAD','// BEGIN numeric frame cap
 assert.doesNotMatch(scale,/captureStoredFrame|zx_captureFrame|TLinkNativeFrameCaptureRequest/,'matcher fixture must exclude the adjacent capture adapter');
 assert.ok(scale.indexOf('TLinkModernImageMakePlan(')<scale.indexOf('cv::resize('));
 assert.ok(scale.indexOf('request->reserve(')<scale.indexOf('cv::resize('));
-assert.match(sad,/request->consume\(size_t\(w\)\)/);
+assert.match(sad,/TLinkGraySAD\(img,templ/);
+assert.match(sad,/request->consume\(w\)/);
 const color=section('// BEGIN numeric frame color pick.','NSString* handleFrameBatchTaskFromRawData');
 assert.match(color,/TLinkColorRequest request/);assert.match(color,/zx_frameColorInputs/);
 assert.match(color,/TLinkFrameMultiScan/);

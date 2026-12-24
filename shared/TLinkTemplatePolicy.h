@@ -1,6 +1,7 @@
 #ifndef TLINK_TEMPLATE_POLICY_H
 #define TLINK_TEMPLATE_POLICY_H
 #include "TLinkNativeBudget.h"
+#include "TLinkGraySAD.h"
 #include "TLinkImageStorage.h"
 #include <cmath>
 #include <climits>
