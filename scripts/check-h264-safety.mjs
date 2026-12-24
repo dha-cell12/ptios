@@ -1,3 +1,4 @@
+import {h264CommonSpecs,h264CommonParts,restoreH264Common} from './lib/h264-common-baseline.mjs';
 import assert from 'node:assert/strict';
 import { readFile, writeFile, mkdtemp, rm } from 'node:fs/promises';
 import { dirname, basename, join, resolve } from 'node:path';
@@ -6,7 +7,16 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const read = async p => (await readFile(join(root, p), 'utf8')).replaceAll('\r\n', '\n');
-const [a, b, adaptive, socket] = await Promise.all(['pccontrol/H264Stream.xm','stream-app/streamd/H264Stream.mm','shared/TLinkAdaptiveStreaming.mm','shared/TLinkH264Socket.h'].map(read));
+for(const path of Object.keys(h264CommonSpecs.files)){
+ const current=await read(path),before=restoreH264Common(current,path);
+ assert.notEqual(before,current,'common H264 code is included, not duplicated '+path);
+ assert.equal(restoreH264Common(before,path),before);
+ assert.throws(()=>restoreH264Common(current+'\n// unrelated edit\n',path),/complete H264 adapter/);
+ for(const name of Object.keys(h264CommonParts)){
+  assert.throws(()=>restoreH264Common(current,path,{...h264CommonParts,[name]:h264CommonParts[name]+'\n// changed common code\n'}),/complete shared H264/);
+ }
+}
+const [a, b, adaptive, socket] = await Promise.all(['pccontrol/H264Stream.xm','stream-app/streamd/H264Stream.mm','shared/TLinkAdaptiveStreaming.mm','shared/TLinkH264Socket.h'].map(async path=>restoreH264Common(await read(path),path)));
 function between(source, begin, end) { const x = source.indexOf(begin), y = source.indexOf(end, x + begin.length); assert.ok(x >= 0 && y > x, begin); return source.slice(x, y); }
 const fixtures = {};
 for (const [prefix, source] of [['Root', a], ['Troll', b]]) {

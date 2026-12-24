@@ -1,7 +1,8 @@
+import {restoreFinalConsolidation} from './lib/final-consolidation-baseline.mjs';
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const read = (path) => readFileSync(path, "utf8");
+const read = (path) => restoreFinalConsolidation((readFileSync(path, "utf8")),path);
 
 const aggregate = read("stream-app/Makefile");
 const makefile = read("stream-app/uiservice/Makefile");

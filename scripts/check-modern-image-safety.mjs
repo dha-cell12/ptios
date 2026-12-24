@@ -12,7 +12,7 @@ const trollSource=(await readFile(join(root,'stream-app/streamd/POCSocketServer.
 const preceding=restoreImageRegionAdapter(trollSource);
 assert.notEqual(preceding,trollSource,'complete image-region adapter restoration');
 assert.equal(restoreImageRegionAdapter(preceding),preceding);
-assert.throws(()=>restoreImageRegionAdapter(trollSource+'\n// unrelated edit\n'),/complete shared (image region|color pixels)/);
+assert.throws(()=>restoreImageRegionAdapter(trollSource+'\n// unrelated edit\n'),/complete (shared (image region|color pixels)|TrollStore frame lifecycle)/);
 const beforePixels=restoreColorPixelsAdapter(trollSource);
 assert.notEqual(beforePixels,trollSource,'complete shared color predicate server restoration');
 assert.equal(restoreColorPixelsAdapter(beforePixels),beforePixels);

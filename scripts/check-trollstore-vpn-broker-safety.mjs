@@ -1,3 +1,4 @@
+import {restoreFinalConsolidation} from './lib/final-consolidation-baseline.mjs';
 import assert from 'node:assert/strict';
 import {readFile,writeFile,mkdtemp,rm} from 'node:fs/promises';
 import {dirname,basename,join,resolve} from 'node:path';
@@ -8,7 +9,7 @@ import {createHash} from 'node:crypto';
 import {restoreBrokerControlPreflight,vpnControlPreflight} from './lib/vpn-control-preflight-baseline.mjs';
 import {restoreBrokerStatus} from './lib/vpn-status-coalescing-baseline.mjs';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
-const read=async p=>(await readFile(join(root,p),'utf8')).replaceAll('\r\n','\n');
+const read=async p=>restoreFinalConsolidation(((await readFile(join(root,p),'utf8')).replaceAll('\r\n','\n')),p);
 const between=(s,a,b)=>{const x=s.indexOf(a),y=s.indexOf(b,x+a.length);assert.ok(x>=0&&y>x,a);return s.slice(x,y);};
 const hash=s=>createHash('sha256').update(s).digest('hex');
 const reference=await read('vpn-broker/main.mm');

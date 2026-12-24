@@ -1,3 +1,4 @@
+import {restoreFinalConsolidation} from './lib/final-consolidation-baseline.mjs';
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -5,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import {restoreBitmap} from './lib/bitmap-resources-baseline.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const read = (path) => readFile(resolve(root, path), "utf8");
+const read = (path) => readFile(resolve(root, path), "utf8").then(source=>restoreFinalConsolidation(source,path));
 const [captureHeader, capture, server, visionService, makefile, appEntitlements, streamdEntitlements, settings, photoTest] = await Promise.all([
   read("stream-app/streamd/CaptureCore.h"),
   read("stream-app/streamd/CaptureCore.mm"),

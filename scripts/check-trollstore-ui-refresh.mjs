@@ -1,7 +1,8 @@
+import {restoreFinalConsolidation} from './lib/final-consolidation-baseline.mjs';
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 
-const read = (path) => readFileSync(path, "utf8");
+const read = (path) => restoreFinalConsolidation((readFileSync(path, "utf8")),path);
 const contains = (source, marker, label) =>
   assert.ok(source.includes(marker), `${label} lacks ${marker}`);
 

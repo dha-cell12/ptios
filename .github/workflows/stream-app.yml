@@ -23,6 +23,8 @@ on:
       - 'test/scheduler-runtime-test.mm'
       - 'test/autolaunch-transaction-test.mm'
       - 'test/native-budget-*.cpp'
+      - 'test/console-diagnostic-safety-test.cpp'
+      - 'test/trollstore-frame-*'
       - 'test/bounded-size-*'
       - 'test/bounded-admission-*'
       - 'test/scoped-slot-*'
@@ -102,6 +104,8 @@ on:
       - 'test/scheduler-runtime-test.mm'
       - 'test/autolaunch-transaction-test.mm'
       - 'test/native-budget-*.cpp'
+      - 'test/console-diagnostic-safety-test.cpp'
+      - 'test/trollstore-frame-*'
       - 'test/bounded-size-*'
       - 'test/bounded-admission-*'
       - 'test/scoped-slot-*'
@@ -330,6 +334,7 @@ jobs:
           node scripts/check-touch-safety.mjs
           node scripts/check-scheduler-safety.mjs
           node scripts/check-native-budget-safety.mjs
+          node scripts/check-trollstore-frame-safety.mjs
           node scripts/check-h264-safety.mjs
           node scripts/check-license-hot-safety.mjs
           node scripts/check-helper-config-safety.mjs

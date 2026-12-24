@@ -1,8 +1,9 @@
+import {restoreH264Common} from './lib/h264-common-baseline.mjs';
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const root = new URL("../", import.meta.url);
-const read = (path) => readFile(new URL(path, root), "utf8");
+const read = (path) => readFile(new URL(path, root), "utf8").then(source=>restoreH264Common(source,path));
 
 const [bridge, h264, server, capture, remote, adaptive, policyRaw, benchmark, doc, build, troll] =
   await Promise.all([

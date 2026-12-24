@@ -1,3 +1,4 @@
+import {restoreFinalConsolidation} from './lib/final-consolidation-baseline.mjs';
 import assert from 'node:assert/strict';
 import {readFile,writeFile,mkdtemp,rm} from 'node:fs/promises';
 import {dirname,basename,join,resolve} from 'node:path';
@@ -6,7 +7,7 @@ import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
-const read=async path=>(await readFile(join(root,path),'utf8')).replaceAll('\r\n','\n');
+const read=async path=>restoreFinalConsolidation(((await readFile(join(root,path),'utf8')).replaceAll('\r\n','\n')),path);
 const [actualSource,old,owner,beforeIngress,ingress,beforeBudget,budget,beforeOperations,operations]=await Promise.all(['vpn-broker/main.mm','test/fixtures/vpn-broker-before-c04b.inc','shared/TLinkHelperClientAdmission.h','test/fixtures/vpn-broker-before-c04c.inc','shared/TLinkVPNBrokerIngress.h','test/fixtures/vpn-broker-before-c04d.inc','shared/TLinkVPNBrokerBudget.h','test/fixtures/vpn-broker-before-c04e.inc','shared/TLinkVPNBrokerOperations.h'].map(read));
 const between=(s,a,b)=>{const x=s.indexOf(a),y=s.indexOf(b,x+a.length);assert.ok(x>=0&&y>x,a);return s.slice(x,y);};
 assert.equal(createHash('sha256').update(beforeOperations).digest('hex'),'5ce3789f5c46e1d941b4874269254b382103030bc1dca07b7c89388ed5b75f33');

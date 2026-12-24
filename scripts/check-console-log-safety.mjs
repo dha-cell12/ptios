@@ -1,3 +1,4 @@
+import {finalConsolidationSpecs,finalConsolidationParts,restoreFinalConsolidation} from './lib/final-consolidation-baseline.mjs';
 import {restoreConsoleVector,consoleVectorBefore} from './lib/console-vector-baseline.mjs';
 import assert from 'node:assert/strict';
 import {readFile,writeFile,mkdtemp,rm} from 'node:fs/promises';
@@ -6,7 +7,17 @@ import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
-const read=async path=>(await readFile(join(root,path),'utf8')).replaceAll('\r\n','\n');
+const read=async path=>restoreFinalConsolidation(((await readFile(join(root,path),'utf8')).replaceAll('\r\n','\n')),path);
+for(const path of Object.keys(finalConsolidationSpecs.files)){
+ const current=(await readFile(join(root,path),'utf8')).replaceAll('\r\n','\n');
+ const before=restoreFinalConsolidation(current,path);
+ assert.notEqual(before,current,'complete shared body consolidation '+path);
+ assert.equal(restoreFinalConsolidation(before,path),before);
+ assert.throws(()=>restoreFinalConsolidation(current+'\n// unrelated edit\n',path),/complete final consolidation adapter/);
+ for(const edit of finalConsolidationSpecs.files[path].edits){
+  assert.throws(()=>restoreFinalConsolidation(current,path,{...finalConsolidationParts,[edit.common]:finalConsolidationParts[edit.common]+'\n// changed body\n'}),/complete final shared body/);
+ }
+}
 const actualSource=await read('pccontrol/jsruntime/TLinkJSRuntimeCore.mm');
 const source=restoreConsoleVector(actualSource);
 const between=(text,a,b)=>{const x=text.indexOf(a),y=text.indexOf(b,x+a.length);assert.ok(x>=0&&y>x,a);return text.slice(x,y);};
@@ -68,10 +79,27 @@ try{
     await writeFile(join(temp,'ConsoleLogCallback.inc'),callback);
     const constant=source.match(/^static const unsigned long long kTLinkautoJSMaxConsoleLogBytes = 512 \* 1024;$/m);assert.ok(constant);
     await writeFile(join(temp,'ConsoleLogConstants.h'),constant[0]);
+    await writeFile(join(temp,'TLinkDiagnosticBody.inc'),finalConsolidationParts['TLinkDiagnosticBody.inc']
+        .replaceAll('[NSThread isMainThread]','fixtureIsMainThread()'));
+    for(const [label,path,name] of [['Tweak','pccontrol/TLinkDiagnostic.h','TLinkWriteDiagnostic'],['App','TLinkauto/TLinkauto/TLinkAppDiagnostic.h','TLinkAppWriteDiagnostic']]){
+        const current=(await readFile(join(root,path),'utf8')).replaceAll('\r\n','\n');
+        for(const [prefix,header] of [['Current',current],['Prior',restoreFinalConsolidation(current,path)]]){
+            const start=header.indexOf('static inline void '+name+'('),end=header.indexOf('\n#define',start);
+            assert.ok(start>=0&&end>start,'complete variadic diagnostic function '+path);
+            const body=header.slice(start,end).replaceAll(name,prefix+label+'Diagnostic')
+                .replaceAll('[NSThread isMainThread]','fixtureIsMainThread()')
+                .replace(/#include "[^"\n]*TLinkDiagnosticBody.inc"/,'#include "TLinkDiagnosticBody.inc"');
+            await writeFile(join(temp,prefix+label+'Diagnostic.inc'),body);
+        }
+    }
     const windows=process.platform==='win32',compiler=process.env.CXX||(windows?'cl':'clang++'),msvc=/^(cl|cl\.exe)$/i.test(basename(compiler));
     const binary=join(temp,windows?'console-log.exe':'console-log'),file=join(root,'test/console-log-safety-test.cpp');
     run(compiler,msvc?['/nologo','/std:c++14','/W4','/WX','/EHsc',file,`/Fe${binary}`,`/Fo${join(temp,'core.obj')}`]:['-std=c++14','-Wall','-Wextra','-Werror','-pthread','-fsanitize=address,undefined','-fno-omit-frame-pointer',file,'-o',binary]);
     run(binary,[]);
+    const diagnostic=join(temp,windows?'diagnostic.exe':'diagnostic');
+    const diagnosticFile=join(root,'test/console-diagnostic-safety-test.cpp');
+    run(compiler,msvc?['/nologo','/std:c++14','/W4','/WX','/EHsc',`/I${temp}`,`/I${join(root,'shared')}`,diagnosticFile,`/Fe${diagnostic}`,`/Fo${join(temp,'diagnostic.obj')}`]:['-std=c++14','-Wall','-Wextra','-Werror','-fsanitize=address,undefined','-fno-omit-frame-pointer','-I',temp,'-I',join(root,'shared'),diagnosticFile,'-o',diagnostic]);
+    run(diagnostic,[]);
     if(process.platform==='darwin'){
         const runtime=join(temp,'console-log-runtime');
         const owner=join(temp,'console-owner.o');

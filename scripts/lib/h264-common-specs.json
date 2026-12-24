@@ -1,0 +1,20 @@
+{
+  "base": "9823743d",
+  "parts": {
+    "TLinkH264Profiles.inc": "16a23392c5730bc5662d8e20700e84403ccde3f69e78b828f95f9942d78b5efa",
+    "TLinkH264FramePipeline.inc": "44cdbc9b8698550db788d3e48ac58c9aba6e7c7f41f070e7ad40d7e5ea185340",
+    "TLinkH264EncoderProperties.inc": "95b05c08f0e1d8de785519095d92f50490a6ad78e191470abc7d5f87557d7a69",
+    "TLinkH264Tables.inc": "ed72d961cb6a7a0576a67c47a08fc200fe9fe901fcaefd89db2ef7fd2c0e011e",
+    "TLinkH264AccessUnit.inc": "3da1d20e2cfbf7f84bf2abe4635b0eeafa5583f2506e562a9f80ff9e356c4a02"
+  },
+  "files": {
+    "pccontrol/H264Stream.xm": {
+      "beforeHash": "31536bc037695dd3a4ec3a99c9b92d28dd0ffa10be3ce605c3e9ae27c5facbd0",
+      "currentHash": "fad576d72a49873ed3f135f10b6e6289ac20720f1388802897092341437a95fb"
+    },
+    "stream-app/streamd/H264Stream.mm": {
+      "beforeHash": "d3a6d4964efcc2273af35e8046979dfce4b9d431a3111912dc3818941f547c6a",
+      "currentHash": "1a6f1d0e179ac89b2225e5f6e984e63016b4f808c925d7b788b97994d4b02108"
+    }
+  }
+}

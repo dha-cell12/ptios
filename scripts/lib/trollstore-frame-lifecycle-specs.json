@@ -1,0 +1,380 @@
+{
+  "beforeHash": "706d8d1faeff98b185fc7783e8e7e050468e1361c181de4a7222b8acc238e21c",
+  "currentHash": "f117a61e46dd81f098ee80777283fdff422eb1de7f440956b18d0855445b0bdb",
+  "edits": [
+    {
+      "offset": 0,
+      "length": 92,
+      "before": ""
+    },
+    {
+      "offset": 24990,
+      "length": 48,
+      "before": ""
+    },
+    {
+      "offset": 29065,
+      "length": 205,
+      "before": ""
+    },
+    {
+      "offset": 29448,
+      "length": 244,
+      "before": "    NSDictionary *result = TLinkTaskResultFromResponseString(TLinkScriptRunTaskForSession(session, task, body ?: @\"\"));\n"
+    },
+    {
+      "offset": 39185,
+      "length": 51,
+      "before": ""
+    },
+    {
+      "offset": 71142,
+      "length": 350,
+      "before": ""
+    },
+    {
+      "offset": 127947,
+      "length": 44,
+      "before": ""
+    },
+    {
+      "offset": 128851,
+      "length": 362,
+      "before": "            TLinkConfigureScriptContext(context, session);\n            [context evaluateScript:source withSourceURL:[NSURL fileURLWithPath:session.entryPath]];\n            TLinkScriptCloseOpenFiles(session);\n"
+    },
+    {
+      "offset": 138463,
+      "length": 100,
+      "before": "@interface TLinkImageObject : NSObject\n"
+    },
+    {
+      "offset": 138878,
+      "length": 134,
+      "before": "@interface TLinkFrameObject : NSObject\n"
+    },
+    {
+      "offset": 139510,
+      "length": 106,
+      "before": ""
+    },
+    {
+      "offset": 139966,
+      "length": 31,
+      "before": "static NSMutableDictionary<NSNumber *, TLinkImageObject *> *sTLinkImageStore = nil;\nstatic NSMutableDictionary<NSNumber *, TLinkFrameObject *> *sTLinkFrameStore = nil;\nstatic uint32_t sTLinkNextImageId = 1;\nstatic uint32_t sTLinkNextFrameId = 1;\nstatic const NSUInteger kTLinkMaxImageObjects = 64;\nstatic const NSUInteger kTLinkMaxFrameObjects = 4;\nstatic const uint64_t kTLinkDefaultFrameTtlMs = 1000;\nstatic const uint64_t kTLinkHardFrameTtlMs = 5000;\n\nstatic void TLinkEnsureVisionStores(void)\n{\n    if (!sTLinkImageStore) sTLinkImageStore = [[NSMutableDictionary alloc] init];\n    if (!sTLinkFrameStore) sTLinkFrameStore = [[NSMutableDictionary alloc] init];\n}\n"
+    },
+    {
+      "offset": 151761,
+      "length": 45,
+      "before": ""
+    },
+    {
+      "offset": 151862,
+      "length": 1513,
+      "before": "    if (!image || !image.CGImage) return 0;\n    TLinkEnsureVisionStores();\n    while (sTLinkImageStore.count >= kTLinkMaxImageObjects) {\n        NSNumber *key = sTLinkImageStore.allKeys.firstObject;\n        if (!key) break;\n        [sTLinkImageStore removeObjectForKey:key];\n"
+    },
+    {
+      "offset": 153381,
+      "length": 0,
+      "before": "    uint32_t imageId = sTLinkNextImageId++;\n    if (imageId == 0) imageId = sTLinkNextImageId++;\n    CGSize size = TLinkImagePixelSize(image);\n    TLinkImageObject *obj = [[TLinkImageObject alloc] init];\n    obj.image = image;\n    int rgbaWidth = 0;\n    int rgbaHeight = 0;\n    int rgbaBytesPerRow = 0;\n    obj.rgbaData = TLinkRGBADataFromImage(image, &rgbaWidth, &rgbaHeight, &rgbaBytesPerRow);\n    obj.width = rgbaWidth > 0 ? rgbaWidth : (int)size.width;\n    obj.height = rgbaHeight > 0 ? rgbaHeight : (int)size.height;\n    obj.bytesPerRow = rgbaBytesPerRow;\n    obj.createdAtMs = TLinkNowMs();\n    sTLinkImageStore[@(imageId)] = obj;\n    return imageId;\n"
+    },
+    {
+      "offset": 153383,
+      "length": 43,
+      "before": "\nstatic TLinkFrameObject *TLinkFrameForId(uint32_t frameId)\n{\n    TLinkEnsureVisionStores();\n    return sTLinkFrameStore[@(frameId)];\n}\n\nstatic BOOL TLinkEnsureFrameRGBA(TLinkFrameObject *frame, NSString **error)\n{\n    if (!frame) {\n        if (error) *error = @\"frame_not_found\";\n        return NO;\n    }\n    if (frame.rgbaData.length > 0) return YES;\n    int w = 0, h = 0, bpr = 0;\n    NSData *data = TLinkRGBADataFromImage(frame.image, &w, &h, &bpr);\n    if (!data) {\n        if (error) *error = @\"frame_bgra_render_failed\";\n        return NO;\n    }\n    frame.rgbaData = data;\n    frame.width = w;\n    frame.height = h;\n    frame.bytesPerRow = bpr;\n    frame.hasBGRA = YES;\n    return YES;\n}\n\nstatic uint32_t TLinkStoreFrameObject(TLinkFrameObject *frame)\n{\n    if (!frame || !frame.image) return 0;\n    TLinkEnsureVisionStores();\n    while (sTLinkFrameStore.count >= kTLinkMaxFrameObjects) {\n        NSNumber *key = sTLinkFrameStore.allKeys.firstObject;\n        if (!key) break;\n        [sTLinkFrameStore removeObjectForKey:key];\n    }\n    uint32_t frameId = sTLinkNextFrameId++;\n    if (frameId == 0) frameId = sTLinkNextFrameId++;\n    frame.frameId = frameId;\n    sTLinkFrameStore[@(frameId)] = frame;\n    return frameId;\n}\n"
+    },
+    {
+      "offset": 202214,
+      "length": 67,
+      "before": ""
+    },
+    {
+      "offset": 205692,
+      "length": 96,
+      "before": ""
+    },
+    {
+      "offset": 206623,
+      "length": 96,
+      "before": ""
+    },
+    {
+      "offset": 207708,
+      "length": 52,
+      "before": "            removed = sTLinkImageStore.count;\n            [sTLinkImageStore removeAllObjects];\n"
+    },
+    {
+      "offset": 207777,
+      "length": 79,
+      "before": "            NSNumber *key = @((uint32_t)[target intValue]);\n            if (sTLinkImageStore[key]) {\n                [sTLinkImageStore removeObjectForKey:key];\n                removed = 1;\n            }\n"
+    },
+    {
+      "offset": 208073,
+      "length": 96,
+      "before": ""
+    },
+    {
+      "offset": 208472,
+      "length": 56,
+      "before": "    TLinkImageObject *templ = sTLinkImageStore[@(imageId)];\n"
+    },
+    {
+      "offset": 209719,
+      "length": 96,
+      "before": ""
+    },
+    {
+      "offset": 211672,
+      "length": 425,
+      "before": "    CFAbsoluteTime started = CFAbsoluteTimeGetCurrent();\n"
+    },
+    {
+      "offset": 212566,
+      "length": 296,
+      "before": ""
+    },
+    {
+      "offset": 212947,
+      "length": 205,
+      "before": "    frame.expiresAtMs = frame.createdAtMs + ttlMs;\n"
+    },
+    {
+      "offset": 213270,
+      "length": 521,
+      "before": "    double captureMs = (CFAbsoluteTimeGetCurrent() - started) * 1000.0;\n"
+    },
+    {
+      "offset": 213854,
+      "length": 59,
+      "before": "        CFAbsoluteTime bgraStart = CFAbsoluteTimeGetCurrent();\n"
+    },
+    {
+      "offset": 213985,
+      "length": 64,
+      "before": "        bgraMs = (CFAbsoluteTimeGetCurrent() - bgraStart) * 1000.0;\n"
+    },
+    {
+      "offset": 214055,
+      "length": 99,
+      "before": ""
+    },
+    {
+      "offset": 214271,
+      "length": 66,
+      "before": "    double totalMs = (CFAbsoluteTimeGetCurrent() - started) * 1000.0;\n"
+    },
+    {
+      "offset": 214461,
+      "length": 160,
+      "before": "                     frameId, frame.width, frame.height, frame.bytesPerRow, frame.scale,\n                     frame.hasBGRA ? 1 : 0, frame.hasGray ? 1 : 0,\n"
+    },
+    {
+      "offset": 214731,
+      "length": 180,
+      "before": ""
+    },
+    {
+      "offset": 215001,
+      "length": 730,
+      "before": "    NSArray<NSString *> *parts = TLinkSplitBody(body);\n    TLinkEnsureVisionStores();\n    if (parts.count < 1 || parts[0].length == 0) return TLinkSuccess(@\"0\");\n    NSString *target = [parts[0] lowercaseString];\n    NSUInteger removed = 0;\n    if ([target isEqualToString:@\"all\"] || [target isEqualToString:@\"scoped\"]) {\n        removed = sTLinkFrameStore.count;\n        [sTLinkFrameStore removeAllObjects];\n    } else {\n        NSNumber *key = @((uint32_t)[parts[0] intValue]);\n        if (sTLinkFrameStore[key]) {\n            [sTLinkFrameStore removeObjectForKey:key];\n            removed = 1;\n        }\n"
+    },
+    {
+      "offset": 215737,
+      "length": 108,
+      "before": "    return TLinkSuccess([NSString stringWithFormat:@\"%lu\", (unsigned long)removed]);\n"
+    },
+    {
+      "offset": 216119,
+      "length": 1,
+      "before": "static BOOL TLinkFrameTooOld(TLinkFrameObject *frame, uint64_t maxAgeMs, NSString **error)\n{\n    if (!frame) {\n        if (error) *error = @\"frame_not_found\";\n        return YES;\n    }\n    if (maxAgeMs == 0) return NO;\n    uint64_t now = TLinkNowMs();\n    uint64_t age = now >= frame.createdAtMs ? now - frame.createdAtMs : 0;\n    if (age > maxAgeMs) {\n        if (error) *error = @\"frame_too_old\";\n        return YES;\n    }\n    return NO;\n}\n"
+    },
+    {
+      "offset": 216178,
+      "length": 96,
+      "before": ""
+    },
+    {
+      "offset": 216578,
+      "length": 0,
+      "before": "    if (!TLinkEnsureFrameRGBA(frame, &err)) return TLinkError(err);\n"
+    },
+    {
+      "offset": 216627,
+      "length": 96,
+      "before": "    uint64_t ageMs = TLinkNowMs() >= frame.createdAtMs ? TLinkNowMs() - frame.createdAtMs : 0;\n    CFAbsoluteTime started = CFAbsoluteTimeGetCurrent();\n"
+    },
+    {
+      "offset": 217154,
+      "length": 72,
+      "before": ""
+    },
+    {
+      "offset": 217602,
+      "length": 217,
+      "before": "        double ms = (CFAbsoluteTimeGetCurrent() - started) * 1000.0;\n        return TLinkSuccess([NSString stringWithFormat:@\"%d;;%d;;%d;;%llu;;%.3f;;%.3f\", r, g, b, (unsigned long long)ageMs, ms, ms]);\n"
+    },
+    {
+      "offset": 218251,
+      "length": 72,
+      "before": ""
+    },
+    {
+      "offset": 219124,
+      "length": 240,
+      "before": "        double ms = (CFAbsoluteTimeGetCurrent() - started) * 1000.0;\n        return TLinkSuccess([NSString stringWithFormat:@\"%@;;%llu;;%.3f;;%.3f\", [result componentsJoinedByString:@\"|\"], (unsigned long long)ageMs, ms, ms]);\n"
+    },
+    {
+      "offset": 219854,
+      "length": 72,
+      "before": ""
+    },
+    {
+      "offset": 221256,
+      "length": 203,
+      "before": "                    double ms = (CFAbsoluteTimeGetCurrent() - started) * 1000.0;\n                    return TLinkSuccess([NSString stringWithFormat:@\"%d;;%d;;%d;;%d;;%d;;%llu;;%.3f;;%.3f\",\n"
+    },
+    {
+      "offset": 221606,
+      "length": 179,
+      "before": "        double ms = (CFAbsoluteTimeGetCurrent() - started) * 1000.0;\n        return TLinkSuccess([NSString stringWithFormat:@\"-1;;-1;;-1;;-1;;-1;;%llu;;%.3f;;%.3f\",\n"
+    },
+    {
+      "offset": 222533,
+      "length": 72,
+      "before": ""
+    },
+    {
+      "offset": 223197,
+      "length": 217,
+      "before": "        double ms = (CFAbsoluteTimeGetCurrent() - started) * 1000.0;\n        return TLinkSuccess([NSString stringWithFormat:@\"%d;;%llu;;%.3f;;%.3f\", matched ? 1 : 0, (unsigned long long)ageMs, ms, ms]);\n"
+    },
+    {
+      "offset": 223897,
+      "length": 72,
+      "before": ""
+    },
+    {
+      "offset": 224771,
+      "length": 160,
+      "before": "        if (CGRectIsEmpty(region)) return TLinkSuccess([NSString stringWithFormat:@\"-1;;-1;;%llu;;0.000;;0.000\", (unsigned long long)ageMs]);\n"
+    },
+    {
+      "offset": 226594,
+      "length": 191,
+      "before": "                    double ms = (CFAbsoluteTimeGetCurrent() - started) * 1000.0;\n                    return TLinkSuccess([NSString stringWithFormat:@\"%d;;%d;;%llu;;%.3f;;%.3f\",\n"
+    },
+    {
+      "offset": 226913,
+      "length": 167,
+      "before": "        double ms = (CFAbsoluteTimeGetCurrent() - started) * 1000.0;\n        return TLinkSuccess([NSString stringWithFormat:@\"-1;;-1;;%llu;;%.3f;;%.3f\",\n"
+    },
+    {
+      "offset": 227269,
+      "length": 96,
+      "before": ""
+    },
+    {
+      "offset": 227975,
+      "length": 78,
+      "before": "    TLinkImageObject *templ = sTLinkImageStore[@((uint32_t)[parts[1] intValue])];\n"
+    },
+    {
+      "offset": 228944,
+      "length": 173,
+      "before": "    uint64_t ageMs = TLinkNowMs() >= frame.createdAtMs ? TLinkNowMs() - frame.createdAtMs : 0;\n    return TLinkSuccess([NSString stringWithFormat:@\"%@;;%llu;;0.000;;0.000\", ret, (unsigned long long)ageMs]);\n"
+    },
+    {
+      "offset": 229175,
+      "length": 96,
+      "before": ""
+    },
+    {
+      "offset": 229977,
+      "length": 96,
+      "before": "    uint64_t ageMs = TLinkNowMs() >= frame.createdAtMs ? TLinkNowMs() - frame.createdAtMs : 0;\n    CFAbsoluteTime started = CFAbsoluteTimeGetCurrent();\n"
+    },
+    {
+      "offset": 230257,
+      "length": 73,
+      "before": ""
+    },
+    {
+      "offset": 230489,
+      "length": 59,
+      "before": "        CFAbsoluteTime opStarted = CFAbsoluteTimeGetCurrent();\n"
+    },
+    {
+      "offset": 231711,
+      "length": 73,
+      "before": "            double opMs = (CFAbsoluteTimeGetCurrent() - opStarted) * 1000.0;\n"
+    },
+    {
+      "offset": 232152,
+      "length": 87,
+      "before": "            TLinkImageObject *templ = sTLinkImageStore[@((uint32_t)[fields[1] intValue])];\n"
+    },
+    {
+      "offset": 233669,
+      "length": 73,
+      "before": "            double opMs = (CFAbsoluteTimeGetCurrent() - opStarted) * 1000.0;\n"
+    },
+    {
+      "offset": 233975,
+      "length": 69,
+      "before": "        [sTLinkFrameStore removeObjectForKey:@(frameId)];\n"
+    },
+    {
+      "offset": 234050,
+      "length": 234,
+      "before": "    double totalMs = (CFAbsoluteTimeGetCurrent() - started) * 1000.0;\n    return TLinkSuccess([NSString stringWithFormat:@\"%@;;%llu;;%.3f\", [results componentsJoinedByString:@\"@@\"], (unsigned long long)ageMs, totalMs]);\n"
+    },
+    {
+      "offset": 485797,
+      "length": 79,
+      "before": "        return TLinkHandleTemplateMatch(body);\n"
+    },
+    {
+      "offset": 487975,
+      "length": 77,
+      "before": "        return TLinkHandleImageObject(body);\n"
+    },
+    {
+      "offset": 488085,
+      "length": 75,
+      "before": "        return TLinkHandleFindImage(body);\n"
+    },
+    {
+      "offset": 490267,
+      "length": 78,
+      "before": "        return TLinkHandleFrameCapture(body);\n"
+    },
+    {
+      "offset": 490378,
+      "length": 78,
+      "before": "        return TLinkHandleFrameRelease(body);\n"
+    },
+    {
+      "offset": 490489,
+      "length": 82,
+      "before": "        return TLinkHandleFindImageInFrame(body);\n"
+    },
+    {
+      "offset": 490604,
+      "length": 78,
+      "before": "        return TLinkHandleColorInFrame(body);\n"
+    },
+    {
+      "offset": 490715,
+      "length": 76,
+      "before": "        return TLinkHandleFrameBatch(body);\n"
+    },
+    {
+      "offset": 497673,
+      "length": 243,
+      "before": ""
+    }
+  ],
+  "makefile": {
+    "beforeHash": "40e1a601de1d93171fc8ef7b2b547f588bc5dd8abb7974a883af04110b5898ea",
+    "currentHash": "0a29fe0ce2d6581a66f88b09e62c89a39d7cad0e5b8c99238f8f1bfd4281ceb6"
+  }
+}

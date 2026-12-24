@@ -1,3 +1,5 @@
+#include "../../shared/TLinkFrameLifecycle.h"
+#include "../../shared/TLinkHelperSocketIO.h"
 #include "../../shared/TLinkAXWireBudget.h"
 #import "../../shared/TLinkAXJSONOutput.h"
 #include "../../shared/TLinkAXWireOutput.h"
@@ -634,6 +636,8 @@ static NSDictionary *TLinkTapMacroStatusDictionary(void)
 @property(nonatomic, assign) NSInteger repeatTimes;
 @property(nonatomic, assign) NSInteger totalRuns;
 @property(nonatomic, assign) NSInteger currentRun;
+@property(nonatomic, assign) BOOL frameRunOpen;
+@property(nonatomic, assign) uint64_t frameRunGeneration;
 @property(nonatomic, assign) double intervalSeconds;
 @property(nonatomic, assign) double speed;
 @property(nonatomic, assign) BOOL stopRequested;
@@ -727,10 +731,19 @@ static NSDictionary *TLinkScriptResultByAdding(NSDictionary *result, NSDictionar
     return merged;
 }
 
+static NSString *TLinkScriptRunOwnedFrameTask(TLinkScriptSession *session,int task,NSString *body);
+static NSUInteger TLinkReleaseScriptFrameOwner(TLinkScriptSession *session,BOOL closeRun,BOOL allRuns);
+static BOOL TLinkOpenScriptFrameRun(TLinkScriptSession *session,NSInteger run);
+static BOOL TLinkFrameCleanupTask(int task,NSString *body){
+    return task==67||(task==48&&[[[body componentsSeparatedByString:@";;"] firstObject] intValue]==3);
+}
+
 static NSDictionary *TLinkScriptTaskResult(TLinkScriptSession *session, int task, NSString *body)
 {
-    if (TLinkScriptStopRequested(session)) return TLinkScriptStoppedResult();
-    NSDictionary *result = TLinkTaskResultFromResponseString(TLinkScriptRunTaskForSession(session, task, body ?: @""));
+    if (!TLinkFrameCleanupTask(task,body)&&TLinkScriptStopRequested(session)) return TLinkScriptStoppedResult();
+    NSString *raw=(task==48||(task>=66&&task<=70)||task==91)?
+        TLinkScriptRunOwnedFrameTask(session,task,body?:@""):TLinkScriptRunTaskForSession(session,task,body?:@"");
+    NSDictionary *result = TLinkTaskResultFromResponseString(raw);
     if (![result[@"ok"] boolValue]) {
         return TLinkScriptResultByAdding(result, @{@"error": result[@"payload"] ?: @"unknown_error"});
     }
@@ -960,6 +973,7 @@ static void TLinkStartScriptLicenseHeartbeat(TLinkScriptSession *session)
 static void TLinkScriptMarkTerminal(TLinkScriptSession *session, NSString *state, NSString *error)
 {
     if (!session) return;
+    TLinkReleaseScriptFrameOwner(session,YES,YES);
     TLinkScriptCloseOpenFiles(session);
     NSArray<NSString *> *logTail = nil;
     NSString *runId = nil;
@@ -1570,6 +1584,11 @@ static void TLinkConfigureScriptContext(JSContext *context, TLinkScriptSession *
     };
     device[@"releaseAllFrames"] = ^NSDictionary *{
         return TLinkScriptTaskResult(weakSession, 67, @"all");
+    };
+    device[@"releaseOwnedFrames"] = ^NSDictionary *{
+        const NSUInteger count=TLinkReleaseScriptFrameOwner(weakSession,NO,NO);
+        if(count==NSNotFound)return TLinkTaskResultFromResponseString(@"-1;;frame_release_failed");
+        return TLinkTaskResultFromResponseString([NSString stringWithFormat:@"0;;%lu",(unsigned long)count]);
     };
     device[@"framePickColor"] = ^NSDictionary *(double frameId, double x, double y, JSValue *optionsValue) {
         NSDictionary *opts = TLinkScriptDictionaryFromJSValue(optionsValue) ?: @{};
@@ -2472,10 +2491,10 @@ static void TLinkRunScriptSession(TLinkScriptSession *session)
                 return;
             }
 
-            @synchronized (session) {
-                session.currentRun = run;
-                session.state = @"running";
+            if(!TLinkOpenScriptFrameRun(session,run)){
+                TLinkScriptMarkTerminal(session,@"cancelled",@"");return;
             }
+            @synchronized(session){session.state=@"running";}
             TLinkScriptAppendLog(session, [NSString stringWithFormat:@"run %ld/%ld", (long)run, (long)totalRuns]);
 
             NSError *readErr = nil;
@@ -2490,9 +2509,13 @@ static void TLinkRunScriptSession(TLinkScriptSession *session)
             context.exceptionHandler = ^(__unused JSContext *ctx, JSValue *exception) {
                 exceptionText = [exception toString] ?: @"javascript_exception";
             };
-            TLinkConfigureScriptContext(context, session);
-            [context evaluateScript:source withSourceURL:[NSURL fileURLWithPath:session.entryPath]];
-            TLinkScriptCloseOpenFiles(session);
+            @try {
+                TLinkConfigureScriptContext(context, session);
+                [context evaluateScript:source withSourceURL:[NSURL fileURLWithPath:session.entryPath]];
+            } @finally {
+                @try { TLinkScriptCloseOpenFiles(session); }
+                @finally { TLinkReleaseScriptFrameOwner(session,YES,NO); }
+            }
 
             if (exceptionText.length > 0) {
                 TLinkScriptAppendLog(session, [NSString stringWithFormat:@"exception %@", exceptionText]);
@@ -2693,7 +2716,7 @@ static NSData *TLinkHandleTouchIndicator(NSString *body)
     return TLinkSuccess([NSString stringWithFormat:@"touch_indicator_%@;;%llu", state, eventId]);
 }
 
-@interface TLinkImageObject : NSObject
+@interface TLinkImageObject : NSObject { @public std::shared_ptr<TLinkImageCharge> payloadCharge; }
 @property(nonatomic, strong) UIImage *image;
 @property(nonatomic, assign) int width;
 @property(nonatomic, assign) int height;
@@ -2705,7 +2728,7 @@ static NSData *TLinkHandleTouchIndicator(NSString *body)
 @implementation TLinkImageObject
 @end
 
-@interface TLinkFrameObject : NSObject
+@interface TLinkFrameObject : NSObject { @public std::shared_ptr<TLinkImageCharge> payloadCharge; TLinkFrameLifecycle::Owner owner; }
 @property(nonatomic, assign) uint32_t frameId;
 @property(nonatomic, strong) UIImage *image;
 @property(nonatomic, strong) NSData *rgbaData;
@@ -2717,6 +2740,8 @@ static NSData *TLinkHandleTouchIndicator(NSString *body)
 @property(nonatomic, assign) BOOL hasGray;
 @property(nonatomic, assign) uint64_t createdAtMs;
 @property(nonatomic, assign) uint64_t expiresAtMs;
+@property(nonatomic, assign) uint64_t createdMonoMs;
+@property(nonatomic, assign) uint64_t expiresMonoMs;
 @end
 
 @implementation TLinkFrameObject
@@ -2735,20 +2760,7 @@ static NSData *sTLinkKeptScreenRGBAData = nil;
 static int sTLinkKeptScreenWidth = 0;
 static int sTLinkKeptScreenHeight = 0;
 static int sTLinkKeptScreenBytesPerRow = 0;
-static NSMutableDictionary<NSNumber *, TLinkImageObject *> *sTLinkImageStore = nil;
-static NSMutableDictionary<NSNumber *, TLinkFrameObject *> *sTLinkFrameStore = nil;
-static uint32_t sTLinkNextImageId = 1;
-static uint32_t sTLinkNextFrameId = 1;
-static const NSUInteger kTLinkMaxImageObjects = 64;
-static const NSUInteger kTLinkMaxFrameObjects = 4;
-static const uint64_t kTLinkDefaultFrameTtlMs = 1000;
-static const uint64_t kTLinkHardFrameTtlMs = 5000;
-
-static void TLinkEnsureVisionStores(void)
-{
-    if (!sTLinkImageStore) sTLinkImageStore = [[NSMutableDictionary alloc] init];
-    if (!sTLinkFrameStore) sTLinkFrameStore = [[NSMutableDictionary alloc] init];
-}
+#include "TLinkFrameStore.inc"
 
 static CGSize TLinkImagePixelSize(UIImage *image)
 {
@@ -2967,13 +2979,17 @@ static BOOL TLinkFindTemplateInRGBA(NSData *hayData,
     int maxX = rx + rw - needleW;
     int maxY = ry + rh - needleH;
     for (int y = ry; y <= maxY; y += anchorStep) {
+        if(TLinkFrameStopped())return NO;
         for (int x = rx; x <= maxX; x += anchorStep) {
+            if(TLinkFrameStopped())return NO;
             long long sad = 0;
             BOOL pruned = NO;
             for (int ty = 0; ty < needleH; ty += sampleStep) {
+                if(TLinkFrameStopped())return NO;
                 const uint8_t *hayRow = hay + (NSUInteger)(y + ty) * (NSUInteger)hayBpr + (NSUInteger)x * 4;
                 const uint8_t *needleRow = needle + (NSUInteger)ty * (NSUInteger)needleBpr;
                 for (int tx = 0; tx < needleW; tx += sampleStep) {
+                    if((tx&255)==0&&TLinkFrameStopped())return NO;
                     const uint8_t *hp = hayRow + (NSUInteger)tx * 4;
                     const uint8_t *np = needleRow + (NSUInteger)tx * 4;
                     sad += llabs((long long)hp[0] - (long long)np[0]);
@@ -3035,74 +3051,36 @@ static NSData *TLinkScaleRGBAData(NSData *source,
     return target;
 }
 
+// BEGIN TrollStore owned image preparation.
 static uint32_t TLinkStoreImageObject(UIImage *image)
 {
-    if (!image || !image.CGImage) return 0;
-    TLinkEnsureVisionStores();
-    while (sTLinkImageStore.count >= kTLinkMaxImageObjects) {
-        NSNumber *key = sTLinkImageStore.allKeys.firstObject;
-        if (!key) break;
-        [sTLinkImageStore removeObjectForKey:key];
-    }
-    uint32_t imageId = sTLinkNextImageId++;
-    if (imageId == 0) imageId = sTLinkNextImageId++;
-    CGSize size = TLinkImagePixelSize(image);
-    TLinkImageObject *obj = [[TLinkImageObject alloc] init];
-    obj.image = image;
-    int rgbaWidth = 0;
-    int rgbaHeight = 0;
-    int rgbaBytesPerRow = 0;
-    obj.rgbaData = TLinkRGBADataFromImage(image, &rgbaWidth, &rgbaHeight, &rgbaBytesPerRow);
-    obj.width = rgbaWidth > 0 ? rgbaWidth : (int)size.width;
-    obj.height = rgbaHeight > 0 ? rgbaHeight : (int)size.height;
-    obj.bytesPerRow = rgbaBytesPerRow;
-    obj.createdAtMs = TLinkNowMs();
-    sTLinkImageStore[@(imageId)] = obj;
-    return imageId;
+    if(!image||!image.CGImage||TLinkFrameStopped())return 0;
+    const uint64_t created=TLinkFrameNowMs();
+    TLinkImageObject *obj=[[TLinkImageObject alloc] init];obj.image=image;
+    if(!TLinkReserveVisionPayload(image,nil,TLinkImageKind::Image,obj->payloadCharge))return 0;
+    int width=0,height=0,row=0;
+    obj.rgbaData=TLinkRGBADataFromImage(image,&width,&height,&row);
+    if(!obj.rgbaData||TLinkFrameStopped())return 0;
+    obj.width=width;obj.height=height;obj.bytesPerRow=row;obj.createdAtMs=TLinkNowMs();
+    return sTLinkImages.publish(std::make_shared<TLinkImageBox>(obj),TLinkCurrentFrameOwner(),created,0,TLinkFrameNowMs());
 }
-
-static TLinkFrameObject *TLinkFrameForId(uint32_t frameId)
+static BOOL TLinkEnsureFrameRGBA(TLinkFrameObject *frame,NSString **error)
 {
-    TLinkEnsureVisionStores();
-    return sTLinkFrameStore[@(frameId)];
-}
-
-static BOOL TLinkEnsureFrameRGBA(TLinkFrameObject *frame, NSString **error)
-{
-    if (!frame) {
-        if (error) *error = @"frame_not_found";
-        return NO;
+    if(!frame){if(error)*error=@"frame_not_found";return NO;}
+    @synchronized(frame){
+        if(TLinkFrameTooOld(frame,0,error))return NO;
+        if(TLinkFrameStopped()){if(error)*error=@"frame_cancelled";return NO;}
+        if(frame.rgbaData.length)return YES;
+        int width=0,height=0,row=0;
+        NSData *data=TLinkRGBADataFromImage(frame.image,&width,&height,&row);
+        if(!data){if(error)*error=@"frame_bgra_render_failed";return NO;}
+        if(TLinkFrameTooOld(frame,0,error))return NO;
+        if(TLinkFrameStopped()){if(error)*error=@"frame_cancelled";return NO;}
+        if(width!=frame.width||height!=frame.height||row!=width*4){if(error)*error=@"frame_geometry_changed";return NO;}
+        frame.rgbaData=data;frame.bytesPerRow=row;frame.hasBGRA=YES;return YES;
     }
-    if (frame.rgbaData.length > 0) return YES;
-    int w = 0, h = 0, bpr = 0;
-    NSData *data = TLinkRGBADataFromImage(frame.image, &w, &h, &bpr);
-    if (!data) {
-        if (error) *error = @"frame_bgra_render_failed";
-        return NO;
-    }
-    frame.rgbaData = data;
-    frame.width = w;
-    frame.height = h;
-    frame.bytesPerRow = bpr;
-    frame.hasBGRA = YES;
-    return YES;
 }
-
-static uint32_t TLinkStoreFrameObject(TLinkFrameObject *frame)
-{
-    if (!frame || !frame.image) return 0;
-    TLinkEnsureVisionStores();
-    while (sTLinkFrameStore.count >= kTLinkMaxFrameObjects) {
-        NSNumber *key = sTLinkFrameStore.allKeys.firstObject;
-        if (!key) break;
-        [sTLinkFrameStore removeObjectForKey:key];
-    }
-    uint32_t frameId = sTLinkNextFrameId++;
-    if (frameId == 0) frameId = sTLinkNextFrameId++;
-    frame.frameId = frameId;
-    sTLinkFrameStore[@(frameId)] = frame;
-    return frameId;
-}
+// END TrollStore owned image preparation.
 
 static void TLinkPerformSingleTouch(int type, int finger, CGFloat x, CGFloat y)
 {
@@ -4191,6 +4169,8 @@ static NSString *TLinkFindImageResponse(UIImage *haystack,
                                          int pixelSkip,
                                          NSString **error)
 {
+    if(TLinkFrameStopped()){if(error)*error=@"frame_cancelled";return nil;}
+    if(hayFrame&&!TLinkEnsureFrameRGBA(hayFrame,error))return nil;
     int hayW = hayFrame ? hayFrame.width : hayCapture.width;
     int hayH = hayFrame ? hayFrame.height : hayCapture.height;
     int hayBpr = hayFrame ? hayFrame.bytesPerRow : hayCapture.bytesPerRow;
@@ -4232,6 +4212,7 @@ static NSString *TLinkFindImageResponse(UIImage *haystack,
     double bestScore = -1.0;
     NSUInteger scaleCount = 0;
     for (double scale = scaleMin; scale <= scaleMax + 0.000001 && scaleCount < 64; scale += scaleStep, scaleCount++) {
+        if(TLinkFrameStopped()){if(error)*error=@"frame_cancelled";return nil;}
         int scaledW = MAX(1, (int)llround((double)needleW * scale));
         int scaledH = MAX(1, (int)llround((double)needleH * scale));
         NSData *scaledRGBA = needleRGBA;
@@ -4248,6 +4229,7 @@ static NSString *TLinkFindImageResponse(UIImage *haystack,
                                 scaledRGBA, scaledW, scaledH, scaledBpr,
                                 region, acceptable, pixelSkip,
                                 &candidateX, &candidateY, &candidateScore);
+        if(TLinkFrameStopped()){if(error)*error=@"frame_cancelled";return nil;}
         if (candidateX >= 0 && candidateY >= 0 && candidateScore > bestScore) {
             bestX = candidateX;
             bestY = candidateY;
@@ -4272,6 +4254,7 @@ static NSData *TLinkHandleImageObject(NSString *body)
     if (parts.count < 1) return TLinkError(@"image_object missing action");
     int action = [parts[0] intValue];
     if (action == 1) {
+    TLinkImageWork work(sTLinkVisionCompute);if(!work)return TLinkError(@"image_compute_busy");
         if (parts.count < 5) return TLinkError(@"image capture format: 1;;x;;y;;w;;h");
         NSString *err = nil;
         UIImage *screen = TLinkScreenImageForVision(&err);
@@ -4286,6 +4269,7 @@ static NSData *TLinkHandleImageObject(NSString *body)
         return TLinkSuccess([NSString stringWithFormat:@"%u;;%d;;%d", imageId, (int)size.width, (int)size.height]);
     }
     if (action == 2) {
+    TLinkImageWork work(sTLinkVisionCompute);if(!work)return TLinkError(@"image_compute_busy");
         if (parts.count < 2) return TLinkError(@"image open format: 2;;path");
         NSString *path = TLinkResolveImagePath(parts[1]);
         UIImage *image = path.length > 0 ? [UIImage imageWithContentsOfFile:path] : nil;
@@ -4303,14 +4287,9 @@ static NSData *TLinkHandleImageObject(NSString *body)
         NSString *target = parts[1];
         NSUInteger removed = 0;
         if ([[target lowercaseString] isEqualToString:@"all"] || [[target lowercaseString] isEqualToString:@"scoped"]) {
-            removed = sTLinkImageStore.count;
-            [sTLinkImageStore removeAllObjects];
+            removed = sTLinkImages.release(0,true);
         } else {
-            NSNumber *key = @((uint32_t)[target intValue]);
-            if (sTLinkImageStore[key]) {
-                [sTLinkImageStore removeObjectForKey:key];
-                removed = 1;
-            }
+            removed = sTLinkImages.release(uint32_t([target intValue]),false);
         }
         return TLinkSuccess([NSString stringWithFormat:@"%lu", (unsigned long)removed]);
     }
@@ -4319,13 +4298,14 @@ static NSData *TLinkHandleImageObject(NSString *body)
 
 static NSData *TLinkHandleFindImage(NSString *body)
 {
+    TLinkImageWork work(sTLinkVisionCompute);if(!work)return TLinkError(@"image_compute_busy");
     NSArray<NSString *> *parts = TLinkSplitBody(body);
     if (parts.count < 10) {
         return TLinkError(@"find_image format: image_id;;x;;y;;w;;h;;acceptable;;scale_min;;scale_max;;scale_step;;pixel_skip");
     }
     TLinkEnsureVisionStores();
     uint32_t imageId = (uint32_t)[parts[0] intValue];
-    TLinkImageObject *templ = sTLinkImageStore[@(imageId)];
+    TLinkImageObject *templ = TLinkImageForId(imageId);
     if (!templ || !templ.image) return TLinkError(@"image_not_found");
     NSString *err = nil;
     CaptureOutcome *capture = TLinkCaptureOutcomeForVision(&err);
@@ -4349,6 +4329,7 @@ static NSData *TLinkHandleFindImage(NSString *body)
 
 static NSData *TLinkHandleTemplateMatch(NSString *body)
 {
+    TLinkImageWork work(sTLinkVisionCompute);if(!work)return TLinkError(@"image_compute_busy");
     NSArray<NSString *> *parts = TLinkSplitBody(body);
     if (parts.count < 1 || parts[0].length == 0) return TLinkError(@"template_match missing path");
     NSString *path = TLinkResolveImagePath(parts[0]);
@@ -4385,9 +4366,15 @@ static NSData *TLinkHandleFrameCapture(NSString *body)
     if (ttlMs == 0) ttlMs = kTLinkDefaultFrameTtlMs;
     if (ttlMs > kTLinkHardFrameTtlMs) ttlMs = kTLinkHardFrameTtlMs;
 
-    CFAbsoluteTime started = CFAbsoluteTimeGetCurrent();
+    TLinkImageWork work(sTLinkVisionCompute);if(!work)return TLinkError(@"image_compute_busy");
+    if(TLinkFrameStopped())return TLinkError(@"frame_cancelled");
+    if(!TLinkEnsureFrameTimer())return TLinkError(@"frame_timer_unavailable");
+    const uint64_t capturedMono=TLinkFrameNowMs();
+    if(capturedMono==UINT64_MAX)return TLinkError(@"frame_clock_unavailable");
+    CFAbsoluteTime started = TLinkImageNowSeconds();
     NSString *err = nil;
     CaptureOutcome *capture = TLinkRunCaptureOnMain();
+    if(TLinkFrameStopped())return TLinkError(@"frame_cancelled");
     if (!capture || !capture.image || capture.result == CaptureResultFail) {
         return TLinkError(capture.diagnostics ?: @"capture_failed");
     }
@@ -4397,48 +4384,61 @@ static NSData *TLinkHandleFrameCapture(NSString *body)
     frame.width = capture.width;
     frame.height = capture.height;
     frame.bytesPerRow = capture.bytesPerRow;
+    size_t framePixels=0;
+    if(!TLinkImagePixels(size_t(frame.width),size_t(frame.height),16*1024*1024,&framePixels)||
+       !image.CGImage||CGImageGetWidth(image.CGImage)!=size_t(frame.width)||CGImageGetHeight(image.CGImage)!=size_t(frame.height))return TLinkError(@"frame_payload_invalid");
     frame.scale = [UIScreen mainScreen].scale;
     frame.createdAtMs = TLinkNowMs();
-    frame.expiresAtMs = frame.createdAtMs + ttlMs;
+    frame.expiresAtMs = TLinkImageExpiry(frame.createdAtMs,ttlMs);
+    frame.createdMonoMs=capturedMono;frame.expiresMonoMs=TLinkImageExpiry(capturedMono,ttlMs);
+    frame->owner=TLinkCurrentFrameOwner();
     frame.hasGray = needGray;
     frame.rgbaData = capture.rgbaData;
     frame.hasBGRA = capture.rgbaData.length > 0;
-    double captureMs = (CFAbsoluteTimeGetCurrent() - started) * 1000.0;
+    if(frame.hasBGRA&&(frame.bytesPerRow<frame.width*4||frame.height<=0||size_t(frame.bytesPerRow)>SIZE_MAX/size_t(frame.height)||capture.rgbaData.length<size_t(frame.bytesPerRow)*size_t(frame.height)))return TLinkError(@"frame_payload_invalid");
+    TLinkFrameReadScope read(frame,0);
+    if(TLinkFrameTooOld(frame,0,&err))return TLinkError(err);
+    if(!TLinkReserveVisionPayload(image,capture.rgbaData,TLinkImageKind::Frame,frame->payloadCharge))return TLinkError(@"frame_memory_budget");
+    double captureMs = (TLinkImageNowSeconds() - started) * 1000.0;
     double bgraMs = 0.0;
     if (needBGRA && !frame.hasBGRA) {
-        CFAbsoluteTime bgraStart = CFAbsoluteTimeGetCurrent();
+        CFAbsoluteTime bgraStart = TLinkImageNowSeconds();
         if (!TLinkEnsureFrameRGBA(frame, &err)) return TLinkError(err);
-        bgraMs = (CFAbsoluteTimeGetCurrent() - bgraStart) * 1000.0;
+        bgraMs = (TLinkImageNowSeconds() - bgraStart) * 1000.0;
     }
-    uint32_t frameId = TLinkStoreFrameObject(frame);
-    if (frameId == 0) return TLinkError(@"frame_store_failed");
-    double totalMs = (CFAbsoluteTimeGetCurrent() - started) * 1000.0;
-    NSString *ret = [NSString stringWithFormat:@"%u;;%d;;%d;;%d;;%.3f;;pixel;;RGBA;;%d;;%d;;%llu;;%.3f;;%.3f;;0.000;;%.3f",
-                     frameId, frame.width, frame.height, frame.bytesPerRow, frame.scale,
-                     frame.hasBGRA ? 1 : 0, frame.hasGray ? 1 : 0,
-                     (unsigned long long)frame.createdAtMs,
-                     captureMs, bgraMs, totalMs];
-    return TLinkSuccess(ret);
+    const int responseBytesPerRow=frame.bytesPerRow;
+    const BOOL responseHasBGRA=frame.hasBGRA;
+    NSData *response=nil;
+    uint32_t frameId=TLinkStoreFrameObject(frame,[&](uint32_t candidate){
+        double totalMs=(TLinkImageNowSeconds()-started)*1000.0;
+        NSString *ret=[NSString stringWithFormat:@"%u;;%d;;%d;;%d;;%.3f;;pixel;;RGBA;;%d;;%d;;%llu;;%.3f;;%.3f;;0.000;;%.3f",
+            candidate,frame.width,frame.height,responseBytesPerRow,frame.scale,
+            responseHasBGRA?1:0,frame.hasGray?1:0,(unsigned long long)frame.createdAtMs,captureMs,bgraMs,totalMs];
+        response=TLinkSuccess(ret);
+        return response!=nil;
+    });
+    if(!frameId){
+        if(TLinkFrameTooOld(frame,0,&err))return TLinkError(err);
+        return TLinkError(TLinkFrameStopped()?@"frame_cancelled":@"frame_store_failed");
+    }
+    return response;
 }
 
 static NSData *TLinkHandleFrameRelease(NSString *body)
 {
-    NSArray<NSString *> *parts = TLinkSplitBody(body);
-    TLinkEnsureVisionStores();
-    if (parts.count < 1 || parts[0].length == 0) return TLinkSuccess(@"0");
-    NSString *target = [parts[0] lowercaseString];
-    NSUInteger removed = 0;
-    if ([target isEqualToString:@"all"] || [target isEqualToString:@"scoped"]) {
-        removed = sTLinkFrameStore.count;
-        [sTLinkFrameStore removeAllObjects];
-    } else {
-        NSNumber *key = @((uint32_t)[parts[0] intValue]);
-        if (sTLinkFrameStore[key]) {
-            [sTLinkFrameStore removeObjectForKey:key];
-            removed = 1;
-        }
+    NSArray<NSString *> *parts=TLinkSplitBody(body);
+    if(parts.count<1||parts[0].length==0)return TLinkSuccess(@"0");
+    NSString *target=[parts[0] lowercaseString];size_t removed=0;
+    if([target isEqualToString:@"owned"]){
+        const auto owner=TLinkCurrentFrameOwner();if(!owner.valid())return TLinkError(@"frame_owner_required");
+        removed=sTLinkFrames.release(0,true,&owner);
+    }else{
+        // Preserve both historical global aliases. The new owned operation is
+        // bound to the script context, never an owner tuple supplied over TCP.
+        const bool all=[target isEqualToString:@"all"]||[target isEqualToString:@"scoped"];
+        removed=sTLinkFrames.release(uint32_t([parts[0] intValue]),all);
     }
-    return TLinkSuccess([NSString stringWithFormat:@"%lu", (unsigned long)removed]);
+    TLinkRearmFrameExpiry();return TLinkSuccess([NSString stringWithFormat:@"%lu",(unsigned long)removed]);
 }
 
 static BOOL TLinkStringIsPointCoord(NSString *coord)
@@ -4451,56 +4451,49 @@ static int TLinkCoordToPixel(double value, CGFloat scale, BOOL pointCoord)
     return (int)llround(pointCoord ? value * scale : value);
 }
 
-static BOOL TLinkFrameTooOld(TLinkFrameObject *frame, uint64_t maxAgeMs, NSString **error)
-{
-    if (!frame) {
-        if (error) *error = @"frame_not_found";
-        return YES;
-    }
-    if (maxAgeMs == 0) return NO;
-    uint64_t now = TLinkNowMs();
-    uint64_t age = now >= frame.createdAtMs ? now - frame.createdAtMs : 0;
-    if (age > maxAgeMs) {
-        if (error) *error = @"frame_too_old";
-        return YES;
-    }
-    return NO;
-}
+
 
 static NSData *TLinkHandleColorInFrame(NSString *body)
 {
+    if(TLinkFrameStopped())return TLinkError(@"frame_cancelled");
+    TLinkImageWork work(sTLinkVisionCompute);if(!work)return TLinkError(@"image_compute_busy");
     NSArray<NSString *> *parts = TLinkSplitBody(body);
     if (parts.count < 2) return TLinkError(@"color_in_frame format: frame_id;;mode;;...");
     TLinkFrameObject *frame = TLinkFrameForId((uint32_t)[parts[0] intValue]);
     if (!frame) return TLinkError(@"frame_not_found");
+    TLinkFrameReadScope read(frame,0);
     NSString *err = nil;
-    if (!TLinkEnsureFrameRGBA(frame, &err)) return TLinkError(err);
     NSString *mode = [parts[1] lowercaseString];
-    uint64_t ageMs = TLinkNowMs() >= frame.createdAtMs ? TLinkNowMs() - frame.createdAtMs : 0;
-    CFAbsoluteTime started = CFAbsoluteTimeGetCurrent();
+    uint64_t ageMs = TLinkFrameAge(frame);
+    CFAbsoluteTime started = TLinkImageNowSeconds();
 
     if ([mode isEqualToString:@"pick"]) {
         if (parts.count < 4) return TLinkError(@"color pick format: frame_id;;pick;;x;;y[;;coord;;max_age_ms]");
         BOOL pointCoord = parts.count >= 5 ? TLinkStringIsPointCoord(parts[4]) : NO;
         uint64_t maxAge = parts.count >= 6 ? (uint64_t)MAX(0, [parts[5] longLongValue]) : kTLinkDefaultFrameTtlMs;
+        read.maxAgeMs=maxAge;
         if (TLinkFrameTooOld(frame, maxAge, &err)) return TLinkError(err);
+        if (!TLinkEnsureFrameRGBA(frame, &err)) return TLinkError(err);
         int x = TLinkCoordToPixel([parts[2] doubleValue], frame.scale, pointCoord);
         int y = TLinkCoordToPixel([parts[3] doubleValue], frame.scale, pointCoord);
         int r = 0, g = 0, b = 0;
         if (!TLinkReadRGBA(frame.rgbaData, frame.width, frame.height, frame.bytesPerRow, x, y, &r, &g, &b)) {
             return TLinkError(@"point_out_of_bounds");
         }
-        double ms = (CFAbsoluteTimeGetCurrent() - started) * 1000.0;
-        return TLinkSuccess([NSString stringWithFormat:@"%d;;%d;;%d;;%llu;;%.3f;;%.3f", r, g, b, (unsigned long long)ageMs, ms, ms]);
+        double ms = (TLinkImageNowSeconds() - started) * 1000.0;
+        return TLinkFrameSuccess(frame,maxAge,[NSString stringWithFormat:@"%d;;%d;;%d;;%llu;;%.3f;;%.3f", r, g, b, (unsigned long long)ageMs, ms, ms]);
     }
 
     if ([mode isEqualToString:@"pick_many"]) {
         if (parts.count < 3) return TLinkError(@"pick_many format: frame_id;;pick_many;;x,y|x,y|...");
         BOOL pointCoord = parts.count >= 4 ? TLinkStringIsPointCoord(parts[3]) : NO;
         uint64_t maxAge = parts.count >= 5 ? (uint64_t)MAX(0, [parts[4] longLongValue]) : kTLinkDefaultFrameTtlMs;
+        read.maxAgeMs=maxAge;
         if (TLinkFrameTooOld(frame, maxAge, &err)) return TLinkError(err);
+        if (!TLinkEnsureFrameRGBA(frame, &err)) return TLinkError(err);
         NSMutableArray<NSString *> *result = [NSMutableArray array];
         for (NSString *item in [parts[2] componentsSeparatedByString:@"|"]) {
+            if(TLinkFrameStopped())return TLinkError(@"frame_cancelled");
             NSArray<NSString *> *xy = [item componentsSeparatedByString:@","];
             if (xy.count != 2) return TLinkError(@"invalid_pick_many_point");
             int x = TLinkCoordToPixel([xy[0] doubleValue], frame.scale, pointCoord);
@@ -4511,15 +4504,17 @@ static NSData *TLinkHandleColorInFrame(NSString *body)
             }
             [result addObject:[NSString stringWithFormat:@"%d,%d,%d,%d,%d", x, y, r, g, b]];
         }
-        double ms = (CFAbsoluteTimeGetCurrent() - started) * 1000.0;
-        return TLinkSuccess([NSString stringWithFormat:@"%@;;%llu;;%.3f;;%.3f", [result componentsJoinedByString:@"|"], (unsigned long long)ageMs, ms, ms]);
+        double ms = (TLinkImageNowSeconds() - started) * 1000.0;
+        return TLinkFrameSuccess(frame,maxAge,[NSString stringWithFormat:@"%@;;%llu;;%.3f;;%.3f", [result componentsJoinedByString:@"|"], (unsigned long long)ageMs, ms, ms]);
     }
 
     if ([mode isEqualToString:@"search_single"]) {
         if (parts.count < 13) return TLinkError(@"search_single format: frame_id;;search_single;;x;;y;;w;;h;;rmin;;rmax;;gmin;;gmax;;bmin;;bmax;;skip");
         BOOL pointCoord = parts.count >= 14 ? TLinkStringIsPointCoord(parts[13]) : NO;
         uint64_t maxAge = parts.count >= 15 ? (uint64_t)MAX(0, [parts[14] longLongValue]) : kTLinkDefaultFrameTtlMs;
+        read.maxAgeMs=maxAge;
         if (TLinkFrameTooOld(frame, maxAge, &err)) return TLinkError(err);
+        if (!TLinkEnsureFrameRGBA(frame, &err)) return TLinkError(err);
         int x = TLinkCoordToPixel([parts[2] doubleValue], frame.scale, pointCoord);
         int y = TLinkCoordToPixel([parts[3] doubleValue], frame.scale, pointCoord);
         int width = TLinkCoordToPixel([parts[4] doubleValue], frame.scale, pointCoord);
@@ -4534,18 +4529,20 @@ static NSData *TLinkHandleColorInFrame(NSString *body)
         int rx = (int)region.origin.x, ry = (int)region.origin.y;
         int rw = (int)region.size.width, rh = (int)region.size.height;
         for (int cy = 0; cy < rh; cy += step) {
+            if(TLinkFrameStopped())return TLinkError(@"frame_cancelled");
             for (int cx = 0; cx < rw; cx += step) {
+                if(TLinkFrameStopped())return TLinkError(@"frame_cancelled");
                 int r = 0, g = 0, b = 0;
                 if (!TLinkReadRGBA(frame.rgbaData, frame.width, frame.height, frame.bytesPerRow, rx + cx, ry + cy, &r, &g, &b)) continue;
                 if (r >= rMin && r <= rMax && g >= gMin && g <= gMax && b >= bMin && b <= bMax) {
-                    double ms = (CFAbsoluteTimeGetCurrent() - started) * 1000.0;
-                    return TLinkSuccess([NSString stringWithFormat:@"%d;;%d;;%d;;%d;;%d;;%llu;;%.3f;;%.3f",
+                    double ms = (TLinkImageNowSeconds() - started) * 1000.0;
+                    return TLinkFrameSuccess(frame,maxAge,[NSString stringWithFormat:@"%d;;%d;;%d;;%d;;%d;;%llu;;%.3f;;%.3f",
                                          rx + cx, ry + cy, r, g, b, (unsigned long long)ageMs, ms, ms]);
                 }
             }
         }
-        double ms = (CFAbsoluteTimeGetCurrent() - started) * 1000.0;
-        return TLinkSuccess([NSString stringWithFormat:@"-1;;-1;;-1;;-1;;-1;;%llu;;%.3f;;%.3f",
+        double ms = (TLinkImageNowSeconds() - started) * 1000.0;
+        return TLinkFrameSuccess(frame,maxAge,[NSString stringWithFormat:@"-1;;-1;;-1;;-1;;-1;;%llu;;%.3f;;%.3f",
                              (unsigned long long)ageMs, ms, ms]);
     }
 
@@ -4557,9 +4554,12 @@ static NSData *TLinkHandleColorInFrame(NSString *body)
         double value = [parts[4] doubleValue];
         BOOL pointCoord = parts.count >= 6 ? TLinkStringIsPointCoord(parts[5]) : NO;
         uint64_t maxAge = parts.count >= 7 ? (uint64_t)MAX(0, [parts[6] longLongValue]) : kTLinkDefaultFrameTtlMs;
+        read.maxAgeMs=maxAge;
         if (TLinkFrameTooOld(frame, maxAge, &err)) return TLinkError(err);
+        if (!TLinkEnsureFrameRGBA(frame, &err)) return TLinkError(err);
         BOOL matched = YES;
         for (NSValue *valueObj in points) {
+            if(TLinkFrameStopped())return TLinkError(@"frame_cancelled");
             TLinkPointColor pc;
             [valueObj getValue:&pc];
             int x = TLinkCoordToPixel(pc.x, frame.scale, pointCoord);
@@ -4571,15 +4571,17 @@ static NSData *TLinkHandleColorInFrame(NSString *body)
                 break;
             }
         }
-        double ms = (CFAbsoluteTimeGetCurrent() - started) * 1000.0;
-        return TLinkSuccess([NSString stringWithFormat:@"%d;;%llu;;%.3f;;%.3f", matched ? 1 : 0, (unsigned long long)ageMs, ms, ms]);
+        double ms = (TLinkImageNowSeconds() - started) * 1000.0;
+        return TLinkFrameSuccess(frame,maxAge,[NSString stringWithFormat:@"%d;;%llu;;%.3f;;%.3f", matched ? 1 : 0, (unsigned long long)ageMs, ms, ms]);
     }
 
     if ([mode isEqualToString:@"find_multi_point"]) {
         if (parts.count < 10) return TLinkError(@"find_multi_point format: frame_id;;find_multi_point;;x;;y;;w;;h;;table;;mode;;value;;skip");
         BOOL pointCoord = parts.count >= 11 ? TLinkStringIsPointCoord(parts[10]) : NO;
         uint64_t maxAge = parts.count >= 12 ? (uint64_t)MAX(0, [parts[11] longLongValue]) : kTLinkDefaultFrameTtlMs;
+        read.maxAgeMs=maxAge;
         if (TLinkFrameTooOld(frame, maxAge, &err)) return TLinkError(err);
+        if (!TLinkEnsureFrameRGBA(frame, &err)) return TLinkError(err);
         int regionX = TLinkCoordToPixel([parts[2] doubleValue], frame.scale, pointCoord);
         int regionY = TLinkCoordToPixel([parts[3] doubleValue], frame.scale, pointCoord);
         int regionW = TLinkCoordToPixel([parts[4] doubleValue], frame.scale, pointCoord);
@@ -4591,9 +4593,10 @@ static NSData *TLinkHandleColorInFrame(NSString *body)
         int step = [parts[9] intValue] + 1;
         if (step <= 0) step = 1;
         CGRect region = TLinkClampRectToImage(CGRectMake(regionX, regionY, regionW, regionH), frame.width, frame.height);
-        if (CGRectIsEmpty(region)) return TLinkSuccess([NSString stringWithFormat:@"-1;;-1;;%llu;;0.000;;0.000", (unsigned long long)ageMs]);
+        if (CGRectIsEmpty(region)) return TLinkFrameSuccess(frame,maxAge,[NSString stringWithFormat:@"-1;;-1;;%llu;;0.000;;0.000", (unsigned long long)ageMs]);
         int minDx = INT_MAX, minDy = INT_MAX, maxDx = INT_MIN, maxDy = INT_MIN;
         for (NSValue *valueObj in points) {
+            if(TLinkFrameStopped())return TLinkError(@"frame_cancelled");
             TLinkPointColor pc;
             [valueObj getValue:&pc];
             int dx = TLinkCoordToPixel(pc.x, frame.scale, pointCoord);
@@ -4608,9 +4611,12 @@ static NSData *TLinkHandleColorInFrame(NSString *body)
         int axEnd = MIN((int)(region.origin.x + region.size.width - 1), frame.width - 1 - maxDx);
         int ayEnd = MIN((int)(region.origin.y + region.size.height - 1), frame.height - 1 - maxDy);
         for (int ay = ayStart; ay <= ayEnd; ay += step) {
+            if(TLinkFrameStopped())return TLinkError(@"frame_cancelled");
             for (int ax = axStart; ax <= axEnd; ax += step) {
+                if(TLinkFrameStopped())return TLinkError(@"frame_cancelled");
                 BOOL ok = YES;
                 for (NSValue *valueObj in points) {
+                    if(TLinkFrameStopped())return TLinkError(@"frame_cancelled");
                     TLinkPointColor pc;
                     [valueObj getValue:&pc];
                     int dx = TLinkCoordToPixel(pc.x, frame.scale, pointCoord);
@@ -4623,14 +4629,14 @@ static NSData *TLinkHandleColorInFrame(NSString *body)
                     }
                 }
                 if (ok) {
-                    double ms = (CFAbsoluteTimeGetCurrent() - started) * 1000.0;
-                    return TLinkSuccess([NSString stringWithFormat:@"%d;;%d;;%llu;;%.3f;;%.3f",
+                    double ms = (TLinkImageNowSeconds() - started) * 1000.0;
+                    return TLinkFrameSuccess(frame,maxAge,[NSString stringWithFormat:@"%d;;%d;;%llu;;%.3f;;%.3f",
                                          ax, ay, (unsigned long long)ageMs, ms, ms]);
                 }
             }
         }
-        double ms = (CFAbsoluteTimeGetCurrent() - started) * 1000.0;
-        return TLinkSuccess([NSString stringWithFormat:@"-1;;-1;;%llu;;%.3f;;%.3f",
+        double ms = (TLinkImageNowSeconds() - started) * 1000.0;
+        return TLinkFrameSuccess(frame,maxAge,[NSString stringWithFormat:@"-1;;-1;;%llu;;%.3f;;%.3f",
                              (unsigned long long)ageMs, ms, ms]);
     }
 
@@ -4639,17 +4645,21 @@ static NSData *TLinkHandleColorInFrame(NSString *body)
 
 static NSData *TLinkHandleFindImageInFrame(NSString *body)
 {
+    if(TLinkFrameStopped())return TLinkError(@"frame_cancelled");
+    TLinkImageWork work(sTLinkVisionCompute);if(!work)return TLinkError(@"image_compute_busy");
     NSArray<NSString *> *parts = TLinkSplitBody(body);
     if (parts.count < 11) {
         return TLinkError(@"find_image_in_frame format: frame_id;;image_id;;x;;y;;w;;h;;acceptable;;scale_min;;scale_max;;scale_step;;pixel_skip");
     }
     TLinkFrameObject *frame = TLinkFrameForId((uint32_t)[parts[0] intValue]);
     if (!frame) return TLinkError(@"frame_not_found");
+    TLinkFrameReadScope read(frame,0);
     uint64_t maxAge = parts.count >= 13 ? (uint64_t)MAX(0, [parts[12] longLongValue]) : kTLinkDefaultFrameTtlMs;
+    read.maxAgeMs=maxAge;
     NSString *err = nil;
     if (TLinkFrameTooOld(frame, maxAge, &err)) return TLinkError(err);
     TLinkEnsureVisionStores();
-    TLinkImageObject *templ = sTLinkImageStore[@((uint32_t)[parts[1] intValue])];
+    TLinkImageObject *templ = TLinkImageForId((uint32_t)[parts[1] intValue]);
     if (!templ || !templ.image) return TLinkError(@"image_not_found");
     NSString *ret = TLinkFindImageResponse(frame.image,
                                            frame,
@@ -4664,36 +4674,43 @@ static NSData *TLinkHandleFindImageInFrame(NSString *body)
                                            [parts[10] intValue],
                                            &err);
     if (!ret) return TLinkError(err);
-    uint64_t ageMs = TLinkNowMs() >= frame.createdAtMs ? TLinkNowMs() - frame.createdAtMs : 0;
-    return TLinkSuccess([NSString stringWithFormat:@"%@;;%llu;;0.000;;0.000", ret, (unsigned long long)ageMs]);
+    uint64_t ageMs = TLinkFrameAge(frame);
+    return TLinkFrameSuccess(frame,maxAge,[NSString stringWithFormat:@"%@;;%llu;;0.000;;0.000", ret, (unsigned long long)ageMs]);
 }
 
 static NSData *TLinkHandleFrameBatch(NSString *body)
 {
+    if(TLinkFrameStopped())return TLinkError(@"frame_cancelled");
+    TLinkImageWork work(sTLinkVisionCompute);if(!work)return TLinkError(@"image_compute_busy");
     NSArray<NSString *> *parts = TLinkSplitBody(body);
     if (parts.count < 2) return TLinkError(@"frame_batch format: frame_id;;op@@op...[;;coord;;max_age_ms;;auto_release]");
     uint32_t frameId = (uint32_t)[parts[0] intValue];
     TLinkFrameObject *frame = TLinkFrameForId(frameId);
     if (!frame) return TLinkError(@"frame_not_found");
+    TLinkFrameReadScope read(frame,0);
     NSString *err = nil;
     uint64_t maxAge = parts.count >= 4 ? (uint64_t)MAX(0, [parts[3] longLongValue]) : kTLinkDefaultFrameTtlMs;
+    read.maxAgeMs=maxAge;
     if (TLinkFrameTooOld(frame, maxAge, &err)) return TLinkError(err);
     BOOL pointCoord = parts.count >= 3 ? TLinkStringIsPointCoord(parts[2]) : NO;
     BOOL autoRelease = parts.count >= 5 ? ([parts[4] intValue] != 0) : NO;
-    uint64_t ageMs = TLinkNowMs() >= frame.createdAtMs ? TLinkNowMs() - frame.createdAtMs : 0;
-    CFAbsoluteTime started = CFAbsoluteTimeGetCurrent();
+    uint64_t ageMs = TLinkFrameAge(frame);
+    CFAbsoluteTime started = TLinkImageNowSeconds();
     NSMutableArray<NSString *> *results = [NSMutableArray array];
 
     for (NSString *opRaw in [parts[1] componentsSeparatedByString:@"@@"]) {
+        if(TLinkFrameStopped())return TLinkError(@"frame_cancelled");
         if (opRaw.length == 0) continue;
+        if (TLinkFrameTooOld(frame,maxAge,&err)) return TLinkError(err);
         NSArray<NSString *> *fields = [opRaw componentsSeparatedByString:@","];
         NSString *kind = fields.count > 0 ? [fields[0] lowercaseString] : @"";
-        CFAbsoluteTime opStarted = CFAbsoluteTimeGetCurrent();
+        CFAbsoluteTime opStarted = TLinkImageNowSeconds();
         if ([kind isEqualToString:@"pick_many"]) {
             if (fields.count < 2) return TLinkError(@"batch pick_many format: pick_many,x:y|x:y");
             if (!TLinkEnsureFrameRGBA(frame, &err)) return TLinkError(err);
             NSMutableArray<NSString *> *picked = [NSMutableArray array];
             for (NSString *item in [fields[1] componentsSeparatedByString:@"|"]) {
+                if(TLinkFrameStopped())return TLinkError(@"frame_cancelled");
                 NSArray<NSString *> *xy = [item componentsSeparatedByString:@":"];
                 if (xy.count != 2) xy = [item componentsSeparatedByString:@"/"];
                 if (xy.count != 2) return TLinkError(@"invalid_batch_pick_many_point");
@@ -4705,14 +4722,14 @@ static NSData *TLinkHandleFrameBatch(NSString *body)
                 }
                 [picked addObject:[NSString stringWithFormat:@"%d,%d,%d,%d,%d", x, y, r, g, b]];
             }
-            double opMs = (CFAbsoluteTimeGetCurrent() - opStarted) * 1000.0;
+            double opMs = (TLinkImageNowSeconds() - opStarted) * 1000.0;
             [results addObject:[NSString stringWithFormat:@"pick_many:%@,%.3f", [picked componentsJoinedByString:@"|"], opMs]];
             continue;
         }
         if ([kind isEqualToString:@"img"]) {
             if (fields.count < 9) return TLinkError(@"batch img format: img,image_id,x,y,w,h,acceptable,scale,pixel_skip");
             TLinkEnsureVisionStores();
-            TLinkImageObject *templ = sTLinkImageStore[@((uint32_t)[fields[1] intValue])];
+            TLinkImageObject *templ = TLinkImageForId((uint32_t)[fields[1] intValue]);
             if (!templ || !templ.image) return TLinkError(@"image_not_found");
             NSString *ret = TLinkFindImageResponse(frame.image,
                                                    frame,
@@ -4731,17 +4748,17 @@ static NSData *TLinkHandleFrameBatch(NSString *body)
                                                    &err);
             if (!ret) return TLinkError(err);
             NSArray<NSString *> *retParts = TLinkSplitBody(ret);
-            double opMs = (CFAbsoluteTimeGetCurrent() - opStarted) * 1000.0;
+            double opMs = (TLinkImageNowSeconds() - opStarted) * 1000.0;
             [results addObject:[NSString stringWithFormat:@"img:%@,%.3f", [retParts componentsJoinedByString:@","], opMs]];
             continue;
         }
         return TLinkError(@"unknown_batch_op");
     }
     if (autoRelease) {
-        [sTLinkFrameStore removeObjectForKey:@(frameId)];
+        sTLinkFrames.release(frameId,false);TLinkRearmFrameExpiry();
     }
-    double totalMs = (CFAbsoluteTimeGetCurrent() - started) * 1000.0;
-    return TLinkSuccess([NSString stringWithFormat:@"%@;;%llu;;%.3f", [results componentsJoinedByString:@"@@"], (unsigned long long)ageMs, totalMs]);
+    double totalMs = (TLinkImageNowSeconds() - started) * 1000.0;
+    return TLinkFrameSuccess(frame,maxAge,[NSString stringWithFormat:@"%@;;%llu;;%.3f", [results componentsJoinedByString:@"@@"], (unsigned long long)ageMs, totalMs]);
 }
 
 static NSData *TLinkRunAppSideClipboard(NSString *body);
@@ -10382,7 +10399,7 @@ static NSData *TLinkHandleTaskLine(const char *line)
     }
 
     if (taskType == 21) {
-        return TLinkHandleTemplateMatch(body);
+        return TLinkFrameGuarded([&]{return TLinkHandleTemplateMatch(body);});
     }
 
     if (taskType == 22) {
@@ -10488,11 +10505,11 @@ static NSData *TLinkHandleTaskLine(const char *line)
     }
 
     if (taskType == 48) {
-        return TLinkHandleImageObject(body);
+        return TLinkFrameGuarded([&]{return TLinkHandleImageObject(body);});
     }
 
     if (taskType == 49) {
-        return TLinkHandleFindImage(body);
+        return TLinkFrameGuarded([&]{return TLinkHandleFindImage(body);});
     }
 
     if (taskType == 50) {
@@ -10564,23 +10581,23 @@ static NSData *TLinkHandleTaskLine(const char *line)
     }
 
     if (taskType == 66) {
-        return TLinkHandleFrameCapture(body);
+        return TLinkFrameGuarded([&]{return TLinkHandleFrameCapture(body);});
     }
 
     if (taskType == 67) {
-        return TLinkHandleFrameRelease(body);
+        return TLinkFrameGuarded([&]{return TLinkHandleFrameRelease(body);});
     }
 
     if (taskType == 68) {
-        return TLinkHandleFindImageInFrame(body);
+        return TLinkFrameGuarded([&]{return TLinkHandleFindImageInFrame(body);});
     }
 
     if (taskType == 69) {
-        return TLinkHandleColorInFrame(body);
+        return TLinkFrameGuarded([&]{return TLinkHandleColorInFrame(body);});
     }
 
     if (taskType == 70) {
-        return TLinkHandleFrameBatch(body);
+        return TLinkFrameGuarded([&]{return TLinkHandleFrameBatch(body);});
     }
 
     if (taskType == 71) {
@@ -10665,6 +10682,7 @@ static NSData *TLinkHandleTaskLine(const char *line)
         cap = [cap stringByReplacingOccurrencesOfString:@"clearDataPrivhelper,gracefulShutdown"
                                              withString:@"clearDataPrivhelper,respringPrivhelper,licenseSignedLease,licenseDeviceBound,gracefulShutdown"];
         cap = [cap stringByAppendingString:@" respring=privhelper_validated_springboard_signal"];
+        cap = [cap stringByAppendingString:@" frameLifecycle=monotonic_owned_budgeted_v1 frameTTL=continuous_enforced frameReleaseOwned=script_run framePayloadBudgetMiB=96 imagePayloadBudgetMiB=64 visionPayloadBudgetMiB=128 frameMaxCount=4"];
         cap = [cap stringByAppendingString:@" multiTouchRaw=legacy_task10_parent_frames"];
         cap = [cap stringByAppendingString:@" zoomState=experimental zoomTask=64 zoomWire=task64_additive_zoom_v1"];
         cap = [cap stringByAppendingString:@" zoomFingerCounts=2,3 zoomBackend=legacy_multitouch_parent_frames zoomPhase=2"];

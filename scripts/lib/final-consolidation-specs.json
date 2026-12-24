@@ -1,0 +1,91 @@
+{
+  "base": "9823743d",
+  "parts": {
+    "TLinkVPNBrokerWaitFinish.inc": "521de7ee1cba5b95a2b2bd5ea02fed0da28a14707fc34eab2e416df9beed5728",
+    "TLinkVisionImageDecode.inc": "af8e44a5b4812f686e753dad2fca4c326f217fbf28adfe5f94a08c079fc28c23",
+    "TLinkDiagnosticBody.inc": "b45edd180a65fed957f1987d3a58a5b01219fc1a0c5552674a687e8a1711c2a6"
+  },
+  "files": {
+    "stream-app/app/TLinkVPNForegroundBroker.mm": {
+      "edits": [
+        {
+          "before": "    auto completion = std::make_shared<TLinkVPNBrokerCompletion>();\n    TLinkVPNBrokerCompletionScope scope{completion};\n    if (!completion->valid() || !budget.remaining(TLinkHelperIO::nowMs())) return expired;\n    if (!ticket->start()) return @{@\"ok\": @0, @\"code\": @\"vpn_broker_busy\"};\n    {\n        TLinkVPNBrokerStarterScope starter{ticket};\n        operation(^(NSDictionary *value) {\n            (void)ticket->complete();\n            completion->complete(value);\n        });\n    }\n    for (;;) {\n        const int remaining = budget.remaining(TLinkHelperIO::nowMs());\n        if (!remaining) return expired;\n        // Short slices recheck the continuous clock after device sleep.\n        if (completion->wait(std::min(remaining, 250))) break;\n    }\n    NSDictionary *result = completion->finishChecked([&budget] {\n        return budget.remaining(TLinkHelperIO::nowMs()) > 0;\n    });\n    return result ?: expired;\n",
+          "after": "#include \"../../shared/TLinkVPNBrokerWaitFinish.inc\"\n",
+          "common": "TLinkVPNBrokerWaitFinish.inc"
+        }
+      ],
+      "beforeHash": "46c38e42b7703ce2f0adeea3fc6dc031c3cf8659e5d070570ac0ed1574e07a18",
+      "currentHash": "b24157e9d6ad49b4d824b6c18561b3c5dc30b1d725f7468856d8acf73b83d47f"
+    },
+    "stream-app/vpnagent/main.mm": {
+      "edits": [
+        {
+          "before": "    auto completion = std::make_shared<TLinkVPNBrokerCompletion>();\n    TLinkVPNBrokerCompletionScope scope{completion};\n    if (!completion->valid() || !budget.remaining(TLinkHelperIO::nowMs())) return expired;\n    if (!ticket->start()) return @{@\"ok\": @0, @\"code\": @\"vpn_broker_busy\"};\n    {\n        TLinkVPNBrokerStarterScope starter{ticket};\n        operation(^(NSDictionary *value) {\n            (void)ticket->complete();\n            completion->complete(value);\n        });\n    }\n    for (;;) {\n        const int remaining = budget.remaining(TLinkHelperIO::nowMs());\n        if (!remaining) return expired;\n        // Short slices recheck the continuous clock after device sleep.\n        if (completion->wait(std::min(remaining, 250))) break;\n    }\n    NSDictionary *result = completion->finishChecked([&budget] {\n        return budget.remaining(TLinkHelperIO::nowMs()) > 0;\n    });\n    return result ?: expired;\n",
+          "after": "#include \"../../shared/TLinkVPNBrokerWaitFinish.inc\"\n",
+          "common": "TLinkVPNBrokerWaitFinish.inc"
+        }
+      ],
+      "beforeHash": "7de727e5bfcf3ef7f779e1c3a8a516d57f62e33259d24c65358e74921ef35769",
+      "currentHash": "5e459afc5c9cfdb3e9af4f35183d2ad4dd85af9c9db29e172b98c3c033857cd0"
+    },
+    "vpn-broker/main.mm": {
+      "edits": [
+        {
+          "before": "    auto completion = std::make_shared<TLinkVPNBrokerCompletion>();\n    TLinkVPNBrokerCompletionScope scope{completion};\n    if (!completion->valid() || !budget.remaining(TLinkHelperIO::nowMs())) return expired;\n    if (!ticket->start()) return @{@\"ok\": @0, @\"code\": @\"vpn_broker_busy\"};\n    {\n        TLinkVPNBrokerStarterScope starter{ticket};\n        operation(^(NSDictionary *value) {\n            (void)ticket->complete();\n            completion->complete(value);\n        });\n    }\n    for (;;) {\n        const int remaining = budget.remaining(TLinkHelperIO::nowMs());\n        if (!remaining) return expired;\n        // Short slices recheck the continuous clock after device sleep.\n        if (completion->wait(std::min(remaining, 250))) break;\n    }\n    NSDictionary *result = completion->finishChecked([&budget] {\n        return budget.remaining(TLinkHelperIO::nowMs()) > 0;\n    });\n    return result ?: expired;\n",
+          "after": "#include \"../shared/TLinkVPNBrokerWaitFinish.inc\"\n",
+          "common": "TLinkVPNBrokerWaitFinish.inc"
+        }
+      ],
+      "beforeHash": "aa7576cdf8944a00120ac8d8c36b74cfae32bc8eafd22c571bd7f034e08c2e59",
+      "currentHash": "d3f738e02e54c7cf9ec8e521a47f42664229ea8318fe2ac2eb5ae1668f11e390"
+    },
+    "stream-app/app/AppDelegate.mm": {
+      "edits": [
+        {
+          "before": "\n    if (imageData.length == 0) {\n        if (error) *error = @\"empty_image_data\";\n        return nil;\n    }\n\n    CGImageSourceRef source = CGImageSourceCreateWithData((__bridge CFDataRef)imageData, NULL);\n    if (!source) {\n        if (error) *error = @\"image_source_create_failed\";\n        return nil;\n    }\n    CGImageRef decoded = CGImageSourceCreateImageAtIndex(source, 0, NULL);\n    CFRelease(source);\n    if (!decoded) {\n        if (error) *error = @\"image_decode_failed\";\n        return nil;\n    }\n\n    size_t width = CGImageGetWidth(decoded);\n    size_t height = CGImageGetHeight(decoded);\n    if (width == 0 || height == 0 || width > 12000 || height > 12000) {\n        CGImageRelease(decoded);\n        if (error) *error = @\"image_bad_dimensions\";\n        return nil;\n    }\n\n    CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceRGB();\n    size_t bytesPerRow = width * 4;\n    CGContextRef context = CGBitmapContextCreate(NULL,\n                                                 width,\n                                                 height,\n                                                 8,\n                                                 bytesPerRow,\n                                                 colorSpace,\n                                                 kCGBitmapByteOrder32Little | kCGImageAlphaPremultipliedFirst);\n    CGColorSpaceRelease(colorSpace);\n    if (!context) {\n        CGImageRelease(decoded);\n        if (error) *error = @\"compact_bgra_context_create_failed\";\n        return nil;\n    }\n\n    CGContextSetBlendMode(context, kCGBlendModeCopy);\n    CGContextDrawImage(context, CGRectMake(0, 0, (CGFloat)width, (CGFloat)height), decoded);\n    CGImageRef rgbImage = CGBitmapContextCreateImage(context);\n    CGContextRelease(context);\n    CGImageRelease(decoded);\n    if (!rgbImage && error) *error = @\"rgb_image_create_failed\";\n    return rgbImage;\n",
+          "after": "\n#include \"../../shared/TLinkVisionImageDecode.inc\"\n",
+          "common": "TLinkVisionImageDecode.inc",
+          "implicitCGFloat": true
+        }
+      ],
+      "beforeHash": "c80af15c4dd06a8a66ad44835dfa5d5fd46acad5f0b56ff3c81a4a131c1fb94e",
+      "currentHash": "57deae22f8d4a5f58a6f13689571af3db170c3b7e6abd846149dd1a9cd3f0bf4"
+    },
+    "stream-app/uiservice/VisionOCRService.mm": {
+      "edits": [
+        {
+          "before": "\n    if (imageData.length == 0) {\n        if (error) *error = @\"empty_image_data\";\n        return nil;\n    }\n    CGImageSourceRef source = CGImageSourceCreateWithData((__bridge CFDataRef)imageData, NULL);\n    if (!source) {\n        if (error) *error = @\"image_source_create_failed\";\n        return nil;\n    }\n    CGImageRef decoded = CGImageSourceCreateImageAtIndex(source, 0, NULL);\n    CFRelease(source);\n    if (!decoded) {\n        if (error) *error = @\"image_decode_failed\";\n        return nil;\n    }\n    size_t width = CGImageGetWidth(decoded);\n    size_t height = CGImageGetHeight(decoded);\n    if (width == 0 || height == 0 || width > 12000 || height > 12000) {\n        CGImageRelease(decoded);\n        if (error) *error = @\"image_bad_dimensions\";\n        return nil;\n    }\n    CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceRGB();\n    size_t bytesPerRow = width * 4;\n    CGContextRef context = CGBitmapContextCreate(NULL, width, height, 8, bytesPerRow, colorSpace,\n        kCGBitmapByteOrder32Little | kCGImageAlphaPremultipliedFirst);\n    CGColorSpaceRelease(colorSpace);\n    if (!context) {\n        CGImageRelease(decoded);\n        if (error) *error = @\"compact_bgra_context_create_failed\";\n        return nil;\n    }\n    CGContextSetBlendMode(context, kCGBlendModeCopy);\n    CGContextDrawImage(context, CGRectMake(0, 0, width, height), decoded);\n    CGImageRef rgbImage = CGBitmapContextCreateImage(context);\n    CGContextRelease(context);\n    CGImageRelease(decoded);\n    if (!rgbImage && error) *error = @\"rgb_image_create_failed\";\n    return rgbImage;\n",
+          "after": "\n#include \"../../shared/TLinkVisionImageDecode.inc\"\n",
+          "common": "TLinkVisionImageDecode.inc",
+          "implicitCGFloat": true
+        }
+      ],
+      "beforeHash": "f6413c06353a8c2f9872988f1d836b3cb4abca63aa823a2adcfa3e6b68da6d34",
+      "currentHash": "813cf4fdf541165f93004574e5391bc3f43bb6a28a1fca0b211fff017d90b5a5"
+    },
+    "pccontrol/TLinkDiagnostic.h": {
+      "edits": [
+        {
+          "before": "\n    const char *path =\n        \"/var/mobile/Library/Logs/tlinkauto-js-diagnostic.log\";\n\n    int fd = open(path, O_WRONLY | O_CREAT | O_APPEND, 0644);\n    if (fd < 0) {\n        // Fallback nếu thư mục Logs không tồn tại/quyền không phù hợp.\n        fd = open(\"/tmp/tlinkauto-js-diagnostic.log\",\n                  O_WRONLY | O_CREAT | O_APPEND,\n                  0644);\n    }\n\n    if (fd < 0) {\n        return;\n    }\n\n    char message[2048] = {0};\n\n    va_list args;\n    va_start(args, format);\n    vsnprintf(message, sizeof(message), format, args);\n    va_end(args);\n\n    uint64_t timestamp = mach_absolute_time();\n    uint64_t threadId = 0;\n    pthread_threadid_np(NULL, &threadId);\n\n    char line[2560] = {0};\n\n    int length = snprintf(\n        line,\n        sizeof(line),\n        \"[%llu] [%s] pid=%d tid=%llu main=%d %s\\n\",\n        (unsigned long long)timestamp,\n        checkpoint ? checkpoint : \"UNKNOWN\",\n        getpid(),\n        (unsigned long long)threadId,\n        [NSThread isMainThread] ? 1 : 0,\n        message\n    );\n\n    if (length > 0) {\n        size_t writeLength =\n            (size_t)MIN(length, (int)sizeof(line) - 1);\n\n        // O_APPEND + một lần write giúp các dòng ngắn không đè lên nhau.\n        write(fd, line, writeLength);\n    }\n\n    close(fd);\n",
+          "after": "\n    const char *lineFormat = \"[%llu] [%s] pid=%d tid=%llu main=%d %s\\n\";\n#include \"../shared/TLinkDiagnosticBody.inc\"\n",
+          "common": "TLinkDiagnosticBody.inc",
+          "formatLiteral": "\"[%llu] [%s] pid=%d tid=%llu main=%d %s\\n\""
+        }
+      ],
+      "beforeHash": "bb218cef481fcd9f940a1adedb4fc7f4b344b4d977c4143e4a8d4b9e985b68db",
+      "currentHash": "0535222a12c9246c084c6bb990afc02c37395ba78fda551502c199c3137b4f19"
+    },
+    "TLinkauto/TLinkauto/TLinkAppDiagnostic.h": {
+      "edits": [
+        {
+          "before": "\n    // App ghi cùng file với tweak, dùng prefix [APP] để phân biệt\n    const char *path =\n        \"/var/mobile/Library/Logs/tlinkauto-js-diagnostic.log\";\n\n    int fd = open(path, O_WRONLY | O_CREAT | O_APPEND, 0644);\n    if (fd < 0) {\n        fd = open(\"/tmp/tlinkauto-js-diagnostic.log\",\n                  O_WRONLY | O_CREAT | O_APPEND,\n                  0644);\n    }\n\n    if (fd < 0) {\n        return;\n    }\n\n    char message[2048] = {0};\n\n    va_list args;\n    va_start(args, format);\n    vsnprintf(message, sizeof(message), format, args);\n    va_end(args);\n\n    uint64_t timestamp = mach_absolute_time();\n    uint64_t threadId = 0;\n    pthread_threadid_np(NULL, &threadId);\n\n    char line[2560] = {0};\n\n    int length = snprintf(\n        line,\n        sizeof(line),\n        \"[%llu] [APP][%s] pid=%d tid=%llu main=%d %s\\n\",\n        (unsigned long long)timestamp,\n        checkpoint ? checkpoint : \"UNKNOWN\",\n        getpid(),\n        (unsigned long long)threadId,\n        [NSThread isMainThread] ? 1 : 0,\n        message\n    );\n\n    if (length > 0) {\n        size_t writeLength =\n            (size_t)MIN(length, (int)sizeof(line) - 1);\n        write(fd, line, writeLength);\n    }\n\n    close(fd);\n",
+          "after": "\n    const char *lineFormat = \"[%llu] [APP][%s] pid=%d tid=%llu main=%d %s\\n\";\n#include \"../../shared/TLinkDiagnosticBody.inc\"\n",
+          "common": "TLinkDiagnosticBody.inc",
+          "formatLiteral": "\"[%llu] [APP][%s] pid=%d tid=%llu main=%d %s\\n\""
+        }
+      ],
+      "beforeHash": "2bc42e850e1b8f31c7b043af9bb07b06708a171b8b0e9d4dc06ab2ab6e771e56",
+      "currentHash": "0706108d026f6bbcc5d9727f396fec1c3edd38bbfbca595e976fbfb104603baf"
+    }
+  }
+}

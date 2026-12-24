@@ -1,4 +1,5 @@
 import {restoreOwnedReadSource} from './owned-read-buffer-baseline.mjs';
+import {restoreTrollFrameMakefile} from './trollstore-frame-lifecycle-baseline.mjs';
 import {restoreBoundedSize} from './bounded-size-baseline.mjs';
 import {restorePersistenceJSONStorage,checkPersistenceJSONStorage} from './persistence-json-storage-baseline.mjs';
 import {restoreHistoryRecoveryCodec} from './history-recovery-codec-baseline.mjs';
@@ -21,6 +22,7 @@ export function restorePersistenceJSON(source,kind){
     assert.equal(hash(source),spec.beforeHash,'complete preceding '+kind);return source;
 }
 export function restorePersistenceJSONMakefile(source,file){
+    source=restoreTrollFrameMakefile(source,file);
     source=restoreRootlessMakefile(source,file);
     if(!source.includes('TLinkPersistenceJSON.mm'))return source;
     const spec=specs.makefiles[file];assert.ok(spec,file);

@@ -1,10 +1,11 @@
+import {restoreFinalConsolidation} from './lib/final-consolidation-baseline.mjs';
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const read = (path) => readFile(resolve(root, path), "utf8");
+const read = (path) => readFile(resolve(root, path), "utf8").then(source=>restoreFinalConsolidation(source,path));
 const fixture = JSON.parse(await read("test/fixtures/vpn-on-demand-contract-v1.json"));
 
 assert.equal(fixture.phase, 4);

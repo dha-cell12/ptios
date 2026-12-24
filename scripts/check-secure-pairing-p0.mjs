@@ -1,3 +1,4 @@
+import {restoreH264Common} from './lib/h264-common-baseline.mjs';
 import assert from "node:assert/strict";
 import { createCipheriv, hkdfSync } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -5,7 +6,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const read = (path) => readFile(resolve(root, path), "utf8");
+const read = (path) => readFile(resolve(root, path), "utf8").then(source=>restoreH264Common(source,path));
 const fixture = JSON.parse(await read("test/fixtures/secure-pairing-contract-v1.json"));
 
 assert.equal(fixture.phase, 0);

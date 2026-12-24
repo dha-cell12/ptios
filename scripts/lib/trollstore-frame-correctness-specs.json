@@ -1,0 +1,226 @@
+{
+  "beforeHash": "f117a61e46dd81f098ee80777283fdff422eb1de7f440956b18d0855445b0bdb",
+  "currentHash": "801b7438ae8629818a94c161cdbb66540ceeb4660aee7b68f41d8ed5be9dcf92",
+  "edits": [
+    {
+      "offset": 25038,
+      "length": 58,
+      "before": ""
+    },
+    {
+      "offset": 29327,
+      "length": 245,
+      "before": ""
+    },
+    {
+      "offset": 29673,
+      "length": 113,
+      "before": "    if (TLinkScriptStopRequested(session)) return TLinkScriptStoppedResult();\n"
+    },
+    {
+      "offset": 128205,
+      "length": 129,
+      "before": "            @synchronized (session) {\n                session.currentRun = run;\n                session.frameRunOpen = YES;\n                session.state = @\"running\";\n"
+    },
+    {
+      "offset": 128348,
+      "length": 62,
+      "before": ""
+    },
+    {
+      "offset": 149187,
+      "length": 42,
+      "before": ""
+    },
+    {
+      "offset": 149284,
+      "length": 46,
+      "before": ""
+    },
+    {
+      "offset": 149454,
+      "length": 50,
+      "before": ""
+    },
+    {
+      "offset": 149772,
+      "length": 67,
+      "before": ""
+    },
+    {
+      "offset": 152428,
+      "length": 61,
+      "before": "    if(!image||!image.CGImage||TLinkNativeStopped())return 0;\n"
+    },
+    {
+      "offset": 152806,
+      "length": 52,
+      "before": "    if(!obj.rgbaData||TLinkNativeStopped())return 0;\n"
+    },
+    {
+      "offset": 153291,
+      "length": 79,
+      "before": "        if(TLinkNativeStopped()){if(error)*error=@\"frame_cancelled\";return NO;}\n"
+    },
+    {
+      "offset": 153657,
+      "length": 79,
+      "before": "        if(TLinkNativeStopped()){if(error)*error=@\"frame_cancelled\";return NO;}\n"
+    },
+    {
+      "offset": 202776,
+      "length": 76,
+      "before": ""
+    },
+    {
+      "offset": 204540,
+      "length": 80,
+      "before": ""
+    },
+    {
+      "offset": 205479,
+      "length": 80,
+      "before": ""
+    },
+    {
+      "offset": 212566,
+      "length": 66,
+      "before": "    if(TLinkNativeStopped())return TLinkError(@\"frame_cancelled\");\n"
+    },
+    {
+      "offset": 212974,
+      "length": 66,
+      "before": ""
+    },
+    {
+      "offset": 214380,
+      "length": 39,
+      "before": ""
+    },
+    {
+      "offset": 215056,
+      "length": 732,
+      "before": "    uint32_t frameId = TLinkStoreFrameObject(frame);\n    if (frameId == 0) return TLinkError(@\"frame_store_failed\");\n    double totalMs = (TLinkImageNowSeconds() - started) * 1000.0;\n    NSString *ret = [NSString stringWithFormat:@\"%u;;%d;;%d;;%d;;%.3f;;pixel;;RGBA;;%d;;%d;;%llu;;%.3f;;%.3f;;0.000;;%.3f\",\n                     frameId, frame.width, frame.height, responseBytesPerRow, frame.scale,\n                     responseHasBGRA ? 1 : 0, frame.hasGray ? 1 : 0,\n                     (unsigned long long)frame.createdAtMs,\n                     captureMs, bgraMs, totalMs];\n    if(TLinkFrameTooOld(frame,0,&err)||TLinkNativeStopped()){\n        sTLinkFrames.release(frameId,false);TLinkRearmFrameExpiry();return TLinkError(err?:@\"frame_cancelled\");\n"
+    },
+    {
+      "offset": 215794,
+      "length": 21,
+      "before": "    return TLinkSuccess(ret);\n"
+    },
+    {
+      "offset": 217052,
+      "length": 66,
+      "before": ""
+    },
+    {
+      "offset": 217493,
+      "length": 39,
+      "before": ""
+    },
+    {
+      "offset": 218058,
+      "length": 30,
+      "before": ""
+    },
+    {
+      "offset": 219185,
+      "length": 30,
+      "before": ""
+    },
+    {
+      "offset": 219509,
+      "length": 74,
+      "before": ""
+    },
+    {
+      "offset": 220892,
+      "length": 30,
+      "before": ""
+    },
+    {
+      "offset": 222070,
+      "length": 74,
+      "before": ""
+    },
+    {
+      "offset": 222196,
+      "length": 78,
+      "before": ""
+    },
+    {
+      "offset": 223753,
+      "length": 30,
+      "before": ""
+    },
+    {
+      "offset": 224002,
+      "length": 74,
+      "before": ""
+    },
+    {
+      "offset": 225221,
+      "length": 30,
+      "before": ""
+    },
+    {
+      "offset": 226484,
+      "length": 74,
+      "before": ""
+    },
+    {
+      "offset": 227309,
+      "length": 74,
+      "before": ""
+    },
+    {
+      "offset": 227445,
+      "length": 78,
+      "before": ""
+    },
+    {
+      "offset": 227606,
+      "length": 82,
+      "before": ""
+    },
+    {
+      "offset": 229006,
+      "length": 66,
+      "before": ""
+    },
+    {
+      "offset": 229538,
+      "length": 39,
+      "before": ""
+    },
+    {
+      "offset": 229690,
+      "length": 26,
+      "before": ""
+    },
+    {
+      "offset": 231043,
+      "length": 66,
+      "before": ""
+    },
+    {
+      "offset": 231548,
+      "length": 39,
+      "before": ""
+    },
+    {
+      "offset": 231723,
+      "length": 26,
+      "before": ""
+    },
+    {
+      "offset": 232215,
+      "length": 70,
+      "before": ""
+    },
+    {
+      "offset": 232999,
+      "length": 78,
+      "before": ""
+    }
+  ]
+}

@@ -1,8 +1,9 @@
+import {restoreH264Common} from './lib/h264-common-baseline.mjs';
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const root = new URL("../", import.meta.url);
-const read = async (path) => readFile(new URL(path, root), "utf8");
+const read = (path) => readFile(new URL(path, root), "utf8").then(source=>restoreH264Common(source,path));
 
 const integration = JSON.parse(await read("license-rootfull-integration.json"));
 const policy = JSON.parse(await read("license-rootfull-policy.json"));

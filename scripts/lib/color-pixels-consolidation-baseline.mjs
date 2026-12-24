@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import {restoreTrollFrameLifecycle} from './trollstore-frame-lifecycle-baseline.mjs';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 const hash=source=>createHash('sha256').update(source).digest('hex');
 export const colorPixelsSpecs=JSON.parse(readFileSync(new URL('./color-pixels-consolidation-specs.json',import.meta.url),'utf8'));
 export function restoreColorPixelsAdapter(source){
+    source=restoreTrollFrameLifecycle(source);
     if(!source.includes('#include "../../shared/TLinkColorPixels.h"'))return source;
     assert.equal(hash(source),colorPixelsSpecs.currentHash,'complete shared color pixels server');
     for(const part of [...colorPixelsSpecs.parts].reverse()){
