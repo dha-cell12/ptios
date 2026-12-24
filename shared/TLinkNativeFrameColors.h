@@ -33,14 +33,9 @@ struct TLinkNativeFrameColorsValue {bool matched=false;uint64_t ageMs=0;double t
 // Parameters, table and immutable BGRA geometry must be validated by the adapter.
 inline bool TLinkFrameColorsEvaluate(const uint8_t *bgra,int sw,int sh,size_t stride,double scale,
         const std::vector<TLinkColorPoint> &points,bool pointCoord,int mode,double tolerance,TLinkColorRequest &request,bool &matched){
-    matched=true;
-    for(const auto &point:points){
-        int x=0,y=0;
-        if(!TLinkFrameColorCoordinate(point.dx,scale,pointCoord,x)||!TLinkFrameColorCoordinate(point.dy,scale,pointCoord,y)||x<0||y<0||x>=sw||y>=sh){matched=false;return true;}
-        if(!request.consume())return false;
-        const uint8_t *p=bgra+size_t(y)*stride+size_t(x)*4;
-        if(!TLinkColorMatch(p[2],p[1],p[0],point,mode,tolerance)){matched=false;return true;}
-    }
-    return true;
+    return TLinkColorPointsPixels<2,0>(TLinkColorPixelView(bgra,stride),points,mode,tolerance,request,matched,
+        [=](const TLinkColorPoint &point,int &x,int &y){
+            return TLinkFrameColorCoordinate(point.dx,scale,pointCoord,x)&&TLinkFrameColorCoordinate(point.dy,scale,pointCoord,y)&&x>=0&&y>=0&&x<sw&&y<sh;
+        });
 }
 #endif

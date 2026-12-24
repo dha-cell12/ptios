@@ -1,6 +1,7 @@
 #ifndef TLINK_COLOR_POLICY_H
 #define TLINK_COLOR_POLICY_H
 #include "TLinkNativeBudget.h"
+#include "TLinkColorPixels.h"
 #include "TLinkImageStorage.h"
 #include "TLinkImageRegion.h"
 #include <cmath>
@@ -9,9 +10,6 @@
 #include <cerrno>
 #include <cctype>
 #include <vector>
-struct TLinkColorPoint {int dx,dy,r,g,b;};
-struct TLinkColorRect {int x=0,y=0,width=0,height=0;};
-struct TLinkColorResult {int x=0,y=0,r=0,g=0,b=0;};
 inline bool TLinkColorInt(const char *text,int &value){
     if(!text)return false;errno=0;char *end=nullptr;long long parsed=std::strtoll(text,&end,10);
     if(end==text||errno==ERANGE||parsed<INT_MIN||parsed>INT_MAX)return false;
@@ -23,13 +21,6 @@ inline bool TLinkColorDouble(const char *text,double &value){
     if(end==text||errno==ERANGE||!std::isfinite(parsed))return false;
     while(*end&&std::isspace(static_cast<unsigned char>(*end)))++end;
     if(*end)return false;value=parsed;return true;
-}
-inline bool TLinkColorMode(int mode,double value){return std::isfinite(value)&&value>=0&&((mode==0&&value<=1)||(mode==1&&value<=255));}
-inline bool TLinkColorRGB(int value){return value>=0&&value<=255;}
-inline bool TLinkColorMatch(int r,int g,int b,const TLinkColorPoint &target,int mode,double value){
-    int dr=std::abs(r-target.r),dg=std::abs(g-target.g),db=std::abs(b-target.b);
-    if(mode==1){int dev=static_cast<int>(value);return dr<=dev&&dg<=dev&&db<=dev;}
-    return 1.0-(double(dr)+dg+db)/(3.0*255.0)>=value;
 }
 inline bool TLinkColorRegion(int sw,int sh,int x,int y,int width,int height,bool clamp,TLinkColorRect &out){
     size_t pixels=0;if(!TLinkImagePixels(sw>0?size_t(sw):0,sh>0?size_t(sh):0,8388608,&pixels))return false;
@@ -56,27 +47,12 @@ public:
     bool consume(){if(!remaining_){exhausted_=true;return false;}--remaining_;return (remaining_&1023)!=0||!stopped();}
     const char *error()const{return exhausted_?"color_work_limit":"color_cancelled_or_timed_out";}
 };
-enum class TLinkColorScan {Match,NoMatch,Stopped};
 // Image, crop and point bounds are preflighted by the adapter/planner; no ObjC work here.
 inline TLinkColorScan TLinkColorRangeScan(const uint8_t *rgba,int width,int height,int skip,const TLinkColorPoint &low,const TLinkColorPoint &high,TLinkColorRequest &request,TLinkColorResult &out){
-    const int64_t step=int64_t(skip)+1;
-    for(int64_t y=0;y<height;y+=step){if(request.stopped())return TLinkColorScan::Stopped;
-        for(int64_t x=0;x<width;x+=step){if(!request.consume())return TLinkColorScan::Stopped;
-            const uint8_t *p=rgba+(size_t(y)*width+size_t(x))*4;
-            if(p[0]>=low.r&&p[0]<=high.r&&p[1]>=low.g&&p[1]<=high.g&&p[2]>=low.b&&p[2]<=high.b){out.x=int(x);out.y=int(y);out.r=p[0];out.g=p[1];out.b=p[2];return request.stopped()?TLinkColorScan::Stopped:TLinkColorScan::Match;}
-        }
-    }return request.stopped()?TLinkColorScan::Stopped:TLinkColorScan::NoMatch;
+    TLinkColorRect region;region.width=width;region.height=height;
+    return TLinkColorRangePixels<0,2,true>(TLinkColorPixelView(rgba,size_t(width)*4),region,skip,low,high,request,out);
 }
 inline TLinkColorScan TLinkColorMultiScan(const uint8_t *rgba,int width,const TLinkColorRect &crop,const TLinkColorRect &anchors,const std::vector<TLinkColorPoint> &points,int mode,double value,int skip,TLinkColorRequest &request,TLinkColorResult &out){
-    const int64_t step=int64_t(skip)+1;
-    for(int64_t y=anchors.y;y<int64_t(anchors.y)+anchors.height;y+=step){if(request.stopped())return TLinkColorScan::Stopped;
-        for(int64_t x=anchors.x;x<int64_t(anchors.x)+anchors.width;x+=step){bool match=true;
-            for(const auto &p:points){if(!request.consume())return TLinkColorScan::Stopped;
-                const size_t lx=size_t(x+p.dx-crop.x),ly=size_t(y+p.dy-crop.y);const uint8_t *pixel=rgba+(ly*width+lx)*4;
-                if(!TLinkColorMatch(pixel[0],pixel[1],pixel[2],p,mode,value)){match=false;break;}
-            }
-            if(match){out.x=int(x);out.y=int(y);return request.stopped()?TLinkColorScan::Stopped:TLinkColorScan::Match;}
-        }
-    }return request.stopped()?TLinkColorScan::Stopped:TLinkColorScan::NoMatch;
+    return TLinkColorMultiPixels<0,2,true>(TLinkColorPixelView(rgba,size_t(width)*4,crop.x,crop.y),anchors,points,mode,value,skip,request,out);
 }
 #endif

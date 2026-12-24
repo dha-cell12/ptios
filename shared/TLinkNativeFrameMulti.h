@@ -40,18 +40,9 @@ inline bool TLinkFrameMultiScan(const uint8_t *bgra,int sw,int sh,size_t stride,
         const std::vector<TLinkColorPoint> &points,int mode,double tolerance,int skip,TLinkColorRequest &request,TLinkNativeFrameMultiValue &out){
     out.x=out.y=-1;TLinkColorRect anchors,crop;
     if(!TLinkColorAnchors(sw,sh,region,points,anchors,crop))return true;
-    const int step=skip+1;
-    for(int y=anchors.y;y<anchors.y+anchors.height;y+=step){
-        if(request.stopped())return false;
-        for(int x=anchors.x;x<anchors.x+anchors.width;x+=step){bool matched=true;
-            for(const auto &point:points){
-                if(!request.consume())return false;
-                const uint8_t *p=bgra+size_t(y+point.dy)*stride+size_t(x+point.dx)*4;
-                if(!TLinkColorMatch(p[2],p[1],p[0],point,mode,tolerance)){matched=false;break;}
-            }
-            if(matched){out.x=x;out.y=y;return true;}
-        }
-    }
-    return true;
+    TLinkColorResult found;
+    const auto status=TLinkColorMultiPixels<2,0,false>(TLinkColorPixelView(bgra,stride),anchors,points,mode,tolerance,skip,request,found);
+    if(status==TLinkColorScan::Match){out.x=found.x;out.y=found.y;}
+    return status!=TLinkColorScan::Stopped;
 }
 #endif

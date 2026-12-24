@@ -7,6 +7,7 @@
 #include "../../shared/TLinkNativeZoom.h"
 #include "../../shared/TLinkNativeTouchInput.h"
 #include "../../shared/TLinkImageRegion.h"
+#include "../../shared/TLinkColorPixels.h"
 #include "../../shared/TLinkVisionOCRWire.h"
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
@@ -2877,15 +2878,8 @@ static BOOL TLinkReadRGBA(NSData *data, int width, int height, int bytesPerRow, 
 
 static BOOL TLinkColorMatches(int r, int g, int b, int tr, int tg, int tb, int mode, double value)
 {
-    int dr = abs(r - tr);
-    int dg = abs(g - tg);
-    int db = abs(b - tb);
-    if (mode == 1) {
-        int dev = (int)value;
-        return dr <= dev && dg <= dev && db <= dev;
-    }
-    double similarity = 1.0 - ((double)dr + (double)dg + (double)db) / (3.0 * 255.0);
-    return similarity >= value;
+    const TLinkColorPoint target={0,0,tr,tg,tb};
+    return TLinkColorMatch(r,g,b,target,mode,value);
 }
 
 static BOOL TLinkParsePointTable(NSString *table, NSMutableArray<NSValue *> *points, NSString **error)

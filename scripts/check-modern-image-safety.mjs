@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {restoreImageRegionAdapter,checkImageRegionFixture} from './lib/image-region-consolidation-baseline.mjs';
+import {restoreColorPixelsAdapter,checkColorPixelsFixture} from './lib/color-pixels-consolidation-baseline.mjs';
 import {readFile,writeFile,mkdtemp,rm} from 'node:fs/promises';
 import {dirname,basename,join,resolve} from 'node:path';
 import {tmpdir} from 'node:os';
@@ -11,8 +12,29 @@ const trollSource=(await readFile(join(root,'stream-app/streamd/POCSocketServer.
 const preceding=restoreImageRegionAdapter(trollSource);
 assert.notEqual(preceding,trollSource,'complete image-region adapter restoration');
 assert.equal(restoreImageRegionAdapter(preceding),preceding);
-assert.throws(()=>restoreImageRegionAdapter(trollSource+'\n// unrelated edit\n'),/complete shared image region/);
+assert.throws(()=>restoreImageRegionAdapter(trollSource+'\n// unrelated edit\n'),/complete shared (image region|color pixels)/);
+const beforePixels=restoreColorPixelsAdapter(trollSource);
+assert.notEqual(beforePixels,trollSource,'complete shared color predicate server restoration');
+assert.equal(restoreColorPixelsAdapter(beforePixels),beforePixels);
 checkImageRegionFixture((await readFile(join(root,'test/fixtures/native-image-region-before-consolidation.inc'),'utf8')).replaceAll('\r\n','\n'));
+const scanFixture=(await readFile(join(root,'test/fixtures/color-pixels-before-consolidation.inc'),'utf8')).replaceAll('\r\n','\n');
+checkColorPixelsFixture(scanFixture);
+const scanFunctions=[['TLinkColorPolicy.h','TLinkColorRangeScan'],['TLinkColorPolicy.h','TLinkColorMultiScan'],
+ ['TLinkNativeFrameSearch.h','TLinkFrameSearchScan'],['TLinkNativeFrameMulti.h','TLinkFrameMultiScan'],
+ ['TLinkNativeColorPoints.h','TLinkNativeColorPointsCompare'],['TLinkNativeFrameColors.h','TLinkFrameColorsEvaluate']];
+let scanAdapters='namespace CurrentColorScan {\n';
+for(const [file,name] of scanFunctions){
+ const text=(await readFile(join(root,'shared',file),'utf8')).replaceAll('\r\n','\n');
+ const start=text.indexOf(`inline `,text.lastIndexOf('\ninline ',text.indexOf(name+'(')));
+ assert.ok(start>=0&&text.indexOf(name+'(',start)>start,name);
+ const brace=text.indexOf('{',text.indexOf(name+'(',start));let end=brace+1,depth=1;
+ while(depth&&end<text.length){if(text[end]==='{')++depth;else if(text[end]==='}')--depth;++end;}
+ assert.equal(depth,0,'complete scan function '+name);
+ const body=text.slice(start,end);assert.equal(body.split('TLinkColorRequest &request').length,2,'one request seam '+name);
+ assert.match(body,/TLinkColor(?:Range|Multi|Points)Pixels</,'adapter delegates pixel traversal '+name);
+ scanAdapters+='template<class Request>\n'+body.replace('TLinkColorRequest &request','Request &request')+'\n';
+}
+scanAdapters+='}\n';
 function section(start,end){const a=source.indexOf(start),b=source.indexOf(end,a+start.length);assert.ok(a>=0&&b>a);return source.slice(a,b);}
 const sad=section('static long long zx_sad_match_region','static BOOL zx_findTemplateSAD');
 const scale=section('static BOOL zx_findTemplateSAD','// BEGIN numeric frame capture.');
@@ -31,6 +53,10 @@ try{
  const cropStart=trollSource.indexOf('static CGRect TLinkClampRectToImage('),cropEnd=trollSource.indexOf('\n}',cropStart)+2;
  assert.ok(cropStart>=0&&cropEnd>cropStart);
  await writeFile(join(temp,'ImageRegionAdapterUnderTest.inc'),trollSource.slice(cropStart,cropEnd));
+ await writeFile(join(temp,'ColorScanAdaptersUnderTest.inc'),scanAdapters);
+ const predicateStart=trollSource.indexOf('static BOOL TLinkColorMatches('),predicateEnd=trollSource.indexOf('\n}',predicateStart)+2;
+ assert.ok(predicateStart>=0&&predicateEnd>predicateStart,'complete current TrollStore predicate');
+ await writeFile(join(temp,'TrollColorPredicateUnderTest.inc'),trollSource.slice(predicateStart,predicateEnd));
  await writeFile(join(temp,'ModernSadUnderTest.inc'),sad);
  await writeFile(join(temp,'ModernScaleUnderTest.inc'),scale);
  await writeFile(join(temp,'FrameColorUnderTest.inc'),color);
@@ -44,7 +70,7 @@ try{
   section('static bool zx_parsePointTableVector(NSString *tableStr, std::vector<ZXPointColor> &points, NSError **error)\n{','// Decode the same bounded byte sequence'));
  const windows=process.platform==='win32',compiler=process.env.CXX||(windows?'cl':'clang++'),msvc=/^(cl|cl\.exe)$/i.test(basename(compiler));
  const binary=join(temp,windows?'modern-image.exe':'modern-image');
- const files=['test/modern-image-safety-test.cpp','test/native-image-region-test.cpp'].map(file=>join(root,file));
+ const files=['test/modern-image-safety-test.cpp','test/native-image-region-test.cpp','test/color-pixels-safety-test.cpp'].map(file=>join(root,file));
  run(compiler,msvc?['/nologo','/std:c++14','/W4','/WX','/EHsc',`/I${temp}`,...files,`/Fe${binary}`,`/Fo${temp}\\`]
  :['-std=c++14','-Wall','-Wextra','-Werror','-fsanitize=address,undefined','-fno-omit-frame-pointer','-pthread','-I',temp,...files,'-o',binary]);run(binary,[]);
  if(process.platform==='darwin'){

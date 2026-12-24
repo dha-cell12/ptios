@@ -5,6 +5,11 @@ Checkpoint: **S011**
 Last completed scope: license verifier generation/cache control plane + signed rootfull authority + StreamControl license refresh/background lifecycle.
 All intentionally in-scope rows in `COVERAGE.md` are now first-pass DONE; vendor/decompiled/reference trees remain explicitly excluded unless a measured live path requires them.
 
+## Legacy consolidation: color pixel traversal — 2026-12-24
+
+- Continue from user-committed `9fcf9c6b`. Share range/multi/table pixel kernels across six live/frame adapters, with explicit byte stride/crop origin and compile-time RGBA/BGRA/terminal-stop policy. TrollStore's actual RGB/similarity adapter now shares the predicate. Preserve coordinate-before-work ordering, first hit, output mutation, stop/throw and existing capture/task/authority/wire ownership.
+- All 91 Windows runners pass in one complete run. Ordinary and optimized MSVC pass 109,948 complete frozen adapter/request-trace comparisons, 100k actual TrollStore predicate comparisons and explicit channel/stride/crop/overflow/production-budget boundaries. Ten-file macro/assert, four JS syntax, whitespace and push/PR dependency checks pass. Full-server restoration equals committed `9fcf9c6b` and keeps earlier audit hashes intact. Apple/Foundation/sanitizer/device qualification remains pending; details: `../color-pixels-consolidation.md`.
+
 ## CI correction: exact history fixture clock — 2026-12-24
 
 - User supplied the original assertion: optional elapsed-proof store failure must fall back to 300 ms at wall epoch 10300. The fixture passed integer epochs through NSDate's 2001 reference date and then truncated back to milliseconds; double arithmetic reproduces 10300 becoming 10299.999952, hence a 299 ms fallback. Inject the integer fixture clock directly at the complete NowMs provider in all six current/frozen histories; remove the obsolete NSDate mock. Production clocks and xattr/authority/fallback behavior remain unchanged.

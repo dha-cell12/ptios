@@ -1,0 +1,15 @@
+{
+  "beforeHash": "2084ac208ed21cdf8a22d4b6bc3f52a3a53b39ef78419946f528b3cd248391c8",
+  "currentHash": "706d8d1faeff98b185fc7783e8e7e050468e1361c181de4a7222b8acc238e21c",
+  "fixtureHash": "9db8874d3e52563cecdee269218119a5f8140fedd105578942c6c745168fe9a5",
+  "parts": [
+    {
+      "before": "#include \"../../shared/TLinkImageRegion.h\"\n",
+      "current": "#include \"../../shared/TLinkImageRegion.h\"\n#include \"../../shared/TLinkColorPixels.h\"\n"
+    },
+    {
+      "before": "static BOOL TLinkColorMatches(int r, int g, int b, int tr, int tg, int tb, int mode, double value)\n{\n    int dr = abs(r - tr);\n    int dg = abs(g - tg);\n    int db = abs(b - tb);\n    if (mode == 1) {\n        int dev = (int)value;\n        return dr <= dev && dg <= dev && db <= dev;\n    }\n    double similarity = 1.0 - ((double)dr + (double)dg + (double)db) / (3.0 * 255.0);\n    return similarity >= value;\n}",
+      "current": "static BOOL TLinkColorMatches(int r, int g, int b, int tr, int tg, int tb, int mode, double value)\n{\n    const TLinkColorPoint target={0,0,tr,tg,tb};\n    return TLinkColorMatch(r,g,b,target,mode,value);\n}"
+    }
+  ]
+}

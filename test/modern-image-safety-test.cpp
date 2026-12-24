@@ -179,8 +179,10 @@ static void frameImagePolicyCases(){
     puts("Frame image policy passed: 10k frozen decimal/int/float/admission cases, exact ingress accounting, signed/overflow ROI, scalar traversal and saturated limits.");
 }
 void testNativeImageRegions();
+void testColorPixelScans();
 int main(){
     testNativeImageRegions();
+    testColorPixelScans();
     frameImagePolicyCases();
     frameMultiPolicyCases();
     frameColorsPolicyCases();

@@ -41,20 +41,11 @@ inline TLinkFrameSearchStatus TLinkFrameSearchScan(const uint8_t *bgra,int sw,in
        !TLinkFrameColorCoordinate(r.width,scale,r.frame.pointCoord,w)||!TLinkFrameColorCoordinate(r.height,scale,r.frame.pointCoord,h))return TLinkFrameSearchStatus::CoordinateInvalid;
     TLinkColorRect region;
     if(!TLinkImageClipRegion(sw,sh,x,y,w,h,true,region))return TLinkFrameSearchStatus::CoordinateInvalid;
-    x=region.x;y=region.y;w=region.width;h=region.height;
     out.x=out.y=out.red=out.green=out.blue=-1;
-    const int step=r.skip+1;
-    for(int cy=0;cy<h;cy+=step){
-        if(request.stopped())return TLinkFrameSearchStatus::Stopped;
-        const uint8_t *row=bgra+size_t(y+cy)*stride;
-        for(int cx=0;cx<w;cx+=step){
-            if(!request.consume())return TLinkFrameSearchStatus::Stopped;
-            const uint8_t *p=row+size_t(x+cx)*4;const int b=p[0],g=p[1],red=p[2];
-            if(red>=r.redMin&&red<=r.redMax&&g>=r.greenMin&&g<=r.greenMax&&b>=r.blueMin&&b<=r.blueMax){
-                out.x=x+cx;out.y=y+cy;out.red=red;out.green=g;out.blue=b;return TLinkFrameSearchStatus::Done;
-            }
-        }
-    }
-    return TLinkFrameSearchStatus::Done;
+    const TLinkColorPoint low={0,0,r.redMin,r.greenMin,r.blueMin},high={0,0,r.redMax,r.greenMax,r.blueMax};
+    TLinkColorResult found;
+    const auto status=TLinkColorRangePixels<2,0,false>(TLinkColorPixelView(bgra,stride),region,r.skip,low,high,request,found);
+    if(status==TLinkColorScan::Match){out.x=found.x;out.y=found.y;out.red=found.r;out.green=found.g;out.blue=found.b;}
+    return status==TLinkColorScan::Stopped?TLinkFrameSearchStatus::Stopped:TLinkFrameSearchStatus::Done;
 }
 #endif

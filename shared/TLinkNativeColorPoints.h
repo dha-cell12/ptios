@@ -34,12 +34,7 @@ inline bool TLinkNativeColorPointsBounds(const std::vector<TLinkColorPoint> &poi
 // Geometry, full table, crop and point bounds are preflighted by the adapter.
 inline bool TLinkNativeColorPointsCompare(const uint8_t *rgba,int stridePixels,const TLinkColorRect &crop,
         const std::vector<TLinkColorPoint> &points,int mode,double tolerance,TLinkColorRequest &request,bool &matched){
-    matched=true;
-    for(const auto &p:points){
-        if(!request.consume())return false;
-        const uint8_t *pixel=rgba+(size_t(p.dy-crop.y)*size_t(stridePixels)+size_t(p.dx-crop.x))*4;
-        if(!TLinkColorMatch(pixel[0],pixel[1],pixel[2],p,mode,tolerance)){matched=false;return true;}
-    }
-    return true;
+    return TLinkColorPointsPixels<0,2>(TLinkColorPixelView(rgba,size_t(stridePixels)*4,crop.x,crop.y),points,mode,tolerance,request,matched,
+        [](const TLinkColorPoint &point,int &x,int &y){x=point.dx;y=point.dy;return true;});
 }
 #endif
