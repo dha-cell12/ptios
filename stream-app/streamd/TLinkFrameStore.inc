@@ -14,6 +14,7 @@ struct TLinkFrameRequestOwner {
     __strong TLinkScriptSession *session;
     NSInteger run;
     uint64_t generation;
+    bool imagePublicationCommitted=false;
     TLinkFrameLifecycle::RequestStop stop;
     explicit TLinkFrameRequestOwner(TLinkScriptSession *value):session(value),run(0),generation(0),stop(TLinkCurrentNativeBudget()){
         if(value){@synchronized(value){
@@ -59,9 +60,10 @@ static NSString *TLinkScriptRunOwnedFrameTask(TLinkScriptSession *session,int ta
             const BOOL cleanup=TLinkFrameCleanupTask(task,body);
             if(!cleanup&&TLinkFrameStopped())return @"-1;;frame_cancelled";
             NSString *result=TLinkScriptRunTaskForSession(session,task,body);
-            // Capture commits its response and eviction together. A stop after
-            // that linearization point cannot undo a completed publication.
-            if(!cleanup&&task!=66&&TLinkFrameStopped())return @"-1;;frame_cancelled";
+            // Frame capture and image action 1/2 commit a prepared response with
+            // eviction. A later stop cannot revoke that completed publication.
+            const bool committed=task==66||(task==48&&owner.imagePublicationCommitted);
+            if(!cleanup&&!committed&&TLinkFrameStopped())return @"-1;;frame_cancelled";
             return result;
         }
         @finally{sTLinkFrameRequestOwner=previous;}

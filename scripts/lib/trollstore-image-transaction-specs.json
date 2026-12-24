@@ -1,0 +1,26 @@
+{
+  "beforeHash": "801b7438ae8629818a94c161cdbb66540ceeb4660aee7b68f41d8ed5be9dcf92",
+  "currentHash": "5b8fe7da9de6a8b47339989af045ea859d8a471d534a5d4525c40192b342a7f6",
+  "edits": [
+    {
+      "offset": 152372,
+      "length": 90,
+      "before": "static uint32_t TLinkStoreImageObject(UIImage *image)\n"
+    },
+    {
+      "offset": 152982,
+      "length": 1255,
+      "before": "    return sTLinkImages.publish(std::make_shared<TLinkImageBox>(obj),TLinkCurrentFrameOwner(),created,0,TLinkFrameNowMs());\n"
+    },
+    {
+      "offset": 208257,
+      "length": 50,
+      "before": "        uint32_t imageId = TLinkStoreImageObject(cropped);\n        if (imageId == 0) return TLinkError(@\"image_object_store_failed\");\n        CGSize size = TLinkImagePixelSize(cropped);\n        return TLinkSuccess([NSString stringWithFormat:@\"%u;;%d;;%d\", imageId, (int)size.width, (int)size.height]);\n"
+    },
+    {
+      "offset": 208813,
+      "length": 48,
+      "before": "        uint32_t imageId = TLinkStoreImageObject(image);\n        if (imageId == 0) return TLinkError(@\"image_object_store_failed\");\n        CGSize size = TLinkImagePixelSize(image);\n        return TLinkSuccess([NSString stringWithFormat:@\"%u;;%d;;%d\", imageId, (int)size.width, (int)size.height]);\n"
+    }
+  ]
+}

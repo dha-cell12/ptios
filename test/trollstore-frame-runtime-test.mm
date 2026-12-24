@@ -2,6 +2,8 @@
 #import <CoreGraphics/CoreGraphics.h>
 #import <dispatch/dispatch.h>
 #import <Accelerate/Accelerate.h>
+#import <ImageIO/ImageIO.h>
+#import <JavaScriptCore/JavaScriptCore.h>
 #include "../shared/TLinkFrameLifecycle.h"
 #include "../shared/TLinkImageRegion.h"
 #include "../shared/TLinkColorPixels.h"
@@ -13,11 +15,29 @@
 #include <stdexcept>
 #include <thread>
 
+static void A0DecodeEffect();
+static bool A0DecodeRefused();
+static NSData *A0PrepareResponse(NSData *data);
+enum {UIImageOrientationUp=0};
 @interface UIImage:NSObject
 @property(nonatomic,assign) CGImageRef CGImage;
+@property(nonatomic,assign) CGFloat scale;
++ (instancetype)imageWithCGImage:(CGImageRef)image scale:(CGFloat)scale orientation:(NSInteger)orientation;
++ (instancetype)imageWithContentsOfFile:(NSString *)path;
 @end
 @implementation UIImage
 - (void)dealloc {if(_CGImage)CGImageRelease(_CGImage);}
++ (instancetype)imageWithCGImage:(CGImageRef)image scale:(CGFloat)scale orientation:(NSInteger)orientation{
+    (void)orientation;UIImage *value=[UIImage new];value.CGImage=CGImageRetain(image);value.scale=scale;return value;
+}
++ (instancetype)imageWithContentsOfFile:(NSString *)path{
+    A0DecodeEffect();if(A0DecodeRefused())return nil;
+    CGImageSourceRef source=CGImageSourceCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:path],nullptr);
+    if(!source)return nil;
+    CGImageRef image=CGImageSourceCreateImageAtIndex(source,0,nullptr);CFRelease(source);
+    if(!image)return nil;
+    UIImage *value=[self imageWithCGImage:image scale:1 orientation:UIImageOrientationUp];CGImageRelease(image);return value;
+}
 @end
 @interface UIScreen:NSObject
 @property(nonatomic,assign) CGFloat scale;
@@ -65,11 +85,13 @@ static uint64_t wall=5000;
 static bool closeDuringCapture=false,advanceRunDuringCapture=false,failRGBA=false;
 static bool stopDuringCapture=false,stopDuringRender=false,stopDuringSuccess=false;
 static std::shared_ptr<TLinkNativeCancellation> cancelInCapture;
+static std::shared_ptr<TLinkNativeCancellation> cancelInRender;
 static unsigned scopeFault=0,successFault=0;
 static TLinkScriptSession *nestedSession,*effectSession;
 static dispatch_semaphore_t captureEntered,captureResume;
 static std::atomic<unsigned> captureCalls{0},renderCalls{0};
 static unsigned renderFault=0;
+static uint8_t imageRenderValue=0;
 static CaptureOutcome *captureFixture;
 static uint64_t fixtureNowMs(){return mono.load();}
 static uint64_t TLinkNowMs(){return wall;}
@@ -80,21 +102,24 @@ static NSData *TLinkSuccess(NSString *body){
     if(successFault==2)throw std::runtime_error("response");
     if(successFault==3)return nil;
     if(successFault==4)mono+=2;
-    return [[NSString stringWithFormat:@"0;;%@\r\n",body] dataUsingEncoding:NSUTF8StringEncoding];
+    return A0PrepareResponse([[NSString stringWithFormat:@"0;;%@\r\n",body] dataUsingEncoding:NSUTF8StringEncoding]);
 }
 static NSData *TLinkError(NSString *body){return [[NSString stringWithFormat:@"-1;;%@\r\n",body] dataUsingEncoding:NSUTF8StringEncoding];}
 #include "FrameTaskResultUnderTest.inc"
 #include "FrameSessionStopUnderTest.inc"
 #include "FrameTypesUnderTest.inc"
 #include "FrameStoreUnderTest.inc"
+#include "FrameImageSizeUnderTest.inc"
 static NSData *TLinkRGBADataFromImage(UIImage *image,int *width,int *height,int *row){
     ++renderCalls;if(failRGBA)return nil;
     if(renderFault==1)[NSException raise:@"fixture" format:@"RGBA"];
     if(renderFault==2)throw std::runtime_error("RGBA");
     if(renderFault==3)mono+=2;
     if(stopDuringRender){@synchronized(effectSession){effectSession.stopRequested=YES;}}
+    if(cancelInRender)cancelInRender->cancel();
     *width=int(CGImageGetWidth(image.CGImage));*height=int(CGImageGetHeight(image.CGImage));*row=*width*4;
-    return [NSMutableData dataWithLength:size_t(*row)*size_t(*height)];
+    NSMutableData *result=[NSMutableData dataWithLength:size_t(*row)*size_t(*height)];
+    memset(result.mutableBytes,imageRenderValue,result.length);return result;
 }
 static CaptureOutcome *TLinkRunCaptureOnMain(){
     ++captureCalls;
@@ -121,6 +146,8 @@ static CaptureOutcome *TLinkRunCaptureOnMain(){
 static NSString *wire(NSData *data){return [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding]?:@"";}
 #include "FramePixelTypesUnderTest.inc"
 #include "FrameClampUnderTest.inc"
+#include "FrameImageCropUnderTest.inc"
+#include "FrameImageScreenUnderTest.inc"
 #define TLinkReadRGBA ActualFrameReadRGBA
 #include "FramePixelPrimitivesUnderTest.inc"
 #undef TLinkReadRGBA
@@ -132,9 +159,11 @@ static BOOL TLinkReadRGBA(NSData *data,int width,int height,int row,int x,int y,
 }
 #include "FrameMatcherUnderTest.inc"
 #include "FrameComputeUnderTest.inc"
+#include "FrameImageHandlerUnderTest.inc"
 static NSData *TLinkHandleTaskLine(const char *line){
     NSString *text=[NSString stringWithUTF8String:line];
     const int taskType=[[text substringToIndex:2] intValue];NSString *body=[text substringFromIndex:2];
+#include "FrameImageDispatchUnderTest.inc"
 #include "FrameDispatchUnderTest.inc"
     return TLinkError(@"unsupported_fixture_task");
 }
@@ -336,7 +365,7 @@ static void matchingCancellationCases(){
         const auto identifier=frameId(TLinkScriptTaskResult(a,66,@"1;;1;;5000")[@"raw"]);assert(identifier);
         TLinkFrameObject *frame=TLinkFrameForId(identifier);
         MatchingFrameData *pixels=[MatchingFrameData new];pixels.backing=frame.rgbaData;pixels.session=a;frame.rgbaData=pixels;
-        const uint32_t templ=TLinkStoreImageObject(captureFixture.image);assert(templ);
+        const uint32_t templ=frameId(TLinkScriptTaskResult(a,48,@"1;;0;;0;;2;;2")[@"raw"]);assert(templ);
         NSString *body=[NSString stringWithFormat:@"%u;;%u;;0;;0;;2;;2;;0.9;;1;;1;;1;;0;;pixel;;0",identifier,templ];
         NSDictionary *result=TLinkScriptTaskResult(a,68,body);
         assert(![result[@"ok"] boolValue]&&a.probes>=a.stopAfter&&a.stopRequested);
@@ -389,9 +418,10 @@ static void publicationCases(){
     clearFrames();
     assert(sTLinkVisionMemory.stats().total==0);
 }
+#include "trollstore-frame-image-transaction-runtime-fixture.inc"
 int main(){@autoreleasepool{
     initializeCapture();TLinkEnsureVisionStores();lifetimeCases();ownerCases();
-    productionCancellationCases();matchingCancellationCases();publicationCases();faultAndTimerCases();
+    productionCancellationCases();matchingCancellationCases();publicationCases();imageTransactionCases();faultAndTimerCases();
     clearFrames();sTLinkImages.release(0,true);
     dispatch_semaphore_t stopped=dispatch_semaphore_create(0);
     dispatch_source_t timer=sTLinkFrameExpiryTimer;

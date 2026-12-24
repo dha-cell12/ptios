@@ -6,9 +6,12 @@ import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import {restoreTrollFrameLifecycle,restoreTrollFrameMakefile} from './lib/trollstore-frame-lifecycle-baseline.mjs';
 import {restoreTrollFrameCorrectness} from './lib/trollstore-frame-correctness-baseline.mjs';
+import {restoreTrollImageTransaction} from './lib/trollstore-image-transaction-baseline.mjs';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const read=async path=>(await readFile(join(root,path),'utf8')).replaceAll('\r\n','\n');
 const source=await read('stream-app/streamd/POCSocketServer.mm');
+const preA0=restoreTrollImageTransaction(source);assert.notEqual(preA0,source);
+assert.equal(restoreTrollImageTransaction(preA0),preA0);
 const lifecycle=restoreTrollFrameCorrectness(source);assert.notEqual(lifecycle,source);
 assert.equal(restoreTrollFrameCorrectness(lifecycle),lifecycle);
 const prior=restoreTrollFrameLifecycle(source);assert.notEqual(prior,source);
@@ -45,6 +48,14 @@ assert.match(adapter,/TLinkCurrentNativeBudget\(\)/);
 assert.match(adapter,/session\.frameRunGeneration!=generation/);
 assert.match(adapter,/session\.stopRequested/);
 assert.match(adapter,/TLinkFrameCleanupTask/);
+assert.match(adapter,/task==48&&owner\.imagePublicationCommitted/);
+const imagePreparation=section('// BEGIN TrollStore owned image preparation.','static BOOL TLinkEnsureFrameRGBA(');
+assert.match(imagePreparation,/sTLinkImages\.publishIf/);
+assert.match(imagePreparation,/imagePublicationCommitted=true/);
+const imageHandler=section('static NSData *TLinkHandleImageObject(','static NSData *TLinkHandleFindImage(');
+assert.match(imageHandler,/return TLinkImageObjectResponse\(cropped\)/);
+assert.match(imageHandler,/return TLinkImageObjectResponse\(image\)/);
+assert.doesNotMatch(imageHandler,/TLinkStoreImageObject\(/);
 const fixture=await read('test/trollstore-frame-runtime-test.mm');
 assert.doesNotMatch(fixture,/static bool TLinkNativeStopped|return cancelled/);
 assert.doesNotMatch(fixture,/static NSString \*TLinkScriptRunTaskForSession[^;]*\{/);
@@ -54,6 +65,8 @@ try{
  const windows=process.platform==='win32',compiler=process.env.CXX||(windows?'cl':'clang++'),msvc=/^(cl|cl\.exe)$/i.test(basename(compiler));
  const binary=join(temp,windows?'core.exe':'core'),file=join(root,'test/trollstore-frame-safety-test.cpp');
  run(compiler,msvc?['/nologo','/std:c++14','/W4','/WX','/EHsc',file,`/Fe${binary}`,`/Fo${join(temp,'core.obj')}`]:['-std=c++14','-Wall','-Wextra','-Werror','-fsanitize=address,undefined','-fno-omit-frame-pointer','-pthread',file,'-o',binary]);run(binary,[]);
+ const imageBinary=join(temp,windows?'image-core.exe':'image-core'),imageFile=join(root,'test/trollstore-frame-image-transaction-safety-test.cpp');
+ run(compiler,msvc?['/nologo','/std:c++14','/W4','/WX','/EHsc',imageFile,`/Fe${imageBinary}`,`/Fo${join(temp,'image-core.obj')}`]:['-std=c++14','-Wall','-Wextra','-Werror','-fsanitize=address,undefined','-fno-omit-frame-pointer','-pthread',imageFile,'-o',imageBinary]);run(imageBinary,[]);
  await writeFile(join(temp,'FrameTypesUnderTest.inc'),section('@interface TLinkImageObject : NSObject','typedef struct {\n    int x;'));
  await writeFile(join(temp,'FrameSessionUnderTest.inc'),section('@class TLinkScriptLogBuffer;','static NSString *const kTLinkScriptsRootPath'));
  await writeFile(join(temp,'FrameTaskResultUnderTest.inc'),section('static NSString *TLinkResponseStringFromData(','static NSDictionary *TLinkScriptDictionaryFromJSValue('));
@@ -62,6 +75,12 @@ try{
  await writeFile(join(temp,'FrameDispatchUnderTest.inc'),section('    if (taskType == 66) {','    if (taskType == 71) {'));
  await writeFile(join(temp,'FrameStoreUnderTest.inc'),adapter.replace('TLinkHelperIO::nowMs()','fixtureNowMs()'));
  await writeFile(join(temp,'FramePreparationUnderTest.inc'),section('// BEGIN TrollStore owned image preparation.','// END TrollStore owned image preparation.'));
+ await writeFile(join(temp,'FrameImageSizeUnderTest.inc'),section('static CGSize TLinkImagePixelSize(','static CGRect TLinkClampRectToImage('));
+ await writeFile(join(temp,'FrameImageCropUnderTest.inc'),section('static UIImage *TLinkCropImage(','static NSData *TLinkRGBADataFromCGImage('));
+ await writeFile(join(temp,'FrameImageScreenUnderTest.inc'),'static UIImage *sTLinkKeptScreenImage=nil;\n'+section('static UIImage *TLinkCaptureScreenImage(','static CaptureOutcome *TLinkCaptureOutcomeForVision(')+section('static UIImage *TLinkScreenImageForVision(','static NSData *TLinkHandleScreenKeep('));
+ await writeFile(join(temp,'FrameImageHandlerUnderTest.inc'),section('static NSString *TLinkResolveImagePath(','static NSString *TLinkFindImageResponse(')+imageHandler);
+ await writeFile(join(temp,'FrameImageDispatchUnderTest.inc'),section('    if (taskType == 48) {','    if (taskType == 49) {'));
+ await writeFile(join(temp,'FrameImageBindingsUnderTest.inc'),section('    device[@"task"]','    device[@"hardwareKey"]')+section('    device[@"openImage"]','    device[@"findImageInFrame"]'));
  await writeFile(join(temp,'FrameCaptureUnderTest.inc'),capture);
  await writeFile(join(temp,'FrameReleaseUnderTest.inc'),section('static NSData *TLinkHandleFrameRelease(','static BOOL TLinkStringIsPointCoord('));
  await writeFile(join(temp,'FrameComputeUnderTest.inc'),section('static BOOL TLinkStringIsPointCoord(','static NSData *TLinkRunAppSideClipboard('));
@@ -72,6 +91,6 @@ try{
  await writeFile(join(temp,'FrameOwnedBindingUnderTest.inc'),section('    device[@"releaseOwnedFrames"]','    device[@"framePickColor"]'));
  if(process.platform==='darwin'){
   const runtime=join(temp,'runtime');
-  run(compiler,['-std=c++14','-Wall','-Wextra','-Werror','-Wno-unused-function','-fobjc-arc','-fobjc-arc-exceptions','-fsanitize=address,undefined','-fno-omit-frame-pointer','-framework','Foundation','-framework','CoreGraphics','-framework','Accelerate','-I',temp,join(root,'test/trollstore-frame-runtime-test.mm'),'-o',runtime]);run(runtime,[]);
+  run(compiler,['-std=c++14','-Wall','-Wextra','-Werror','-Wno-unused-function','-fobjc-arc','-fobjc-arc-exceptions','-fsanitize=address,undefined','-fno-omit-frame-pointer','-framework','Foundation','-framework','CoreGraphics','-framework','Accelerate','-framework','ImageIO','-framework','JavaScriptCore','-I',temp,join(root,'test/trollstore-frame-runtime-test.mm'),'-o',runtime]);run(runtime,[]);
  }else console.log('Actual TrollStore frame/ARC/CG/timer/capture/owner adapter test is wired to Apple CI; UIKit/HID/device capture remains a device check.');
 }finally{assert.equal(dirname(temp),tempRoot);assert.ok(basename(temp).startsWith('tlink-ts-frame-'));await rm(temp,{recursive:true,force:true,maxRetries:5,retryDelay:100});}

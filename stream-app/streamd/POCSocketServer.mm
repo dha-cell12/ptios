@@ -3052,7 +3052,7 @@ static NSData *TLinkScaleRGBAData(NSData *source,
 }
 
 // BEGIN TrollStore owned image preparation.
-static uint32_t TLinkStoreImageObject(UIImage *image)
+template<class Commit>static uint32_t TLinkStoreImageObject(UIImage *image,Commit commit)
 {
     if(!image||!image.CGImage||TLinkFrameStopped())return 0;
     const uint64_t created=TLinkFrameNowMs();
@@ -3062,7 +3062,29 @@ static uint32_t TLinkStoreImageObject(UIImage *image)
     obj.rgbaData=TLinkRGBADataFromImage(image,&width,&height,&row);
     if(!obj.rgbaData||TLinkFrameStopped())return 0;
     obj.width=width;obj.height=height;obj.bytesPerRow=row;obj.createdAtMs=TLinkNowMs();
-    return sTLinkImages.publish(std::make_shared<TLinkImageBox>(obj),TLinkCurrentFrameOwner(),created,0,TLinkFrameNowMs());
+    const auto owner=TLinkCurrentFrameOwner();
+    TLinkScriptSession *session=sTLinkFrameRequestOwner?sTLinkFrameRequestOwner->session:nil;
+    id ownerLock=session?session:(id)[TLinkImageObject class];
+    @synchronized(ownerLock){
+        if(TLinkFrameStopped())return 0;
+        NSException *commitException=nil;
+        const uint32_t imageId=sTLinkImages.publishIf(std::make_shared<TLinkImageBox>(obj),owner,created,0,TLinkFrameNowMs(),[&](uint32_t candidate){
+            @try{return commit(candidate)&&!TLinkFrameStopped();}
+            @catch(NSException *exception){commitException=exception;return false;}
+        });
+        if(commitException)@throw commitException;
+        if(imageId&&sTLinkFrameRequestOwner)sTLinkFrameRequestOwner->imagePublicationCommitted=true;
+        return imageId;
+    }
+}
+static NSData *TLinkImageObjectResponse(UIImage *image){
+    NSData *response=nil;
+    const uint32_t imageId=TLinkStoreImageObject(image,[&](uint32_t candidate){
+        const CGSize size=TLinkImagePixelSize(image);
+        response=TLinkSuccess([NSString stringWithFormat:@"%u;;%d;;%d",candidate,(int)size.width,(int)size.height]);
+        return response!=nil;
+    });
+    return imageId?response:TLinkError(@"image_object_store_failed");
 }
 static BOOL TLinkEnsureFrameRGBA(TLinkFrameObject *frame,NSString **error)
 {
@@ -4263,10 +4285,7 @@ static NSData *TLinkHandleImageObject(NSString *body)
                                           CGRectMake([parts[1] intValue], [parts[2] intValue], [parts[3] intValue], [parts[4] intValue]),
                                           &err);
         if (!cropped) return TLinkError(err);
-        uint32_t imageId = TLinkStoreImageObject(cropped);
-        if (imageId == 0) return TLinkError(@"image_object_store_failed");
-        CGSize size = TLinkImagePixelSize(cropped);
-        return TLinkSuccess([NSString stringWithFormat:@"%u;;%d;;%d", imageId, (int)size.width, (int)size.height]);
+        return TLinkImageObjectResponse(cropped);
     }
     if (action == 2) {
     TLinkImageWork work(sTLinkVisionCompute);if(!work)return TLinkError(@"image_compute_busy");
@@ -4276,10 +4295,7 @@ static NSData *TLinkHandleImageObject(NSString *body)
         if (!image || !image.CGImage) {
             return TLinkError([NSString stringWithFormat:@"image_not_found path=%@", path ?: parts[1]]);
         }
-        uint32_t imageId = TLinkStoreImageObject(image);
-        if (imageId == 0) return TLinkError(@"image_object_store_failed");
-        CGSize size = TLinkImagePixelSize(image);
-        return TLinkSuccess([NSString stringWithFormat:@"%u;;%d;;%d", imageId, (int)size.width, (int)size.height]);
+        return TLinkImageObjectResponse(image);
     }
     if (action == 3) {
         if (parts.count < 2) return TLinkSuccess(@"0");
