@@ -1,4 +1,5 @@
 #pragma once
+#include "TLinkBoundedSize.h"
 #include "TLinkAXWireOutput.h"
 
 namespace TLinkAXJSONOutput {
@@ -8,10 +9,7 @@ class Quota {
     bool exceeded_ = false;
 public:
     bool append(size_t bytes) {
-        if (exceeded_) return false;
-        if (bytes > MaxJSONBytes - size_) { exceeded_ = true; return false; }
-        size_ += bytes;
-        return true;
+        return TLinkQuotaSizeAppend(size_,exceeded_,bytes,MaxJSONBytes);
     }
     size_t size() const { return size_; }
     bool exceeded() const { return exceeded_; }

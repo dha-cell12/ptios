@@ -1,5 +1,6 @@
 #ifndef TLINK_NATIVE_INGRESS_H
 #define TLINK_NATIVE_INGRESS_H
+#include "TLinkBoundedSize.h"
 #include <cstddef>
 #include <initializer_list>
 
@@ -7,8 +8,7 @@
 // Consume remaining capacity instead of summing untrusted size_t lengths.
 inline bool TLinkNativeInputFits(size_t fixed,std::initializer_list<size_t> fields,size_t limit=8192) {
     if(fixed>limit)return false;
-    size_t remaining=limit-fixed;
-    for(size_t units:fields){if(units>remaining)return false;remaining-=units;}
+    for(size_t units:fields)if(!TLinkCheckedSizeAdd(fixed,units,limit))return false;
     return true;
 }
 #endif

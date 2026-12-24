@@ -16,6 +16,7 @@ TLinkNativeBudgetPtr nativeBudgetFromPeer();
 void testNativeNumberCodec();
 void testNativePointTables();
 void testNativeRegionIngress();
+void testBoundedSizes();
 struct Mat {
     int cols, rows;
     std::vector<unsigned char> bytes;
@@ -148,6 +149,7 @@ int main() {
     testNativeNumberCodec();
     testNativePointTables();
     testNativeRegionIngress();
+    testBoundedSizes();
     testTypedTouchCompatibility();
     testGestureTimeline();
     auto b = makeBudget({}, 0, 1024);

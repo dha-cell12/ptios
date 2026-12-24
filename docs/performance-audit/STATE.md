@@ -5,6 +5,11 @@ Checkpoint: **S011**
 Last completed scope: license verifier generation/cache control plane + signed rootfull authority + StreamControl license refresh/background lifecycle.
 All intentionally in-scope rows in `COVERAGE.md` are now first-pass DONE; vendor/decompiled/reference trees remain explicitly excluded unless a measured live path requires them.
 
+## Legacy consolidation: bounded size accounting — 2026-12-24
+
+- Continue from user-committed `d624244a`. Share checked addition, sticky quota and sentinel size policy across six native/JSON headers: ingress, point-table accounting, touch batches, frame-image region/scalars, AX JSON and persistence JSON. Preserve units/caps/overhead, byte/vector/count publication order, parser/errno behavior, quota terminal state and object layout; no new allocation/state/locale mutation.
+- All 91 Windows runners pass in one complete run. Ordinary and optimized MSVC pass 100k unsigned-carry/ingress cases, six sentinel caps, 10k batch/frame/quota lifecycles and allocation-failure publication/owner checks. Ten-file macro/assert, three JS syntax, whitespace and push/PR dependency checks pass. Full six-header restoration equals committed `d624244a`; original persistence quota hash stays enforced. Apple/Foundation/stream/sanitizer/device qualification remains pending. Details: `../bounded-size-consolidation.md`.
+
 ## Legacy consolidation: image store operations — 2026-12-24
 
 - Continue from user-committed `f11bf90a`. Share two-phase single/all/scoped release, predicate erasure and oldest-entry selection across image/frame release, expiry/trim and template LRU. Keep owner/queue/timer policy, iterator/tie order, committed effects, held-reader charges and request lifetime. Owner predicates are created outside Objective-C blocks so no lambda captures the __block result.

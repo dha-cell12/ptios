@@ -1,5 +1,6 @@
 #ifndef TLINK_NATIVE_POINT_TABLE_H
 #define TLINK_NATIVE_POINT_TABLE_H
+#include "TLinkBoundedSize.h"
 #include <cstddef>
 #include <vector>
 
@@ -10,7 +11,7 @@ template<size_t TableLimit,class Point,class Allocator>
 inline void TLinkNativeAppendPoint(std::vector<Point,Allocator> &points,size_t &pointCount,
                             size_t &tableUnits,const Point &point,size_t extra) {
     static_assert(TableLimit<size_t(-1),"point table needs a saturation sentinel");
-    tableUnits=tableUnits>TableLimit||extra>TableLimit-tableUnits?TableLimit+1:tableUnits+extra;
+    tableUnits=TLinkSaturatedSizeAdd<TableLimit>(tableUnits,extra);
     if(points.size()<512)points.push_back(point);
     if(pointCount<513)++pointCount;
 }

@@ -1,5 +1,6 @@
 #ifndef TLINK_NATIVE_TOUCH_REQUEST_H
 #define TLINK_NATIVE_TOUCH_REQUEST_H
+#include "TLinkBoundedSize.h"
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -45,8 +46,7 @@ class TLinkNativeBatchInputSize {
 public:
     void append(size_t commandBytes) {
         const size_t separator=count_++?2:0;
-        if(bytes_>8192||commandBytes>8192-bytes_||separator>8192-bytes_-commandBytes)bytes_=8193;
-        else bytes_+=commandBytes+separator;
+        bytes_=TLinkSaturatedSizeAdd<8192>(TLinkSaturatedSizeAdd<8192>(bytes_,commandBytes),separator);
     }
     bool fits()const{return bytes_<=8192;}
     size_t bytes()const{return bytes_;}

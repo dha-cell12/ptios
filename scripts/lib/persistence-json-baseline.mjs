@@ -1,4 +1,5 @@
 import {restoreOwnedReadSource} from './owned-read-buffer-baseline.mjs';
+import {restoreBoundedSize} from './bounded-size-baseline.mjs';
 import {restorePersistenceJSONStorage,checkPersistenceJSONStorage} from './persistence-json-storage-baseline.mjs';
 import {restoreHistoryRecoveryCodec} from './history-recovery-codec-baseline.mjs';
 import {restoreRootlessMakefile} from './rootless-makefile-baseline.mjs';
@@ -29,8 +30,12 @@ export function restorePersistenceJSONMakefile(source,file){
     assert.equal(hash(source),spec.beforeHash,'complete preceding '+file);return source;
 }
 export function checkPersistenceJSON(){
-    for(const [file,key] of [['TLinkPersistenceJSONQuota.h','quotaHash'],['TLinkPersistenceJSON.h','headerHash'],['TLinkPersistenceJSON.mm','implementationHash']])
-        assert.equal(hash(file==='TLinkPersistenceJSON.mm'?restorePersistenceJSONStorage(read('shared/'+file)):read('shared/'+file)),specs[key],file+' complete source');
+    for(const [file,key] of [['TLinkPersistenceJSONQuota.h','quotaHash'],['TLinkPersistenceJSON.h','headerHash'],['TLinkPersistenceJSON.mm','implementationHash']]){
+        let source=read('shared/'+file);
+        if(file==='TLinkPersistenceJSON.mm')source=restorePersistenceJSONStorage(source);
+        if(file==='TLinkPersistenceJSONQuota.h')source=restoreBoundedSize(source,file);
+        assert.equal(hash(source),specs[key],file+' complete source');
+    }
     checkPersistenceJSONStorage(read('shared/TLinkPersistenceJSONBuffer.h'));
     for(const [file,targets] of [['pccontrol/Makefile',['pccontrol']],['tlinkauto-binary/Makefile',['tlinkautod','tlinkautob']],['stream-app/streamd/Makefile',['streamd']]]){
         const source=read(file);restorePersistenceJSONMakefile(source,file);

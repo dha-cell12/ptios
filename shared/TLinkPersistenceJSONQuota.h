@@ -1,4 +1,5 @@
 #pragma once
+#include "TLinkBoundedSize.h"
 #include <cstddef>
 
 class TLinkPersistenceJSONQuota {
@@ -7,9 +8,7 @@ class TLinkPersistenceJSONQuota {
 public:
     explicit TLinkPersistenceJSONQuota(std::size_t limit=0):limit_(limit){}
     bool append(std::size_t bytes){
-        if(failed_)return false;
-        if(bytes>limit_-bytes_){failed_=true;return false;}
-        bytes_+=bytes;return true;
+        return TLinkQuotaSizeAppend(bytes_,failed_,bytes,limit_);
     }
     void fail(){failed_=true;}
     std::size_t size()const{return bytes_;}

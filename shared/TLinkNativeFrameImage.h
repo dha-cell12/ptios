@@ -1,5 +1,6 @@
 #ifndef TLINK_NATIVE_FRAME_IMAGE_H
 #define TLINK_NATIVE_FRAME_IMAGE_H
+#include "TLinkBoundedSize.h"
 #include "TLinkModernImagePolicy.h"
 #include "TLinkNativeNumber.h"
 #include "TLinkNativeIngress.h"
@@ -10,11 +11,11 @@ struct TLinkNativeFrameImageRequest {
     size_t regionUnits=0,scalarUnits=0;
     bool pointCoord=false,validCoord=true,coordinatesValid=true,scalarsValid=true;
     void regionPart(unsigned i,const char *text,size_t units){
-        int *dest[]={&x,&y,&width,&height};regionUnits=units>8192||regionUnits>8192-units?8193:regionUnits+units;
+        int *dest[]={&x,&y,&width,&height};regionUnits=TLinkSaturatedSizeAdd<8192>(regionUnits,units);
         const bool valid=i<4&&TLinkColorInt(text,*dest[i]);coordinatesValid=coordinatesValid&&valid;
     }
     void scalarPart(unsigned i,const char *text,size_t units){
-        double parsed=0;scalarUnits=units>8192||scalarUnits>8192-units?8193:scalarUnits+units;
+        double parsed=0;scalarUnits=TLinkSaturatedSizeAdd<8192>(scalarUnits,units);
         const bool valid=TLinkColorDouble(text,parsed);scalarsValid=scalarsValid&&valid;
         if(i==0)acceptable=parsed;
         else if(i==1){low=parsed;scaleMin=(valid?std::strtof(text,nullptr):0);}
