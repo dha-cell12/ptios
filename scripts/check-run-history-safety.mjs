@@ -297,7 +297,12 @@ console.log('History directory/lock source passed: real direct directories, regu
 console.log('History bounded index source passed: 32-MiB preallocation/read and encoded index cap, regular descriptor/ENOENT/chunk/EOF/finally policy and complete prior source.');
 console.log('History checked snapshot source passed: no unlocked read/fallback, fixed errors, read-only recovery state, caught read/format faults and complete frozen success/mutation source.');
 console.log('Run history source passed: compact index with unchanged artifact formatting and logical payloads, checked per-ID retirement and retained-reference protection, lock-inode pending marker coordinates warm owners, required-write recovery, fail-closed reads, checked commit/cleanup, diagnostics, finally and frozen record/status fields.');
+// Keep fixture epochs exact: NSDate's reference-date conversion can turn
+// 10300 ms into 10299.999952 ms before the production integer cast.
+const wallClockFunction='static uint64_t TLinkRunHistoryNowMs(void)\n{\n    return (uint64_t)([[NSDate date] timeIntervalSince1970] * 1000.0);\n}';
+const fixtureWallClock='static uint64_t TLinkRunHistoryNowMs(void)\n{\n    return historyClockMs.load();\n}';
 const adapt=text=>text.replace(/^#(?:import|include).*\n/gm,'')
+        .replace(wallClockFunction,fixtureWallClock)
         .replaceAll('TLinkHistoryElapsedPOSIX::store(', 'historyElapsedStore(')
         .replaceAll('TLinkHistoryElapsedPOSIX::load(', 'historyElapsedLoad(')
         .replaceAll('TLinkHistoryElapsedPOSIX::boot()', 'historyElapsedBoot()')
@@ -351,6 +356,13 @@ const adapt=text=>text.replace(/^#(?:import|include).*\n/gm,'')
         .replace('[[NSFileManager defaultManager] removeItemAtPath:standard error:nil]','historyRemoveArtifact(standard)')
         .replace('unlink(path.fileSystemRepresentation)','historyUnlinkArtifact(path.fileSystemRepresentation)');
 const adaptedCurrent=adapt(actualHistory),adaptedBeforeIndex=adapt(preparedHistory);
+for(const source of [actualHistory,preparedHistory,beforeOwnedRead,beforeRecoveryCodec,old,beforeHistoryWork]){
+    assert.equal(source.split(wallClockFunction).length-1,1,'one complete wall-clock provider per current/frozen history');
+    const fixture=adapt(source);
+    assert.equal(fixture.split(fixtureWallClock).length-1,1,'one exact integer fixture clock');
+    assert.doesNotMatch(fixture,/\[NSDate date\]/,'fixture epochs never round-trip through NSDate');
+}
+console.log('History fixture clock source passed: exact integer epochs across current/frozen history; production wall/continuous clocks unchanged.');
 for(const hook of ['historyRecoveryRead(fd, bytes, count)','historyRecoveryOwnedBuffer(length)','historyRecoveryEncode(expected)','historyRecoveryDecode(storedData)']){
     assert.equal(adaptedCurrent.split(hook).length-1,1,'one current recovery hook: '+hook);
 }

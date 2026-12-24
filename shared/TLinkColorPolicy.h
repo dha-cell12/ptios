@@ -2,6 +2,7 @@
 #define TLINK_COLOR_POLICY_H
 #include "TLinkNativeBudget.h"
 #include "TLinkImageStorage.h"
+#include "TLinkImageRegion.h"
 #include <cmath>
 #include <climits>
 #include <cstdlib>
@@ -32,9 +33,7 @@ inline bool TLinkColorMatch(int r,int g,int b,const TLinkColorPoint &target,int 
 }
 inline bool TLinkColorRegion(int sw,int sh,int x,int y,int width,int height,bool clamp,TLinkColorRect &out){
     size_t pixels=0;if(!TLinkImagePixels(sw>0?size_t(sw):0,sh>0?size_t(sh):0,8388608,&pixels))return false;
-    if(clamp){x=std::max(0,std::min(x,sw-1));y=std::max(0,std::min(y,sh-1));}
-    if(x<0||y<0||x>=sw||y>=sh)return false;
-    out.x=x;out.y=y;out.width=width<=0?sw-x:std::min(width,sw-x);out.height=height<=0?sh-y:std::min(height,sh-y);return true;
+    return TLinkImageClipRegion(sw,sh,x,y,width,height,clamp,out);
 }
 inline bool TLinkColorAnchors(int sw,int sh,const TLinkColorRect &region,const std::vector<TLinkColorPoint> &points,TLinkColorRect &anchors,TLinkColorRect &crop){
     if(points.empty())return false;

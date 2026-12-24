@@ -5,6 +5,16 @@ Checkpoint: **S011**
 Last completed scope: license verifier generation/cache control plane + signed rootfull authority + StreamControl license refresh/background lifecycle.
 All intentionally in-scope rows in `COVERAGE.md` are now first-pass DONE; vendor/decompiled/reference trees remain explicitly excluded unless a measured live path requires them.
 
+## CI correction: exact history fixture clock — 2026-12-24
+
+- User supplied the original assertion: optional elapsed-proof store failure must fall back to 300 ms at wall epoch 10300. The fixture passed integer epochs through NSDate's 2001 reference date and then truncated back to milliseconds; double arithmetic reproduces 10300 becoming 10299.999952, hence a 299 ms fallback. Inject the integer fixture clock directly at the complete NowMs provider in all six current/frozen histories; remove the obsolete NSDate mock. Production clocks and xattr/authority/fallback behavior remain unchanged.
+- Keep exact 300 ms assertions; also verify persisted end epochs and print requested/actual values on a fallback mismatch. The Foundation harness checks seven clock boundaries across all six adapters. Source guards and Windows history core checks pass; actual Foundation/POSIX/sanitizer runtime execution requires macOS CI.
+
+## Legacy consolidation: image clipping — 2026-12-24
+
+- Continue from user-committed `5ed7f3d4`. Share integer clipping between capture/color/frame search and the actual TrollStore CGRect adapter. Retain caller geometry caps, output reset/preservation and legacy truncation/clamp semantics. Reject nonfinite/out-of-int CGRect values before casting, avoid TrollStore's overflowing origin+extent sum and refuse nonpositive frame scan geometry before pixel access. Ownership/task/authority/response paths remain in existing callers.
+- All 91 Windows runners have passing results. Ordinary/optimized MSVC pass 100k capture/color plans, 50k actual CGRect comparisons and 10k complete frozen frame scan/work/cancel cases, plus truncation/overflow boundaries; modern-image was rerun after extending valid-origin/strict ROI coverage. Eight-file macro/assert, JS/whitespace and trigger filters pass. A full-server restoration layer keeps preceding audit hashes intact; Apple/Foundation/sanitizer/device qualification remains pending. Details: `../image-region-consolidation.md`.
+
 ## Legacy consolidation: native regions and ingress — 2026-12-24
 
 - Continue from user-committed `19f5e9a0`. Share integer/double ROI normalization across four typed color/frame request plans, retaining failed-integer field values, double/nonfinite behavior and formatted units. Share checked remaining-capacity admission across 11 existing InputFits functions, retaining each fixed overhead, field units and image-capture custom limit. Task/authority, pixel conversion/scans, public layouts and response contracts stay in their adapters.

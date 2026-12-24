@@ -1,4 +1,17 @@
 // C03bf: only these cases enable real optional record metadata; all prior matrices keep their oracle.
+static void historyElapsedProofFallback(NSDictionary *start,uint64_t wall,uint64_t mono,uint64_t expected){
+    NSDictionary *done=historyElapsedFinish(start,wall,mono);
+    const uint64_t ended=[done[@"ended_at_ms"] unsignedLongLongValue];
+    const uint64_t duration=[done[@"duration_ms"] unsignedLongLongValue];
+    const bool matches=done.count&&ended==wall&&duration==expected;
+    if(!matches){
+        fprintf(stdout,"History elapsed fallback failure: requested wall=%llu, persisted end=%llu, expected duration=%llu, actual=%llu, mono=%llu, fault=%u\n",
+            (unsigned long long)wall,(unsigned long long)ended,(unsigned long long)expected,
+            (unsigned long long)duration,(unsigned long long)mono,historyElapsedProofFault);
+        fflush(stdout);
+    }
+    assert(matches);
+}
 static void historyElapsedProofCases(const char *executable){
     fputs("History elapsed supplement: real record xattr, missing local owner, unchanged JSON/ACK and optional faults\n",stderr);
     NSString *savedRoot=Current::fixtureRoot;const uint64_t savedClock=historyClockMs.load();
@@ -41,7 +54,7 @@ static void historyElapsedProofCases(const char *executable){
         // Failure to publish the optional start cannot reject an acknowledged begin.
         historyElapsedProofFault=fault;start=historyElapsedBegin();historyElapsedProofFault=0;
         Current::sTLinkRunHistoryElapsed=TLinkRunElapsed<50>{};
-        assert([historyElapsedFinish(start,10300,900000)[@"duration_ms"] unsignedLongLongValue]==300);
+        historyElapsedProofFallback(start,10300,900000,300);
     }
     for(unsigned kind=0;kind<5;++kind){
         NSDictionary *start=historyElapsedBegin();Current::sTLinkRunHistoryElapsed=TLinkRunElapsed<50>{};
@@ -59,12 +72,12 @@ static void historyElapsedProofCases(const char *executable){
             assert(fsetxattr(fd,tag,wire.data(),kind==4?wire.size()-1:wire.size(),0,0)==0);
         }
         assert(close(fd)==0);
-        assert([historyElapsedFinish(start,10300,900000)[@"duration_ms"] unsignedLongLongValue]==300);
+        historyElapsedProofFallback(start,10300,900000,300);
     }
     NSDictionary *start=historyElapsedBegin();Current::sTLinkRunHistoryElapsed=TLinkRunElapsed<50>{};
-    assert([historyElapsedFinish(start,10300,99)[@"duration_ms"] unsignedLongLongValue]==300);
+    historyElapsedProofFallback(start,10300,99,300);
     start=historyElapsedBegin();Current::sTLinkRunHistoryElapsed=TLinkRunElapsed<50>{};
-    assert([historyElapsedFinish(start,10300,UINT64_MAX)[@"duration_ms"] unsignedLongLongValue]==300);
+    historyElapsedProofFallback(start,10300,UINT64_MAX,300);
     const unsigned stores=historyElapsedProofStores;
     historyWriteStage=@"index";historyWriteFault=1;historyClockMs.store(10000);historyMonotonicMs=100;
     assert(!Current::TLinkRunHistoryBegin(@"rootfull",@"bundle",@"rejected-proof.js",@{}).count);

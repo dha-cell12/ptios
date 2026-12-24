@@ -39,8 +39,9 @@ inline TLinkFrameSearchStatus TLinkFrameSearchScan(const uint8_t *bgra,int sw,in
     int x=0,y=0,w=0,h=0;
     if(!TLinkFrameColorCoordinate(r.x,scale,r.frame.pointCoord,x)||!TLinkFrameColorCoordinate(r.y,scale,r.frame.pointCoord,y)||
        !TLinkFrameColorCoordinate(r.width,scale,r.frame.pointCoord,w)||!TLinkFrameColorCoordinate(r.height,scale,r.frame.pointCoord,h))return TLinkFrameSearchStatus::CoordinateInvalid;
-    if(x<0)x=0;if(y<0)y=0;if(x>=sw)x=sw-1;if(y>=sh)y=sh-1;
-    if(w<=0||w>sw-x)w=sw-x;if(h<=0||h>sh-y)h=sh-y;
+    TLinkColorRect region;
+    if(!TLinkImageClipRegion(sw,sh,x,y,w,h,true,region))return TLinkFrameSearchStatus::CoordinateInvalid;
+    x=region.x;y=region.y;w=region.width;h=region.height;
     out.x=out.y=out.red=out.green=out.blue=-1;
     const int step=r.skip+1;
     for(int cy=0;cy<h;cy+=step){

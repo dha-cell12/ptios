@@ -6,6 +6,7 @@
 #include "../../shared/TLinkNativeTouchFrames.h"
 #include "../../shared/TLinkNativeZoom.h"
 #include "../../shared/TLinkNativeTouchInput.h"
+#include "../../shared/TLinkImageRegion.h"
 #include "../../shared/TLinkVisionOCRWire.h"
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
@@ -2758,18 +2759,12 @@ static CGSize TLinkImagePixelSize(UIImage *image)
 static CGRect TLinkClampRectToImage(CGRect rect, int width, int height)
 {
     if (width <= 0 || height <= 0) return CGRectZero;
-    int x = (int)rect.origin.x;
-    int y = (int)rect.origin.y;
-    int w = (int)rect.size.width;
-    int h = (int)rect.size.height;
-    if (x < 0) x = 0;
-    if (y < 0) y = 0;
-    if (x >= width) x = width - 1;
-    if (y >= height) y = height - 1;
-    if (w <= 0 || x + w > width) w = width - x;
-    if (h <= 0 || y + h > height) h = height - y;
-    if (w <= 0 || h <= 0) return CGRectZero;
-    return CGRectMake(x, y, w, h);
+    int x=0,y=0,w=0,h=0;
+    if(!TLinkImageRegionInteger(rect.origin.x,x)||!TLinkImageRegionInteger(rect.origin.y,y)||
+       !TLinkImageRegionInteger(rect.size.width,w)||!TLinkImageRegionInteger(rect.size.height,h))return CGRectZero;
+    TLinkImagePixelRegion crop;
+    if(!TLinkImageClipRegion(width,height,x,y,w,h,true,crop))return CGRectZero;
+    return CGRectMake(crop.x,crop.y,crop.width,crop.height);
 }
 
 static UIImage *TLinkCropImage(UIImage *image, CGRect rect, NSString **error)

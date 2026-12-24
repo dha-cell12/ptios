@@ -1,0 +1,16 @@
+{
+  "file": "stream-app/streamd/POCSocketServer.mm",
+  "currentHash": "2084ac208ed21cdf8a22d4b6bc3f52a3a53b39ef78419946f528b3cd248391c8",
+  "beforeHash": "2282d7a6a68e5dece0249091d50b1e9f19b5820e1dced6c42b0c99a64da97991",
+  "parts": [
+    {
+      "before": "#include \"../../shared/TLinkNativeTouchFrames.h\"\n#include \"../../shared/TLinkNativeZoom.h\"\n#include \"../../shared/TLinkNativeTouchInput.h\"\n#include \"../../shared/TLinkVisionOCRWire.h\"\n#import <Foundation/Foundation.h>\n#import <UIKit/UIKit.h>\n",
+      "current": "#include \"../../shared/TLinkNativeTouchFrames.h\"\n#include \"../../shared/TLinkNativeZoom.h\"\n#include \"../../shared/TLinkNativeTouchInput.h\"\n#include \"../../shared/TLinkImageRegion.h\"\n#include \"../../shared/TLinkVisionOCRWire.h\"\n#import <Foundation/Foundation.h>\n#import <UIKit/UIKit.h>\n"
+    },
+    {
+      "before": "static CGRect TLinkClampRectToImage(CGRect rect, int width, int height)\n{\n    if (width <= 0 || height <= 0) return CGRectZero;\n    int x = (int)rect.origin.x;\n    int y = (int)rect.origin.y;\n    int w = (int)rect.size.width;\n    int h = (int)rect.size.height;\n    if (x < 0) x = 0;\n    if (y < 0) y = 0;\n    if (x >= width) x = width - 1;\n    if (y >= height) y = height - 1;\n    if (w <= 0 || x + w > width) w = width - x;\n    if (h <= 0 || y + h > height) h = height - y;\n    if (w <= 0 || h <= 0) return CGRectZero;\n    return CGRectMake(x, y, w, h);\n}\n\nstatic UIImage *TLinkCropImage(UIImage *image, CGRect rect, NSString **error)\n",
+      "current": "static CGRect TLinkClampRectToImage(CGRect rect, int width, int height)\n{\n    if (width <= 0 || height <= 0) return CGRectZero;\n    int x=0,y=0,w=0,h=0;\n    if(!TLinkImageRegionInteger(rect.origin.x,x)||!TLinkImageRegionInteger(rect.origin.y,y)||\n       !TLinkImageRegionInteger(rect.size.width,w)||!TLinkImageRegionInteger(rect.size.height,h))return CGRectZero;\n    TLinkImagePixelRegion crop;\n    if(!TLinkImageClipRegion(width,height,x,y,w,h,true,crop))return CGRectZero;\n    return CGRectMake(crop.x,crop.y,crop.width,crop.height);\n}\n\nstatic UIImage *TLinkCropImage(UIImage *image, CGRect rect, NSString **error)\n"
+    }
+  ],
+  "fixtureHash": "b3ba313a5187ca7dc132267c3f3b96838cac4c92843d45da83899aff74829861"
+}

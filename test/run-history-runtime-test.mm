@@ -336,12 +336,6 @@ static NSDictionary *historyPublish(NSString *runtime,NSString *topic,NSString *
     std::lock_guard<std::mutex> guard(historyMutex);assert(historyLocks.empty());
     NSDictionary *event=@{@"runtime":runtime,@"topic":topic,@"type":type,@"payload":payload};[historyEvents addObject:event];return event;
 }
-@interface HistoryClock : NSObject
-+ (NSDate *)date;
-@end
-@implementation HistoryClock
-+ (NSDate *)date {return [NSDate dateWithTimeIntervalSince1970:double(historyClockMs.load())/1000.0];}
-@end
 @interface HistoryUUID : NSObject
 + (NSUUID *)UUID;
 @end
@@ -354,7 +348,6 @@ static NSDictionary *historyPublish(NSString *runtime,NSString *topic,NSString *
 @implementation HistoryRegexFactory
 + (NSRegularExpression *)regularExpressionWithPattern:(NSString *)pattern options:(NSRegularExpressionOptions)options error:(NSError **)error {++historyRegexBuilds;return [NSRegularExpression regularExpressionWithPattern:pattern options:options error:error];}
 @end
-#define NSDate HistoryClock
 #define NSUUID HistoryUUID
 static bool historyMemoEnabled=false;
 static unsigned historyMemoCopyFault=0;
@@ -430,7 +423,6 @@ static NSString *fixtureRoot;
 #undef lchown
 #undef chmod
 #undef NSUUID
-#undef NSDate
 @interface HistoryProbe : NSObject {
 @public std::function<void()> callback;
 }
@@ -1142,6 +1134,15 @@ int main(int argc,char **argv){@autoreleasepool{
     uint64_t clockSample=RealHistoryClock::TLinkRunHistoryMonotonicMs();assert(clockSample!=UINT64_MAX);
     for(unsigned n=0;n<32;++n){const uint64_t next=RealHistoryClock::TLinkRunHistoryMonotonicMs();assert(next>=clockSample&&next!=UINT64_MAX);clockSample=next;}
     assert(argc==2||argc==3||argc==5||argc==6);historyTestRoot=[NSString stringWithUTF8String:argv[1]];historyEvents=[NSMutableArray array];historyWriteAttempts=[NSMutableArray array];historyPruneAttempts=[NSMutableArray array];
+    // These epochs include the 10300 -> 10299 NSDate round-trip regression.
+    const uint64_t initialClock=historyClockMs.load();
+    for(uint64_t wall:{UINT64_C(0),UINT64_C(10000),UINT64_C(10123),UINT64_C(10250),UINT64_C(10300),UINT64_C(900000),UINT64_MAX}){
+        historyClockMs.store(wall);
+        assert(Current::TLinkRunHistoryNowMs()==wall&&Legacy::TLinkRunHistoryNowMs()==wall);
+        assert(BeforeOwnedRead::TLinkRunHistoryNowMs()==wall&&BeforeRecoveryCodec::TLinkRunHistoryNowMs()==wall);
+        assert(BeforeWork::TLinkRunHistoryNowMs()==wall&&BeforeIndexWork::TLinkRunHistoryNowMs()==wall);
+    }
+    historyClockMs.store(initialClock);
     if(argc==5&&std::string(argv[2])=="--elapsed-proof"){
         Current::fixtureRoot=[NSString stringWithUTF8String:argv[3]];historyMonotonicOverride=true;
         historyElapsedProofEnabled=true;historyClockMs.store(5000);historyMonotonicMs=350;

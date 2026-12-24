@@ -178,7 +178,9 @@ static void frameImagePolicyCases(){
     r.regionUnits=SIZE_MAX;assert(!TLinkNativeFrameImageInputFits(r,0));r.regionUnits=4;r.scalarUnits=SIZE_MAX;assert(!TLinkNativeFrameImageInputFits(r,0));r.scalarUnits=24;assert(!TLinkNativeFrameImageInputFits(r,SIZE_MAX));
     puts("Frame image policy passed: 10k frozen decimal/int/float/admission cases, exact ingress accounting, signed/overflow ROI, scalar traversal and saturated limits.");
 }
+void testNativeImageRegions();
 int main(){
+    testNativeImageRegions();
     frameImagePolicyCases();
     frameMultiPolicyCases();
     frameColorsPolicyCases();

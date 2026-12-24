@@ -3,18 +3,15 @@
 #include <cstddef>
 #include <string>
 #include "TLinkNativeIngress.h"
+#include "TLinkImageRegion.h"
 struct TLinkNativeImageCaptureRequest {
     int x=0,y=0,width=0,height=0;
     std::string sessionId,runId,runtime="legacy";
 };
 struct TLinkNativeImageCrop {int x=0,y=0,width=0,height=0;};
 inline bool TLinkNativeImageCaptureCrop(int x,int y,int width,int height,int screenWidth,int screenHeight,TLinkNativeImageCrop &out){
-    out=TLinkNativeImageCrop{};if(screenWidth<=0||screenHeight<=0)return false;
-    x=x<0?0:(x>=screenWidth?screenWidth-1:x);y=y<0?0:(y>=screenHeight?screenHeight-1:y);
-    // Remaining extents are positive; avoid overflow in x+width/y+height.
-    if(width<=0||width>screenWidth-x)width=screenWidth-x;
-    if(height<=0||height>screenHeight-y)height=screenHeight-y;
-    out.x=x;out.y=y;out.width=width;out.height=height;return true;
+    out=TLinkNativeImageCrop{};
+    return TLinkImageClipRegion(screenWidth,screenHeight,x,y,width,height,true,out);
 }
 inline bool TLinkNativeImageCaptureInputFits(size_t x,size_t y,size_t width,size_t height,size_t owner,size_t limit=8192){
     return TLinkNativeInputFits(11,{x,y,width,height,owner},limit);

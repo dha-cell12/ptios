@@ -19,14 +19,14 @@ for(const [kind,source] of Object.entries({task,server:trollServer})){
   const before=restoreNativeZoom(source,kind);
   assert.notEqual(before,source,'complete shared zoom preceding source: '+kind);
   assert.equal(restoreNativeZoom(before,kind),before);
-  assert.throws(()=>restoreNativeZoom(source+'\n// unrelated edit\n',kind),/complete shared zoom/);
+  assert.throws(()=>restoreNativeZoom(source+'\n// unrelated edit\n',kind),/complete shared (zoom|image region)/);
 }
 for(const [kind,source] of Object.entries({task,server:trollServer,injector:trollTouch,
   header:await read('stream-app/streamd/TouchInjector.h')})){
   const before=restoreNativeTouchFrames(source,kind);
   assert.notEqual(before,source,'numeric touch change must have a complete preceding source: '+kind);
   assert.equal(restoreNativeTouchFrames(before,kind),before,'idempotent preceding source: '+kind);
-  assert.throws(()=>restoreNativeTouchFrames(source+'\n// unrelated edit\n',kind),/complete (numeric touch|shared zoom)/);
+  assert.throws(()=>restoreNativeTouchFrames(source+'\n// unrelated edit\n',kind),/complete (numeric touch|shared zoom|shared image region)/);
   assert.ok(nativeTouchFrameSpecs[kind].parts.length>0);
 }
 // Compile the production injection functions themselves, not a second implementation.
