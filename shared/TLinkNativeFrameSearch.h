@@ -2,16 +2,15 @@
 #define TLINK_NATIVE_FRAME_SEARCH_H
 #include "TLinkNativeFramePick.h"
 #include "TLinkModernImagePolicy.h"
+#include "TLinkNativeRegion.h"
+#include "TLinkNativeIngress.h"
 struct TLinkNativeFrameSearchRequest {
     TLinkNativeFramePickRequest frame;
     double x=0,y=0,width=0,height=0;
     int redMin=0,redMax=255,greenMin=0,greenMax=255,blueMin=0,blueMax=255,skip=0;
     size_t regionUnits=4;
     void setRegion(double px,double py,double w,double h) {
-        size_t units[4]={};
-        x=TLinkNativeFrameJSCoordinate(px,&units[0]);y=TLinkNativeFrameJSCoordinate(py,&units[1]);
-        width=TLinkNativeFrameJSCoordinate(w,&units[2]);height=TLinkNativeFrameJSCoordinate(h,&units[3]);
-        regionUnits=units[0]+units[1]+units[2]+units[3];
+        regionUnits=TLinkNativeDoubleRegion(px,py,w,h,x,y,width,height);
     }
 };
 inline bool TLinkFrameSearchParameters(const TLinkNativeFrameSearchRequest &r) {
@@ -26,7 +25,7 @@ inline bool TLinkFrameSearchInputFits(const TLinkNativeFrameSearchRequest &r,siz
     const size_t fixed=43+TLinkFramePickIntegerBytes(r.frame.frameId)+TLinkFramePickIntegerBytes(r.frame.maxAgeMs)+
         TLinkFramePickIntegerBytes(r.redMin)+TLinkFramePickIntegerBytes(r.redMax)+TLinkFramePickIntegerBytes(r.greenMin)+TLinkFramePickIntegerBytes(r.greenMax)+
         TLinkFramePickIntegerBytes(r.blueMin)+TLinkFramePickIntegerBytes(r.blueMax)+TLinkFramePickIntegerBytes(r.skip);
-    return r.regionUnits<=8192-fixed&&coordUnits<=8192-fixed-r.regionUnits;
+    return TLinkNativeInputFits(fixed,{r.regionUnits,coordUnits});
 }
 struct TLinkNativeFrameSearchValue {
     int x=-1,y=-1,red=-1,green=-1,blue=-1;

@@ -5,6 +5,11 @@ Checkpoint: **S011**
 Last completed scope: license verifier generation/cache control plane + signed rootfull authority + StreamControl license refresh/background lifecycle.
 All intentionally in-scope rows in `COVERAGE.md` are now first-pass DONE; vendor/decompiled/reference trees remain explicitly excluded unless a measured live path requires them.
 
+## Legacy consolidation: native regions and ingress — 2026-12-24
+
+- Continue from user-committed `19f5e9a0`. Share integer/double ROI normalization across four typed color/frame request plans, retaining failed-integer field values, double/nonfinite behavior and formatted units. Share checked remaining-capacity admission across 11 existing InputFits functions, retaining each fixed overhead, field units and image-capture custom limit. Task/authority, pixel conversion/scans, public layouts and response contracts stay in their adapters.
+- All 91 Windows runners pass in one complete run. Ordinary and optimized MSVC pass 10k frozen reused ROI/parameter comparisons and 100k eleven-policy admission comparisons, independent bounded-sum oracle, exact capacities and SIZE_MAX/custom-limit cases. Sixteen-file macro/assert, JS syntax, whitespace and both trigger filter checks pass. Existing audit baseline hashes remain; new fixture checksum is separate. Apple/Foundation/sanitizer/device qualification remains pending. Details: `../native-region-ingress-consolidation.md`.
+
 ## Legacy consolidation: native point tables — 2026-12-24
 
 - Continue from user-committed `517d4da6`. Share bounded vector/count/byte publication across live color, frame colors and frame pick-many; share RGB/coordinate preparation between color requests. Keep each table cap, complete late color validation, pick-many dual-saturation early return, request layouts and gate/wire contracts. Preserve validity/byte/vector/count update order across allocation failure.

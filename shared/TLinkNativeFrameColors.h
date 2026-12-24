@@ -3,6 +3,7 @@
 #include "TLinkNativeFramePick.h"
 #include "TLinkModernImagePolicy.h"
 #include "TLinkNativeColorTable.h"
+#include "TLinkNativeIngress.h"
 struct TLinkNativeFrameColorsRequest {
     TLinkNativeFramePickRequest frame;
     std::vector<TLinkColorPoint> points;
@@ -20,9 +21,7 @@ inline bool TLinkFrameColorsParameters(const TLinkNativeFrameColorsRequest &r){
 inline bool TLinkFrameColorsInputFits(const TLinkNativeFrameColorsRequest &r,size_t coordUnits){
     // Task 69 + is_colors + six ;; separators, frame/mode/age, table/tolerance/coord.
     size_t fixed=23+TLinkFramePickIntegerBytes(r.frame.frameId)+TLinkFramePickIntegerBytes(r.mode)+TLinkFramePickIntegerBytes(r.frame.maxAgeMs);
-    if(r.tableUnits>8192-fixed)return false;fixed+=r.tableUnits;
-    if(r.toleranceUnits>8192-fixed)return false;fixed+=r.toleranceUnits;
-    return coordUnits<=8192-fixed;
+    return TLinkNativeInputFits(fixed,{r.tableUnits,r.toleranceUnits,coordUnits});
 }
 inline const char *TLinkFrameColorsTableError(const TLinkNativeFrameColorsRequest &r){
     if(!r.tableUnits||r.tableUnits>32768)return "point_table_limit_or_empty";

@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <vector>
 #include "TLinkNativeNumber.h"
+#include "TLinkNativeIngress.h"
 // Numeric task boundary; the shared executor performs argument validation.
 enum class TLinkNativeTouchKind { Tap, Swipe, Gesture, Zoom };
 struct TLinkNativeGesturePoint {double x,y;};
@@ -35,7 +36,7 @@ inline size_t TLinkNativeTouchIntegerBytes(int value){
 }
 inline bool TLinkNativeGestureInputFits(size_t pointBytes,int finger,int duration){
     const size_t overhead=6+TLinkNativeTouchIntegerBytes(finger)+TLinkNativeTouchIntegerBytes(duration);
-    return pointBytes<=8192-overhead;
+    return TLinkNativeInputFits(overhead,{pointBytes});
 }
 // ASCII object batches use the same 8192-character ingress cap as task 65.
 // Saturation keeps size arithmetic bounded while later JS shape errors are checked.

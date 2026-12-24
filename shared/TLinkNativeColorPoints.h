@@ -1,6 +1,7 @@
 #ifndef TLINK_NATIVE_COLOR_POINTS_H
 #define TLINK_NATIVE_COLOR_POINTS_H
 #include "TLinkNativeColorTable.h"
+#include "TLinkNativeIngress.h"
 struct TLinkNativeColorPointsRequest {
     std::vector<TLinkColorPoint> points;
     size_t pointCount=0,tableUnits=0,toleranceUnits=6;
@@ -15,7 +16,7 @@ inline bool TLinkNativeColorPointsParameters(const TLinkNativeColorPointsRequest
 inline bool TLinkNativeColorPointsInputFits(const TLinkNativeColorPointsRequest &r){
     // Task 28 + action 2 + three ;; separators, table, mode and tolerance. All fields are ASCII.
     const size_t fixed=9+TLinkNativeIntegerBytes(r.mode);
-    return r.tableUnits<=8192-fixed&&r.toleranceUnits<=8192-fixed-r.tableUnits;
+    return TLinkNativeInputFits(fixed,{r.tableUnits,r.toleranceUnits});
 }
 inline const char *TLinkNativeColorPointsTableError(const TLinkNativeColorPointsRequest &r){
     if(!r.tableUnits||r.tableUnits>131072||r.pointCount>512)return "color_point_table_limit";

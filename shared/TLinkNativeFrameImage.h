@@ -2,6 +2,7 @@
 #define TLINK_NATIVE_FRAME_IMAGE_H
 #include "TLinkModernImagePolicy.h"
 #include "TLinkNativeNumber.h"
+#include "TLinkNativeIngress.h"
 struct TLinkNativeFrameImageRequest {
     int frameId=0,imageId=0,x=0,y=0,width=0,height=0,pixelSkip=0,maxAgeMs=1000;
     double acceptable=.95,low=1,high=1,step=1;
@@ -28,8 +29,7 @@ inline bool TLinkNativeFrameImageParameters(const TLinkNativeFrameImageRequest &
 inline bool TLinkNativeFrameImageInputFits(const TLinkNativeFrameImageRequest &r,size_t coordUnits){
     size_t used=26+TLinkNativeIntegerBytes(r.frameId)+TLinkNativeIntegerBytes(r.imageId)+
         TLinkNativeIntegerBytes(r.pixelSkip)+TLinkNativeIntegerBytes(r.maxAgeMs);
-    const size_t parts[]={r.regionUnits,r.scalarUnits,coordUnits};
-    for(size_t units:parts){if(units>8192-used)return false;used+=units;}return true;
+    return TLinkNativeInputFits(used,{r.regionUnits,r.scalarUnits,coordUnits});
 }
 struct TLinkNativeFrameImageValue {
     int x=-1,y=-1,width=0,height=0;double centerX=-1,centerY=-1,score=0,totalMs=0;uint64_t ageMs=0;

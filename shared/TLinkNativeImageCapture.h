@@ -2,6 +2,7 @@
 #define TLINK_NATIVE_IMAGE_CAPTURE_H
 #include <cstddef>
 #include <string>
+#include "TLinkNativeIngress.h"
 struct TLinkNativeImageCaptureRequest {
     int x=0,y=0,width=0,height=0;
     std::string sessionId,runId,runtime="legacy";
@@ -16,8 +17,7 @@ inline bool TLinkNativeImageCaptureCrop(int x,int y,int width,int height,int scr
     out.x=x;out.y=y;out.width=width;out.height=height;return true;
 }
 inline bool TLinkNativeImageCaptureInputFits(size_t x,size_t y,size_t width,size_t height,size_t owner,size_t limit=8192){
-    if(limit<11)return false;size_t used=11;const size_t parts[]={x,y,width,height,owner};
-    for(size_t part:parts){if(part>limit-used)return false;used+=part;}return true;
+    return TLinkNativeInputFits(11,{x,y,width,height,owner},limit);
 }
 #ifdef __OBJC__
 #import <Foundation/Foundation.h>

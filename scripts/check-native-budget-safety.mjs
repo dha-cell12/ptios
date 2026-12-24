@@ -11,6 +11,8 @@ const numberOracle=(await readFile(join(root,'test/fixtures/native-number-before
 assert.equal(createHash('sha256').update(numberOracle).digest('hex'),'595936c7dcecc6d45050bdfbb8e34215735da497e6be31d3af5dc36767791df3','frozen preceding numeric codec/counting oracle');
 const pointOracle=(await readFile(join(root,'test/fixtures/native-point-tables-before-consolidation.inc'),'utf8')).replaceAll('\r\n','\n');
 assert.equal(createHash('sha256').update(pointOracle).digest('hex'),'e0e839e3c0344f7d472ad11cd466c5b7ed06e06a8f02a1617df3a594d26245ab','frozen preceding point-table requests/allocation order');
+const regionOracle=(await readFile(join(root,'test/fixtures/native-region-ingress-before-consolidation.inc'),'utf8')).replaceAll('\r\n','\n');
+assert.equal(createHash('sha256').update(regionOracle).digest('hex'),'3f9e7478e8dd9e2052edafaad8b45ad287ec6bb635e21d862cf5e4f5ecae6aa5','frozen preceding region/admission policies');
 const read = async path => {const source=(await readFile(join(root, path), "utf8")).replaceAll("\r\n", "\n");return path==='pccontrol/Task.xm'?restoreTouchProfileFile(source,'task'):path==='pccontrol/jsruntime/TLinkInProcessNativeBridge.mm'?restoreTouchProfileFile(source,'bridge'):source;};
 const [bridge, task, socket, image, template, tess, vision, ax, context] = await Promise.all([
   "pccontrol/jsruntime/TLinkInProcessNativeBridge.mm", "pccontrol/Task.xm", "pccontrol/SocketResponder.xm",
@@ -76,7 +78,7 @@ try {
   const compiler = process.env.CXX || (windows ? "cl" : "clang++");
   const msvc = /^(cl|cl\.exe)$/i.test(basename(compiler));
   const binary = join(temp, windows ? "native-budget-test.exe" : "native-budget-test");
-  const files = ["test/native-budget-safety-test.cpp", "test/native-budget-scope-peer.cpp", "test/native-number-codec-test.cpp", "test/native-point-tables-test.cpp"].map(p => join(root, p));
+  const files = ["test/native-budget-safety-test.cpp", "test/native-budget-scope-peer.cpp", "test/native-number-codec-test.cpp", "test/native-point-tables-test.cpp", "test/native-region-ingress-test.cpp"].map(p => join(root, p));
   run(compiler, msvc
     ? ["/nologo", "/std:c++14", "/W4", "/WX", "/EHsc", `/I${temp}`, ...files, `/Fe${binary}`, `/Fo${temp}\\`]
     : ["-std=c++14", "-Wall", "-Wextra", "-Werror", "-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-pthread", "-I", temp, ...files, "-o", binary]);

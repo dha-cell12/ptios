@@ -2,6 +2,7 @@
 #define TLINK_NATIVE_FRAME_PICK_H
 #include "TLinkNativeNumber.h"
 #include "TLinkNativePointTable.h"
+#include "TLinkNativeIngress.h"
 #include <cmath>
 #include <climits>
 #include <cstdint>
@@ -18,8 +19,7 @@ inline size_t TLinkFramePickIntegerBytes(int value) {
 inline bool TLinkFramePickInputFits(int frame,int age,size_t xBytes,size_t yBytes,size_t coordUnits) {
     // 69 + frame;;pick;;x;;y;;coord;;age
     const size_t fixed=16+TLinkFramePickIntegerBytes(frame)+TLinkFramePickIntegerBytes(age);
-    if(xBytes>8192-fixed||yBytes>8192-fixed-xBytes)return false;
-    return coordUnits<=8192-fixed-xBytes-yBytes;
+    return TLinkNativeInputFits(fixed,{xBytes,yBytes,coordUnits});
 }
 struct TLinkNativeFramePickRequest {
     int frameId=0,maxAgeMs=1000;
@@ -53,7 +53,7 @@ struct TLinkNativeFramePickManyRequest {
 inline bool TLinkFramePickManyInputFits(int frame,int age,size_t tableUnits,size_t coordUnits) {
     // 69 + frame;;pick_many;;table;;coord;;age
     const size_t fixed=19+TLinkFramePickIntegerBytes(frame)+TLinkFramePickIntegerBytes(age);
-    return tableUnits<=8192-fixed&&coordUnits<=8192-fixed-tableUnits;
+    return TLinkNativeInputFits(fixed,{tableUnits,coordUnits});
 }
 struct TLinkNativeFramePickManyValue {
     std::vector<TLinkNativeFrameColor> colors;

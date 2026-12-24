@@ -1,16 +1,15 @@
 #ifndef TLINK_NATIVE_FRAME_MULTI_H
 #define TLINK_NATIVE_FRAME_MULTI_H
 #include "TLinkNativeFrameColors.h"
+#include "TLinkNativeRegion.h"
+#include "TLinkNativeIngress.h"
 struct TLinkNativeFrameMultiRequest {
     TLinkNativeFrameColorsRequest colors;
     double x=0,y=0,width=0,height=0;
     size_t regionUnits=4;
     int skip=0;
     void setRegion(double px,double py,double w,double h){
-        size_t units[4]={};
-        x=TLinkNativeFrameJSCoordinate(px,&units[0]);y=TLinkNativeFrameJSCoordinate(py,&units[1]);
-        width=TLinkNativeFrameJSCoordinate(w,&units[2]);height=TLinkNativeFrameJSCoordinate(h,&units[3]);
-        regionUnits=units[0]+units[1]+units[2]+units[3];
+        regionUnits=TLinkNativeDoubleRegion(px,py,w,h,x,y,width,height);
     }
 };
 inline bool TLinkFrameMultiParameters(const TLinkNativeFrameMultiRequest &r){
@@ -20,10 +19,7 @@ inline bool TLinkFrameMultiParameters(const TLinkNativeFrameMultiRequest &r){
 inline bool TLinkFrameMultiInputFits(const TLinkNativeFrameMultiRequest &r,size_t coordUnits){
     // Task 69 + find_multi_point + eleven ;; separators, four integers, ROI, table, tolerance and coord.
     size_t fixed=40+TLinkFramePickIntegerBytes(r.colors.frame.frameId)+TLinkFramePickIntegerBytes(r.colors.frame.maxAgeMs)+TLinkFramePickIntegerBytes(r.colors.mode)+TLinkFramePickIntegerBytes(r.skip);
-    for(size_t units:{r.regionUnits,r.colors.tableUnits,r.colors.toleranceUnits,coordUnits}){
-        if(units>8192-fixed)return false;fixed+=units;
-    }
-    return true;
+    return TLinkNativeInputFits(fixed,{r.regionUnits,r.colors.tableUnits,r.colors.toleranceUnits,coordUnits});
 }
 struct TLinkNativeFrameMultiValue {int x=-1,y=-1;uint64_t ageMs=0;double totalMs=0;};
 // ROI conversion precedes table errors; offset conversion follows full table validation.
