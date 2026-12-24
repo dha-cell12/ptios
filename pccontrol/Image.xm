@@ -9,6 +9,7 @@
 #include "../shared/TLinkNativeImageResult.h"
 #import <ImageIO/ImageIO.h>
 #include "../shared/TLinkImageStorage.h"
+#include "../shared/TLinkImageStoreOps.h"
 #import "Screen.h"
 #import "Common.h"
 #import "ScriptPlayer.h"
@@ -526,17 +527,9 @@ NSString* handleFrameCaptureTaskFromRawData(UInt8 *eventData,NSError **error){
 // BEGIN numeric frame release.
 size_t releaseStoredFrames(const TLinkNativeFrameReleaseRequest &request){
     __block size_t removed=0;
+    const auto matches=[&request](const ZXFrameRef &value){return zx_ownerMatchesFrame(*value,request.sessionId,request.runId,request.runtime);};
     TLinkNativeDispatchSync(zx_imageQueue(), ^{
-        if(request.all){
-            if(request.scoped){
-                std::vector<uint32_t> ids;
-                for(auto const &kv:gFrameStore)if(zx_ownerMatchesFrame(*kv.second,request.sessionId,request.runId,request.runtime))ids.push_back(kv.first);
-                for(uint32_t id:ids)removed+=gFrameStore.erase(id);
-            }else{removed=gFrameStore.size();gFrameStore.clear();}
-        }else{
-            auto it=gFrameStore.find(request.frameId);
-            if(it!=gFrameStore.end()&&(!request.scoped||zx_ownerMatchesFrame(*it->second,request.sessionId,request.runId,request.runtime)))removed=gFrameStore.erase(request.frameId);
-        }
+        removed=TLinkImageStoreRelease(gFrameStore,request.frameId,request.all,request.scoped,matches);
         zx_rearmFrameExpiryLocked();
     });
     return removed;
@@ -1171,21 +1164,17 @@ bool zx_copyFrameGrayRegionForOCR(uint32_t frameId,
 // BEGIN image store core (serialized by zx_imageQueue).
 static void zx_cleanupFramesLocked(uint64_t nowMs)
 {
-    for (auto it = gFrameStore.begin(); it != gFrameStore.end();) {
-        if (nowMs >= it->second->expiresAtMs) it = gFrameStore.erase(it);
-        else ++it;
-    }
+    TLinkImageStoreEraseIf(gFrameStore,[nowMs](const ZXFrameRef &frame){return nowMs>=frame->expiresAtMs;});
 }
 
 static void zx_trimFramesLocked(void)
 {
-    while (gFrameStore.size() >= kMaxFrameObjects) {
-        auto oldest = gFrameStore.begin();
-        for (auto it = gFrameStore.begin(); it != gFrameStore.end(); ++it) {
-            if (it->second->createdAtMs < oldest->second->createdAtMs ||
-                (it->second->createdAtMs == oldest->second->createdAtMs && it->first < oldest->first)) oldest = it;
-        }
-        gFrameStore.erase(oldest);
+    using Entry=decltype(gFrameStore)::value_type;
+    while(gFrameStore.size()>=kMaxFrameObjects){
+        if(!TLinkImageStoreEvictOldest(gFrameStore,[](const Entry &candidate,const Entry &oldest){
+            return candidate.second->createdAtMs<oldest.second->createdAtMs||
+                (candidate.second->createdAtMs==oldest.second->createdAtMs&&candidate.first<oldest.first);
+        }))break;
     }
 }
 
@@ -1584,17 +1573,9 @@ NSString* handleImageObjectTaskFromRawData(UInt8 *eventData, NSError **error)
 // BEGIN numeric image release.
 size_t releaseStoredImages(const TLinkNativeImageReleaseRequest &request){
     __block size_t removed=0;
+    const auto matches=[&request](const ZXImageRef &value){return zx_ownerMatchesImage(*value,request.sessionId,request.runId,request.runtime);};
     TLinkNativeDispatchSync(zx_imageQueue(), ^{
-        if(request.all){
-            if(request.scoped){
-                std::vector<uint32_t> ids;
-                for(auto const &kv:gImageStore)if(zx_ownerMatchesImage(*kv.second,request.sessionId,request.runId,request.runtime))ids.push_back(kv.first);
-                for(uint32_t id:ids)removed+=gImageStore.erase(id);
-            }else{removed=gImageStore.size();gImageStore.clear();}
-        }else{
-            auto it=gImageStore.find(request.imageId);
-            if(it!=gImageStore.end()&&(!request.scoped||zx_ownerMatchesImage(*it->second,request.sessionId,request.runId,request.runtime)))removed=gImageStore.erase(request.imageId);
-        }
+        removed=TLinkImageStoreRelease(gImageStore,request.imageId,request.all,request.scoped,matches);
     });
     return removed;
 }

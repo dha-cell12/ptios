@@ -3,6 +3,7 @@
 #include "TLinkNativeBudget.h"
 #include "TLinkGraySAD.h"
 #include "TLinkImageStorage.h"
+#include "TLinkImageStoreOps.h"
 #include <cmath>
 #include <climits>
 #include <map>
@@ -77,7 +78,10 @@ template<class Value> class TLinkTemplateLRU {
     uint64_t age_=0;
 public:
     Value get(const std::string &key){auto it=entries_.find(key);if(it==entries_.end())return Value();it->second.age=++age_;return it->second.value;}
-    bool evict(){if(entries_.empty())return false;auto oldest=entries_.begin();for(auto it=entries_.begin();it!=entries_.end();++it)if(it->second.age<oldest->second.age)oldest=it;entries_.erase(oldest);return true;}
+    bool evict(){
+        using Item=typename std::map<std::string,Entry>::value_type;
+        return TLinkImageStoreEvictOldest(entries_,[](const Item &candidate,const Item &oldest){return candidate.second.age<oldest.second.age;});
+    }
     void put(const std::string &key,Value value,size_t limit){entries_.erase(key);while(entries_.size()>=limit)evict();entries_.emplace(key,Entry{std::move(value),++age_});}
     void clear(){entries_.clear();} size_t size()const{return entries_.size();}
 };

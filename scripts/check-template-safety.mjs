@@ -16,7 +16,7 @@ let sadAdapters='namespace CurrentGraySAD {\n';
 for(const [text,kind] of [[imageSource,'image'],[source,'template']]){
  const before=restoreGraySAD(text,kind);assert.notEqual(before,text,'full preceding SAD source '+kind);
  assert.equal(restoreGraySAD(before,kind),before);
- assert.throws(()=>restoreGraySAD(text+'\n// unrelated edit\n',kind),/complete shared grayscale SAD/);
+ assert.throws(()=>restoreGraySAD(text+'\n// unrelated edit\n',kind),/complete shared (grayscale SAD|image store operations)/);
  const body=sadFunction(text);assert.match(body,/return TLinkGraySAD\(/);
  sadAdapters+=body.replace('zx_sad_match_region',kind+'Sad')+'\n';
 }

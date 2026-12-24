@@ -5,6 +5,11 @@ Checkpoint: **S011**
 Last completed scope: license verifier generation/cache control plane + signed rootfull authority + StreamControl license refresh/background lifecycle.
 All intentionally in-scope rows in `COVERAGE.md` are now first-pass DONE; vendor/decompiled/reference trees remain explicitly excluded unless a measured live path requires them.
 
+## Legacy consolidation: image store operations — 2026-12-24
+
+- Continue from user-committed `f11bf90a`. Share two-phase single/all/scoped release, predicate erasure and oldest-entry selection across image/frame release, expiry/trim and template LRU. Keep owner/queue/timer policy, iterator/tie order, committed effects, held-reader charges and request lifetime. Owner predicates are created outside Objective-C blocks so no lambda captures the __block result.
+- All 91 Windows runners pass in one complete run. Ordinary and optimized MSVC pass 20k complete frozen store adapter/owner/timer/fault traces, 585 key allocation schedules, 48 predicate/comparison faults and 100k complete preceding-class LRU operations with zero final charges/owners. Six-file macro/assert, four JS syntax, whitespace and push/PR core/portable/Foundation fixture dependencies pass. Exact two-file reversal equals committed `f11bf90a` and retains earlier SAD/bitmap guards. Apple/Foundation/GCD/OpenCV/sanitizer/device qualification remains pending. Details: `../image-store-ops-consolidation.md`.
+
 ## Legacy consolidation: grayscale SAD — 2026-12-24
 
 - Continue from user-committed `1765af43`. Replace Image/TemplateMatch's duplicate grayscale candidate/row/SAD/pruning loops with one synchronous Mat-compatible core. Keep separate whole-row versus 4096-pixel work policies, native/request stop order, earliest tie, output publication/null/alias behavior and borrowed request owner lifetime. Widen candidate increments to int64 to avoid large-step overflow.

@@ -5,8 +5,17 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import {restoreBitmap} from './lib/bitmap-resources-baseline.mjs';
+import {restoreImageStoreOps,checkImageStoreOpsFixture} from './lib/image-store-ops-baseline.mjs';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const source = (await readFile(join(root, 'pccontrol/Image.xm'), 'utf8')).replaceAll('\r\n', '\n');
+const storePolicy=(await readFile(join(root,'shared/TLinkTemplatePolicy.h'),'utf8')).replaceAll('\r\n','\n');
+const storeOracle=(await readFile(join(root,'test/fixtures/image-store-ops-before-consolidation.inc'),'utf8')).replaceAll('\r\n','\n');
+checkImageStoreOpsFixture(storeOracle);
+for(const [text,kind] of [[source,'image'],[storePolicy,'policy']]){
+  const previous=restoreImageStoreOps(text,kind);assert.notEqual(previous,text,'complete preceding store operations '+kind);
+  assert.equal(restoreImageStoreOps(previous,kind),previous);
+  assert.throws(()=>restoreImageStoreOps(text+'\n// unrelated edit\n',kind),/complete shared image store operations/);
+}
 restoreBitmap(source,'image');
 const section = (begin, end) => {
   const a = source.indexOf(begin), b = source.indexOf(end, a);
@@ -69,6 +78,20 @@ const numericImageRelease=section('// BEGIN numeric image release.','// END nume
 assert.match(numericImageRelease,/__block size_t removed=0/);assert.match(numericImageRelease,/TLinkNativeDispatchSync\(zx_imageQueue\(\), \^\{/);
 const portableImageRelease=numericImageRelease.replace('__block ','').replace('TLinkNativeDispatchSync(zx_imageQueue(), ^{','[&]{').replace('    });','    }();');
 assert.doesNotMatch(portableImageRelease,/__block|TLinkNativeDispatchSync|\^\{|gFrameStore|zx_rearmFrameExpiry|TLinkImageWork/);
+// The owner predicate is prepared outside the Objective-C block, so no C++
+// lambda captures its __block result variable. Portable and Foundation targets
+// compile the same release bodies; only dispatch is synchronous on this host.
+for(const release of [numericRelease,numericImageRelease]){
+  assert.ok(release.indexOf('const auto matches=')<release.indexOf('TLinkNativeDispatchSync('));
+  assert.match(release,/\[&request\]/);assert.match(release,/TLinkImageStoreRelease\(/);
+}
+const portableStore=text=>text.replaceAll('__block ','').replaceAll('TLinkNativeDispatchSync(zx_imageQueue(), ^{','[&]{').replaceAll('    });','    }();')
+  .replaceAll('zx_ownerMatchesFrame(','frameMatches(').replaceAll('zx_ownerMatchesImage(','imageMatches(');
+const currentStoreOps='namespace CurrentStoreOps {\n'+numericRelease+numericImageRelease+
+  'static void zx_cleanupFramesLocked(uint64_t nowMs) {'+bodyAfter(source.indexOf('static void zx_cleanupFramesLocked(uint64_t nowMs)\n{'))+'}\n'+
+  'static void zx_trimFramesLocked(void) {'+bodyAfter(source.indexOf('static void zx_trimFramesLocked(void)\n{'))+'}\n}\n';
+const beforeStoreOps=portableStore(storeOracle),currentStoreOpsPortable=portableStore(currentStoreOps);
+assert.doesNotMatch(beforeStoreOps+currentStoreOpsPortable,/__block|TLinkNativeDispatchSync|\^\{/);
 const objectBody=bodyAfter(source.indexOf('NSString* handleImageObjectTaskFromRawData('));
 const parserEnd=objectBody.indexOf('    if (action == 1) {');assert.ok(parserEnd>0);
 const imageReleaseAction='NSString *imageReleaseActionUnderTest(UInt8 *eventData,NSError **error){'+objectBody.slice(0,parserEnd)+
@@ -139,8 +162,13 @@ function run(command, args) {
 }
 try {
   for (const [name, content] of Object.entries(fixtures)) await writeFile(join(temp, name), content);
+  await writeFile(join(temp,'StoreOpsAdaptersBefore.inc'),beforeStoreOps);
+  await writeFile(join(temp,'StoreOpsAdaptersUnderTest.inc'),currentStoreOpsPortable);
   const windows = process.platform === 'win32', compiler = process.env.CXX || (windows ? 'cl' : 'clang++');
   const msvc = /^(cl|cl\.exe)$/i.test(basename(compiler));
+  const storeBinary=join(temp,windows?'image-store-ops.exe':'image-store-ops'),storeFile=join(root,'test/image-store-ops-safety-test.cpp');
+  run(compiler,msvc?['/nologo','/std:c++14','/W4','/WX','/EHsc',`/I${temp}`,storeFile,`/Fe${storeBinary}`,`/Fo${join(temp,'store-ops.obj')}`]
+    :['-std=c++11','-Wall','-Wextra','-Werror','-fsanitize=address,undefined','-fno-omit-frame-pointer','-I',temp,storeFile,'-o',storeBinary]);run(storeBinary,[]);
   const binary = join(temp, windows ? 'image-storage.exe' : 'image-storage');
   const file = join(root, 'test/image-storage-safety-test.cpp');
   run(compiler, msvc ? ['/nologo', '/std:c++14', '/W4', '/WX', '/EHsc', `/I${temp}`, file, `/Fe${binary}`, `/Fo${join(temp, 'core.obj')}`]

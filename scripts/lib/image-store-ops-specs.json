@@ -1,0 +1,43 @@
+{
+  "image": {
+    "parts": [
+      {
+        "before": "#include \"../shared/TLinkImageStorage.h\"\n",
+        "current": "#include \"../shared/TLinkImageStorage.h\"\n#include \"../shared/TLinkImageStoreOps.h\"\n"
+      },
+      {
+        "before": "size_t releaseStoredFrames(const TLinkNativeFrameReleaseRequest &request){\n    __block size_t removed=0;\n    TLinkNativeDispatchSync(zx_imageQueue(), ^{\n        if(request.all){\n            if(request.scoped){\n                std::vector<uint32_t> ids;\n                for(auto const &kv:gFrameStore)if(zx_ownerMatchesFrame(*kv.second,request.sessionId,request.runId,request.runtime))ids.push_back(kv.first);\n                for(uint32_t id:ids)removed+=gFrameStore.erase(id);\n            }else{removed=gFrameStore.size();gFrameStore.clear();}\n        }else{\n            auto it=gFrameStore.find(request.frameId);\n            if(it!=gFrameStore.end()&&(!request.scoped||zx_ownerMatchesFrame(*it->second,request.sessionId,request.runId,request.runtime)))removed=gFrameStore.erase(request.frameId);\n        }\n        zx_rearmFrameExpiryLocked();\n    });\n    return removed;\n}",
+        "current": "size_t releaseStoredFrames(const TLinkNativeFrameReleaseRequest &request){\n    __block size_t removed=0;\n    const auto matches=[&request](const ZXFrameRef &value){return zx_ownerMatchesFrame(*value,request.sessionId,request.runId,request.runtime);};\n    TLinkNativeDispatchSync(zx_imageQueue(), ^{\n        removed=TLinkImageStoreRelease(gFrameStore,request.frameId,request.all,request.scoped,matches);\n        zx_rearmFrameExpiryLocked();\n    });\n    return removed;\n}"
+      },
+      {
+        "before": "size_t releaseStoredImages(const TLinkNativeImageReleaseRequest &request){\n    __block size_t removed=0;\n    TLinkNativeDispatchSync(zx_imageQueue(), ^{\n        if(request.all){\n            if(request.scoped){\n                std::vector<uint32_t> ids;\n                for(auto const &kv:gImageStore)if(zx_ownerMatchesImage(*kv.second,request.sessionId,request.runId,request.runtime))ids.push_back(kv.first);\n                for(uint32_t id:ids)removed+=gImageStore.erase(id);\n            }else{removed=gImageStore.size();gImageStore.clear();}\n        }else{\n            auto it=gImageStore.find(request.imageId);\n            if(it!=gImageStore.end()&&(!request.scoped||zx_ownerMatchesImage(*it->second,request.sessionId,request.runId,request.runtime)))removed=gImageStore.erase(request.imageId);\n        }\n    });\n    return removed;\n}",
+        "current": "size_t releaseStoredImages(const TLinkNativeImageReleaseRequest &request){\n    __block size_t removed=0;\n    const auto matches=[&request](const ZXImageRef &value){return zx_ownerMatchesImage(*value,request.sessionId,request.runId,request.runtime);};\n    TLinkNativeDispatchSync(zx_imageQueue(), ^{\n        removed=TLinkImageStoreRelease(gImageStore,request.imageId,request.all,request.scoped,matches);\n    });\n    return removed;\n}"
+      },
+      {
+        "before": "static void zx_cleanupFramesLocked(uint64_t nowMs)\n{\n    for (auto it = gFrameStore.begin(); it != gFrameStore.end();) {\n        if (nowMs >= it->second->expiresAtMs) it = gFrameStore.erase(it);\n        else ++it;\n    }\n}",
+        "current": "static void zx_cleanupFramesLocked(uint64_t nowMs)\n{\n    TLinkImageStoreEraseIf(gFrameStore,[nowMs](const ZXFrameRef &frame){return nowMs>=frame->expiresAtMs;});\n}"
+      },
+      {
+        "before": "static void zx_trimFramesLocked(void)\n{\n    while (gFrameStore.size() >= kMaxFrameObjects) {\n        auto oldest = gFrameStore.begin();\n        for (auto it = gFrameStore.begin(); it != gFrameStore.end(); ++it) {\n            if (it->second->createdAtMs < oldest->second->createdAtMs ||\n                (it->second->createdAtMs == oldest->second->createdAtMs && it->first < oldest->first)) oldest = it;\n        }\n        gFrameStore.erase(oldest);\n    }\n}",
+        "current": "static void zx_trimFramesLocked(void)\n{\n    using Entry=decltype(gFrameStore)::value_type;\n    while(gFrameStore.size()>=kMaxFrameObjects){\n        if(!TLinkImageStoreEvictOldest(gFrameStore,[](const Entry &candidate,const Entry &oldest){\n            return candidate.second->createdAtMs<oldest.second->createdAtMs||\n                (candidate.second->createdAtMs==oldest.second->createdAtMs&&candidate.first<oldest.first);\n        }))break;\n    }\n}"
+      }
+    ],
+    "beforeHash": "320017d9f05e18e1b1cf6871c0f6943b8f976da20688f642f036987140eea093",
+    "currentHash": "3f25af7de42e750b72cd6ff86880192a653a38219456509c47952664b7d42626"
+  },
+  "policy": {
+    "parts": [
+      {
+        "before": "#include \"TLinkImageStorage.h\"\n",
+        "current": "#include \"TLinkImageStorage.h\"\n#include \"TLinkImageStoreOps.h\"\n"
+      },
+      {
+        "before": "bool evict(){if(entries_.empty())return false;auto oldest=entries_.begin();for(auto it=entries_.begin();it!=entries_.end();++it)if(it->second.age<oldest->second.age)oldest=it;entries_.erase(oldest);return true;}",
+        "current": "bool evict(){\n        using Item=typename std::map<std::string,Entry>::value_type;\n        return TLinkImageStoreEvictOldest(entries_,[](const Item &candidate,const Item &oldest){return candidate.second.age<oldest.second.age;});\n    }"
+      }
+    ],
+    "beforeHash": "44295d882458611dc86627d18478682d35bf12a5b918256f6d5492f19af73cb4",
+    "currentHash": "412363528fe55f28604a2d0ded27b951298dc3975657177bf2fd29cdcf655433"
+  },
+  "fixtureHash": "4a050cf216debc50cb78b500a62219be6e17382c31300d5e9df6505ccae1c87a"
+}
