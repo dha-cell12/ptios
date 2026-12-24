@@ -1,5 +1,6 @@
 #ifndef TLINK_IMAGE_STORAGE_H
 #define TLINK_IMAGE_STORAGE_H
+#include "TLinkBoundedAdmission.h"
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -85,9 +86,7 @@ class TLinkImageComputeGate {
     std::atomic<unsigned> active_{0};
 public:
     bool enter() {
-        unsigned active = active_.load(std::memory_order_relaxed);
-        while (active < 2) if (active_.compare_exchange_weak(active, active + 1, std::memory_order_acquire)) return true;
-        return false;
+        return TLinkTryBoundedAdmission<std::memory_order_relaxed,std::memory_order_acquire>(active_,2U);
     }
     void leave() { active_.fetch_sub(1, std::memory_order_release); }
 };

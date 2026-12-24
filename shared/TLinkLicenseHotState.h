@@ -1,5 +1,6 @@
 #ifndef TLINK_LICENSE_HOT_STATE_H
 #define TLINK_LICENSE_HOT_STATE_H
+#include "TLinkBoundedAdmission.h"
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -53,9 +54,7 @@ class TLinkLicenseAuthorityAdmission {
     std::atomic<unsigned> active_{0};
 public:
     bool acquire() {
-        unsigned value = active_.load();
-        while (value < 8) if (active_.compare_exchange_weak(value, value + 1)) return true;
-        return false;
+        return TLinkTryBoundedAdmission(active_,8U);
     }
     void release() { active_.fetch_sub(1); }
     unsigned active() const { return active_.load(); }

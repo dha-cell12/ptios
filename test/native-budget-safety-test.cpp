@@ -17,6 +17,7 @@ void testNativeNumberCodec();
 void testNativePointTables();
 void testNativeRegionIngress();
 void testBoundedSizes();
+void testBoundedAdmissions();
 struct Mat {
     int cols, rows;
     std::vector<unsigned char> bytes;
@@ -150,6 +151,7 @@ int main() {
     testNativePointTables();
     testNativeRegionIngress();
     testBoundedSizes();
+    testBoundedAdmissions();
     testTypedTouchCompatibility();
     testGestureTimeline();
     auto b = makeBudget({}, 0, 1024);

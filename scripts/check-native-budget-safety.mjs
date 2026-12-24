@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {boundedSizeSpecs,restoreBoundedSize,checkBoundedSizeFixture} from './lib/bounded-size-baseline.mjs';
+import {boundedAdmissionSpecs,restoreBoundedAdmission,checkBoundedAdmissionFixture} from './lib/bounded-admission-baseline.mjs';
 import {createHash} from 'node:crypto';
 import {restoreTouchProfileFile} from './lib/touch-profile-baseline.mjs';
 import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
@@ -8,6 +9,24 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+checkBoundedAdmissionFixture((await readFile(join(root,'test/fixtures/bounded-admission-before-consolidation.inc'),'utf8')).replaceAll('\r\n','\n'));
+for(const file of Object.keys(boundedAdmissionSpecs.files)){
+  const source=(await readFile(join(root,'shared',file),'utf8')).replaceAll('\r\n','\n');
+  const before=restoreBoundedAdmission(source,file);assert.notEqual(before,source,'complete preceding admission header '+file);
+  assert.equal(restoreBoundedAdmission(before,file),before);
+  assert.throws(()=>restoreBoundedAdmission(source+'\n// unrelated edit\n',file),/complete shared bounded admission/);
+}
+const oldAdmissionBody=(file,signature)=>{
+  const text=boundedAdmissionSpecs.files[file].before,start=text.indexOf(signature);assert.ok(start>=0,signature);
+  const brace=text.indexOf('{',start);let end=brace+1,depth=1;
+  while(depth&&end<text.length){if(text[end]==='{')++depth;else if(text[end]==='}')--depth;++end;}
+  assert.equal(depth,0,'complete preceding admission method '+signature);return text.slice(brace+1,end-1);
+};
+const admissionScripts='namespace PriorAdmissionScripts {\n'+
+  'template<class Atomic>bool image(Atomic &active_){'+oldAdmissionBody('TLinkImageStorage.h','bool enter() {')+'}\n'+
+  'template<class Atomic>bool ocr(Atomic &active){bool admitted_=false;'+oldAdmissionBody('TLinkOCRPolicy.h','explicit TLinkOCRAdmission(')+'return admitted_;}\n'+
+  'template<class Atomic>bool event(Atomic &active,int limit){bool admitted_=false;'+oldAdmissionBody('TLinkEventPollCore.h','explicit TLinkEventPollLease(')+'return admitted_;}\n'+
+  'template<class Atomic>bool authority(Atomic &active_){'+oldAdmissionBody('TLinkLicenseHotState.h','bool acquire() {')+'}\n}\n';
 checkBoundedSizeFixture((await readFile(join(root,'test/fixtures/bounded-size-before-consolidation.inc'),'utf8')).replaceAll('\r\n','\n'));
 for(const file of Object.keys(boundedSizeSpecs.files)){
   const source=(await readFile(join(root,'shared',file),'utf8')).replaceAll('\r\n','\n');
@@ -75,6 +94,7 @@ function run(command, args, timeout = 120000) {
   assert.equal(result.status, 0, `${command} failed (signal=${result.signal})`);
 }
 try {
+  await writeFile(join(temp,'AdmissionScriptsBefore.inc'),admissionScripts);
   for (const [source, name] of [[image, "Image"], [template, "Template"]]) {
     const body = between(source, "static long long zx_sad_match_region", "\n}") + "\n}\n";
     await writeFile(join(temp, `${name}SadUnderTest.inc`), body.replaceAll("zx_sad_match_region", `${name.toLowerCase()}SadUnderTest`));
@@ -86,7 +106,7 @@ try {
   const compiler = process.env.CXX || (windows ? "cl" : "clang++");
   const msvc = /^(cl|cl\.exe)$/i.test(basename(compiler));
   const binary = join(temp, windows ? "native-budget-test.exe" : "native-budget-test");
-  const files = ["test/native-budget-safety-test.cpp", "test/native-budget-scope-peer.cpp", "test/native-number-codec-test.cpp", "test/native-point-tables-test.cpp", "test/native-region-ingress-test.cpp", "test/bounded-size-safety-test.cpp"].map(p => join(root, p));
+  const files = ["test/native-budget-safety-test.cpp", "test/native-budget-scope-peer.cpp", "test/native-number-codec-test.cpp", "test/native-point-tables-test.cpp", "test/native-region-ingress-test.cpp", "test/bounded-size-safety-test.cpp", "test/bounded-admission-safety-test.cpp"].map(p => join(root, p));
   run(compiler, msvc
     ? ["/nologo", "/std:c++14", "/W4", "/WX", "/EHsc", `/I${temp}`, ...files, `/Fe${binary}`, `/Fo${temp}\\`]
     : ["-std=c++14", "-Wall", "-Wextra", "-Werror", "-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-pthread", "-I", temp, ...files, "-o", binary]);

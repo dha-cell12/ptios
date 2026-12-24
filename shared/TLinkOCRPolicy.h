@@ -1,5 +1,6 @@
 #ifndef TLINK_OCR_POLICY_H
 #define TLINK_OCR_POLICY_H
+#include "TLinkBoundedAdmission.h"
 #include "TLinkNativeBudget.h"
 #include <climits>
 #include <cmath>
@@ -50,8 +51,7 @@ class TLinkOCRAdmission {
     bool admitted_ = false;
 public:
     explicit TLinkOCRAdmission(std::atomic<unsigned> &active) : active_(active) {
-        unsigned count = active.load();
-        while (count < 2) if (active.compare_exchange_weak(count,count+1)) { admitted_ = true; break; }
+        admitted_=TLinkTryBoundedAdmission(active,2U);
     }
     ~TLinkOCRAdmission() { if (admitted_) active_.fetch_sub(1); }
     explicit operator bool() const { return admitted_; }

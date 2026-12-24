@@ -5,6 +5,11 @@ Checkpoint: **S011**
 Last completed scope: license verifier generation/cache control plane + signed rootfull authority + StreamControl license refresh/background lifecycle.
 All intentionally in-scope rows in `COVERAGE.md` are now first-pass DONE; vendor/decompiled/reference trees remain explicitly excluded unless a measured live path requires them.
 
+## Legacy consolidation: bounded atomic admission — 2026-12-24
+
+- Continue from user-committed `d9dc19b3`. Share the load/weak-CAS retry primitive across image compute, OCR, event poll and license authority. Preserve signed/unsigned counter and caps, relaxed/acquire versus seq_cst orders, expected-value retry, caller ownership/release/cancel, layout and nontransferable leases; no new state or allocation.
+- All 91 Windows runners pass in one complete run. Ordinary and optimized MSVC pass 40k complete preceding-loop atomic traces, 100k frozen image/authority actions, 10k nested/denied/unwind/event lifecycles, four 8x10k concurrent domains and shared finish/cancel races. Eight-file macro/assert, two JS syntax, whitespace and push/PR dependency checks pass. Full four-header restoration equals committed `d9dc19b3`. Apple/ARM64/Foundation/GCD/sanitizer/device qualification remains pending. Details: `../bounded-admission-consolidation.md`.
+
 ## Legacy consolidation: bounded size accounting — 2026-12-24
 
 - Continue from user-committed `d624244a`. Share checked addition, sticky quota and sentinel size policy across six native/JSON headers: ingress, point-table accounting, touch batches, frame-image region/scalars, AX JSON and persistence JSON. Preserve units/caps/overhead, byte/vector/count publication order, parser/errno behavior, quota terminal state and object layout; no new allocation/state/locale mutation.

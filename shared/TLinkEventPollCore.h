@@ -1,5 +1,6 @@
 #ifndef TLINK_EVENT_POLL_CORE_H
 #define TLINK_EVENT_POLL_CORE_H
+#include "TLinkBoundedAdmission.h"
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -17,8 +18,7 @@ class TLinkEventPollLease {
     bool admitted_ = false;
 public:
     explicit TLinkEventPollLease(std::atomic<int> &active, int limit = 8) : active_(active) {
-        int count = active.load();
-        while (count < limit) if (active.compare_exchange_weak(count, count + 1)) { admitted_ = true; break; }
+        admitted_=TLinkTryBoundedAdmission(active,limit);
     }
     ~TLinkEventPollLease() { cancel(); }
     bool admitted() const { return admitted_; }
