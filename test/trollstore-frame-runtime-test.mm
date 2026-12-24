@@ -12,6 +12,7 @@
 #include <cassert>
 #include <chrono>
 #include <climits>
+#include <cstdio>
 #include <stdexcept>
 #include <thread>
 
@@ -146,7 +147,14 @@ static CaptureOutcome *TLinkRunCaptureOnMain(){
 static NSString *wire(NSData *data){return [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding]?:@"";}
 #include "FramePixelTypesUnderTest.inc"
 #include "FrameClampUnderTest.inc"
+static bool a0FailCrop=false;
+static CGImageRef A0CreateCrop(CGImageRef image,CGRect rect){
+    if(a0FailCrop)return nullptr;
+    return CGImageCreateWithImageInRect(image,rect);
+}
+#define CGImageCreateWithImageInRect A0CreateCrop
 #include "FrameImageCropUnderTest.inc"
+#undef CGImageCreateWithImageInRect
 #include "FrameImageScreenUnderTest.inc"
 #define TLinkReadRGBA ActualFrameReadRGBA
 #include "FramePixelPrimitivesUnderTest.inc"

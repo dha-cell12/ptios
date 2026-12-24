@@ -50,7 +50,7 @@ Trạng thái: OPEN = chưa làm hoặc còn finding; PLANNED = chưa triển kh
 
 | ID | Hạng mục | Ưu tiên / cỡ | Phụ thuộc | Trạng thái tại mốc lập plan | Candidate SHA / review / Q0–Q3 |
 |---|---|---|---|---|---|
-| A0 | Image Object Transaction | P0 / S | Frame correctness baseline | REVIEWED_Q0 — EXIT GATE PENDING | Candidate A0 trên nền 7937e924, chốt commit riêng để lấy CI; [handoff A0](icli-a0-image-object-transaction.md). Reviewer: không thấy P1 mới trong source A0; Q0 độc lập PASS (Frame Safety thường + /O2, image storage, frame vision, native budget, restore baseline, syntax/whitespace); Q1 Apple fixture chưa compile/chạy, Q2 build candidate chưa chạy, Q3 outstanding. Chưa chuyển A1 cho đến khi đủ gate. |
+| A0 | Image Object Transaction | P0 / S | Frame correctness baseline | REVIEWED_Q0 — EXIT GATE PENDING | Candidate A0 trên nền 7937e924; [handoff A0](icli-a0-image-object-transaction.md). Reviewer: source A0 không có P1 mới, Q0 độc lập PASS. CI SHA 2a36e48d compile Apple fixture nhưng fail kỳ vọng crop trong test; Q2 skipped. Đã sửa fixture theo clamp legacy, không sửa production; chờ CI đúng SHA bản sửa. Q3 outstanding, chưa chuyển A1. |
 | A1 | OCR Frame Parity | P0 / L | A0 review | OPEN, task 91 vẫn recapture | Chưa sửa; xem §A1 |
 | Q1 | TLinkTestHost / qualification | P0 / M–L | Không, có thể song song | PLANNED; có script qualification, chưa xác minh TestHost chuyên dụng | — |
 | G1 | Screen Geometry v2 | P0 / L | A1 contract + Q1 pilot | PLANNED, orientation TrollStore còn suy từ width/height | — |

@@ -1,4 +1,5 @@
 #include "../shared/TLinkFrameLifecycle.h"
+#include "../shared/TLinkImageRegion.h"
 #include <atomic>
 #include <cassert>
 #include <cstdlib>
@@ -26,6 +27,14 @@ struct Image {
     ~Image(){if(retired)retired();}
 };
 using Images=Store<std::shared_ptr<Image>>;
+static void legacyCropCases(){
+    TLinkImagePixelRegion crop;
+    assert(TLinkImageClipRegion(2,2,9,9,1,1,true,crop));
+    assert(crop.x==1&&crop.y==1&&crop.width==1&&crop.height==1);
+    const auto previous=crop;
+    assert(!TLinkImageClipRegion(2,2,9,9,1,1,false,crop));
+    assert(crop.x==previous.x&&crop.y==previous.y&&crop.width==previous.width&&crop.height==previous.height);
+}
 static std::shared_ptr<Image> image(TLinkImageMemory &memory,unsigned pixels){
     auto charge=memory.reserve(TLinkImageKind::Image,8);assert(charge);
     return std::make_shared<Image>(std::move(charge),pixels);
@@ -81,6 +90,6 @@ static void concurrentCases(){
     for(auto &worker:workers){worker.join();}
     images.release(0,true);assert(memory.stats().total==0);
 }
-int main(){fullStoreCases();allocationCases();concurrentCases();
-    std::puts("A0 image core passed: full 64-slot quota rejection, 10k reject/throw rollbacks, deterministic victim, unchanged retained pixels/charge, allocation faults/reentry and 80k concurrent transactions; zero final charges.");
+int main(){legacyCropCases();fullStoreCases();allocationCases();concurrentCases();
+    std::puts("A0 image core passed: legacy clamped crop, full 64-slot quota rejection, 10k reject/throw rollbacks, deterministic victim, unchanged retained pixels/charge, allocation faults/reentry and 80k concurrent transactions; zero final charges.");
 }

@@ -38,11 +38,16 @@ static NSString *a0Body(unsigned action){
     return action==1?@"1;;0;;0;;2;;2":[@"2;;" stringByAppendingString:a0ImagePath];
 }
 static NSDictionary *a0Call(TLinkScriptSession *owner,unsigned action){return TLinkScriptTaskResult(owner,48,a0Body(action));}
-static void a0AssertFailure(NSDictionary *reply){assert(![reply[@"ok"] boolValue]);}
+static void a0AssertFailureAt(NSDictionary *reply,unsigned line,const char *call){
+    const bool failed=![reply[@"ok"] boolValue];
+    if(!failed)fprintf(stderr,"A0 expected failure at line %u (%s), received: %s\n",line,call,reply.description.UTF8String?:"<nil>");
+    assert(failed);
+}
+#define a0AssertFailure(reply) a0AssertFailureAt((reply),__LINE__,#reply)
 static void a0Reset(TLinkScriptSession *owner){
     successFault=0;renderFault=0;a0DecodeFault=0;a0LateEffect=0;
     failRGBA=false;stopDuringCapture=false;stopDuringRender=false;stopDuringSuccess=false;
-    closeDuringCapture=false;advanceRunDuringCapture=false;a0CloseOnDecode=false;
+    closeDuringCapture=false;advanceRunDuringCapture=false;a0CloseOnDecode=false;a0FailCrop=false;
     owner.stopRequested=NO;assert(TLinkOpenScriptFrameRun(owner,owner.currentRun));
 }
 static void a0CreatePNG(){
@@ -58,7 +63,8 @@ static void a0FailureCases(TLinkScriptSession *owner,unsigned action){
     if(action==1){
         stopDuringCapture=true;a0AssertFailure(a0Call(owner,action));a0Reset(owner);
         captureFixture.result=CaptureResultFail;a0AssertFailure(a0Call(owner,action));captureFixture.result=0;
-        a0AssertFailure(TLinkScriptTaskResult(owner,48,@"1;;9;;9;;1;;1"));
+        a0FailCrop=true;NSDictionary *cropFailed=a0Call(owner,action);a0AssertFailure(cropFailed);
+        assert([cropFailed[@"raw"] containsString:@"crop_failed"]);a0Reset(owner);
     }else{
         for(unsigned fault=1;fault<=3;++fault){a0DecodeFault=fault;a0AssertFailure(a0Call(owner,action));a0Reset(owner);}
         a0AssertFailure(TLinkScriptTaskResult(owner,48,@"2;;/nonexistent/tlink-a0-test-image.png"));
@@ -146,6 +152,13 @@ static void a0BindingAndCommitCases(TLinkScriptSession *owner){
     NSString *(^raw)(double,JSValue *)=(NSString *(^)(double,JSValue *))device[@"task"];
     NSDictionary *(^taskResult)(double,JSValue *)=(NSDictionary *(^)(double,JSValue *))device[@"taskResult"];
     NSDictionary *(^runTask)(double,JSValue *)=(NSDictionary *(^)(double,JSValue *))device[@"runTask"];
+    @autoreleasepool{
+        // Existing clamp policy accepts an origin beyond the image edge. It
+        // produces the last pixel, rather than refusing this valid transaction.
+        NSDictionary *clamped=captureImage(9,9,1,1);
+        assert([clamped[@"ok"] boolValue]&&[clamped[@"width"] intValue]==1&&[clamped[@"height"] intValue]==1);
+        assert([releaseImage([clamped[@"id"] doubleValue])[@"ok"] boolValue]);
+    }
     for(unsigned action=1;action<=2;++action){
         for(unsigned effect=1;effect<=2;++effect){@autoreleasepool{
             a0LateEffect=effect;
@@ -193,3 +206,4 @@ static void imageTransactionCases(){
     a0ImagePath=nil;imageRenderValue=0;effectSession=nil;
     puts("A0 Image transaction Foundation: actual task-48 dispatcher/action 1+2, CG crop/PNG decode, real JSCore typed/raw cleanup contracts, pre/post-commit stop/generation, full 64-image quota/fault rollback, unchanged held pixels/charges and concurrent admission passed. UIKit/device qualification pending.");
 }
+#undef a0AssertFailure

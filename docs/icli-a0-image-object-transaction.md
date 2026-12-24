@@ -73,3 +73,13 @@ SHA-256 normalized LF của production candidate:
 ## Recommendation / rollback
 
 Chuyển reviewer kiểm diff A0 và acceptance; chờ Q1/Q2 đúng candidate, Q3 ghi outstanding tới khi có thiết bị. Chưa chuyển A1 và không tự đánh dấu VERIFIED. Finding task 91 recapture/worker cancellation vẫn OPEN, Worker CI riêng không xử lý trong A0. Rollback chỉ diff/file A0 được liệt kê và khôi phục tracker của A0; không reset consolidation/frame correctness của base hoặc xóa roadmap người dùng cung cấp.
+
+## Q1 lần đầu và sửa fixture crop
+
+Run [51677161362](https://github.com/dha-cell12/ptios/actions/runs/51677161362), SHA `2a36e48ddce3b7797d94a7875fdb6ef67a578f64`: Apple fixture compile và chạy đến A0 nhưng fail `a0AssertFailure`; build matrix bị skipped. Đây chưa phải Q1/Q2 PASS.
+
+Nguyên nhân xác định từ source production/shared policy: ca `1;;9;;9;;1;;1` trên ảnh 2×2 bị fixture kỳ vọng từ chối, trong khi `TLinkClampRectToImage` gọi `TLinkImageClipRegion(..., clamp=true)` và hợp lệ hóa thành `(1,1,1,1)`. Không sửa production để chiều theo kỳ vọng sai này.
+
+Bản sửa chỉ test/tài liệu: portable core đóng băng kết quả clamp, Apple binding phải trả success với width/height 1; ca rollback crop dùng fault tại đúng lời gọi `CGImageCreateWithImageInRect` trong adapter crop production và đòi lỗi `crop_failed`, giữ kiểm tra handle/charge cũ. Assertion thất bại nay in caller line, biểu thức và phản hồi trước khi abort. Không thay hay nới oracle/hash lịch sử.
+
+Kiểm tra Windows sau sửa: frame/A0 core thường và `/O2` PASS; `check-image-storage-safety.mjs`, `check-frame-vision-safety.mjs` và sáu file qua preprocessor giữ nguyên định nghĩa macro/assert cũng PASS (`ptios-a0-crop-regressions.cmd`). Q1 mới vẫn chờ CI đúng SHA bản sửa. Production source, ledger/cancellation, wire/API và task 91 giữ nguyên so với `2a36e48d`. Q3 tiếp tục outstanding, chưa giao A1.
