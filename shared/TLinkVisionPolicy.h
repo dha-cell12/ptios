@@ -1,5 +1,6 @@
 #ifndef TLINK_VISION_POLICY_H
 #define TLINK_VISION_POLICY_H
+#include "TLinkScopedSlot.h"
 #include "TLinkNativeBudget.h"
 #include "TLinkImageStorage.h"
 #include <cmath>
@@ -31,10 +32,10 @@ public:
 using TLinkVisionContextPtr=std::shared_ptr<TLinkVisionContext>;
 inline TLinkVisionContextPtr &TLinkVisionSlot(){static thread_local TLinkVisionContextPtr value;return value;}
 class TLinkVisionScope {
-    TLinkVisionContextPtr previous_;
+    TLinkScopedSlot<TLinkVisionContextPtr,TLinkVisionSlot> slot_;
 public:
-    explicit TLinkVisionScope(TLinkVisionContextPtr value):previous_(TLinkVisionSlot()){TLinkVisionSlot()=std::move(value);}
-    ~TLinkVisionScope(){TLinkVisionSlot()=std::move(previous_);}
+    explicit TLinkVisionScope(TLinkVisionContextPtr value):slot_(std::move(value)){}
+    ~TLinkVisionScope()=default;
     TLinkVisionScope(const TLinkVisionScope &)=delete;
     TLinkVisionScope &operator=(const TLinkVisionScope &)=delete;
 };

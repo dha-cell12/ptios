@@ -5,6 +5,11 @@ Checkpoint: **S011**
 Last completed scope: license verifier generation/cache control plane + signed rootfull authority + StreamControl license refresh/background lifecycle.
 All intentionally in-scope rows in `COVERAGE.md` are now first-pass DONE; vendor/decompiled/reference trees remain explicitly excluded unless a measured live path requires them.
 
+## Legacy consolidation: scoped TLS context — 2026-12-24
+
+- Continue from user-committed `93adbb8f`. Share parent save/install/move-restore across native budget, template, modern image, Vision and borrowed capture receiver scopes. Retain public class/getter identity, five independent cross-TU TLS slots, parent ownership/use counts, null/same-value/unwind and restored-parent deleter reentry/direct replacement. No new per-instance getter/state or allocation.
+- All 91 Windows runners have passing results: helper-client-admission completed its runtime checks but Windows denied temporary executable deletion (`EPERM`); its complete unchanged rerun passed. Ordinary and optimized MSVC pass 4k complete frozen shared-owner trace pairs, 1k borrowed scope pairs, five peer-TU domains, nested peer unwind and worker isolation; scratch/admission balance and scope layout/copy policy hold. Eleven-file macro/assert, four JS syntax, whitespace and push/PR dependency checks pass. Full five-header restoration equals committed `93adbb8f` and preserves store/SAD/bitmap guards. Apple/Objective-C++/NSException/Foundation/GCD/POSIX/sanitizer/device qualification remains pending. Details: `../scoped-slot-consolidation.md`.
+
 ## Legacy consolidation: bounded atomic admission — 2026-12-24
 
 - Continue from user-committed `d9dc19b3`. Share the load/weak-CAS retry primitive across image compute, OCR, event poll and license authority. Preserve signed/unsigned counter and caps, relaxed/acquire versus seq_cst orders, expected-value retry, caller ownership/release/cancel, layout and nontransferable leases; no new state or allocation.

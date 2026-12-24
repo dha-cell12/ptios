@@ -1,5 +1,6 @@
 #ifndef TLINK_NATIVE_BUDGET_H
 #define TLINK_NATIVE_BUDGET_H
+#include "TLinkScopedSlot.h"
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -125,12 +126,12 @@ using TLinkNativeBudgetPtr = std::shared_ptr<TLinkNativeBudget>;
 inline TLinkNativeBudgetPtr &TLinkNativeBudgetSlot() { static thread_local TLinkNativeBudgetPtr budget; return budget; }
 inline TLinkNativeBudgetPtr TLinkCurrentNativeBudget() { return TLinkNativeBudgetSlot(); }
 class TLinkNativeBudgetScope {
-    TLinkNativeBudgetPtr previous_;
+    TLinkScopedSlot<TLinkNativeBudgetPtr,TLinkNativeBudgetSlot> slot_;
 public:
-    explicit TLinkNativeBudgetScope(TLinkNativeBudgetPtr budget) : previous_(TLinkNativeBudgetSlot()) { TLinkNativeBudgetSlot() = std::move(budget); }
-    ~TLinkNativeBudgetScope() { TLinkNativeBudgetSlot() = std::move(previous_); }
-    TLinkNativeBudgetScope(const TLinkNativeBudgetScope &) = delete;
-    TLinkNativeBudgetScope &operator=(const TLinkNativeBudgetScope &) = delete;
+    explicit TLinkNativeBudgetScope(TLinkNativeBudgetPtr budget):slot_(std::move(budget)){}
+    ~TLinkNativeBudgetScope()=default;
+    TLinkNativeBudgetScope(const TLinkNativeBudgetScope &)=delete;
+    TLinkNativeBudgetScope &operator=(const TLinkNativeBudgetScope &)=delete;
 };
 inline bool TLinkNativeStopped() { auto budget = TLinkCurrentNativeBudget(); return budget && budget->stopped(); }
 inline bool TLinkNativeOutputAllowed(size_t bytes) { auto budget = TLinkCurrentNativeBudget(); return !budget || budget->outputAllowed(bytes); }

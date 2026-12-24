@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {boundedSizeSpecs,restoreBoundedSize,checkBoundedSizeFixture} from './lib/bounded-size-baseline.mjs';
 import {boundedAdmissionSpecs,restoreBoundedAdmission,checkBoundedAdmissionFixture} from './lib/bounded-admission-baseline.mjs';
+import {scopedSlotSpecs,restoreScopedSlot,checkScopedSlotFixture} from './lib/scoped-slot-baseline.mjs';
 import {createHash} from 'node:crypto';
 import {restoreTouchProfileFile} from './lib/touch-profile-baseline.mjs';
 import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
@@ -9,6 +10,19 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+checkScopedSlotFixture((await readFile(join(root,'test/fixtures/scoped-slot-before-consolidation.inc'),'utf8')).replaceAll('\r\n','\n'));
+for(const file of Object.keys(scopedSlotSpecs.files)){
+  const source=(await readFile(join(root,'shared',file),'utf8')).replaceAll('\r\n','\n');
+  const before=restoreScopedSlot(source,file);assert.notEqual(before,source,'complete preceding scope header '+file);
+  assert.equal(restoreScopedSlot(before,file),before);
+  assert.throws(()=>restoreScopedSlot(source+'\n// unrelated edit\n',file),/complete shared scoped slot/);
+}
+const captureScopeSource=(await readFile(join(root,'shared/TLinkCaptureLeasePOSIX.h'),'utf8')).replaceAll('\r\n','\n');
+const captureSlotStart=captureScopeSource.indexOf('inline TLinkCaptureReceiverLease *&TLinkCaptureReceiverSlot()');
+const captureSlotEnd=captureScopeSource.indexOf('\n};',captureSlotStart)+3;
+assert.ok(captureSlotStart>=0&&captureSlotEnd>captureSlotStart,'complete real borrowed-pointer getter and scope');
+const captureScope=captureScopeSource.slice(captureSlotStart,captureSlotEnd);
+assert.doesNotMatch(captureScope,/TLinkCapturePOSIX|::close|unlink|#include/,'borrowed scope fixture excludes POSIX storage helpers');
 checkBoundedAdmissionFixture((await readFile(join(root,'test/fixtures/bounded-admission-before-consolidation.inc'),'utf8')).replaceAll('\r\n','\n'));
 for(const file of Object.keys(boundedAdmissionSpecs.files)){
   const source=(await readFile(join(root,'shared',file),'utf8')).replaceAll('\r\n','\n');
@@ -94,6 +108,7 @@ function run(command, args, timeout = 120000) {
   assert.equal(result.status, 0, `${command} failed (signal=${result.signal})`);
 }
 try {
+  await writeFile(join(temp,'CaptureScopeUnderTest.inc'),captureScope);
   await writeFile(join(temp,'AdmissionScriptsBefore.inc'),admissionScripts);
   for (const [source, name] of [[image, "Image"], [template, "Template"]]) {
     const body = between(source, "static long long zx_sad_match_region", "\n}") + "\n}\n";
@@ -106,7 +121,7 @@ try {
   const compiler = process.env.CXX || (windows ? "cl" : "clang++");
   const msvc = /^(cl|cl\.exe)$/i.test(basename(compiler));
   const binary = join(temp, windows ? "native-budget-test.exe" : "native-budget-test");
-  const files = ["test/native-budget-safety-test.cpp", "test/native-budget-scope-peer.cpp", "test/native-number-codec-test.cpp", "test/native-point-tables-test.cpp", "test/native-region-ingress-test.cpp", "test/bounded-size-safety-test.cpp", "test/bounded-admission-safety-test.cpp"].map(p => join(root, p));
+  const files = ["test/native-budget-safety-test.cpp", "test/native-budget-scope-peer.cpp", "test/native-number-codec-test.cpp", "test/native-point-tables-test.cpp", "test/native-region-ingress-test.cpp", "test/bounded-size-safety-test.cpp", "test/bounded-admission-safety-test.cpp", "test/scoped-slot-safety-test.cpp", "test/scoped-slot-peer.cpp"].map(p => join(root, p));
   run(compiler, msvc
     ? ["/nologo", "/std:c++14", "/W4", "/WX", "/EHsc", `/I${temp}`, ...files, `/Fe${binary}`, `/Fo${temp}\\`]
     : ["-std=c++14", "-Wall", "-Wextra", "-Werror", "-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-pthread", "-I", temp, ...files, "-o", binary]);

@@ -1,5 +1,6 @@
 #ifndef TLINK_MODERN_IMAGE_POLICY_H
 #define TLINK_MODERN_IMAGE_POLICY_H
+#include "TLinkScopedSlot.h"
 #include "TLinkTemplatePolicy.h"
 #include "TLinkColorPolicy.h"
 inline TLinkImageMemory &TLinkModernImageMemory();
@@ -24,10 +25,10 @@ public:
 using TLinkModernImageRequestPtr = std::shared_ptr<TLinkModernImageRequest>;
 inline TLinkModernImageRequestPtr &TLinkModernImageSlot() { static thread_local TLinkModernImageRequestPtr value; return value; }
 class TLinkModernImageScope {
-    TLinkModernImageRequestPtr previous_;
+    TLinkScopedSlot<TLinkModernImageRequestPtr,TLinkModernImageSlot> slot_;
 public:
-    explicit TLinkModernImageScope(TLinkModernImageRequestPtr value) : previous_(TLinkModernImageSlot()) { TLinkModernImageSlot()=std::move(value); }
-    ~TLinkModernImageScope() { TLinkModernImageSlot()=std::move(previous_); }
+    explicit TLinkModernImageScope(TLinkModernImageRequestPtr value):slot_(std::move(value)){}
+    ~TLinkModernImageScope()=default;
     TLinkModernImageScope(const TLinkModernImageScope &)=delete;
     TLinkModernImageScope &operator=(const TLinkModernImageScope &)=delete;
 };

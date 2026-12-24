@@ -1,5 +1,6 @@
 #ifndef TLINK_CAPTURE_LEASE_POSIX_H
 #define TLINK_CAPTURE_LEASE_POSIX_H
+#include "TLinkScopedSlot.h"
 #include "TLinkCaptureLease.h"
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -122,10 +123,11 @@ using TLinkCaptureClientLease=TLinkCaptureClient<TLinkCapturePOSIX>;
 using TLinkCaptureReceiverLease=TLinkCaptureReceiver<TLinkCapturePOSIX>;
 inline TLinkCaptureReceiverLease *&TLinkCaptureReceiverSlot(){static thread_local TLinkCaptureReceiverLease *value=nullptr;return value;}
 class TLinkCaptureReceiverScope {
-    TLinkCaptureReceiverLease *previous_;
+    TLinkScopedSlot<TLinkCaptureReceiverLease *,TLinkCaptureReceiverSlot> slot_;
 public:
-    explicit TLinkCaptureReceiverScope(TLinkCaptureReceiverLease *value):previous_(TLinkCaptureReceiverSlot()){TLinkCaptureReceiverSlot()=value;}
-    ~TLinkCaptureReceiverScope(){TLinkCaptureReceiverSlot()=previous_;}
-    TLinkCaptureReceiverScope(const TLinkCaptureReceiverScope &)=delete;TLinkCaptureReceiverScope &operator=(const TLinkCaptureReceiverScope &)=delete;
+    explicit TLinkCaptureReceiverScope(TLinkCaptureReceiverLease * value):slot_(std::move(value)){}
+    ~TLinkCaptureReceiverScope()=default;
+    TLinkCaptureReceiverScope(const TLinkCaptureReceiverScope &)=delete;
+    TLinkCaptureReceiverScope &operator=(const TLinkCaptureReceiverScope &)=delete;
 };
 #endif

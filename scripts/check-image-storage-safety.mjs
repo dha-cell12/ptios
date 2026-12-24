@@ -14,7 +14,7 @@ checkImageStoreOpsFixture(storeOracle);
 for(const [text,kind] of [[source,'image'],[storePolicy,'policy']]){
   const previous=restoreImageStoreOps(text,kind);assert.notEqual(previous,text,'complete preceding store operations '+kind);
   assert.equal(restoreImageStoreOps(previous,kind),previous);
-  assert.throws(()=>restoreImageStoreOps(text+'\n// unrelated edit\n',kind),/complete shared image store operations/);
+  assert.throws(()=>restoreImageStoreOps(text+'\n// unrelated edit\n',kind),/complete shared (image store operations|scoped slot)/);
 }
 restoreBitmap(source,'image');
 const section = (begin, end) => {

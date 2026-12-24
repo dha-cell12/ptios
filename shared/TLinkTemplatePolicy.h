@@ -1,5 +1,6 @@
 #ifndef TLINK_TEMPLATE_POLICY_H
 #define TLINK_TEMPLATE_POLICY_H
+#include "TLinkScopedSlot.h"
 #include "TLinkNativeBudget.h"
 #include "TLinkGraySAD.h"
 #include "TLinkImageStorage.h"
@@ -64,10 +65,10 @@ using TLinkTemplateRequestPtr=std::shared_ptr<TLinkTemplateRequest>;
 inline TLinkTemplateRequestPtr &TLinkTemplateRequestSlot(){static thread_local TLinkTemplateRequestPtr value;return value;}
 inline TLinkTemplateRequestPtr TLinkTemplateCurrentRequest(){return TLinkTemplateRequestSlot();}
 class TLinkTemplateRequestScope {
-    TLinkTemplateRequestPtr previous_;
+    TLinkScopedSlot<TLinkTemplateRequestPtr,TLinkTemplateRequestSlot> slot_;
 public:
-    explicit TLinkTemplateRequestScope(TLinkTemplateRequestPtr value):previous_(TLinkTemplateRequestSlot()){TLinkTemplateRequestSlot()=std::move(value);}
-    ~TLinkTemplateRequestScope(){TLinkTemplateRequestSlot()=std::move(previous_);}
+    explicit TLinkTemplateRequestScope(TLinkTemplateRequestPtr value):slot_(std::move(value)){}
+    ~TLinkTemplateRequestScope()=default;
     TLinkTemplateRequestScope(const TLinkTemplateRequestScope &)=delete;
     TLinkTemplateRequestScope &operator=(const TLinkTemplateRequestScope &)=delete;
 };
