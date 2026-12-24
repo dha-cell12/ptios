@@ -1,10 +1,11 @@
 #ifndef TLINK_HELPER_RUNTIME_WAIT_H
 #define TLINK_HELPER_RUNTIME_WAIT_H
+#include "TLinkSaturatedTime.h"
 #include "TLinkHelperChangeWait.h"
 class TLinkHelperRuntimeWindow {
     uint64_t end_;
 public:
-    TLinkHelperRuntimeWindow(uint64_t now,uint64_t duration){duration=std::min<uint64_t>(300000,duration);end_=now>UINT64_MAX-duration?UINT64_MAX:now+duration;}
+    TLinkHelperRuntimeWindow(uint64_t now,uint64_t duration){duration=std::min<uint64_t>(300000,duration);end_=TLinkSaturatedTimeAdd(now,duration);}
     int budget(uint64_t now,int maximum)const{return maximum<=0||now>=end_?0:static_cast<int>(std::min<uint64_t>(static_cast<uint64_t>(maximum),end_-now));}
     bool expired(uint64_t now)const{return now>=end_;}
 };

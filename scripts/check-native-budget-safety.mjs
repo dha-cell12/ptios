@@ -1,3 +1,4 @@
+import {saturatedTimeSpecs,restoreSaturatedTime,checkSaturatedTimeFixture} from './lib/saturated-time-baseline.mjs';
 import assert from "node:assert/strict";
 import {boundedSizeSpecs,restoreBoundedSize,checkBoundedSizeFixture} from './lib/bounded-size-baseline.mjs';
 import {boundedAdmissionSpecs,restoreBoundedAdmission,checkBoundedAdmissionFixture} from './lib/bounded-admission-baseline.mjs';
@@ -10,6 +11,13 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+checkSaturatedTimeFixture((await readFile(join(root,'test/fixtures/saturated-time-before-consolidation.inc'),'utf8')).replaceAll('\r\n','\n'));
+for(const file of Object.keys(saturatedTimeSpecs.files)){
+  const source=(await readFile(join(root,'shared',file),'utf8')).replaceAll('\r\n','\n');
+  const before=restoreSaturatedTime(source,file);assert.notEqual(before,source,'complete preceding time header '+file);
+  assert.equal(restoreSaturatedTime(before,file),before);
+  assert.throws(()=>restoreSaturatedTime(source+'\n// unrelated edit\n',file),/complete shared saturated time/);
+}
 checkScopedSlotFixture((await readFile(join(root,'test/fixtures/scoped-slot-before-consolidation.inc'),'utf8')).replaceAll('\r\n','\n'));
 for(const file of Object.keys(scopedSlotSpecs.files)){
   const source=(await readFile(join(root,'shared',file),'utf8')).replaceAll('\r\n','\n');
@@ -28,7 +36,7 @@ for(const file of Object.keys(boundedAdmissionSpecs.files)){
   const source=(await readFile(join(root,'shared',file),'utf8')).replaceAll('\r\n','\n');
   const before=restoreBoundedAdmission(source,file);assert.notEqual(before,source,'complete preceding admission header '+file);
   assert.equal(restoreBoundedAdmission(before,file),before);
-  assert.throws(()=>restoreBoundedAdmission(source+'\n// unrelated edit\n',file),/complete shared bounded admission/);
+  assert.throws(()=>restoreBoundedAdmission(source+'\n// unrelated edit\n',file),/complete shared (bounded admission|saturated time)/);
 }
 const oldAdmissionBody=(file,signature)=>{
   const text=boundedAdmissionSpecs.files[file].before,start=text.indexOf(signature);assert.ok(start>=0,signature);
@@ -121,7 +129,7 @@ try {
   const compiler = process.env.CXX || (windows ? "cl" : "clang++");
   const msvc = /^(cl|cl\.exe)$/i.test(basename(compiler));
   const binary = join(temp, windows ? "native-budget-test.exe" : "native-budget-test");
-  const files = ["test/native-budget-safety-test.cpp", "test/native-budget-scope-peer.cpp", "test/native-number-codec-test.cpp", "test/native-point-tables-test.cpp", "test/native-region-ingress-test.cpp", "test/bounded-size-safety-test.cpp", "test/bounded-admission-safety-test.cpp", "test/scoped-slot-safety-test.cpp", "test/scoped-slot-peer.cpp"].map(p => join(root, p));
+  const files = ["test/native-budget-safety-test.cpp", "test/native-budget-scope-peer.cpp", "test/native-number-codec-test.cpp", "test/native-point-tables-test.cpp", "test/native-region-ingress-test.cpp", "test/bounded-size-safety-test.cpp", "test/bounded-admission-safety-test.cpp", "test/scoped-slot-safety-test.cpp", "test/scoped-slot-peer.cpp", "test/saturated-time-safety-test.cpp"].map(p => join(root, p));
   run(compiler, msvc
     ? ["/nologo", "/std:c++14", "/W4", "/WX", "/EHsc", `/I${temp}`, ...files, `/Fe${binary}`, `/Fo${temp}\\`]
     : ["-std=c++14", "-Wall", "-Wextra", "-Werror", "-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-pthread", "-I", temp, ...files, "-o", binary]);

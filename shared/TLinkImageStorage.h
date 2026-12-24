@@ -1,5 +1,6 @@
 #ifndef TLINK_IMAGE_STORAGE_H
 #define TLINK_IMAGE_STORAGE_H
+#include "TLinkSaturatedTime.h"
 #include "TLinkBoundedAdmission.h"
 #include <algorithm>
 #include <atomic>
@@ -19,7 +20,7 @@ inline double TLinkImageNowSeconds() {
     return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 inline uint64_t TLinkImageExpiry(uint64_t now, uint64_t ttl) {
-    return ttl > UINT64_MAX - now ? UINT64_MAX : now + ttl;
+    return TLinkSaturatedTimeAdd(now,ttl);
 }
 inline bool TLinkImagePixels(size_t width, size_t height, size_t maximum, size_t *pixels) {
     if (!pixels || !width || !height || width > 8192 || height > 8192 || width > maximum / height) return false;

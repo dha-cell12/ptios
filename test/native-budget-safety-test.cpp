@@ -19,6 +19,7 @@ void testNativeRegionIngress();
 void testBoundedSizes();
 void testBoundedAdmissions();
 void testScopedSlots();
+void testSaturatedTimes();
 struct Mat {
     int cols, rows;
     std::vector<unsigned char> bytes;
@@ -154,6 +155,7 @@ int main() {
     testBoundedSizes();
     testBoundedAdmissions();
     testScopedSlots();
+    testSaturatedTimes();
     testTypedTouchCompatibility();
     testGestureTimeline();
     auto b = makeBudget({}, 0, 1024);

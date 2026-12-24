@@ -1,5 +1,6 @@
 #ifndef TLINK_HELPER_SOCKET_IO_H
 #define TLINK_HELPER_SOCKET_IO_H
+#include "TLinkSaturatedTime.h"
 #include <algorithm>
 #include <cerrno>
 #include <chrono>
@@ -34,7 +35,7 @@ static inline uint64_t nowMs(){
 }
 struct Deadline {
     uint64_t end=0;bool valid=false;
-    Deadline(uint64_t now,int timeout){if(timeout<=0)return;valid=true;const uint64_t span=static_cast<uint64_t>(timeout>30000?30000:timeout);end=now>UINT64_MAX-span?UINT64_MAX:now+span;}
+    Deadline(uint64_t now,int timeout){if(timeout<=0)return;valid=true;const uint64_t span=static_cast<uint64_t>(timeout>30000?30000:timeout);end=TLinkSaturatedTimeAdd(now,span);}
     int remaining(uint64_t now)const{return !valid||now>=end?0:static_cast<int>(std::min<uint64_t>(end-now,30000));}
 };
 enum class Code {Ok,InvalidTimeout,Timeout,Setup,Connect,Read,Write,TooLarge,Empty};

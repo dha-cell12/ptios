@@ -5,6 +5,11 @@ Checkpoint: **S011**
 Last completed scope: license verifier generation/cache control plane + signed rootfull authority + StreamControl license refresh/background lifecycle.
 All intentionally in-scope rows in `COVERAGE.md` are now first-pass DONE; vendor/decompiled/reference trees remain explicitly excluded unless a measured live path requires them.
 
+## Legacy consolidation: saturated time arithmetic — 2026-12-24
+
+- Continue from user-committed `8834eb8f`. Share saturated uint64 addition across gesture targets, image TTL, helper socket deadlines, helper runtime windows and license retry deadlines. Retain per-caller units, 30s/300s caps, zero/invalid handling, remaining/expiry comparisons, endpoint/remainder, layouts and copy policy. No clock reads, allocation or new state in the common primitive.
+- All 91 Windows runners pass in one complete run. Ordinary and optimized MSVC pass five complete preceding adapters, 100k unsigned-carry/target/remaining comparisons and exact UINT64/timeout/endpoint boundaries. Nine-file macro/assert, three JS syntax, whitespace and push/PR dependency checks pass. Full five-header restoration equals committed `8834eb8f`; original image admission guard remains enforced. Apple/Objective-C++/Foundation/GCD/POSIX/sanitizer/device qualification remains pending. Details: `../saturated-time-consolidation.md`.
+
 ## Legacy consolidation: scoped TLS context — 2026-12-24
 
 - Continue from user-committed `93adbb8f`. Share parent save/install/move-restore across native budget, template, modern image, Vision and borrowed capture receiver scopes. Retain public class/getter identity, five independent cross-TU TLS slots, parent ownership/use counts, null/same-value/unwind and restored-parent deleter reentry/direct replacement. No new per-instance getter/state or allocation.

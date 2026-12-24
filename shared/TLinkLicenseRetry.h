@@ -1,4 +1,5 @@
 #pragma once
+#include "TLinkSaturatedTime.h"
 #include <cstdint>
 #include <limits>
 
@@ -9,8 +10,7 @@ inline std::int64_t FailureCount(std::int64_t previous) {
     return previous >= 15 ? 16 : previous + 1;
 }
 inline std::uint64_t Deadline(std::uint64_t now,std::uint64_t delay) {
-    const auto maximum=std::numeric_limits<std::uint64_t>::max();
-    return delay>maximum-now?maximum:now+delay;
+    return TLinkSaturatedTimeAdd(now,delay);
 }
 
 // Caller serializes this process-local supplement. The persisted epoch remains
