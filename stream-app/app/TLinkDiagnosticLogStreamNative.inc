@@ -33,7 +33,7 @@ static NSDictionary *TLinkDiagnosticStreamCapabilities(){
         @"maxPendingRows":@64,@"maxPendingBytes":@131072,@"maxBatchRows":@16,@"maxBatchBytes":@32768,@"maxTotalBytes":@1048576,
         @"minFlushMs":@50,@"maxFlushMs":@1000,@"maxDurationMs":@60000,@"backpressure":@"drop_new",
         @"deliveryQueue":@"private_serial_off_main",@"cancellation":@"nonblocking_latched_with_one_terminal_event",
-        @"systemWideSupported":@NO,@"remoteTransportSupported":@NO,@"crashReportsSupported":@NO,@"redaction":@"suppress_sensitive_lines_v1"};
+        @"systemWideSupported":@NO,@"remoteTransportSupported":@NO,@"crashReportsSupported":@YES,@"crashReportsAPI":@"TLinkDiagnosticCrashReports",@"redaction":@"suppress_sensitive_lines_v1"};
 }
 struct TLinkDiagnosticStreamRow {__strong NSDictionary *value;explicit TLinkDiagnosticStreamRow(NSDictionary *v):value(v){}};
 using TLinkDiagnosticStreamQueue=TLinkDiagnosticLogStreamCore::Queue<std::shared_ptr<TLinkDiagnosticStreamRow>>;

@@ -345,6 +345,7 @@ jobs:
           node scripts/check-unicode-log-tail-safety.mjs
           node scripts/check-diagnostic-log-query-safety.mjs
           node scripts/check-diagnostic-log-stream-safety.mjs
+            node scripts/check-diagnostic-crash-safety.mjs
           node scripts/check-h264-safety.mjs
           node scripts/check-license-hot-safety.mjs
           node scripts/check-helper-config-safety.mjs

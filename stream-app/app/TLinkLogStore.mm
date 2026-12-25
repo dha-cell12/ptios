@@ -191,7 +191,7 @@ NSNotificationName const TLinkLogStoreDidAppendNotification = @"TLinkLogStoreDid
             @"clearedEntries":[NSString stringWithFormat:@"%llu",(unsigned long long)cleared],
             @"maxBytes":@(options.maxBytes),@"maxLines":@(options.maxLines),@"maxScanLines":@(options.maxScanLines),
             @"warnings":@[@"retained_scope_only",@"legacy_severity_unknown",@"wall_clock_may_change",@"pending_queue_not_counted"],
-            @"streamSupported":@YES,@"crashReportsSupported":@NO,@"redaction":@"suppress_sensitive_lines_v1"};
+            @"streamSupported":@YES,@"crashReportsSupported":@YES,@"crashReportsAPI":@"TLinkDiagnosticCrashReports",@"redaction":@"suppress_sensitive_lines_v1"};
         NSData *json=[NSJSONSerialization dataWithJSONObject:result options:0 error:nil];
         if(!json||json.length>options.maxBytes||!budget->outputAllowed(json.length))return TLinkDiagnosticLogError(@"log_query_output_limit");
         if(NSString *code=stopped())return TLinkDiagnosticLogError(code);return result;

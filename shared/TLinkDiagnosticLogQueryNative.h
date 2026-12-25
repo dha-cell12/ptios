@@ -45,7 +45,7 @@ static inline NSDictionary *TLinkDiagnosticLogCapabilities(){
         @"filters":@[@"severity",@"subsystem",@"category",@"sinceMs",@"untilMs"],@"severityAttribution":@"unknown_for_legacy_append",
         @"subsystemAttribution":@"ptios_component_not_os_subsystem",@"timestampSource":@"store_ingestion_wall_epoch_ms",
         @"maxLines":@200,@"maxBytes":@65536,@"maxScanLines":@512,@"maxLineUTF16Units":@1024,@"maxTimeoutMs":@250,
-        @"streamSupported":@YES,@"streamSchema":@"diagnostic_log_stream_v1",@"crashReportsSupported":@NO,@"systemWideSupported":@NO,@"remoteTransportSupported":@NO,
+        @"streamSupported":@YES,@"streamSchema":@"diagnostic_log_stream_v1",@"crashReportsSupported":@YES,@"crashReportsAPI":@"TLinkDiagnosticCrashReports",@"systemWideSupported":@NO,@"remoteTransportSupported":@NO,
         @"cancellation":@"inherited_native_budget",@"redaction":@"suppress_sensitive_lines_v1"};
 }
 static inline NSString *TLinkDiagnosticLogText(NSString *line,bool &truncated,bool &redacted){
