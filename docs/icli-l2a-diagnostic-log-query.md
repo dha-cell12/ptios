@@ -92,3 +92,24 @@ Windows x64/PowerShell, MSVC 19.29, Node 20.20.2; vcvars64.bat, CXX=cl, NODE_OPT
 **Q2 build/package NOT RUN**, chưa có artifact/evidence cho candidate này trên app/Rootfull/rootless/roothide/TrollStore observe/enforced. **Q3 outstanding:** chưa render UIKit trên device, đối chiếu log/time/source thực, đo memory/idle CPU/main responsiveness/soak hoặc permissions. Root/streamd/TestHost query sources unsupported; system-wide logging, remote API, L2b stream/end/cancel callback/backpressure và L2c bounded crash reports chưa triển khai.
 
 Đề nghị review L2a native query/privacy/quota/main-queue lifecycle và toàn working tree S1/L1 đang giữ. Không tự đánh dấu VERIFIED. Sau review hoặc giao việc tiếp theo mới tiến hành L2b; chưa chuyển S2.
+
+## Preventive exact integer follow-up (407c3ed7)
+
+A2's native CI error review identified the same mixed NSNumber compare pattern
+in the shared TLinkDiagnosticLogInteger helper. The L2a contract already
+explicitly rejects fractional NSDecimalNumber values even when rounding to
+double makes them integral. The existing sinceMs fixture uses
+9007199254740990.5. Preserve that contract using an exact NSDecimalCompare
+against the candidate integer, reject decimal NaN without bridging, and leave
+ordinary NSNumber handling and every existing option range unchanged. The
+helper continues to publish its output only on success. L2b stream and L2c crash
+options/summary fields using this helper inherit the same strict validation;
+no routing, logging, file access, retention or device qualification changes.
+
+The added L2a fixture checks valid decimal endpoints including MaxEpoch,
+near-integer fractional/boundary refusals, NaN, ordinary number parity,
+unchanged output on failure, and the actual store's invalid-options envelope.
+Windows L2a query, L2b stream and L2c crash checker portable/source guards
+passed. This is preventive evidence, not a reported L2 Apple CI failure or
+passing Apple execution. Foundation/GCD/Apple/package/device checks remain
+outstanding.

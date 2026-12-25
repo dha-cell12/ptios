@@ -8,9 +8,25 @@
 #include <cmath>
 static inline NSDictionary *TLinkDiagnosticLogError(NSString *code){return @{@"ok":@NO,@"schema":@"diagnostic_log_query_v1",@"error":code};}
 static inline bool TLinkDiagnosticLogInteger(id value,uint64_t low,uint64_t high,uint64_t &out){
-    if(![value isKindOfClass:[NSNumber class]]||CFGetTypeID((__bridge CFTypeRef)value)==CFBooleanGetTypeID())return false;
+    if(![value isKindOfClass:[NSNumber class]])return false;
+    const bool decimal=[value isKindOfClass:[NSDecimalNumber class]];
+    if(decimal){
+        const NSDecimal actual=[(NSDecimalNumber *)value decimalValue];
+        if(NSDecimalIsNotANumber(&actual))return false;
+    }else if(CFGetTypeID((__bridge CFTypeRef)value)==CFBooleanGetTypeID()){
+        return false;
+    }
     double number=[value doubleValue];if(!std::isfinite(number)||std::floor(number)!=number||number<double(low)||number>double(high))return false;
-    const uint64_t candidate=uint64_t(number);if([value compare:@(candidate)]!=NSOrderedSame)return false;
+    const uint64_t candidate=uint64_t(number);
+    if(decimal){
+        // Reject exact decimal fractions even if double/NSNumber rounds to
+        // the candidate (including near the maximum allowed wall epoch).
+        const NSDecimal actual=[(NSDecimalNumber *)value decimalValue];
+        const NSDecimal exact=[[NSDecimalNumber decimalNumberWithMantissa:candidate exponent:0 isNegative:NO] decimalValue];
+        if(NSDecimalCompare(&actual,&exact)!=NSOrderedSame)return false;
+    }else if([value compare:@(candidate)]!=NSOrderedSame){
+        return false;
+    }
     out=candidate;return true;
 }
 static inline bool TLinkDiagnosticLogOptions(id input,TLinkDiagnosticLogQuery::Options &options,NSString **subsystem,NSString **category,NSString **failure=nullptr){

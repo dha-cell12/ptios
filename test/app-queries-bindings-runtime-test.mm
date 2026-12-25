@@ -74,7 +74,17 @@ JSExportAs(canHandleURL,- (NSDictionary *)canHandleURL:(JSValue *)url options:(J
 @end
 static TLinkTaskExecutionContext *context(){TLinkTaskExecutionContext *c=[TLinkTaskExecutionContext new];
     c.cancellationToken=[TLinkCancellationToken new];c.defaultTimeoutSeconds=5;c.defaultMaxOutputBytes=65536;return c;}
-static void failed(NSDictionary *reply,NSString *error){assert(![reply[@"ok"] boolValue]&&[reply[@"error"] isEqual:error]);}
+static void assertFailure(NSDictionary *reply,NSString *error,unsigned line){
+    const bool matched=![reply[@"ok"] boolValue]&&[reply[@"error"] isEqual:error];
+    if(!matched){
+        fprintf(stderr,"A2b2 binding line %u: expected ok=false error=%s, actual ok=%s error=%s status=%s\n",
+            line,error.UTF8String,[[reply[@"ok"] description] UTF8String]?:"<missing>",
+            [[reply[@"error"] description] UTF8String]?:"<missing>",[[reply[@"query"][@"status"] description] UTF8String]?:"<missing>");
+        fflush(stderr);
+    }
+    assert(matched);
+}
+#define failed(reply,error) assertFailure((reply),(error),__LINE__)
 static NSDictionary *eval(JSContext *js,NSString *code){JSValue *value=[js evaluateScript:code];assert(!js.exception);return [value toDictionary];}
 static JSContext *troll(TLinkFixtureAppSession *session){
     JSContext *context=[JSContext new];JSValue *device=[JSValue valueWithNewObjectInContext:context];__weak TLinkFixtureAppSession *weakSession=session;

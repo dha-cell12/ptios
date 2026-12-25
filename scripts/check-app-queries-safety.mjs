@@ -17,6 +17,11 @@ try{
  const native=await read('shared/TLinkAppQueriesNative.h');
  assert.doesNotMatch(native,/NSLog\(|openURL|canOpenURL|launchApplication|posix_spawn|system\(|NSFileManager|NSClassFromString|objc_msgSend|proc_pidpath|sysctl\(/);
  assert.match(native,/@"complete":@NO,@"verified":@NO,@"deviceQualified":@NO/);
+ assert.match(native,/NSDecimalIsNotANumber\(&actual\)/);assert.match(native,/NSDecimalCompare\(&actual,&exact\)!=NSOrderedSame/);
+ assert.match(native,/limitValue&&!TLinkAppQueryLimit\(limitValue,limit\)/);
+ const nativeFixture=await read('test/app-queries-runtime-test.mm');
+ assert.match(nativeFixture,/output-below-32k/);assert.match(nativeFixture,/aboveJSON.length>32768/);
+ assert.match(nativeFixture,/output-escaped-names-above-32k/);assert.match(nativeFixture,/decimal-fraction-rounds-to-one/);
  assert.match(native,/if\(!parent\|\|!actorStopped\)/);assert.match(native,/actorCancelled->load\(\)\|\|actorStopped\(\)/);
  assert.match(native,/json.length>32768/);assert.match(native,/@"canHandle"\]=items.count\?\(id\)@YES:\[NSNull null\]/);
  const darwin=await read('shared/TLinkAppQueriesDarwin.mm');

@@ -183,3 +183,38 @@ Continuation: the user requested A2b on this same uncommitted working tree.
 [A2b1](icli-a2b1-darwin-app-provider.md) adds a bounded Darwin provider candidate
 and per-query support downgrade; the core/native/checker/tests are extended and
 retested there. Public runtime/JS/wire activation remains outstanding.
+
+## Apple CI regression follow-up (407c3ed7)
+
+StreamControl Actions run #457 reported a native A2a generic error assertion
+after the portable A2a/A2b1 and TestHost A2b2 checks passed. That assertion did
+not identify the failing call, so the exact observed case is not established.
+Source review did establish a fixture error: the old 64 rows with 128 plain
+ASCII executable characters resulted in a compact JSON envelope around 32.5 KB,
+not above the 32,768-byte production cap. Keep that exact case as positive
+coverage. The new companion uses valid 128-character executable names containing
+quotes (the shared executable grammar already allows them), which must be
+escaped by JSON. The fixture measures the original successful Foundation
+envelope and the corresponding expanded envelope with actual
+NSJSONSerialization, asserts their opposite sides of the unchanged 32 KiB
+boundary (while the expanded payload remains within the 64 KiB parent budget),
+and separately requires the production native query to reject the expanded
+provider rows as app_query_response_too_large. No output bound was relaxed.
+
+The strict 1..64 integer limit also now checks NSDecimalNumber against the
+exact decimal representation of the candidate integer rather than mixed
+NSNumber equality after binary conversion. Decimal NaN, rounded fractions
+and near-boundary fractions are rejected before provider entry. The ordinary
+NSNumber handling is unchanged. The fixture retains the original invalid
+requests, adds decimal cases and legal integral boundary cases, aggregates
+invalid-input failures with labels, expected/actual envelope error/status and
+provider-call evidence, and labels the other failure checks. The A2b2 fixture
+also includes source line and expected/actual failure-envelope diagnostics.
+
+On Windows, check-app-queries-safety.mjs passed in normal and /O2 modes:
+A2a portable, A2b1 portable, TestHost A2b2 and static/extraction guards.
+Foundation/Darwin/JSCore runtime cases, Apple package and installed-app device
+qualification were not executed on Windows. Raw/helper/remote routing and all
+device qualification flags remain unchanged.
+
+Full workflow-discovered Windows regression after these source changes: 106/106 local checkers passed in one run; `%TEMP%/ptios-a2-l2-apple-regression-local-106.log`. This is not Apple qualification.

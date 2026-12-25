@@ -86,8 +86,49 @@ static void parallelCases(){
     }});
     dispatch_group_notify(group,dispatch_get_main_queue(),^{assert(!TLinkDiagnosticLogQuery::pending());uiCases();});
 }
+static void exactIntegerCases(){
+    using namespace TLinkDiagnosticLogQuery;
+    unsigned failures=0;
+    // Every range below is a real existing option range. Output stays intact
+    // on invalid input, including decimals that collapse onto binary integers.
+    for(NSArray *test in @[
+        @[@"minimum",[NSDecimalNumber decimalNumberWithString:@"0.000"],@0,@(MaxEpoch),@0],
+        @[@"maximum",[NSDecimalNumber decimalNumberWithString:@"9007199254740991"],@0,@(MaxEpoch),@(MaxEpoch)],
+        @[@"line-limit",[NSDecimalNumber decimalNumberWithString:@"200.000"],@1,@200,@200],
+        @[@"epoch-fraction",[NSDecimalNumber decimalNumberWithString:@"9007199254740990.5"],@0,@(MaxEpoch),NSNull.null],
+        @[@"epoch-above-max",[NSDecimalNumber decimalNumberWithString:@"9007199254740991.0001"],@0,@(MaxEpoch),NSNull.null],
+        @[@"epoch-below-zero",[NSDecimalNumber decimalNumberWithString:@"-0.00000000000000000001"],@0,@(MaxEpoch),NSNull.null],
+        @[@"fraction-rounds-to-one",[NSDecimalNumber decimalNumberWithString:@"1.00000000000000000001"],@1,@200,NSNull.null],
+        @[@"fraction-rounds-to-max",[NSDecimalNumber decimalNumberWithString:@"200.00000000000000000001"],@1,@200,NSNull.null],
+        @[@"decimal-nan",[NSDecimalNumber notANumber],@1,@200,NSNull.null],
+        @[@"bool",@YES,@1,@200,NSNull.null],@[@"ordinary-fraction",@1.5,@1,@200,NSNull.null],
+        @[@"ordinary-integral-double",@2.0,@1,@200,@2],@[@"ordinary-max-epoch",@(MaxEpoch),@0,@(MaxEpoch),@(MaxEpoch)]]){
+        uint64_t parsed=17;const bool expected=test[4]!=NSNull.null;
+        const uint64_t wanted=expected?[test[4] unsignedLongLongValue]:17;
+        const bool accepted=TLinkDiagnosticLogInteger(test[1],[test[2] unsignedLongLongValue],[test[3] unsignedLongLongValue],parsed);
+        if(accepted!=expected||parsed!=wanted){
+            fprintf(stderr,"L2a integer case %s: value=%s expected accept=%d output=%llu; actual accept=%d output=%llu\n",
+                [test[0] UTF8String],[[test[1] description] UTF8String],int(expected),(unsigned long long)wanted,int(accepted),(unsigned long long)parsed);
+            ++failures;
+        }
+    }
+    for(NSArray *test in @[
+        @[@"epoch-fraction",@"sinceMs",[NSDecimalNumber decimalNumberWithString:@"9007199254740990.5"]],
+        @[@"epoch-above-max",@"untilMs",[NSDecimalNumber decimalNumberWithString:@"9007199254740991.0001"]],
+        @[@"max-lines-decimal-fraction",@"maxLines",[NSDecimalNumber decimalNumberWithString:@"1.00000000000000000001"]],
+        @[@"max-lines-decimal-nan",@"maxLines",[NSDecimalNumber notANumber]]]){
+        NSDictionary *reply=[store queryWithOptions:@{test[1]:test[2]}];
+        if([reply[@"ok"] boolValue]||![reply[@"error"] isEqual:@"log_query_invalid_options"]){
+            fprintf(stderr,"L2a %s: expected log_query_invalid_options; actual ok=%s error=%s\n",
+                [test[0] UTF8String],[[reply[@"ok"] description] UTF8String]?:"<missing>",[[reply[@"error"] description] UTF8String]?:"<missing>");
+            ++failures;
+        }
+    }
+    assert(!failures);
+}
 static void queryCases(){@autoreleasepool{
     using namespace TLinkDiagnosticLogQuery;
+    exactIntegerCases();
     assert([store.allLines isEqual:legacy.allLines]&&store.allLines.count==3&&currentNotifications==5&&legacyNotifications==5);
     for(NSUInteger count:{(NSUInteger)0,(NSUInteger)1,(NSUInteger)3,(NSUInteger)20})assert([[store recentLines:count] isEqual:[legacy recentLines:count]]);
     NSDictionary *result=query();assert([result[@"droppedRetainedEntries"] isEqual:@"2"]&&[result[@"entries"] count]==3);

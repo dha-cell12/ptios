@@ -26,6 +26,7 @@ try{
  assert.match(source,/json.length>options.maxBytes\|\|!budget->outputAllowed/);assert.match(source,/@"severity":@"unknown"/);
  assert.doesNotMatch(source+native,/os_log_create|OSLogStore|NSPredicate|NSRegularExpression|NSFileHandle|contentsOfDirectory|dataWithContentsOfFile|posix_spawn|system\(|NSLog\(/);
  assert.match(native,/@"systemWideSupported":@NO,@"remoteTransportSupported":@NO/);assert.match(native,/CFBooleanGetTypeID/);assert.match(native,/TLinkConsoleLogPrefix/);
+ assert.match(native,/NSDecimalIsNotANumber\(&actual\)/);assert.match(native,/NSDecimalCompare\(&actual,&exact\)!=NSOrderedSame/);
  const ui=await read('stream-app/app/ServiceLogViewController.mm');
  const begin=ui.indexOf('- (void)logStoreDidChange:'),end=ui.indexOf('- (void)clearLog',begin);assert.ok(begin>=0&&end>begin);
  assert.match(ui.slice(begin,end),/if\(_reloadScheduled\)return/);assert.match(ui.slice(begin,end),/__weak[\s\S]*if\(!strongSelf\)return/);

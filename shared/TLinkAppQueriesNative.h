@@ -19,6 +19,27 @@ struct TLinkAppQueryProvider {
     void (*running)(void *,TLinkAppQueries::RunningObservation &,const std::function<bool()> &)=nullptr;
     void (*handlers)(void *,const std::string &,TLinkAppQueries::HandlerObservation &,const std::function<bool()> &)=nullptr;
 };
+// The request contract requires an exact integer, not a decimal fraction
+// rounded to an integer by the NSNumber/double bridge.
+static inline bool TLinkAppQueryLimit(id value,size_t &out){
+    if(![value isKindOfClass:NSNumber.class])return false;
+    if([value isKindOfClass:NSDecimalNumber.class]){
+        const NSDecimal actual=[(NSDecimalNumber *)value decimalValue];
+        if(NSDecimalIsNotANumber(&actual))return false;
+        const double number=[value doubleValue];
+        if(!std::isfinite(number)||number<1||number>TLinkAppQueries::MaxItems||std::floor(number)!=number)return false;
+        const size_t candidate=size_t(number);
+        const NSDecimal exact=[[NSDecimalNumber decimalNumberWithMantissa:candidate exponent:0 isNegative:NO] decimalValue];
+        if(NSDecimalCompare(&actual,&exact)!=NSOrderedSame)return false;
+        out=candidate;return true;
+    }
+    if(CFGetTypeID((__bridge CFTypeRef)value)==CFBooleanGetTypeID()||
+        !std::isfinite([value doubleValue])||[value compare:@1]==NSOrderedAscending||
+        [value compare:@(TLinkAppQueries::MaxItems)]==NSOrderedDescending)return false;
+    const size_t candidate=[value unsignedIntegerValue];
+    if(![value isEqual:@(candidate)])return false;
+    out=candidate;return true;
+}
 static inline NSDictionary *TLinkRunAppQuery(id request,const TLinkAppQueryProvider &provider,const std::function<bool()> &actorStopped){
     using namespace TLinkAppQueries;
     const auto fail=[](NSString *code)->NSDictionary *{return @{@"ok":@NO,@"error":code};};
@@ -29,11 +50,7 @@ static inline NSDictionary *TLinkRunAppQuery(id request,const TLinkAppQueryProvi
         NSString *operation=inventory?@"running":@"urlHandler";
         for(id key in request)if(![key isKindOfClass:NSString.class]||![@[@"operation",@"limit",@"url"] containsObject:key])return fail(@"app_query_invalid_request");
         size_t limit=MaxItems;
-        if(limitValue){
-            if(![limitValue isKindOfClass:NSNumber.class]||CFGetTypeID((__bridge CFTypeRef)limitValue)==CFBooleanGetTypeID()||
-                !std::isfinite([limitValue doubleValue])||[limitValue compare:@1]==NSOrderedAscending||[limitValue compare:@(MaxItems)]==NSOrderedDescending)return fail(@"app_query_invalid_request");
-            limit=[limitValue unsignedIntegerValue];if(![limitValue isEqual:@(limit)])return fail(@"app_query_invalid_request");
-        }
+        if(limitValue&&!TLinkAppQueryLimit(limitValue,limit))return fail(@"app_query_invalid_request");
         std::string query;
         if(lookup){id url=request[@"url"];
             if(![url isKindOfClass:NSString.class]||[url length]==0||[url length]>MaxURL)return fail(@"app_query_invalid_request");
