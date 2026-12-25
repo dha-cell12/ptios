@@ -1,3 +1,4 @@
+#include "../shared/TLinkScreenGeometryNative.h" // G1 production sampler/codec.
 #import <Foundation/Foundation.h>
 #import <CoreGraphics/CoreGraphics.h>
 #import <dispatch/dispatch.h>
@@ -171,9 +172,11 @@ static BOOL TLinkReadRGBA(NSData *data,int width,int height,int row,int x,int y,
 #ifdef TLINK_TEST_FRAME_OCR
 #include "trollstore-ocr-frame-runtime-support.inc"
 #endif
+#include "../stream-app/streamd/TLinkScreenGeometryTroll.inc"
 static NSData *TLinkHandleTaskLine(const char *line){
     NSString *text=[NSString stringWithUTF8String:line];
     const int taskType=[[text substringToIndex:2] intValue];NSString *body=[text substringFromIndex:2];
+    if(taskType==25&&[body hasPrefix:@"geometry_v2;;"])return TLinkFrameGuarded([&]{return TLinkHandleScreenGeometry(body);});
 #include "FrameImageDispatchUnderTest.inc"
 #include "FrameDispatchUnderTest.inc"
 #ifdef TLINK_TEST_FRAME_OCR
@@ -436,6 +439,7 @@ static void publicationCases(){
 #ifdef TLINK_TEST_FRAME_OCR
 #include "trollstore-ocr-frame-runtime-fixture.inc"
 #endif
+#include "screen-geometry-troll-runtime-fixture.inc"
 int main(int argc,char *argv[]){@autoreleasepool{
 #ifdef TLINK_TEST_FRAME_OCR
     a1Executable=[NSString stringWithUTF8String:argv[0]];
@@ -448,6 +452,7 @@ int main(int argc,char *argv[]){@autoreleasepool{
 #ifdef TLINK_TEST_FRAME_OCR
     ocrFrameCases();
 #endif
+    trollGeometryCases();
     clearFrames();sTLinkImages.release(0,true);
     dispatch_semaphore_t stopped=dispatch_semaphore_create(0);
     dispatch_source_t timer=sTLinkFrameExpiryTimer;

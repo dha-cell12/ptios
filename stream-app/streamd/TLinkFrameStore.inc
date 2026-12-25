@@ -59,7 +59,9 @@ static NSString *TLinkScriptRunOwnedFrameTask(TLinkScriptSession *session,int ta
         @try{
             const BOOL cleanup=TLinkFrameCleanupTask(task,body);
             if(!cleanup&&TLinkFrameStopped())return @"-1;;frame_cancelled";
-            NSString *result=task==91?TLinkScriptRunTask(task,body):TLinkScriptRunTaskForSession(session,task,body);
+            NSString *result=nil;
+            if(TLinkGeometryTask(task,body))result=TLinkScriptRunTask(task,body);
+            else result=task==91?TLinkScriptRunTask(task,body):TLinkScriptRunTaskForSession(session,task,body);
             // Frame capture and image action 1/2 commit a prepared response with
             // eviction. A later stop cannot revoke that completed publication.
             const bool committed=task==66||(task==48&&owner.imagePublicationCommitted);

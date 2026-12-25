@@ -1,4 +1,5 @@
 #include "../../shared/TLinkFrameLifecycle.h"
+#include "../../shared/TLinkScreenGeometryNative.h" // G1 geometry snapshots.
 #include "../../shared/TLinkHelperSocketIO.h"
 #include "../../shared/TLinkAXWireBudget.h"
 #import "../../shared/TLinkAXJSONOutput.h"
@@ -737,6 +738,7 @@ static NSDictionary *TLinkScriptResultByAdding(NSDictionary *result, NSDictionar
 static NSString *TLinkScriptRunOwnedFrameTask(TLinkScriptSession *session,int task,NSString *body);
 static NSUInteger TLinkReleaseScriptFrameOwner(TLinkScriptSession *session,BOOL closeRun,BOOL allRuns);
 static BOOL TLinkOpenScriptFrameRun(TLinkScriptSession *session,NSInteger run);
+static BOOL TLinkGeometryTask(int task,NSString *body){return task==25&&[body hasPrefix:@"geometry_v2;;"];} // G1
 static BOOL TLinkFrameCleanupTask(int task,NSString *body){
     return task==67||(task==48&&[[[body componentsSeparatedByString:@";;"] firstObject] intValue]==3);
 }
@@ -744,7 +746,7 @@ static BOOL TLinkFrameCleanupTask(int task,NSString *body){
 static NSDictionary *TLinkScriptTaskResult(TLinkScriptSession *session, int task, NSString *body)
 {
     if (!TLinkFrameCleanupTask(task,body)&&TLinkScriptStopRequested(session)) return TLinkScriptStoppedResult();
-    NSString *raw=(task==48||(task>=66&&task<=70)||task==91)?
+    NSString *raw=(task==48||(task>=66&&task<=70)||task==91||TLinkGeometryTask(task,body))?
         TLinkScriptRunOwnedFrameTask(session,task,body?:@""):TLinkScriptRunTaskForSession(session,task,body?:@"");
     NSDictionary *result = TLinkTaskResultFromResponseString(raw);
     if (![result[@"ok"] boolValue]) {
@@ -1228,6 +1230,7 @@ static NSString *TLinkScriptRunTaskForSession(TLinkScriptSession *session, int t
 {
     // Task 91 raw aliases bind the explicitly supplied caller, just like ocrFrame.
     if(taskType==91)return TLinkScriptRunOwnedFrameTask(session,taskType,body);
+    if(TLinkGeometryTask(taskType,body))return TLinkScriptRunOwnedFrameTask(session,taskType,body);
     // Keep per-touch and other non-helper tasks on their existing fast path.
     switch (taskType) {
         case 11: case 24: case 31: case 54: case 59: case 72: case 74: break;
@@ -2031,6 +2034,12 @@ static void TLinkConfigureScriptContext(JSContext *context, TLinkScriptSession *
         NSArray<NSString *> *parts = TLinkScriptResultParts(result);
         return [result[@"ok"] boolValue] && parts.count > 0 ? TLinkScriptResultByAdding(result, @{@"path": parts[0], @"botPath": parts[0]}) : result;
     };
+    device[@"screenGeometry"] = ^NSDictionary *(JSValue *optionsValue){
+        id options=(!optionsValue||optionsValue.isUndefined||optionsValue.isNull)?@{}:[optionsValue toObject];
+        NSString *body=TLinkGeometryBody(options);
+        if(!body)return @{@"ok":@NO,@"error":@"geometry_invalid_request"};
+        return TLinkGeometryDecodeResult(TLinkScriptTaskResult(weakSession,25,body));
+    };
     device[@"info"] = ^NSDictionary *{
         NSDictionary *result = TLinkScriptTaskResult(weakSession, 25, @"30");
         NSArray<NSString *> *parts = TLinkScriptResultParts(result);
@@ -2117,6 +2126,9 @@ static void TLinkConfigureScriptContext(JSContext *context, TLinkScriptSession *
                 @"runtimeLocation": @"streamd",
                 @"fileHandleAPI": @YES,
                 @"smartWaitAPI": @YES,
+                @"screenGeometryAPI": @YES,
+                @"screenGeometrySchema": @"screen_geometry_v2",
+                @"screenGeometryUIMapping": @"unsupported",
                 @"smartWaitVersion": @1,
                 @"smartWaitSchema": @"smart_wait_result_v1",
                 @"uiTreeAPI": @YES,
@@ -2733,7 +2745,7 @@ static NSData *TLinkHandleTouchIndicator(NSString *body)
 @implementation TLinkImageObject
 @end
 
-@interface TLinkFrameObject : NSObject { @public std::shared_ptr<TLinkImageCharge> payloadCharge; TLinkFrameLifecycle::Owner owner; }
+@interface TLinkFrameObject : NSObject { @public std::shared_ptr<TLinkImageCharge> payloadCharge; TLinkFrameLifecycle::Owner owner; TLinkScreenGeometry::Snapshot geometry; } // G1
 @property(nonatomic, assign) uint32_t frameId;
 @property(nonatomic, assign) uint64_t ownerGeneration;
 @property(nonatomic, strong) UIImage *image;
@@ -3480,8 +3492,11 @@ static NSString *TLinkModelName(void)
     return [NSString stringWithCString:systemInfo.machine encoding:NSUTF8StringEncoding] ?: @"";
 }
 
+#include "TLinkScreenGeometryTroll.inc" // G1 task-25 adapter.
+
 static NSData *TLinkHandleDeviceInfo(NSString *body)
 {
+    if([body hasPrefix:@"geometry_v2;;"])return TLinkFrameGuarded([&]{return TLinkHandleScreenGeometry(body);});
     NSArray<NSString *> *parts = TLinkSplitBody(body);
     int subtask = parts.count > 0 ? [parts[0] intValue] : 0;
     UIDevice *device = [UIDevice currentDevice];
@@ -4395,7 +4410,9 @@ static NSData *TLinkHandleFrameCapture(NSString *body)
     if(capturedMono==UINT64_MAX)return TLinkError(@"frame_clock_unavailable");
     CFAbsoluteTime started = TLinkImageNowSeconds();
     NSString *err = nil;
+    const auto geometryBefore=TLinkGeometryObserve();
     CaptureOutcome *capture = TLinkRunCaptureOnMain();
+    const auto geometryAfter=TLinkGeometryObserve();
     if(TLinkFrameStopped())return TLinkError(@"frame_cancelled");
     if (!capture || !capture.image || capture.result == CaptureResultFail) {
         return TLinkError(capture.diagnostics ?: @"capture_failed");
@@ -4405,6 +4422,8 @@ static NSData *TLinkHandleFrameCapture(NSString *body)
     frame.image = image;
     frame.width = capture.width;
     frame.height = capture.height;
+    frame->geometry=TLinkScreenGeometry::captured(geometryBefore,geometryAfter,
+        TLinkScreenGeometry::Size{double(frame.width),double(frame.height)});
     frame.bytesPerRow = capture.bytesPerRow;
     size_t framePixels=0;
     if(!TLinkImagePixels(size_t(frame.width),size_t(frame.height),16*1024*1024,&framePixels)||
@@ -10605,7 +10624,7 @@ static NSData *TLinkHandleTaskLine(const char *line)
         cap = [cap stringByReplacingOccurrencesOfString:@"clearDataPrivhelper,gracefulShutdown"
                                              withString:@"clearDataPrivhelper,respringPrivhelper,licenseSignedLease,licenseDeviceBound,gracefulShutdown"];
         cap = [cap stringByAppendingString:@" respring=privhelper_validated_springboard_signal"];
-        cap = [cap stringByAppendingString:@" frameLifecycle=monotonic_owned_budgeted_v1 frameTTL=continuous_enforced frameReleaseOwned=script_run framePayloadBudgetMiB=96 imagePayloadBudgetMiB=64 visionPayloadBudgetMiB=128 frameMaxCount=4"];
+        cap = [cap stringByAppendingString:@" screenGeometry=screen_geometry_v2 screenGeometryTask=25 screenGeometryCommand=geometry_v2 frameLifecycle=monotonic_owned_budgeted_v1 frameTTL=continuous_enforced frameReleaseOwned=script_run framePayloadBudgetMiB=96 imagePayloadBudgetMiB=64 visionPayloadBudgetMiB=128 frameMaxCount=4"];
         cap = [cap stringByAppendingString:@" multiTouchRaw=legacy_task10_parent_frames"];
         cap = [cap stringByAppendingString:@" zoomState=experimental zoomTask=64 zoomWire=task64_additive_zoom_v1"];
         cap = [cap stringByAppendingString:@" zoomFingerCounts=2,3 zoomBackend=legacy_multitouch_parent_frames zoomPhase=2"];

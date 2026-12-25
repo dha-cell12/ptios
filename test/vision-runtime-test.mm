@@ -1,3 +1,4 @@
+#include "../shared/TLinkScreenGeometry.h" // G1 production payload dependency.
 #import <Foundation/Foundation.h>
 #include "../shared/TLinkBitmapResources.h"
 #import <CoreGraphics/CoreGraphics.h>

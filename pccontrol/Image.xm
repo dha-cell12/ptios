@@ -1,4 +1,6 @@
 #include "../shared/TLinkBitmapResources.h"
+#include "../shared/TLinkScreenGeometryNative.h" // G1 additive geometry snapshot.
+#import "TLinkTaskContext.h"
 #include "../shared/TLinkModernImagePolicy.h"
 #include "../shared/TLinkFrameVisionPolicy.h"
 #include <new>
@@ -46,6 +48,7 @@ struct ZXImageObject {
 };
 
 struct ZXFrameObject {
+    TLinkScreenGeometry::Snapshot geometry; // G1 immutable, separate from legacy scale.
     std::shared_ptr<TLinkImageCharge> charge; // Readers keep the charge until pixels are freed.
     uint32_t frameId = 0;
     uint64_t capturedAtMs = 0; // Legacy CFAbsoluteTime wall timestamp; never used for TTL.
@@ -426,7 +429,10 @@ static bool zx_captureFrame(const TLinkNativeFrameCaptureRequest &request,uint32
     const uint64_t ttlMs=TLinkNativeFrameCaptureTTL(request.ttlMs);
     CFAbsoluteTime total0 = TLinkImageNowSeconds();
     CFAbsoluteTime capture0 = TLinkImageNowSeconds();
+    const auto geometryBefore=TLinkGeometryObserve();
+    const bool geometryFresh=![Screen isKeeping];
     CGImageRef screen = [Screen createScreenShotCGImageRef];
+    const auto geometryAfter=TLinkGeometryObserve();
     double captureMs = (TLinkImageNowSeconds() - capture0) * 1000.0;
     if (!screen) {
         if (error) *error = zx_frameError(@"1;;capture_failed\r\n");
@@ -451,6 +457,8 @@ static bool zx_captureFrame(const TLinkNativeFrameCaptureRequest &request,uint32
     ZXFrameObject &frame = *pendingFrame;
     frame.width = (int)CGImageGetWidth(screen);
     frame.height = (int)CGImageGetHeight(screen);
+    frame.geometry=TLinkScreenGeometry::captured(geometryBefore,geometryAfter,
+        TLinkScreenGeometry::Size{double(frame.width),double(frame.height)},geometryFresh&&![Screen isKeeping]);
     frame.bytesPerRow = frame.width * 4;
     frame.scale = [Screen getScale];
     frame.createdAtMs = zx_nowMs();
@@ -1695,3 +1703,5 @@ NSString* handleFindImageTaskFromRawData(UInt8 *eventData, NSError **error)
     double cy = absY + mh / 2.0;
     return [NSString stringWithFormat:@"%d;;%d;;%d;;%d;;%.2f;;%.2f;;%.4f", absX, absY, mw, mh, cx, cy, score];
 }
+
+#include "TLinkScreenGeometryRoot.inc" // G1 task-25 adapter.

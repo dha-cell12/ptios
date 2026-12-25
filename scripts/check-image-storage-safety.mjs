@@ -177,7 +177,7 @@ try {
   if (process.platform === 'darwin') {
     const runtime = join(temp, 'image-storage-runtime');
     run(compiler, ['-std=c++14', '-Wall', '-Wextra', '-Werror', '-Wno-deprecated-declarations', '-fobjc-arc', '-fsanitize=address,undefined', '-fno-omit-frame-pointer',
-      '-framework', 'Foundation', '-framework', 'CoreGraphics', '-framework', 'ImageIO', '-I', temp, join(root, 'test/image-storage-runtime-test.mm'), '-o', runtime]);
+      '-framework', 'Foundation', '-framework', 'CoreGraphics', '-framework', 'ImageIO', '-I', temp, join(root, 'test/image-storage-runtime-test.mm'), join(root,'pccontrol/TLinkTaskContext.mm'), '-o', runtime]);
     run(runtime, [temp]);
   } else console.log('macOS actual image store/dispatch/snapshot/expiry integration is included in root CI; not run on this host.');
 } finally {

@@ -1,3 +1,4 @@
+#include "../shared/TLinkScreenGeometry.h" // G1 production payload dependency.
 #ifndef TLINK_MODERN_IMAGE_FIXTURE_H
 #define TLINK_MODERN_IMAGE_FIXTURE_H
 namespace cv {

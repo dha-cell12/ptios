@@ -339,6 +339,7 @@ jobs:
           node scripts/check-native-budget-safety.mjs
           node scripts/check-trollstore-frame-safety.mjs
           node scripts/check-trollstore-ocr-frame-safety.mjs
+          node scripts/check-screen-geometry-safety.mjs
           node scripts/check-h264-safety.mjs
           node scripts/check-license-hot-safety.mjs
           node scripts/check-helper-config-safety.mjs

@@ -1,3 +1,4 @@
+#include "../shared/TLinkScreenGeometryNative.h" // G1 production sampler/codec.
 #include "../shared/TLinkNativeDispatch.h"
 #include <new>
 #include <stdexcept>
@@ -187,6 +188,7 @@ static void frameVisionFixtures(){
     assert(gImageMemory.stats().total==0);
 }
 
+#include "screen-geometry-root-runtime-fixture.inc"
 int main(int argc, char **argv) {
     assert(argc == 2);
     @autoreleasepool {
@@ -195,6 +197,7 @@ int main(int argc, char **argv) {
         imageOpenRuntimeCases([NSString stringWithUTF8String:argv[1]]);
         imageCaptureRuntimeCases();
         frameCaptureRuntimeCases();
+        rootGeometryCases();
         frameVisionFixtures();
         numericReleaseParityCases();
         numericImageReleaseParityCases();

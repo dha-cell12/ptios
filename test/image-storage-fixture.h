@@ -1,3 +1,4 @@
+#include "../shared/TLinkScreenGeometry.h" // G1 production payload dependency.
 #ifndef TLINK_IMAGE_STORAGE_FIXTURE_H
 #define TLINK_IMAGE_STORAGE_FIXTURE_H
 #include "../shared/TLinkImageStorage.h"

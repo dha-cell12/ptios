@@ -4,6 +4,7 @@
 #import <Foundation/Foundation.h>
 
 extern NSString * const TLinkJSNativeMethodRawTask;
+extern NSString * const TLinkJSNativeMethodScreenGeometry; // G1, absent from helper allowlist.
 extern NSString * const TLinkJSNativeMethodToast;
 extern NSString * const TLinkJSNativeMethodTap;
 extern NSString * const TLinkJSNativeMethodSwipe;

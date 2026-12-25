@@ -2786,7 +2786,12 @@ void processTaskWithContext(UInt8 *buff, size_t actualLength, CFWriteStreamRef w
     {
         @autoreleasepool {
             NSError *err = nil;
-            NSString *deviceInfo = getDeviceInfoFromRawData(eventData,  &err);
+            // G1 stays behind the existing task-25 license/native-parent gate.
+            const bool geometryCommand=eventDataLength>=13&&memcmp(eventData,"geometry_v2;;",13)==0;
+            NSString *geometryBody=geometryCommand&&eventDataLength<=2800?
+                [[NSString alloc] initWithBytes:eventData length:eventDataLength encoding:NSUTF8StringEncoding]:nil;
+            NSString *deviceInfo = geometryCommand?
+                TLinkRootScreenGeometry(geometryBody,context,&err):getDeviceInfoFromRawData(eventData,  &err);
             if (err)
             {
                 notifyClient((UInt8*)[[err localizedDescription] UTF8String], writeStreamRef);

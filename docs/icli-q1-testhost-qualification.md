@@ -68,3 +68,7 @@ Môi trường Q0: Windows/PowerShell, Node 20.20.2, Python 3.14, VS2019 BuildTo
 **Q0 PASS cục bộ, IMPLEMENTED_UNREVIEWED. Q1 Apple compile/runtime NOT RUN; Q2 TestHost package NOT RUN; Q3 real-device OUTSTANDING.** Exit gate của batch còn thiếu Q2 và device evidence; không tự đánh dấu qualification hoàn tất. App/script/runner đều đã chuẩn bị để review và build bằng Xcode, không để các mục chưa chạy thành success.
 
 Tiếp theo: reviewer đọc toàn bộ diff/untracked, kiểm public-only TestHost/clipboard/reset/cleanup, build app đúng candidate và đối chiếu từng runtime/device/orientation theo README khi được phép. A0 observe và A1 review/build chưa được cập nhật thành PASS. Không tự bắt đầu G1/D1 hoặc commit/push.
+
+## Cập nhật giao việc 25/12/2026
+
+Sau handoff này, người dùng xác nhận build PASS và giao tiếp tục. Xác nhận không kèm run/SHA/SDK/artifact TestHost nên không tự đổi các gate Apple/package/device ở báo cáo lịch sử thành VERIFIED. Candidate G1 tiếp theo nằm trong [handoff riêng](icli-g1-screen-geometry-v2.md); có companion TestHost geometry opt-in, chưa chạy thiết bị hoặc CI trong lượt triển khai.

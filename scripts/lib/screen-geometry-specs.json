@@ -1,0 +1,220 @@
+{
+  "base": "d0c8ef05166cbaf15778cb1375e0f1f2ba684f8e",
+  "files": {
+    "pccontrol/Image.h": {
+      "marker": "TLinkRootScreenGeometry",
+      "beforeHash": "ceeac040fa1d6bf7a71b95248f012273712a893827cfaa4ad1dbdc890a3f66df",
+      "currentHash": "3cf601f51e734e0e39bbdda05200ec5f08de52cdea8e50372b35b748d66d2fd3",
+      "edits": [
+        {
+          "offset": 2646,
+          "length": 151,
+          "before": ""
+        }
+      ]
+    },
+    "pccontrol/Image.xm": {
+      "marker": "TLinkScreenGeometryNative.h",
+      "beforeHash": "3f25af7de42e750b72cd6ff86880192a653a38219456509c47952664b7d42626",
+      "currentHash": "3085e232388a8d0ffa76c2067ba56be393fc35ec171e9869c26a1287135e9253",
+      "edits": [
+        {
+          "offset": 44,
+          "length": 112,
+          "before": ""
+        },
+        {
+          "offset": 1434,
+          "length": 89,
+          "before": ""
+        },
+        {
+          "offset": 19114,
+          "length": 104,
+          "before": ""
+        },
+        {
+          "offset": 19279,
+          "length": 53,
+          "before": ""
+        },
+        {
+          "offset": 20400,
+          "length": 192,
+          "before": ""
+        },
+        {
+          "offset": 90898,
+          "length": 63,
+          "before": ""
+        }
+      ]
+    },
+    "pccontrol/TLinkautoJSRuntime.mm": {
+      "marker": "TLinkJSNativeMethodScreenGeometry",
+      "beforeHash": "90eebb6e5f113762b9f8c9002d58947a19ceebad9a7f2f9bcd69da69d42d6c2d",
+      "currentHash": "9bde38543b572361de7144a5882c0475bec993cb090c6799423edb738092bbe1",
+      "edits": [
+        {
+          "offset": 74115,
+          "length": 170,
+          "before": ""
+        },
+        {
+          "offset": 84909,
+          "length": 192,
+          "before": ""
+        }
+      ]
+    },
+    "pccontrol/Task.xm": {
+      "marker": "TLinkRootScreenGeometry",
+      "beforeHash": "3ac7f7b7a9cc8e99ada6733995e08ee8928dc69406c113896d3c99c23630f45c",
+      "currentHash": "c8e1170a23e7b2c273d05531c4cd60d8d37c0a5ab4f5a90c2bd1ef618cfbcb2b",
+      "edits": [
+        {
+          "offset": 159520,
+          "length": 536,
+          "before": "            NSString *deviceInfo = getDeviceInfoFromRawData(eventData,  &err);\n"
+        }
+      ]
+    },
+    "pccontrol/jsruntime/TLinkInProcessNativeBridge.mm": {
+      "marker": "TLinkScreenGeometryNative.h",
+      "beforeHash": "7aa0d6c6fb32fbfc1bd58938c9d234830119bc8762d3f3e42e1e08961ae9601e",
+      "currentHash": "30c0b9176891c95ebdf9ab5dc50b46c60d8594974b63279ae8e130bb6469d81a",
+      "edits": [
+        {
+          "offset": 109,
+          "length": 73,
+          "before": ""
+        },
+        {
+          "offset": 16205,
+          "length": 457,
+          "before": ""
+        }
+      ]
+    },
+    "pccontrol/jsruntime/TLinkJSNativeRequest.h": {
+      "marker": "TLinkJSNativeMethodScreenGeometry",
+      "beforeHash": "5ce6b869b22815380ebf31660159f79d786a304d238726f34320a5caa00567b5",
+      "currentHash": "e7f06c448b4b967f51c76814d9e176cba4da776f6b4c5998df1619ef9e2f0aef",
+      "edits": [
+        {
+          "offset": 156,
+          "length": 96,
+          "before": ""
+        }
+      ]
+    },
+    "pccontrol/jsruntime/TLinkJSNativeRequest.mm": {
+      "marker": "TLinkJSNativeMethodScreenGeometry",
+      "beforeHash": "af53443dfc01b281cdbe0345153954ff93ea2379dce6b5391719758c22cf734c",
+      "currentHash": "13e0be5af793b113ba7508e677c6ac895ee8242f9470d996c60d95e7a5da0146",
+      "edits": [
+        {
+          "offset": 92,
+          "length": 72,
+          "before": ""
+        }
+      ]
+    },
+    "pccontrol/jsruntime/TLinkautoDeviceBridge.h": {
+      "marker": "screenGeometry:",
+      "beforeHash": "f2b66919aedfe5c4099a5ee896f64e28d62d9afa3bc9dc0ae867fcb8b9f0a916",
+      "currentHash": "ea76f16b5973861c24f8db0f986a73fae5835264c051bbaabefc248e8d76cb1f",
+      "edits": [
+        {
+          "offset": 4991,
+          "length": 104,
+          "before": ""
+        }
+      ]
+    },
+    "stream-app/streamd/POCSocketServer.mm": {
+      "marker": "TLinkScreenGeometryNative.h",
+      "beforeHash": "182ecbe5a8846e77c33212698658cf0bc95310f4643c7b3b870b060a86283739",
+      "currentHash": "87944bb01531c4299f03d0079f737cc561e51440f9f314d2c6cfa36b58f86f4f",
+      "edits": [
+        {
+          "offset": 46,
+          "length": 78,
+          "before": ""
+        },
+        {
+          "offset": 29597,
+          "length": 114,
+          "before": ""
+        },
+        {
+          "offset": 30090,
+          "length": 92,
+          "before": "    NSString *raw=(task==48||(task>=66&&task<=70)||task==91)?\n"
+        },
+        {
+          "offset": 50604,
+          "length": 100,
+          "before": ""
+        },
+        {
+          "offset": 103369,
+          "length": 402,
+          "before": ""
+        },
+        {
+          "offset": 109525,
+          "length": 168,
+          "before": ""
+        },
+        {
+          "offset": 140407,
+          "length": 180,
+          "before": "@interface TLinkFrameObject : NSObject { @public std::shared_ptr<TLinkImageCharge> payloadCharge; TLinkFrameLifecycle::Owner owner; }\n"
+        },
+        {
+          "offset": 173028,
+          "length": 64,
+          "before": ""
+        },
+        {
+          "offset": 173147,
+          "length": 113,
+          "before": ""
+        },
+        {
+          "offset": 215030,
+          "length": 54,
+          "before": ""
+        },
+        {
+          "offset": 215139,
+          "length": 53,
+          "before": ""
+        },
+        {
+          "offset": 215602,
+          "length": 158,
+          "before": ""
+        },
+        {
+          "offset": 497815,
+          "length": 333,
+          "before": "        cap = [cap stringByAppendingString:@\" frameLifecycle=monotonic_owned_budgeted_v1 frameTTL=continuous_enforced frameReleaseOwned=script_run framePayloadBudgetMiB=96 imagePayloadBudgetMiB=64 visionPayloadBudgetMiB=128 frameMaxCount=4\"];\n"
+        }
+      ]
+    },
+    "stream-app/streamd/TLinkFrameStore.inc": {
+      "marker": "TLinkGeometryTask",
+      "beforeHash": "0edb731f5e503689d39f902788b897908fdde40c255a0f955dd71bd012e94982",
+      "currentHash": "bd16ced94cb35731af7aed4ac3bcb252b775eb3916ca97df2ec70a0e11653e08",
+      "edits": [
+        {
+          "offset": 3640,
+          "length": 228,
+          "before": "            NSString *result=task==91?TLinkScriptRunTask(task,body):TLinkScriptRunTaskForSession(session,task,body);\n"
+        }
+      ]
+    }
+  }
+}

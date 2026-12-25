@@ -55,6 +55,8 @@ bool testFrameColors(const TLinkNativeFrameColorsRequest &request,TLinkNativeFra
 bool searchFrameColor(const TLinkNativeFrameSearchRequest &request,TLinkNativeFrameSearchValue &value,NSError **error);
 bool readFramePixel(const TLinkNativeFramePickRequest &pick, TLinkNativeFramePickValue &value, NSError **error);
 bool readFramePixels(const TLinkNativeFramePickManyRequest &pick, TLinkNativeFramePickManyValue &value, NSError **error);
+@class TLinkTaskExecutionContext;
+NSString *TLinkRootScreenGeometry(NSString *body,TLinkTaskExecutionContext *context,NSError **error); // G1 task 25.
 bool zx_copyFrameGrayRegionForOCR(uint32_t frameId,
                                   int rx,
                                   int ry,

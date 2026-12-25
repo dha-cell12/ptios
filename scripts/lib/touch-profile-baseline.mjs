@@ -1,3 +1,4 @@
+import {restoreScreenGeometry} from './screen-geometry-baseline.mjs';
 import assert from 'node:assert/strict';
 import {restoreVisionOCRWire} from './vision-ocr-wire-baseline.mjs';
 import {restoreNativeTouchFrames} from './native-touch-frames-baseline.mjs';
@@ -6,6 +7,7 @@ import {createHash} from 'node:crypto';
 const hash=s=>createHash('sha256').update(s).digest('hex');
 export const touchProfileSpecs=JSON.parse(readFileSync(new URL('./touch-profile-specs.json',import.meta.url),'utf8'));
 export function restoreTouchProfileFile(source,kind){
+    if(touchProfileSpecs[kind])source=restoreScreenGeometry(source,touchProfileSpecs[kind].file);
     if(kind==='task')source=restoreNativeTouchFrames(source,'task');
     if(kind==='troll')source=restoreVisionOCRWire(source);
     const spec=touchProfileSpecs[kind];if(!spec)return source;

@@ -11,9 +11,11 @@ static void captureFixtureProviderRelease(void *info,const void *,size_t){delete
 @interface Screen : NSObject
 + (CGImageRef)createScreenShotCGImageRef;
 + (CGFloat)getScale;
++ (BOOL)isKeeping;
 @end
 @implementation Screen
 + (CGFloat)getScale{return 2;}
++ (BOOL)isKeeping{return NO;}
 + (CGImageRef)createScreenShotCGImageRef{
     ++captureScreenCalls;if(failCaptureScreen)return NULL;
     auto *pixels=new std::vector<uint8_t>(256,23);++liveCaptureImages;

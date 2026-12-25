@@ -1,6 +1,7 @@
 #import "TLinkInProcessNativeBridge.h"
 #import "../Task.h"
 #include "../../shared/TLinkTouchProfileNative.h"
+#include "../../shared/TLinkScreenGeometryNative.h" // G1 bounded codec.
 #import "../Screen.h"
 #import "../TLinkTaskContext.h"
 #import <UIKit/UIKit.h>
@@ -326,6 +327,12 @@ static NSDictionary *TLinkNativeFailure(NSString *code) {
     id<TLinkInProcessFacadeInterface> runtime = (id<TLinkInProcessFacadeInterface>)self.host;
     if (!runtime && ![method isEqualToString:TLinkJSNativeMethodRawTask]) {
         return [TLinkJSNativeResponse responseWithError:@"in-process bridge host missing" code:@-1];
+    }
+    if ([method isEqualToString:TLinkJSNativeMethodScreenGeometry]) {
+        NSString *body=TLinkGeometryBody(args.count?args[0]:@{});
+        if(!body)return [TLinkJSNativeResponse responseWithValue:TLinkNativeFailure(@"geometry_invalid_request")];
+        NSDictionary *result=[self executeRawPayload:[@"25" stringByAppendingString:body] context:context];
+        return [TLinkJSNativeResponse responseWithValue:TLinkGeometryDecodeResult(result)];
     }
     if ([method isEqualToString:TLinkJSNativeMethodRawTask]) {
         NSString *payload = [args count] > 0 ? [args objectAtIndex:0] : @"";

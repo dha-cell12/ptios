@@ -1,6 +1,7 @@
 #import "TLinkJSNativeRequest.h"
 
 NSString * const TLinkJSNativeMethodRawTask = @"rawTask";
+NSString * const TLinkJSNativeMethodScreenGeometry = @"screenGeometry";
 NSString * const TLinkJSNativeMethodToast = @"toast";
 NSString * const TLinkJSNativeMethodTap = @"tap";
 NSString * const TLinkJSNativeMethodSwipe = @"swipe";
