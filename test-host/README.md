@@ -1,0 +1,84 @@
+# TLink TestHost v1
+
+App qualification riêng của ptios, bundle `com.tlinkauto.testhost`, iOS 14+, iPhone/iPad. Dùng UIKit scene/AX công khai, không daemon, mạng, URL scheme, private entitlement hoặc permission manifest mới. Không được embed vào StreamControl production.
+
+Source đã triển khai; **Apple build/package và iPhone thực chưa chạy** trên host Windows. Không xem Q0/fake runner là bằng chứng app hoạt động trên device, và không tự nâng A1 lên VERIFIED.
+
+## App và ground truth
+
+Các nút Controls/Gestures/Vision đổi trang. Reset đưa counter/text/scroll/marker về baseline, vô hiệu delayed callback cũ; reset **không giả vờ nhả finger đang giữ trên pad**. Release input trước khi chuyển trang. App hỗ trợ khai báo bốn orientation; orientation thực đọc từ UIWindowScene, không suy từ aspect ratio. Thiết bị/OS có thể hạn chế orientation; cần chạy matrix thực.
+
+AX identifier bắt đầu `tlink.testhost.`. Element `state` có accessibility value JSON `tlink_testhost_state_v1`: generation/revision, counter, text fixture, delayed state, scroll/drop/touch counters, FRAME A/B, rect UIKit point của các vùng, window scale/orientation, iOS và TestHost build SHA/dirty. Đây là state của chính app; không lấy status trả về từ automation để tạo ground truth. JSON được đọc trên main owner; không có debug endpoint production.
+
+Các identifier chính: `reset`, `controls`, `gestures`, `vision`, `increment`, `counter`, `input`, `unicode`, `copy`, `restore`, `delay`, `hideDelay`, `delayed`, `list`, `touchpad`, `drag`, `drop`, `marker`, `toggleFrame`, `color`, `template`. Màu marker là sRGB (224,32,32); template là lưới bất đối xứng cố định 8×8; OCR marker là chữ đen FRAME A/B trên nền trắng.
+
+## Build và package trên macOS/Xcode
+
+Từ repository root:
+
+```sh
+python3 scripts/build_tlink_testhost.py --sdk iphoneos
+python3 scripts/build_tlink_testhost.py --sdk iphonesimulator
+```
+
+Kết quả nằm trong `test-host/build/<sdk>/`: IPA device hoặc ZIP simulator với `Payload/TLinkTestHost.app`, cùng `TestHostBuildInfo.json`. Build dùng SDK Xcode hiện có, arm64 device, architecture của host cho simulator, minimum iOS 14. Không tải SDK/Theos hay tự install/launch app. Info manifest có source SHA, dirty, SDK/architecture và `device_verified=false`.
+
+Mặc định ký ad-hoc, không entitlement/provisioning profile. IPA này cần môi trường cài phù hợp (ví dụ test device TrollStore/jailbreak); cài developer trên iOS thường cần provisioning/signing riêng được cấp phép. `--sign-identity` chỉ chọn signing identity, không tự tạo provisioning hoặc quyền. Simulator ZIP có thể giải nén và cài bằng công cụ Xcode khi được phép; không dùng simulator để nghiệm thu private backend/TrollStore hay Q3 iPhone.
+
+Workflow `.github/workflows/test-host.yml` là **workflow_dispatch riêng**, tạo artifacts device/simulator sau Q0. Chưa dispatch trong batch này; không thay production workflow/package.
+
+## Runner cục bộ và thiết bị
+
+Không có `--host` thì chỉ tạo báo cáo SKIP, không kết nối:
+
+```sh
+python scripts/qualify_tlink_testhost.py --output test-host/build/not-run.json
+```
+
+Runner tạo thư mục output nếu chưa tồn tại. Runner dùng Python 3.10+, standard library và reuse socket setup/touch encoder/percentile từ benchmark có sẵn. Q0 không cần device:
+
+```sh
+node scripts/check-testhost-qualification.mjs
+```
+
+Chỉ sau khi người vận hành được phép dùng một **test device riêng**, cài/mở TestHost foreground, không có automation khác giữ finger/frame, có thể chạy:
+
+```sh
+python scripts/qualify_tlink_testhost.py --host DEVICE_IP --runtime trollstore \
+  --device-authorized --runtime-sha FULL_INSTALLED_RUNTIME_SHA \
+  --device-label lab-iphone --iterations 10 --duration 600 --idle-seconds 5 \
+  --output test-host/build/device-result.json
+```
+
+Rootfull/rootless/roothide dùng `--runtime` tương ứng. Rootless/roothide có thể cùng wire runtime `rootfull`; runner không suy từ đó rằng package đúng. Installed runtime SHA là operator-declared, `runtime_sha_verified=false`; TestHost SHA/dirty được đọc từ app, không dùng làm chứng cứ SHA của streamd. Không tự mở/kill app khác hoặc đổi cấu hình hệ thống. Tất cả tác động lên thiết bị đều nằm sau opt-in; batch triển khai này không chạy lệnh device.
+
+JSON phân biệt PASS/FAIL/SKIP theo case và overall PARTIAL nếu còn SKIP. Mỗi PASS phải có ground truth tương ứng, không chỉ task `ok`. Context incomplete/changed, PID thay, lỗi I/O hoặc uncertain action delivery dừng suite; không replay action. Legacy v0 wire giới hạn request 8192 byte, response 1 MiB, deadline monotonic cho mỗi request và toàn run. Cleanup có allowance riêng 2 giây mỗi thao tác, chỉ UP finger 0/1 và release handle đã nhận; không release all hoặc stop script/session của người khác. Lỗi cleanup làm report FAIL, không coi là đã nhả input.
+
+| Case | Cách kiểm |
+|---|---|
+| Counter | Native tap qua task 81; counter app tăng đúng một lần. |
+| AX/Unicode | Identifier/role/button bounds, fixed Vietnamese/emoji string và value app. |
+| Delay/reset | Poll AX ground truth xuất hiện/biến mất; reset khiến delayed work cũ không sửa revision/state. |
+| Scroll/drag/multitouch | Task 61 theo wire touch có sẵn; app nhận scroll offset, drop hoặc 2 finger thật; sau UP phải về 0. |
+| Runner cancel | Hủy có kiểm soát khi đang giữ hai finger, cleanup UP và đọc lại active touches=0. Đây không phải chứng cứ native script stop. |
+| Capture/marker | Frame 66 có kích thước theo window/scale, task 69 đọc đúng màu fixture với tolerance 6. |
+| Template | Task 48 lấy template fixture, task 68 tìm đúng vùng trong stored frame; luôn release frame/image. |
+| OCR A/B | Capture A, đổi app sang B; task 91 trên frame cũ phải đọc FRAME A, frame mới phải đọc FRAME B. Không fallback recapture. |
+
+### Clipboard opt-in và khôi phục
+
+Case clipboard/input mặc định SKIP. Thêm `--clipboard-authorized` mới chạm clipboard: Copy fixture trong TestHost giữ snapshot original trong memory, runner focus field và dùng **paste task 24/5 hiện có**, rồi kiểm text bằng ground truth. Không dùng task 24/1 ghi đè clipboard qua daemon.
+
+App chỉ nhận snapshot plain text đã biết, tối đa 8 items/64 KiB bytes; format khác/ảnh/rich clipboard bị SKIP trước khi ghi. Không log hoặc đưa original clipboard vào JSON/file. Restore chỉ thực hiện nếu changeCount còn đúng lần ghi của fixture, rồi đọc lại đối chiếu. External change được giữ nguyên và case SKIP; restore không xác minh được thì FAIL. Reset/đi vào background thật cũng thử cleanup guarded; alert/paste permission tạm resign-active không tự restore. Đây là guard best effort giữa các lời gọi public API, không phải atomic compare-and-set với app khác; không chạy trên clipboard quan trọng chưa được phép.
+
+### Smart Wait, stop và orientation
+
+`SmartWait.js` là companion ES5: import bằng UI script hiện có, để TestHost foreground và chạy từ runtime cần qualification. Nó dùng `device.waitForElement`/`waitUntilElementGone` thật và đối chiếu state của app; ghi `qualification/testhost-smart-wait.json` trong script project. Đây là bước thủ công riêng, không task ID/endpoint mới; host runner đánh dấu case này SKIP cho tới khi có evidence riêng. Không start/stop script khác để tạo chứng cứ giả.
+
+Native script-stop/late callback, OCR boxes/emoji recognition, bốn orientation đầy đủ, streamd store charges/CPU/FPS/drops là SKIP có lý do khi transport hiện tại không cung cấp evidence tương ứng. Emoji AX/clipboard round-trip khác OCR emoji glyph recognition; task 91 không hứa boxes. Có thể xoay thiết bị test thủ công và chạy report riêng cho từng orientation; không đổi rotation lock/setting để lách unsupported.
+
+## Soak và giới hạn evidence
+
+`--iterations` 1..1000, `--duration` 5..3600 giây, `--idle-seconds` 0..300. Workload là cùng các case ở bảng, reset trước mỗi nhóm, tuần tự và không retry action. Báo cáo p50/p95/p99 RTT theo task (capture 66, OCR 91, AX 78/81...), latency host từ cleanup UP tới app thấy zero touches, idle before/after và max-observed resident/physical-footprint bytes của **TestHost tự đọc bằng mach_task_info**. Sampled maximum không phải OS high-water peak; không gán memory/CPU của TestHost cho streamd, không áp ngưỡng icli hoặc tự claim gain/performance PASS. Timeout/interruption là failure/cancelled, không tự promotion từ một report.
+
+Q0 dùng state core hiện tại, app observations có kiểm soát, loopback TCP thật và Smart Wait prelude thật. Packaging unit test dùng compiler/sign stub để kiểm assembly; không tạo app Apple thật. UIKit rendering/input/AX/capture/engine và artifact build chỉ có chứng cứ khi chạy đúng candidate trên Apple/device. Q3 của các runtime vẫn outstanding.

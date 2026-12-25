@@ -1,0 +1,44 @@
+name: TLink TestHost qualification artifacts
+
+# Kept separate from production packaging. No device install/launch/test occurs.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  portable:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Test qualification state, runner and Smart Wait fixtures
+        run: node scripts/check-testhost-qualification.mjs
+
+  package:
+    needs: portable
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compile and package standalone TestHost for device and simulator
+        run: |
+          python3 scripts/build_tlink_testhost.py --sdk iphoneos --output test-host/build/iphoneos
+          python3 scripts/build_tlink_testhost.py --sdk iphonesimulator --output test-host/build/iphonesimulator
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TLinkTestHost-${{ github.sha }}
+          if-no-files-found: error
+          path: |
+            test-host/build/iphoneos/TLinkTestHost.ipa
+            test-host/build/iphoneos/TestHostBuildInfo.json
+            test-host/build/iphonesimulator/TLinkTestHost-simulator.zip
+            test-host/build/iphonesimulator/TestHostBuildInfo.json
