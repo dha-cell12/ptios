@@ -189,6 +189,7 @@ jobs:
           test -f stream-app/Makefile
           test -f stream-app/app/Makefile
           test -f stream-app/streamd/Makefile
+          test -f stream-app/streamd/TLinkFrameOCR.inc
           test -f stream-app/widget/Makefile
           test -f stream-app/widget/Info.plist
           test -f stream-app/widget/entitlements.plist
@@ -779,6 +780,8 @@ jobs:
           grep -q 'Enable Shell Task' stream-app/app/SettingsViewController.mm
           grep -q '90shell' stream-app/app/SettingsViewController.mm
           grep -q 'TLinkHandleTesseractOCRCompat' stream-app/streamd/POCSocketServer.mm
+          grep -Fq '#include "TLinkFrameOCR.inc"' stream-app/streamd/POCSocketServer.mm
+          grep -Fq 'static NSData *TLinkHandleTesseractOCRCompat(' stream-app/streamd/TLinkFrameOCR.inc
           grep -q 'tesseractOCRCompat' stream-app/streamd/POCSocketServer.mm
           grep -q 'true_tesseract_static_libs_memory_fallback_requires_traineddata' stream-app/streamd/POCSocketServer.mm
           grep -q 'tesseract/baseapi.h' stream-app/streamd/POCSocketServer.mm
@@ -816,7 +819,7 @@ jobs:
           grep -q 'ocr_worker_failed exit=%d' stream-app/streamd/POCSocketServer.mm
           grep -q 'TLinkAppendVisionOCRTextForRegion' stream-app/streamd/POCSocketServer.mm
           grep -q 'TLinkRunVisionOCRWorker' stream-app/streamd/POCSocketServer.mm
-          grep -q 'TLinkRunTesseractOCRWorker' stream-app/streamd/POCSocketServer.mm
+          grep -Fq 'int TLinkRunTesseractOCRWorker(void)' stream-app/streamd/TLinkFrameOCR.inc
           grep -q 'TLinkCurrentStreamdExecutablePath' stream-app/streamd/POCSocketServer.mm
           grep -q 'proc_pidpath(getpid' stream-app/streamd/POCSocketServer.mm
           grep -q 'vision-ocr-worker' stream-app/streamd/main.mm
@@ -829,7 +832,7 @@ jobs:
           grep -q 'multiscale_vimage_rgba_v2' stream-app/streamd/POCSocketServer.mm
           grep -q 'ocr_worker_crashed' stream-app/streamd/POCSocketServer.mm
           grep -q 'tesseract_vision_fallback_exception' stream-app/streamd/POCSocketServer.mm
-          grep -q 'tesseract_region_too_large' stream-app/streamd/POCSocketServer.mm
+          grep -q 'ocr_scaled_image_too_large' stream-app/streamd/TLinkFrameOCR.inc
           grep -q 'ocr_region_too_large' stream-app/streamd/POCSocketServer.mm
           grep -q 'TLinkHandleConnectivityTask' stream-app/streamd/POCSocketServer.mm
           grep -q 'TLinkHandleBluetoothConnectivity' stream-app/streamd/POCSocketServer.mm

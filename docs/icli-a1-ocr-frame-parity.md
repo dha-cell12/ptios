@@ -2,6 +2,14 @@
 
 Ngày 25/12/2026. **IMPLEMENTED_UNREVIEWED**, gồm A1a và A1b. Chưa commit/push; không chạy hoặc rerun CI. Q1/Q2 của candidate này chưa chạy, Q3 iPhone thực outstanding. Không tự đánh dấu VERIFIED hoặc chuyển batch tiếp theo.
 
+## Cập nhật sau lỗi static check của workflow
+
+Base của lần sửa này: local HEAD `d431fdd63d37e21348000dac68c3f281f70b4f2d`, working tree sạch lúc nhận log. Log người dùng đính kèm dừng tại `grep -q 'TLinkRunTesseractOCRWorker' stream-app/streamd/POCSocketServer.mm`: A1 đã chuyển definition sang `TLinkFrameOCR.inc`. Audit toàn bộ static source checks của validate job còn tìm thấy check cũ `tesseract_region_too_large`, marker thuộc đường recapture đã bỏ.
+
+Chỉ cập nhật `.github/workflows/stream-app.yml` và tài liệu: kiểm worker definition trong `.inc`, thay marker bằng `ocr_scaled_image_too_large` của adapter A1; thêm test file tồn tại, include từ server và handler definition. Giữ check dispatch task 91 ở server, runner A1/Apple và các gate còn lại. Không thêm marker giả vào production hoặc bỏ qua check lỗi.
+
+Tái hiện bằng shell/GNU grep cục bộ: **685 checks = 521 grep + 164 test -f, đúng 2 failures** trước sửa. Sau sửa: **688 checks = 523 grep + 165 test -f, 0 failures**. Lệnh: gọi `usr/bin/sh.exe` của Git runtime với `$env:TEMP/ptios-a1-workflow-static.sh`, script trích nguyên các lệnh grep/test -f trong validate job, giữ quoting của shell và kiểm exit status từng lệnh; check version có nhánh báo lỗi vẫn phải grep thành công. Không chạy node runners/macOS build trong lệnh static này. `git diff --check` PASS; diff `stream-app/`, `shared/`, `test/`, `scripts/` so với HEAD rỗng. Chưa chạy lại CI, không commit/push; Q1/Q2 của bản sửa vẫn chưa được xác nhận và Q3 outstanding. Các kết quả trước đó bên dưới là lịch sử.
+
 ## Cập nhật sau lỗi Apple fixture tại reserve quota
 
 Base của bản sửa cục bộ: `e38c7dec` (HEAD đã chứa implementation A1). Log người dùng cung cấp xác nhận frame/A0 Foundation PASS, A1 portable PASS và Apple fixture A1 đã compile/chạy đến `ocrFrameCases`, rồi abort tại assertion `full` ở dòng 71 của fixture cũ. Excerpt không kèm run ID/SHA nên không gán thêm bằng chứng CI ngoài log này. Q1 của lần chạy đó **FAIL/PARTIAL**, chưa đủ exit gate; các mục NOT RUN bên dưới là lịch sử handoff ban đầu.
