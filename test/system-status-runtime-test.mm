@@ -93,6 +93,23 @@ int main(){@autoreleasepool{
     for(NSString *wire in @[@"0;;bad",@"-1;;eA==",@"0;;e30=",@"0;;eA==;;extra"])
         assert(![TLinkSystemStatusDecode(@{@"ok":@YES,@"raw":wire})[@"ok"] boolValue]);
     assert([TLinkSystemStatusDecode(@{@"ok":@NO,@"raw":@"-1;;frame_cancelled\r\n"})[@"error"] isEqual:@"frame_cancelled"]);
+    NSDictionary *legacyFailure=@{@"ok":@NO,@"code":@-1,@"raw":@"-1;;frame_cancelled",@"payload":@";frame_cancelled",@"error":@";frame_cancelled"};
+    NSDictionary *normalized=TLinkSystemStatusDecode(legacyFailure);
+    assert([normalized[@"error"] isEqual:@"frame_cancelled"]&&[legacyFailure[@"error"] isEqual:@";frame_cancelled"]);
+    assert([normalized[@"raw"] isEqual:legacyFailure[@"raw"]]&&[normalized[@"payload"] isEqual:legacyFailure[@"payload"]]&&[normalized[@"code"] isEqual:@-1]);
+    assert([TLinkSystemStatusDecode(@{@"ok":@NO,@"raw":@"-1;;frame_cancelled\r\n",@"error":@";frame_cancelled"})[@"error"] isEqual:@"frame_cancelled"]);
+    for(NSString *code in @[@"frame_processing_failed",@"status_cancelled",@"status_response_too_large"]){
+        NSString *wire=[@"-1;;" stringByAppendingString:code];
+        NSDictionary *failure=@{@"ok":@NO,@"raw":wire,@"error":[@";" stringByAppendingString:code]};
+        assert([TLinkSystemStatusDecode(failure)[@"error"] isEqual:code]);
+    }
+    NSDictionary *explicitError=@{@"ok":@NO,@"raw":@"-1;;frame_cancelled",@"error":@"native_cancelled"};
+    assert(TLinkSystemStatusDecode(explicitError)==explicitError);
+    NSDictionary *differentError=@{@"ok":@NO,@"raw":@"-1;;frame_cancelled",@"error":@";different_error"};
+    assert(TLinkSystemStatusDecode(differentError)==differentError);
+    NSDictionary *missingWire=@{@"ok":@NO,@"error":@";frame_cancelled"};
+    assert(TLinkSystemStatusDecode(missingWire)==missingWire);
+    assert([TLinkSystemStatusDecode(@{@"ok":@NO,@"raw":@"-1;;",@"error":@";"})[@"error"] isEqual:@"status_failed"]);
     assert(!batteryWrites&&!pending()&&!TLinkCurrentNativeBudget());
     puts("S1 Foundation passed: current provider, Root exact task25 branch, real bounded serializer/parent sink, byte strings, unknown peers/runtime, disabled battery without writes, disk/uptime faults, stop/deadline/output/admission/exception unwind. UIDevice doubled; UIKit/device qualification pending.");
 }}

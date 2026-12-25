@@ -68,4 +68,39 @@ Host Windows x64/PowerShell, MSVC 19.29, Node 20.20.2. Dùng vcvars64.bat, CXX=c
 - **Q2 build/package NOT RUN:** Rootfull/rootless/roothide/TrollStore observe/enforced chưa có bằng chứng cho S1 working tree. Không rerun CI, không gán build PASS trước đó cho candidate này.
 - **Q3 OUTSTANDING:** companion opt-in chỉ lưu PARTIAL/device_verified=false/qualification_complete=false. Không chạy device, không đo RSS/latency/soak hay chứng minh OS battery/volume behavior thực. Cần đối chiếu nguồn độc lập trên runtime/OS/SHA cụ thể và xác minh không thay monitoring/settings. Peers missing/stale/version probing còn unsupported như trên.
 
+### Sửa lỗi machine code từ TrollStore TaskResult — 2026-12-25
+
+Log Apple người dùng cung cấp đã qua A0/G1/D1 adapter nhưng dừng ở assertion
+`frame_cancelled` trong `trollSystemStatusCases`. Source tại HEAD
+`f60ed87eff32a1c0f850273c7d88d7e36ffa1846` cho thấy shared TaskResult cũ lấy
+substring index 3 cho cả prefix `0;;` và `-1;;`: wire `-1;;frame_cancelled`
+trở thành `error: ";frame_cancelled"`. S1 decoder trước đó ưu tiên error có
+sẵn, nên không dùng fallback tách wire để trả machine code đúng.
+
+Candidate sửa riêng `TLinkSystemStatusDecode`: với bounded raw failure có
+prefix `-1;;`, chỉ chuẩn hóa khi error khớp chính xác substring index 3 của
+wire đã trim newline. Bỏ delimiter dư ở typed `systemStatus().error`; giữ
+nguyên raw/payload/code, không mutate input, không đổi shared TaskResult,
+frame ownership/cancellation, legacy JS/raw APIs hoặc frozen hash/oracle.
+Explicit error khác wire và error thiếu raw vẫn giữ nguyên. Mã rỗng sau
+chuẩn hóa trả `status_failed`.
+
+Fixture standalone bổ sung regression cho lỗi thực, newline, response-failure
+codes, preservation và explicit/mismatched/missing-wire errors. Fixture
+TrollStore vẫn giữ assertion `frame_cancelled`, đồng thời kiểm raw TaskResult
+thực còn `;frame_cancelled` và không bị decoder mutate. Các regression này
+được nối vào Apple runtime fixture hiện có, **chưa chạy trên host Windows**.
+
+Local Windows/MSVC thường PASS qua
+`& "$env:TEMP/ptios-status-build-fix.cmd"`:
+
+- `node --check scripts/check-system-status-safety.mjs`
+- `node scripts/check-system-status-safety.mjs` — Q0 core, companion và guards.
+- `node scripts/check-trollstore-frame-safety.mjs` — frame/A0 portable và guards.
+
+`& "$env:TEMP/ptios-status-fix-preprocess.cmd"` kiểm macro/assert ba file
+native/fixture thay đổi PASS; đây không phải Objective-C++ compilation.
+`git diff --check` PASS. Apple runtime/build vẫn cần xác nhận trên candidate;
+không rerun CI, commit/push hoặc thao tác thiết bị trong lần sửa này.
+
 Đề nghị reviewer kiểm toàn bộ tracked/untracked diff, native provider privacy/byte units, bounded output và session/final stop; chạy Apple fixtures/build đúng candidate. Không tự đánh dấu VERIFIED hoặc chuyển L1.

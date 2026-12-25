@@ -129,7 +129,21 @@ static inline NSString *TLinkSystemStatusBody(TLinkSystemStatus::Runtime runtime
 }
 static inline NSDictionary *TLinkSystemStatusDecode(NSDictionary *result){
     if(![result[@"ok"] boolValue]){
-        id error=result[@"error"];if([error isKindOfClass:[NSString class]]&&[error length]<=128)return result;
+        id error=result[@"error"];
+        if([error isKindOfClass:[NSString class]]&&[error length]<=128){
+            // Legacy TrollStore TaskResult slices both 0;; and -1;; at index 3.
+            // Normalize only that exact wire-derived failure in this new API;
+            // keep the shared parser and unrelated explicit error codes intact.
+            NSString *raw=result[@"raw"];
+            if([raw isKindOfClass:[NSString class]]&&raw.length<=1024){
+                NSString *wire=[raw stringByTrimmingCharactersInSet:[NSCharacterSet newlineCharacterSet]];
+                if([wire hasPrefix:@"-1;;"]&&[error isEqual:[wire substringFromIndex:3]]){
+                    NSString *code=[wire substringFromIndex:4];
+                    NSMutableDictionary *decoded=[result mutableCopy];decoded[@"error"]=code.length?code:@"status_failed";return decoded;
+                }
+            }
+            return result;
+        }
         NSString *raw=result[@"raw"];NSArray *parts=([raw isKindOfClass:[NSString class]]&&raw.length<=1024)?[raw componentsSeparatedByString:@";;"]:@[];
         NSString *code=parts.count>1?[parts[1] stringByTrimmingCharactersInSet:[NSCharacterSet newlineCharacterSet]]:@"status_failed";
         return @{@"ok":@NO,@"error":code.length<=128?code:@"status_failed"};
