@@ -1,3 +1,4 @@
+import {restoreDeviceSettings} from './device-settings-baseline.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
@@ -6,6 +7,7 @@ const hash=source=>createHash('sha256').update(source).digest('hex');
 // Exact S1 reverse layer for frozen historical source guards only.
 // Current native fixtures compile the current status branches and owner scope.
 export function restoreSystemStatus(source,path){
+    source=restoreDeviceSettings(source,path);
     const spec=systemStatusSpecs.files[path];if(!spec)return source;
     source=source.replaceAll('\r\n','\n');if(!source.includes(spec.marker))return source;
     const label=path.includes('POCSocketServer')?'TrollStore frame lifecycle':path==='pccontrol/Task.xm'?'shared zoom':'touch profile';

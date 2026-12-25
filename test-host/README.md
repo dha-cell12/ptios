@@ -93,6 +93,15 @@ Xem [contract/handoff G1](../docs/icli-g1-screen-geometry-v2.md). Người dùng
 
 ## D1 — Screen Describe companion
 
+`DeviceSettings.js` là companion S2a opt-in cho Root in-process/TrollStore.
+Chỉ gọi `device.settings()` và ghi `qualification/testhost-device-settings.json`;
+không đổi brightness/volume/rotation lock/Low Power, bật audio session hoặc
+thay timezone. Brightness và Low Power là getter observation với provenance;
+volume tuyệt đối/rotation lock/auto-brightness/timezone hiện unsupported.
+Report giữ PARTIAL/device_verified=false/qualification_complete=false.
+Cần người kiểm thử đối chiếu giá trị với nguồn độc lập trên runtime/OS/SHA
+được phép; script không tự thao tác thiết lập hay xác nhận Q3.
+
 `DescribeScreen.js` là script opt-in riêng cho Root in-process/TrollStore. Yêu cầu TestHost đang foreground, không có touch đang giữ. Script reset/chuyển Vision, gọi native `device.describeScreen` với OCR/retained frame, kiểm per-component status và binding ID, đổi marker A→B rồi OCR lại **cùng** frame trước TTL. Luôn release đúng handle của nó; không release-all, không thay settings, không cài/chạy thiết bị tự động. Kết quả ghi `qualification/testhost-screen-describe.json` trong project. Helper chưa expose API.
 
 `SystemStatus.js` là companion S1 opt-in cho Root in-process/TrollStore, gọi `device.systemStatus()` và ghi `qualification/testhost-system-status.json`. Chỉ đọc system metrics; không bật battery monitoring, gọi shell, restart service hoặc đổi settings. Byte counts dùng chuỗi thập phân uint64; RAM khả dụng unsupported, peer services/version unknown khi chưa có nguồn quan sát. Script kiểm schema/unit/unknown/privacy, giữ `PARTIAL`, `device_verified=false`, `qualification_complete=false`. Cần người kiểm thử đối chiếu OS/model/RAM/disk/uptime/pin với nguồn độc lập, ghi SHA/runtime/OS và xác nhận không có side effects. Chưa tự chạy trên thiết bị; xem [handoff S1](../docs/icli-s1-system-status.md).

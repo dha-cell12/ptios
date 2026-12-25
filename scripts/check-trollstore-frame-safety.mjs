@@ -75,6 +75,7 @@ try{
  await writeFile(join(temp,'FrameDispatchUnderTest.inc'),section('    if (taskType == 66) {','    if (taskType == 71) {'));
  await writeFile(join(temp,'FrameStoreUnderTest.inc'),adapter.replace('TLinkHelperIO::nowMs()','fixtureNowMs()'));
  await writeFile(join(temp,'FrameStatusUnderTest.inc'),section('    if([body isEqualToString:@"status_v1"])','    if([body hasPrefix:@"geometry_v2;;"])'));
+ await writeFile(join(temp,'FrameSettingsUnderTest.inc'),section('    if([body isEqualToString:@"settings_read_v1"])','    if([body isEqualToString:@"status_v1"])'));
  await writeFile(join(temp,'FramePreparationUnderTest.inc'),section('// BEGIN TrollStore owned image preparation.','// END TrollStore owned image preparation.'));
  await writeFile(join(temp,'FrameImageSizeUnderTest.inc'),section('static CGSize TLinkImagePixelSize(','static CGRect TLinkClampRectToImage('));
  await writeFile(join(temp,'FrameImageCropUnderTest.inc'),section('static UIImage *TLinkCropImage(','static NSData *TLinkRGBADataFromCGImage('));

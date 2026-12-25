@@ -1720,6 +1720,11 @@ static NSDictionary *TLinkautoJSOCRResultByAddingDecodedError(NSDictionary *resu
     return [self.runtime executeNativeRequest:TLinkJSNativeMethodSystemStatus arguments:@[]];
 }
 
+- (NSDictionary *)settings
+{
+    return [self.runtime executeNativeRequest:TLinkJSNativeMethodSettings arguments:@[]];
+}
+
 - (NSDictionary *)info
 {
     return [self.runtime executeNativeRequest:TLinkJSNativeMethodInfo arguments:@[]];
@@ -1954,6 +1959,9 @@ static NSDictionary *TLinkautoJSOCRResultByAddingDecodedError(NSDictionary *resu
         @"maxFileTransferBytes": @(kTLinkautoJSMaxStorageFileBytes),
         @"systemStatusAPI": @([effectiveLocation isEqualToString:@"in-process"]),
         @"systemStatusSchema": @"system_status_v1",
+        @"settingsAPI": @([effectiveLocation isEqualToString:@"in-process"]),
+        @"settingsSchema": @"device_settings_v1",
+        @"settingsWriteSupported": @NO,
         @"describeScreenSchema": @"screen_describe_v1",
         @"describeScreenAPI": @([effectiveLocation isEqualToString:@"in-process"]),
         @"screenGeometryAPI": @([effectiveLocation isEqualToString:@"in-process"]),

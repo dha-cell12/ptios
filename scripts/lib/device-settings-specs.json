@@ -1,0 +1,151 @@
+{
+  "base": "deafc7f9ea57c4493cfae86f0a573f01edab748b",
+  "files": {
+    "pccontrol/TLinkautoJSRuntime.mm": {
+      "marker": "TLinkJSNativeMethodSettings",
+      "beforeHash": "48476991891b0f5cd281b07db5ea763678ab2906552b3252ca297382ee142478",
+      "currentHash": "4a7216b982ea2cbef652497d3e809f75292fdfc8b3bdb2933df229d580b8ff4c",
+      "edits": [
+        {
+          "offset": 74585,
+          "length": 122,
+          "before": ""
+        },
+        {
+          "offset": 85465,
+          "length": 168,
+          "before": ""
+        }
+      ]
+    },
+    "pccontrol/Task.xm": {
+      "marker": "TLinkDeviceSettingsNative.h",
+      "beforeHash": "66bf96e42e653ab9ebdc96492ae879542ac20bb591d2ee8cbfd42176123a5a04",
+      "currentHash": "0d8d3b30fbc0cb31387cc03c9111d50969e9c2a45bd6e9e499aceae01a904100",
+      "edits": [
+        {
+          "offset": 80,
+          "length": 84,
+          "before": ""
+        },
+        {
+          "offset": 159684,
+          "length": 496,
+          "before": ""
+        }
+      ]
+    },
+    "pccontrol/jsruntime/TLinkInProcessNativeBridge.mm": {
+      "marker": "TLinkJSNativeMethodSettings",
+      "beforeHash": "33479da62307091838aeff38e221e58ccb23be8723b38b306d1c9a4c13c34b7c",
+      "currentHash": "dceecbcd2325677ba3058fd05eaef61e6bcc9923b3d266288446c651974851ea",
+      "edits": [
+        {
+          "offset": 172,
+          "length": 66,
+          "before": ""
+        },
+        {
+          "offset": 16756,
+          "length": 212,
+          "before": ""
+        }
+      ]
+    },
+    "pccontrol/jsruntime/TLinkJSNativeRequest.h": {
+      "marker": "TLinkJSNativeMethodSettings",
+      "beforeHash": "f693a4aeb66f36b1fe6cda699ea917b88a08ae91c88ab4ceb6dee556fb8cebbf",
+      "currentHash": "d7f3183efef26874fa501becca18f323a766ca3e6a86438f90af6e9d5fe2437e",
+      "edits": [
+        {
+          "offset": 200,
+          "length": 94,
+          "before": ""
+        }
+      ]
+    },
+    "pccontrol/jsruntime/TLinkJSNativeRequest.mm": {
+      "marker": "TLinkJSNativeMethodSettings",
+      "beforeHash": "b2996dba3580cfe79efc9cea5bac21d18afe2d8a802fd1e96985418cb0abb700",
+      "currentHash": "853f481a6bb57ced71af5d8988bef231398afe69681c9c3906b9124057237e13",
+      "edits": [
+        {
+          "offset": 102,
+          "length": 60,
+          "before": ""
+        }
+      ]
+    },
+    "pccontrol/jsruntime/TLinkautoDeviceBridge.h": {
+      "marker": "S2a read-only device_settings_v1.",
+      "beforeHash": "36ed3e2d34ccbdc02191effa9601eb03e89986ea5f390541e83c7a81c1f3b5ef",
+      "currentHash": "c0fb4c7d01382c9197ebee9638d18b9721f891d276840d647e6271cdf7f189cf",
+      "edits": [
+        {
+          "offset": 5005,
+          "length": 65,
+          "before": ""
+        }
+      ]
+    },
+    "stream-app/streamd/POCSocketServer.mm": {
+      "marker": "TLinkDeviceSettingsNative.h",
+      "beforeHash": "8e14048cc8e74a3ec83d8133de9c513573b799b9fdbe9ecfdab536f5ed8b27ad",
+      "currentHash": "dd853a8e63fe93bf970443e859db9ba967e400d5b174af6c9850be21b4910d4a",
+      "edits": [
+        {
+          "offset": 74,
+          "length": 79,
+          "before": ""
+        },
+        {
+          "offset": 29950,
+          "length": 130,
+          "before": ""
+        },
+        {
+          "offset": 30573,
+          "length": 162,
+          "before": "    NSString *raw=(task==48||(task>=66&&task<=70)||task==91||TLinkGeometryTask(task,body)||TLinkSystemStatusTask(task,body))?\n"
+        },
+        {
+          "offset": 51467,
+          "length": 106,
+          "before": ""
+        },
+        {
+          "offset": 105039,
+          "length": 145,
+          "before": ""
+        },
+        {
+          "offset": 111040,
+          "length": 144,
+          "before": ""
+        },
+        {
+          "offset": 174982,
+          "length": 313,
+          "before": ""
+        },
+        {
+          "offset": 500545,
+          "length": 151,
+          "before": ""
+        }
+      ]
+    },
+    "stream-app/streamd/TLinkFrameStore.inc": {
+      "marker": "TLinkDeviceSettingsTask",
+      "beforeHash": "ba4f3572331b0bd5fe0e69e50daa428e12f7fc40d56bd70eaf36f4e7e35bc10e",
+      "currentHash": "e725eefd576bc3e7916f4b0d89eb0c5841fa65ffa82f2b7c80b1f3a6d64beab2",
+      "edits": [
+        {
+          "offset": 3760,
+          "length": 93,
+          "before": ""
+        }
+      ]
+    }
+  }
+}

@@ -1,4 +1,5 @@
 #include "../../shared/TLinkSystemStatusNative.h" // S1 read-only status.
+#include "../../shared/TLinkDeviceSettingsNative.h" // S2a read-only settings.
 #include "../../shared/TLinkFrameLifecycle.h"
 #include "../../shared/TLinkScreenDescribeNative.h" // D1 native orchestration.
 #include "../../shared/TLinkScreenGeometryNative.h" // G1 geometry snapshots.
@@ -741,6 +742,7 @@ static NSString *TLinkScriptRunOwnedFrameTask(TLinkScriptSession *session,int ta
 static NSUInteger TLinkReleaseScriptFrameOwner(TLinkScriptSession *session,BOOL closeRun,BOOL allRuns);
 static BOOL TLinkOpenScriptFrameRun(TLinkScriptSession *session,NSInteger run);
 static BOOL TLinkSystemStatusTask(int task,NSString *body){return task==25&&[body isEqualToString:@"status_v1"];} // S1
+static BOOL TLinkDeviceSettingsTask(int task,NSString *body){return task==25&&[body isEqualToString:@"settings_read_v1"];} // S2a
 static BOOL TLinkGeometryTask(int task,NSString *body){return task==25&&[body hasPrefix:@"geometry_v2;;"];} // G1
 static BOOL TLinkFrameCleanupTask(int task,NSString *body){
     return task==67||(task==48&&[[[body componentsSeparatedByString:@";;"] firstObject] intValue]==3);
@@ -749,7 +751,7 @@ static BOOL TLinkFrameCleanupTask(int task,NSString *body){
 static NSDictionary *TLinkScriptTaskResult(TLinkScriptSession *session, int task, NSString *body)
 {
     if (!TLinkFrameCleanupTask(task,body)&&TLinkScriptStopRequested(session)) return TLinkScriptStoppedResult();
-    NSString *raw=(task==48||(task>=66&&task<=70)||task==91||TLinkGeometryTask(task,body)||TLinkSystemStatusTask(task,body))?
+    NSString *raw=(task==48||(task>=66&&task<=70)||task==91||TLinkGeometryTask(task,body)||TLinkSystemStatusTask(task,body)||TLinkDeviceSettingsTask(task,body))?
         TLinkScriptRunOwnedFrameTask(session,task,body?:@""):TLinkScriptRunTaskForSession(session,task,body?:@"");
     NSDictionary *result = TLinkTaskResultFromResponseString(raw);
     if (![result[@"ok"] boolValue]) {
@@ -1237,6 +1239,7 @@ static NSString *TLinkScriptRunTaskForSession(TLinkScriptSession *session, int t
     if(taskType==91)return TLinkScriptRunOwnedFrameTask(session,taskType,body);
     if(TLinkGeometryTask(taskType,body))return TLinkScriptRunOwnedFrameTask(session,taskType,body);
     if(TLinkSystemStatusTask(taskType,body))return TLinkScriptRunOwnedFrameTask(session,taskType,body);
+    if(TLinkDeviceSettingsTask(taskType,body))return TLinkScriptRunOwnedFrameTask(session,taskType,body);
     // Keep per-touch and other non-helper tasks on their existing fast path.
     switch (taskType) {
         case 11: case 24: case 31: case 54: case 59: case 72: case 74: break;
@@ -2053,6 +2056,9 @@ static void TLinkConfigureScriptContext(JSContext *context, TLinkScriptSession *
     device[@"systemStatus"] = ^NSDictionary *{
         return TLinkSystemStatusDecode(TLinkScriptTaskResult(weakSession,25,@"status_v1"));
     };
+    device[@"settings"] = ^NSDictionary *{
+        return TLinkSettingsDecode(TLinkScriptTaskResult(weakSession,25,@"settings_read_v1"));
+    };
     device[@"info"] = ^NSDictionary *{
         NSDictionary *result = TLinkScriptTaskResult(weakSession, 25, @"30");
         NSArray<NSString *> *parts = TLinkScriptResultParts(result);
@@ -2141,6 +2147,9 @@ static void TLinkConfigureScriptContext(JSContext *context, TLinkScriptSession *
                 @"smartWaitAPI": @YES,
                 @"systemStatusAPI": @YES,
                 @"systemStatusSchema": @"system_status_v1",
+                @"settingsAPI": @YES,
+                @"settingsSchema": @"device_settings_v1",
+                @"settingsWriteSupported": @NO,
                 @"describeScreenAPI": @YES,
                 @"describeScreenSchema": @"screen_describe_v1",
                 @"screenGeometryAPI": @YES,
@@ -3514,6 +3523,10 @@ static NSString *TLinkModelName(void)
 
 static NSData *TLinkHandleDeviceInfo(NSString *body)
 {
+    if([body isEqualToString:@"settings_read_v1"])return TLinkFrameGuarded([&]{
+        NSString *error=nil,*encoded=TLinkSettingsBody(TLinkSystemStatus::Runtime::TrollStore,&error,[]{return bool(TLinkFrameStopped());});
+        return encoded?TLinkSuccess(encoded):TLinkError(error?:@"settings_failed");
+    });
     if([body isEqualToString:@"status_v1"])return TLinkFrameGuarded([&]{
         NSString *error=nil,*encoded=TLinkSystemStatusBody(TLinkSystemStatus::Runtime::TrollStore,&error,[]{return bool(TLinkFrameStopped());});
         return encoded?TLinkSuccess(encoded):TLinkError(error?:@"status_failed");
@@ -10650,6 +10663,7 @@ static NSData *TLinkHandleTaskLine(const char *line)
         cap = [cap stringByReplacingOccurrencesOfString:@"clearDataPrivhelper,gracefulShutdown"
                                              withString:@"clearDataPrivhelper,respringPrivhelper,licenseSignedLease,licenseDeviceBound,gracefulShutdown"];
         cap = [cap stringByAppendingString:@" respring=privhelper_validated_springboard_signal"];
+        cap = [cap stringByAppendingString:@" settings=device_settings_v1 settingsTask=25 settingsCommand=settings_read_v1 settingsWriteSupported=0"];
         cap = [cap stringByAppendingString:@" systemStatus=system_status_v1 systemStatusTask=25 systemStatusCommand=status_v1 describeScreen=screen_describe_v1 describeScreenImage=frame_handle screenGeometry=screen_geometry_v2 screenGeometryTask=25 screenGeometryCommand=geometry_v2 frameLifecycle=monotonic_owned_budgeted_v1 frameTTL=continuous_enforced frameReleaseOwned=script_run framePayloadBudgetMiB=96 imagePayloadBudgetMiB=64 visionPayloadBudgetMiB=128 frameMaxCount=4"];
         cap = [cap stringByAppendingString:@" multiTouchRaw=legacy_task10_parent_frames"];
         cap = [cap stringByAppendingString:@" zoomState=experimental zoomTask=64 zoomWire=task64_additive_zoom_v1"];

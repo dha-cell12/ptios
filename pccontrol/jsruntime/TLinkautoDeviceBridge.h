@@ -130,6 +130,7 @@ JSExportAs(runShell,
 - (NSDictionary *)runShell:(NSString *)command timeoutSeconds:(double)timeoutSeconds
 );
 - (NSDictionary *)systemStatus; // S1
+- (NSDictionary *)settings; // S2a read-only device_settings_v1.
 - (NSDictionary *)info;
 - (NSDictionary *)describeScreen:(NSDictionary *)options; // D1
 - (NSDictionary *)screenGeometry:(NSDictionary *)options; // G1 additive, no legacy coordinate changes.
