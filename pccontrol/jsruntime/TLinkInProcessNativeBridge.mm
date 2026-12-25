@@ -1,5 +1,6 @@
 #import "TLinkInProcessNativeBridge.h"
 #include "../../shared/TLinkAppQueriesBindings.h" // A2b2 local typed entry.
+#include "../../shared/TLinkClipboardMetadataBindings.h" // C1b local metadata entry.
 #include "../../shared/TLinkRootfullLicensePolicy.h"
 #import "../Task.h"
 #include "../../shared/TLinkTouchProfileNative.h"
@@ -262,6 +263,7 @@ static NSDictionary *TLinkNativeFailure(NSString *code) {
 @end
 
 #include "TLinkAppQueriesRoot.inc" // A2b2 current typed actor/license adapter.
+#include "TLinkClipboardMetadataRoot.inc" // C1b current actor/license adapter.
 @implementation TLinkInProcessNativeBridge
 
 // BEGIN bounded native dispatch (also exercised by the macOS integration harness).
@@ -319,6 +321,11 @@ static NSDictionary *TLinkNativeFailure(NSString *code) {
                                     error:(NSError **)error {
     NSString *method = request.method;
     NSArray *args = request.arguments;
+    if([method isEqual:TLinkJSNativeMethodClipboardInfo]){ // C1b before compatibility context creation.
+        if(args.count!=1||![args[0] isKindOfClass:NSString.class])
+            return [TLinkJSNativeResponse responseWithValue:TLinkClipboardInfoFailure(@"clipboard_info_invalid_request")];
+        return [TLinkJSNativeResponse responseWithValue:TLinkRootClipboardInfo((id<TLinkAppQueryActor>)self.host,args[0],context)];
+    }
     if([method isEqual:TLinkJSNativeMethodAppQuery]){ // A2b2 before compatibility context creation.
         if(args.count!=2||![args[0] isKindOfClass:NSDictionary.class]||![args[1] isKindOfClass:NSString.class])
             return [TLinkJSNativeResponse responseWithValue:TLinkAppQueryFailure(@"app_query_invalid_request")];

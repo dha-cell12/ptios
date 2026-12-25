@@ -1,6 +1,7 @@
 #include "../../shared/TLinkSystemStatusNative.h" // S1 read-only status.
 #include "../../shared/TLinkDeviceSettingsNative.h" // S2a read-only settings.
 #include "../../shared/TLinkAppQueriesJS.h" // A2b2 local script API, no task route.
+#include "../../shared/TLinkClipboardMetadataBindings.h" // C1b local metadata only.
 #include "../../shared/TLinkFrameLifecycle.h"
 #include "../../shared/TLinkScreenDescribeNative.h" // D1 native orchestration.
 #include "../../shared/TLinkScreenGeometryNative.h" // G1 geometry snapshots.
@@ -831,6 +832,7 @@ static NSDictionary *TLinkScriptUITreeTaskResult(TLinkScriptSession *session,
 
 static NSDictionary *TLinkScriptDescribeScreen(TLinkScriptSession *session,NSDictionary *options); // D1
 static NSDictionary *TLinkScriptAppQuery(TLinkScriptSession *session,NSString *sessionId,NSInteger run,uint64_t generation,NSDictionary *request); // A2b2
+static NSDictionary *TLinkScriptClipboardInfo(TLinkScriptSession *session,NSString *sessionId,NSInteger run,uint64_t generation); // C1b
 
 static BOOL TLinkScriptPointFromObject(id item, double *x, double *y, int *r, int *g, int *b, BOOL requireColor)
 {
@@ -2074,6 +2076,12 @@ static void TLinkConfigureScriptContext(JSContext *context, TLinkScriptSession *
         return request?TLinkScriptAppQuery(weakSession,appQuerySession,appQueryRun,appQueryGeneration,request):TLinkAppQueryFailure(@"app_query_invalid_request");
     };
     // END A2b2 local app-query bindings.
+    // BEGIN C1b local clipboard-info binding.
+    device[@"clipboardInfo"] = ^NSDictionary *(JSValue *unused){
+        if(unused&&!unused.isUndefined&&!unused.isNull)return TLinkClipboardInfoFailure(@"clipboard_info_invalid_request");
+        return TLinkScriptClipboardInfo(weakSession,appQuerySession,appQueryRun,appQueryGeneration);
+    };
+    // END C1b local clipboard-info binding.
     device[@"info"] = ^NSDictionary *{
         NSDictionary *result = TLinkScriptTaskResult(weakSession, 25, @"30");
         NSArray<NSString *> *parts = TLinkScriptResultParts(result);
@@ -2166,6 +2174,7 @@ static void TLinkConfigureScriptContext(JSContext *context, TLinkScriptSession *
                 @"settingsSchema": @"device_settings_v1",
                 @"settingsWriteSupported": @NO,
                 @"appQueries": TLinkAppQueryCapabilities(YES), // A2b2 local API presence.
+                @"clipboardInfo": TLinkClipboardInfoCapabilities(YES), // C1b read access is unsupported.
                 @"describeScreenAPI": @YES,
                 @"describeScreenSchema": @"screen_describe_v1",
                 @"screenGeometryAPI": @YES,
@@ -2822,6 +2831,7 @@ static int sTLinkKeptScreenHeight = 0;
 static int sTLinkKeptScreenBytesPerRow = 0;
 #include "TLinkFrameStore.inc"
 #include "TLinkAppQueriesTroll.inc" // A2b2 exact session/run/generation scope.
+#include "TLinkClipboardMetadataTroll.inc" // C1b exact caller scope, no content fallback.
 #include "TLinkScreenDescribeTroll.inc" // D1 caller-bound adapter.
 
 static CGSize TLinkImagePixelSize(UIImage *image)

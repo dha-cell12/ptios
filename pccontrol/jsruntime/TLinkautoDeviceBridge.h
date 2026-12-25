@@ -132,6 +132,7 @@ JSExportAs(runShell,
 - (NSDictionary *)systemStatus; // S1
 - (NSDictionary *)settings; // S2a read-only device_settings_v1.
 - (NSDictionary *)listRunningApps:(JSValue *)options; // A2b2 local only.
+- (NSDictionary *)clipboardInfo:(JSValue *)unused; // C1b no access flags/options accepted.
 JSExportAs(canHandleURL,
 - (NSDictionary *)canHandleURL:(JSValue *)url options:(JSValue *)options
 );

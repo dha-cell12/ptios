@@ -1,0 +1,117 @@
+{
+  "base": "f4438c79c2dcbe56bd356289c3a8ba99d88334de",
+  "files": {
+    "pccontrol/TLinkautoJSRuntime.mm": {
+      "marker": "C1b",
+      "beforeHash": "43691970dab270088772d5c0bc083af3d3086fa8b8ae9719b6d26cf9ac45396e",
+      "currentHash": "ec768b1f1bf146f2c52b91e26d9e294af57ac0cf5cc1e078135bc209128146e0",
+      "edits": [
+        {
+          "offset": 132,
+          "length": 88,
+          "before": ""
+        },
+        {
+          "offset": 75781,
+          "length": 591,
+          "before": ""
+        },
+        {
+          "offset": 87449,
+          "length": 149,
+          "before": ""
+        }
+      ]
+    },
+    "pccontrol/jsruntime/TLinkInProcessNativeBridge.mm": {
+      "marker": "C1b",
+      "beforeHash": "80ac1af0bfe5d76dd8fda59bdb0d71a8c540e08409f20246b6151222bd58a15c",
+      "currentHash": "5aa31c109bf8f3020d08e7c2e7252852be4c08c5ed8277b831faf97da134d5a5",
+      "edits": [
+        {
+          "offset": 116,
+          "length": 86,
+          "before": ""
+        },
+        {
+          "offset": 11657,
+          "length": 80,
+          "before": ""
+        },
+        {
+          "offset": 15564,
+          "length": 433,
+          "before": ""
+        }
+      ]
+    },
+    "pccontrol/jsruntime/TLinkJSNativeRequest.h": {
+      "marker": "C1b",
+      "beforeHash": "7df21cbfe95402f53753af7488bc72c4df2214932fe673de57fa5e2b80dee711",
+      "currentHash": "733fc895ea97b635e0811224bcb35c84169c4f874dda430442444ae725bdbd5d",
+      "edits": [
+        {
+          "offset": 186,
+          "length": 87,
+          "before": ""
+        }
+      ]
+    },
+    "pccontrol/jsruntime/TLinkJSNativeRequest.mm": {
+      "marker": "C1b",
+      "beforeHash": "8dffcb7e1bcb82bdbdc916b2767480e44a68997851d55a7909e9362db852116d",
+      "currentHash": "137c150a4d77f50f7ecabf055e0c76c0517cc63e11732c70164beaa45fd0e5cd",
+      "edits": [
+        {
+          "offset": 115,
+          "length": 91,
+          "before": ""
+        }
+      ]
+    },
+    "pccontrol/jsruntime/TLinkautoDeviceBridge.h": {
+      "marker": "C1b",
+      "beforeHash": "15262f87d93f23b25a331346dc302203485a492f9c1a7e963e9ca180626d6354",
+      "currentHash": "0f8639901e8f825a0d0b9b4a37fbbe21c5777a000aa92613d822aba2091fbbfe",
+      "edits": [
+        {
+          "offset": 5144,
+          "length": 92,
+          "before": ""
+        }
+      ]
+    },
+    "stream-app/streamd/POCSocketServer.mm": {
+      "marker": "C1b",
+      "beforeHash": "756fec98d051d46628b34bd956c375036646dc97b488bca9e5f15e0ccdb42bb9",
+      "currentHash": "364add203b215e4134d025bb404cb4076abc6ee26824fc31f9de8dd38905b52b",
+      "edits": [
+        {
+          "offset": 238,
+          "length": 85,
+          "before": ""
+        },
+        {
+          "offset": 34377,
+          "length": 137,
+          "before": ""
+        },
+        {
+          "offset": 106634,
+          "length": 389,
+          "before": ""
+        },
+        {
+          "offset": 113114,
+          "length": 106,
+          "before": ""
+        },
+        {
+          "offset": 145510,
+          "length": 91,
+          "before": ""
+        }
+      ]
+    }
+  }
+}

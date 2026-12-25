@@ -188,3 +188,20 @@ evidence; cần đối chiếu độc lập trên runtime/OS/SHA và thiết b�
 
 Xem [handoff A2b2](../docs/icli-a2b2-local-app-query-bindings.md). Source đang
 IMPLEMENTED_UNREVIEWED; Apple fixture/build và Q3 chưa được nghiệm thu.
+
+## C1 — Clipboard Info companion, quyền đọc metadata chưa mở
+
+`ClipboardInfo.js` là companion opt-in cho Root in-process/TrollStore. Nó kiểm
+capability rồi gọi `device.clipboardInfo()`; context runtime hiện trả
+`unsupported`, không acquire pasteboard và không fallback đọc text/ảnh qua
+clipboardd. Không có tùy chọn JS để cấp quyền đọc metadata.
+
+Script chỉ ghi status/boolean vào `qualification/testhost-clipboard-info.json`
+trong project; không lưu raw reply, type names, counters hoặc nội dung. Report
+giữ PARTIAL và các cờ device/independent verification đều false; capability hoặc
+dữ liệu trái contract hiện tại làm report FAIL. Không đọc/ghi clipboard hoặc
+thực hiện owned-write verification. Helper/raw/remote chưa expose API này.
+
+Xem [handoff C1b](../docs/icli-c1b-local-clipboard-info-binding.md). Q0 cục bộ
+không thay thế Foundation/JSCore, Apple build hoặc Q3 privacy/foreground/device;
+script chưa được chạy trên thiết bị trong batch này.

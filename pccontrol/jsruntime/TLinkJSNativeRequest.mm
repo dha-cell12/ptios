@@ -1,5 +1,6 @@
 #import "TLinkJSNativeRequest.h"
 NSString * const TLinkJSNativeMethodAppQuery = @"appQueryV1"; // A2b2 local only.
+NSString * const TLinkJSNativeMethodClipboardInfo = @"clipboardInfoV1"; // C1b local only.
 
 NSString * const TLinkJSNativeMethodSystemStatus = @"systemStatus";
 NSString * const TLinkJSNativeMethodSettings = @"settings";

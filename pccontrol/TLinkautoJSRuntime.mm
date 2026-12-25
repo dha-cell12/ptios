@@ -1,6 +1,7 @@
 #import "TLinkTaskContext.h"
 #import "TLinkautoJSRuntime.h"
 #include "../shared/TLinkAppQueriesJS.h" // A2b2 local script boundary.
+#include "../shared/TLinkClipboardMetadataBindings.h" // C1b local metadata capability.
 #import "TLinkDiagnostic.h"
 #import <os/lock.h>
 
@@ -1739,6 +1740,16 @@ static NSDictionary *TLinkautoJSOCRResultByAddingDecodedError(NSDictionary *resu
 - (NSDictionary *)canHandleURL:(JSValue *)url options:(JSValue *)options{return [self appQueryFromURL:url options:options lookup:YES];}
 // END A2b2 public local app-query methods.
 
+// BEGIN C1b local clipboard-info method.
+- (NSDictionary *)clipboardInfo:(JSValue *)unused
+{
+    id<TLinkAppQueryActor> actor=self.runtime;NSString *run=[self.appQueryRunId copy];
+    if(!run.length||![actor running]||[actor isAborted]||![[actor runId] isEqual:run])return TLinkClipboardInfoFailure(@"clipboard_info_cancelled");
+    if(unused&&!unused.isUndefined&&!unused.isNull)return TLinkClipboardInfoFailure(@"clipboard_info_invalid_request");
+    return [self.runtime executeNativeRequest:TLinkJSNativeMethodClipboardInfo arguments:@[run]];
+}
+// END C1b local clipboard-info method.
+
 - (NSDictionary *)info
 {
     return [self.runtime executeNativeRequest:TLinkJSNativeMethodInfo arguments:@[]];
@@ -1977,6 +1988,7 @@ static NSDictionary *TLinkautoJSOCRResultByAddingDecodedError(NSDictionary *resu
         @"settingsSchema": @"device_settings_v1",
         @"settingsWriteSupported": @NO,
         @"appQueries": TLinkAppQueryCapabilities([effectiveLocation isEqualToString:@"in-process"]), // A2b2 API presence, not provider qualification.
+        @"clipboardInfo": TLinkClipboardInfoCapabilities([effectiveLocation isEqualToString:@"in-process"]), // C1b API exists, access stays closed.
         @"describeScreenSchema": @"screen_describe_v1",
         @"describeScreenAPI": @([effectiveLocation isEqualToString:@"in-process"]),
         @"screenGeometryAPI": @([effectiveLocation isEqualToString:@"in-process"]),

@@ -3,6 +3,7 @@
 
 #import <Foundation/Foundation.h>
 extern NSString * const TLinkJSNativeMethodAppQuery; // A2b2 excluded from helper.
+extern NSString * const TLinkJSNativeMethodClipboardInfo; // C1b excluded from helper.
 
 extern NSString * const TLinkJSNativeMethodSystemStatus; // S1, excluded from helper allowlist.
 extern NSString * const TLinkJSNativeMethodSettings; // S2a, read-only, excluded from helper.
