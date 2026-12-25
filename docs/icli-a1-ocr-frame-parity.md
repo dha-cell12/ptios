@@ -2,6 +2,18 @@
 
 Ngày 25/12/2026. **IMPLEMENTED_UNREVIEWED**, gồm A1a và A1b. Chưa commit/push; không chạy hoặc rerun CI. Q1/Q2 của candidate này chưa chạy, Q3 iPhone thực outstanding. Không tự đánh dấu VERIFIED hoặc chuyển batch tiếp theo.
 
+## Cập nhật sau lỗi Apple fixture tại reserve quota
+
+Base của bản sửa cục bộ: `e38c7dec` (HEAD đã chứa implementation A1). Log người dùng cung cấp xác nhận frame/A0 Foundation PASS, A1 portable PASS và Apple fixture A1 đã compile/chạy đến `ocrFrameCases`, rồi abort tại assertion `full` ở dòng 71 của fixture cũ. Excerpt không kèm run ID/SHA nên không gán thêm bằng chứng CI ngoài log này. Q1 của lần chạy đó **FAIL/PARTIAL**, chưa đủ exit gate; các mục NOT RUN bên dưới là lịch sử handoff ban đầu.
+
+Fixture cũ reserve nguyên 64 MiB Image ngay khi request trước trả về. `TLinkVPNHelperChild::Owner` đã reap child vẫn có thể còn giữ Resources/charge qua event-handler của dispatch source trong lúc GCD hoàn tất teardown bất đồng bộ. Vì thế không được giả định Image usage đã bằng 0 ngay sau request; assertion quota và các so sánh baseline sau crash/stop cũng có cùng race.
+
+Bản sửa chỉ `test/trollstore-ocr-frame-runtime-fixture.inc` và hai tài liệu tracker/handoff: thêm checkpoint retirement dùng deadline monotonic 5 giây, yêu cầu **đồng thời** helper count về baseline và Image charge bằng 0, in phase/helpers/images/frames/total rồi abort nếu không đạt. Chỉ lấy baseline sau checkpoint. Vẫn reserve đủ **64 MiB**, yêu cầu OCR bị `image_memory_limit` và frame cũ còn nguyên; không trừ usage đang giữ, bỏ assertion hoặc tăng quota. Các ca spawn failure, malformed/crashed worker, cancel/deadline, eviction và cuối suite cũng kiểm retirement trước khi đòi tài nguyên về baseline.
+
+Thêm regression trên chính GCD Owner/reaper và ledger: dùng child observation/signal có kiểm soát, không probe/signal PID hệ thống; giữ 4096 byte charge khi child chưa được báo reaped. Full-quota reservation phải thất bại trong trạng thái đó, và chỉ thành công sau retirement thật. Regression này chưa được chạy trên Apple tại host Windows.
+
+Kiểm tra bản sửa: `& "$env:TEMP/ptios-a1-retirement-check.cmd"` PASS, gồm `node scripts/check-trollstore-ocr-frame-safety.mjs`, `node scripts/check-trollstore-frame-safety.mjs`, `node scripts/check-vpn-helper-child-safety.mjs` và preprocess 13 file bằng MSVC, bật A1/giữ macro assert. `git diff --check` PASS. Apple runtime của bản sửa **NOT RUN**, không rerun CI; Q2 chưa xác nhận và Q3 vẫn outstanding. Production `stream-app/` và `shared/`, giới hạn quota, reaper implementation và oracle/hash lịch sử không đổi so với `e38c7dec`. Không commit/push.
+
 ## Mốc, chỉ đạo và worktree
 
 - Base/HEAD: `e8f236e0`, branch `codex/consolidate-legacy-implementations`; HEAD không thay đổi trong đợt này. Trước triển khai: staged/unstaged/untracked đều rỗng.

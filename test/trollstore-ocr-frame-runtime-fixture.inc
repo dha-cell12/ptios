@@ -13,10 +13,54 @@ static void a1Capture(unsigned first=65,bool patterned=false){
     captureFixture.image=TLinkFrameOCR::image(gray,header);assert(captureFixture.image);
     captureFixture.width=4;captureFixture.height=4;captureFixture.bytesPerRow=16;captureFixture.rgbaData=[NSMutableData dataWithLength:64];
 }
+static void a1AwaitRetirement(size_t helpers,size_t imageBytes,const char *phase){
+    // Owner retires its GCD source asynchronously. The source's handler may
+    // still retain Resources (including Image charge and compute admission)
+    // after the child has been reaped and the request has returned.
+    const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(5);
+    for(;;){
+        const size_t pending=TLinkVPNHelperChild::pending().load();
+        const auto memory=sTLinkVisionMemory.stats();
+        if(pending==helpers&&memory.images==imageBytes)return;
+        if(std::chrono::steady_clock::now()>=deadline){
+            fprintf(stderr,"A1 retirement timeout (%s): helpers=%zu expected=%zu, images=%zu expected=%zu, frames=%zu total=%zu\n",
+                phase,pending,helpers,memory.images,imageBytes,memory.frames,memory.total);
+            std::abort();
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+}
+static void a1DeferredRetirementCase(size_t helpers){
+    a1AwaitRetirement(helpers,0,"before controlled deferred retirement");
+    const size_t baseline=sTLinkVisionMemory.stats().total;
+    std::atomic<bool> reaped{false};
+    auto charge=sTLinkVisionMemory.reserve(TLinkImageKind::Image,4096);assert(charge);
+    auto ops=TLinkVPNHelperChild::posixOps();ops.context=&reaped;
+    // Exercise the actual GCD Owner/reaper with a controlled child observation.
+    // No system call probes or signals the fixture's synthetic PID.
+    ops.probe=[](void *context,int pid,int &status,int &error){
+        assert(pid==42);error=0;status=0;
+        return static_cast<std::atomic<bool> *>(context)->load()?TLinkVPNHelperChild::Probe::Reaped:TLinkVPNHelperChild::Probe::Running;
+    };
+    ops.signal=[](void *,int pid,TLinkVPNHelperChild::Signal){assert(pid==42);return 0;};
+    {
+        TLinkVPNHelperChild::Owner child(ops,charge);assert(child.admitted()&&child.ready());child.adopted(42);
+    }
+    charge.reset();
+    assert(TLinkVPNHelperChild::pending().load()==helpers+1&&sTLinkVisionMemory.stats().images==4096);
+    assert(!sTLinkVisionMemory.reserve(TLinkImageKind::Image,64*1024*1024));
+    reaped.store(true);
+    a1AwaitRetirement(helpers,0,"controlled deferred retirement");
+    {
+        auto full=sTLinkVisionMemory.reserve(TLinkImageKind::Image,64*1024*1024);assert(full);
+    }
+    assert(sTLinkVisionMemory.stats().total==baseline);
+}
 static void ocrFrameCases(){
     using namespace TLinkOCRFrameTransport;
     clearFrames();sTLinkImages.release(0,true);mono+=10000;
     const size_t helpers=TLinkVPNHelperChild::pending().load();
+    a1DeferredRetirementCase(helpers);
     TLinkScriptSession *a=session(@"ocr-a"),*b=session(@"ocr-b");
     @autoreleasepool{
         a1Capture();const uint32_t identifier=frameId(TLinkScriptRunOwnedFrameTask(a,66,@"1;;0;;5000"));assert(identifier);
@@ -66,15 +110,20 @@ static void ocrFrameCases(){
         // Release while prepare holds the snapshot leaves source pixels valid.
         assert(!TLinkFrameForId(fresh));
         const uint32_t retained=frameId(TLinkScriptRunOwnedFrameTask(a,66,@"1;;0;;5000"));assert(retained);
+        a1AwaitRetirement(helpers,0,"before full Image quota reservation");
         const size_t baseline=sTLinkVisionMemory.stats().total;
         {
             auto full=sTLinkVisionMemory.reserve(TLinkImageKind::Image,64*1024*1024);assert(full);
             assert([TLinkScriptTaskResult(a,91,a1Request(retained))[@"raw"] containsString:@"image_memory_limit"]&&TLinkFrameForId(retained));
         }
+        a1AwaitRetirement(helpers,0,"after quota refusal");
+        assert(sTLinkVisionMemory.stats().total==baseline);
         {
             NSString *saved=a1Executable;a1Executable=@"/no/such/tlink-a1-worker";
             assert([TLinkScriptTaskResult(a,91,a1Request(retained))[@"raw"] containsString:@"ocr_worker_spawn_failed"]);a1Executable=saved;
         }
+        a1AwaitRetirement(helpers,0,"after spawn failure");
+        assert(sTLinkVisionMemory.stats().total==baseline);
         for(unsigned fault=1;fault<=2;++fault){
             a1TransportFault=fault;TLinkNativeBudgetScope scope(std::make_shared<TLinkNativeBudget>(cancellation,0,MaxResult));
             assert(![TLinkScriptTaskResult(a,91,a1Request(retained))[@"ok"] boolValue]);a1TransportFault=0;
@@ -83,22 +132,26 @@ static void ocrFrameCases(){
         for(const char *mode:{"bad","large","empty","crash"}){
             setenv("TLINK_A1_FIXTURE_WORKER",mode,1);
             assert(![TLinkScriptTaskResult(a,91,a1Request(retained))[@"ok"] boolValue]);
+            a1AwaitRetirement(helpers,0,mode);
             assert(sTLinkVisionMemory.stats().total==baseline);
         }
         unsetenv("TLINK_A1_FIXTURE_WORKER");
         a1FinalCancel=true;
         {TLinkNativeBudgetScope scope(std::make_shared<TLinkNativeBudget>(cancellation,0,MaxResult));assert(![TLinkScriptTaskResult(a,91,a1Request(retained))[@"ok"] boolValue]);}
+        a1AwaitRetirement(helpers,0,"after final response cancellation");
         a1FinalCancel=false;cancellation=std::make_shared<TLinkNativeCancellation>();a1Cancellation=cancellation;
         setenv("TLINK_A1_FIXTURE_WORKER","hang",1);
         std::thread cancel([cancellation]{std::this_thread::sleep_for(std::chrono::milliseconds(100));cancellation->cancel();});
         {TLinkNativeBudgetScope scope(std::make_shared<TLinkNativeBudget>(cancellation,0,MaxResult));assert(![TLinkScriptTaskResult(a,91,a1Request(retained))[@"ok"] boolValue]);}cancel.join();
+        a1AwaitRetirement(helpers,0,"after wait cancellation");
         cancellation=std::make_shared<TLinkNativeCancellation>();a1Cancellation=cancellation;
         {TLinkNativeBudgetScope scope(std::make_shared<TLinkNativeBudget>(cancellation,TLinkNativeDeadline(0.05),MaxResult));assert(![TLinkScriptTaskResult(a,91,a1Request(retained))[@"ok"] boolValue]);}
+        a1AwaitRetirement(helpers,0,"after parent deadline");
         const auto began=std::chrono::steady_clock::now();
         assert(![TLinkScriptTaskResult(a,91,a1Request(retained))[@"ok"] boolValue]);
         assert(std::chrono::steady_clock::now()-began>=std::chrono::seconds(2));
         unsetenv("TLINK_A1_FIXTURE_WORKER");
-        for(unsigned i=0;i<100&&TLinkVPNHelperChild::pending().load()!=helpers;++i)std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        a1AwaitRetirement(helpers,0,"after local timeout");
         assert(TLinkVPNHelperChild::pending().load()==helpers&&sTLinkVisionMemory.stats().total==baseline);
         a1Cancellation.reset();
         a1PrepareFault=2;reply=TLinkScriptTaskResult(a,91,a1Request(retained));a1PrepareFault=0;assert(![reply[@"ok"] boolValue]);
@@ -109,6 +162,7 @@ static void ocrFrameCases(){
         a1Capture();const uint32_t evicted=frameId(TLinkScriptRunOwnedFrameTask(a,66,@"1;;0;;5000"));assert(evicted);
         a1Capture(66);a1PrepareFault=7;
         assert([a1Text(TLinkScriptTaskResult(a,91,a1Request(evicted))) hasPrefix:@"FRAME A"]&&!TLinkFrameForId(evicted));a1PrepareFault=0;clearFrames();
+        a1AwaitRetirement(helpers,0,"after eviction with reader");
         // Session generation changes while a real child is alive invalidate the
         // originating request even if its numeric run is immediately reused.
         const uint32_t changing=frameId(TLinkScriptRunOwnedFrameTask(a,66,@"1;;0;;5000"));assert(changing);
@@ -116,7 +170,7 @@ static void ocrFrameCases(){
         std::thread reopen([a]{std::this_thread::sleep_for(std::chrono::milliseconds(100));@autoreleasepool{assert(TLinkOpenScriptFrameRun(a,a.currentRun));}});
         assert(![TLinkScriptTaskResult(a,91,a1Request(changing))[@"ok"] boolValue]);reopen.join();unsetenv("TLINK_A1_FIXTURE_WORKER");clearFrames();
     }
-    for(unsigned i=0;i<100&&(TLinkVPNHelperChild::pending().load()!=helpers||sTLinkVisionMemory.stats().total);++i)std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    a1AwaitRetirement(helpers,0,"after generation change and pool drain");
     assert(!sTLinkVisionMemory.stats().total&&TLinkVPNHelperChild::pending().load()==helpers);
     // Direct worker ingress tests use real anonymous descriptors and the actual
     // production decoder, before an engine can run.
