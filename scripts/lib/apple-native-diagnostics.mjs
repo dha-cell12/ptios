@@ -1,0 +1,117 @@
+import assert from 'node:assert/strict';
+import {readFile,open,writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
+import {spawn} from 'node:child_process';
+
+const declarations=[
+ ['.github/workflows/build.yml','validate'],
+ ['.github/workflows/stream-app.yml','validate'],
+ ['.github/workflows/test-host.yml','portable']
+];
+
+function jobLines(source,job,file){
+ const lines=source.replaceAll('\r\n','\n').split('\n');
+ const start=lines.findIndex(line=>line.trimEnd()==='  '+job+':');
+ assert.ok(start>=0,`${file}: missing ${job} job`);
+ const end=lines.findIndex((line,index)=>index>start&&/^  [\w-]+:\s*$/.test(line));
+ return lines.slice(start+1,end<0?lines.length:end);
+}
+
+export async function discoverAppleChecks(root){
+ const checks=new Map(),unsupported=[];
+ for(const [workflow,job] of declarations){
+  const lines=jobLines(await readFile(join(root,workflow),'utf8'),job,workflow);
+  let found=0;
+  for(const line of lines){
+   const command=line.trim();
+   if(!/^node\s+scripts\/check-/.test(command))continue;
+   ++found;
+   const match=/^node scripts\/(check-[\w-]+\.mjs)$/.exec(command);
+   if(!match){unsupported.push({name:`${workflow}:${job}:${found}`,command,reason:'non-bare checker command needs explicit prerequisite/argument review'});continue;}
+   const name=match[1],existing=checks.get(name);
+   if(existing){existing.origins.push(`${workflow}#${job}`);continue;}
+   let source='',discoveryIssue;
+   try{source=await readFile(join(root,'scripts',name),'utf8');}
+   catch(error){discoveryIssue=`checker source unavailable: ${error.code||error}`;}
+   checks.set(name,{name,origins:[`${workflow}#${job}`],discoveryIssue,
+    appleExpected:/['"]darwin['"]/.test(source)&&/(?:Foundation|JavaScriptCore|\.mm['"]|['"]-framework['"])/.test(source),
+    args:[join(root,'scripts',name),...(name==='check-clipboard-metadata-safety.mjs'?['--require-apple']:[])]});
+  }
+  assert.ok(found>0,`${workflow}:${job}: no checker declarations found`);
+ }
+ return {checks:[...checks.values()].sort((a,b)=>a.name.localeCompare(b.name)),unsupported};
+}
+
+const hostSkip=/\b(?:Foundation|JavaScriptCore|JSCore|Objective-C\+\+|Apple native|macOS actual|macOS complete)\b[^\r\n]*\b(?:not run|skipped)\b[^\r\n]*(?:on Windows|on this host|non-macOS|requires macOS|(?:SDK|compiler) (?:missing|unavailable))/i;
+function stopGroup(child,signal){
+ try{
+  if(child.pid&&process.platform!=='win32')process.kill(-child.pid,signal);
+  else if(child.pid)child.kill(signal);
+ }catch(error){if(error.code!=='ESRCH')try{child.kill(signal);}catch{}}
+}
+export async function runDiagnosticTask(task,{directory,cwd,env,timeoutMs}){
+ const log=join(directory,task.name+'.log'),started=Date.now();
+ if(task.discoveryIssue)return {name:task.name,origins:task.origins||[],appleExpected:!!task.appleExpected,status:'NOT_RUN',durationMs:0,reason:task.discoveryIssue};
+ let handle;
+ try{
+  assert.match(task.name,/^[\w.-]+$/);
+  handle=await open(log,'wx');
+  const result=await new Promise(resolve=>{
+   let child,launchError=null,timedOut=false,timer,killTimer;
+   try{child=spawn(task.command||process.execPath,task.args,{cwd,env,stdio:['ignore',handle.fd,handle.fd],detached:process.platform!=='win32'});}
+   catch(error){resolve({status:'NOT_RUN',reason:String(error)});return;}
+   child.once('error',error=>{launchError=String(error);});
+   child.once('close',(code,signal)=>{
+    clearTimeout(timer);clearTimeout(killTimer);
+    if(timedOut)stopGroup(child,'SIGKILL');
+    resolve({status:timedOut?'TIMEOUT':launchError?'NOT_RUN':code===0?'OK':'FAIL',code,signal,
+     reason:timedOut?`per-check timeout after ${timeoutMs}ms`:launchError||undefined});
+   });
+   timer=setTimeout(()=>{
+    timedOut=true;stopGroup(child,'SIGTERM');killTimer=setTimeout(()=>stopGroup(child,'SIGKILL'),2000);
+   },timeoutMs);
+  });
+  await handle.close();handle=undefined;
+  if(result.status==='OK'&&task.appleExpected&&hostSkip.test(await readFile(log,'utf8'))){
+   result.status='NOT_RUN';result.reason='checker reported its Apple fixture was skipped on this host';
+  }
+  return {name:task.name,appleExpected:!!task.appleExpected,origins:task.origins||[],log:task.name+'.log',durationMs:Date.now()-started,...result};
+ }catch(error){
+  return {name:task.name,appleExpected:!!task.appleExpected,origins:task.origins||[],log:task.name+'.log',durationMs:Date.now()-started,status:'NOT_RUN',reason:String(error)};
+ }finally{if(handle)await handle.close();}
+}
+
+export async function runDiagnosticBatch(tasks,options){
+ assert.ok(Number.isInteger(options.jobs)&&options.jobs>0);
+ assert.ok(Number.isInteger(options.timeoutMs)&&options.timeoutMs>0);
+ const results=new Array(tasks.length);let next=0;
+ const worker=async()=>{
+  while(next<tasks.length){
+   const index=next++,task=tasks[index];
+   options.report?.(`[${index+1}/${tasks.length}] RUN ${task.name}`);
+   const result=await runDiagnosticTask(task,options);results[index]=result;
+   options.report?.(`[${index+1}/${tasks.length}] ${result.status} ${task.name} (${result.durationMs}ms)${result.reason?' - '+result.reason:''}${result.signal?' signal='+result.signal:''}${result.code!=null?' exit='+result.code:''}`);
+  }
+ };
+ await Promise.all(Array.from({length:Math.min(options.jobs,tasks.length)},worker));
+ return results;
+}
+
+export function diagnosticSummary(results){
+ const counts={OK:0,FAIL:0,TIMEOUT:0,NOT_RUN:0};
+ for(const result of results){assert.ok(Object.hasOwn(counts,result.status));++counts[result.status];}
+ return {total:results.length,counts,exitCode:results.length>0&&counts.OK===results.length?0:1};
+}
+const escapeMd=value=>String(value??'').replaceAll('|','\\|').replaceAll('\n',' ');
+export async function writeDiagnosticSummary(directory,metadata,results,unsupported=[]){
+ const summary=diagnosticSummary(results);
+ const record={...metadata,...summary,results,unsupported};
+ await writeFile(join(directory,'summary.json'),JSON.stringify(record,null,2)+'\n',{flag:'wx'});
+ const lines=['# Apple checker diagnostics',`Candidate: ${metadata.sha||'unverified'} (${metadata.dirty===true?'working tree modified':metadata.dirty===false?'tracked commit':'source state unknown'})`,
+  `Checker exit OK: ${summary.counts.OK}/${summary.total}; FAIL: ${summary.counts.FAIL}; TIMEOUT: ${summary.counts.TIMEOUT}; NOT RUN: ${summary.counts.NOT_RUN}.`,
+  'OK means the declared checker exited successfully on this host, not a device/package qualification. The Apple-path label is a source-based hint; no standalone Q1/Q2/Q3 gate is certified by this batch.','',
+  '| Checker | Apple path detected | Status | Exit / signal | Duration | Note |','|---|---:|---|---|---:|---|'];
+ for(const result of results)lines.push(`| ${escapeMd(result.name)} | ${result.appleExpected?'Apple path':'portable/static'} | ${result.status} | ${escapeMd(result.code??result.signal??'')} | ${result.durationMs??0} ms | ${escapeMd(result.reason??'')} |`);
+ await writeFile(join(directory,'summary.md'),lines.join('\n')+'\n',{flag:'wx'});
+ return record;
+}

@@ -21,21 +21,89 @@ static NSDictionary *input(NSString *action=@"set",double value=0.5,double expec
     return @{@"setting":@"brightness",@"action":action,@"value":@(value),@"expectedValue":@(expected)};
 }
 static NSDictionary *invoke(NSDictionary *request){return FixtureRunSettingMutation(request,[]{return false;});}
+static bool sameRequest(const TLinkSettingMutation::Request &a,const TLinkSettingMutation::Request &b){
+    return a.setting==b.setting&&a.action==b.action&&a.value==b.value&&a.expected==b.expected&&a.tolerance==b.tolerance&&a.timeoutMs==b.timeoutMs;
+}
+static void printRequestState(const char *label,const TLinkSettingMutation::Request &r){
+    std::fprintf(stderr," %s={setting=%d,action=%d,value=%.17g,expected=%.17g,tolerance=%.17g,timeout=%llu}",label,
+        static_cast<int>(r.setting),static_cast<int>(r.action),r.value,r.expected,r.tolerance,static_cast<unsigned long long>(r.timeoutMs));
+}
+static bool checkParserCase(const char *label,NSString *field,id value,bool shouldAccept,const TLinkSettingMutation::Request &success){
+    NSMutableDictionary *request=[input() mutableCopy];if(value)request[field]=value;
+    TLinkSettingMutation::Request before;before.setting=TLinkSettingMutation::Setting::AbsoluteVolume;
+    before.action=TLinkSettingMutation::Action::Restore;before.value=.75;before.expected=.5;before.tolerance=.015;before.timeoutMs=777;
+    auto parsed=before;bool accepted=false,threw=false;
+    @try{try{accepted=TLinkMutationParse(request,parsed);}catch(...){threw=true;}}
+    @catch(NSException *exception){(void)exception;threw=true;}
+    const auto &expected=shouldAccept?success:before;
+    const bool ok=!threw&&accepted==shouldAccept&&sameRequest(parsed,expected);
+    if(!ok){
+        NSString *type=value?NSStringFromClass([value class]):@"<omitted>";
+        NSString *description=value?[value description]:@"<omitted>";
+        std::fprintf(stderr,"S2b1 parser failure case=%s field=%s class=%s value=%s accepted=%d expectedAccepted=%d threw=%d",
+            label,[field UTF8String],[type UTF8String],[description UTF8String],int(accepted),int(shouldAccept),int(threw));
+        if([value isKindOfClass:[NSNumber class]])std::fprintf(stderr," double=%.17g",[value doubleValue]);
+        if([value isKindOfClass:[NSDecimalNumber class]]){
+            const NSDecimal decimal=[(NSDecimalNumber *)value decimalValue];
+            std::fprintf(stderr," decimal=%s",[NSDecimalString(&decimal,nil) UTF8String]);
+        }
+        printRequestState("before",before);printRequestState("after",parsed);printRequestState("expected",expected);
+        std::fprintf(stderr,"\n");std::fflush(stderr);
+    }
+    return ok;
+}
 static void timeoutParseCases(){
-    // The extracted parser is current production code. Verify omission and
-    // both inclusive limits without invoking the native device provider.
-    NSMutableDictionary *request=[input() mutableCopy];TLinkSettingMutation::Request parsed;
-    assert(TLinkMutationParse(request,parsed)&&parsed.timeoutMs==500);
-    for(NSNumber *valid in @[@50,@1000,@50.0,[NSDecimalNumber decimalNumberWithString:@"1000.000"]]){
-        request[@"timeoutMs"]=valid;parsed=TLinkSettingMutation::Request{};
-        assert(TLinkMutationParse(request,parsed)&&parsed.timeoutMs==[valid unsignedLongLongValue]);
+    // Exercise the exact extracted parser without invoking the provider.
+    // Collect every parser mismatch, with synthetic input and before/after
+    // state, before failing the fixture instead of aborting at the first one.
+    TLinkSettingMutation::Request defaults;defaults.setting=TLinkSettingMutation::Setting::Brightness;
+    defaults.action=TLinkSettingMutation::Action::Set;defaults.value=.5;defaults.expected=.25;
+    unsigned count=0,failures=0;
+    const auto check=[&](const char *label,NSString *field,id value,bool accepted,const TLinkSettingMutation::Request &expected){
+        ++count;if(!checkParserCase(label,field,value,accepted,expected))++failures;
+    };
+    check("timeout-omitted-resets-defaults",@"timeoutMs",nil,true,defaults);
+    for(NSDictionary *entry in @[
+        @{@"label":@"timeout-min",@"value":@50},@{@"label":@"timeout-max",@"value":@1000},
+        @{@"label":@"timeout-binary-integral",@"value":@50.0},
+        @{@"label":@"timeout-decimal-min",@"value":[NSDecimalNumber decimalNumberWithString:@"50.000"]},
+        @{@"label":@"timeout-decimal-max",@"value":[NSDecimalNumber decimalNumberWithString:@"1000.000"]}]){
+        NSNumber *valid=entry[@"value"];auto expected=defaults;expected.timeoutMs=[valid unsignedLongLongValue];
+        check([entry[@"label"] UTF8String],@"timeoutMs",valid,true,expected);
     }
-    for(id invalid in @[@49,@1001,@50.5,@YES,@(NAN),@(INFINITY),@"50",
-        [NSDecimalNumber decimalNumberWithString:@"50.000000000000000000001"]]){
-        request[@"timeoutMs"]=invalid;parsed=TLinkSettingMutation::Request{};parsed.timeoutMs=777;
-        assert(!TLinkMutationParse(request,parsed)&&parsed.timeoutMs==777);
+    for(NSDictionary *entry in @[
+        @{@"label":@"timeout-below-min",@"value":@49},@{@"label":@"timeout-above-max",@"value":@1001},
+        @{@"label":@"timeout-fraction",@"value":@50.5},@{@"label":@"timeout-bool",@"value":@YES},
+        @{@"label":@"timeout-nan",@"value":@(NAN)},@{@"label":@"timeout-infinity",@"value":@(INFINITY)},
+        @{@"label":@"timeout-string",@"value":@"50"},@{@"label":@"timeout-decimal-nan",@"value":[NSDecimalNumber notANumber]},
+        @{@"label":@"timeout-decimal-fraction-rounds-to-min",@"value":[NSDecimalNumber decimalNumberWithString:@"50.000000000000000000001"]},
+        @{@"label":@"timeout-decimal-below-min-rounds-up",@"value":[NSDecimalNumber decimalNumberWithString:@"49.999999999999999999999"]},
+        @{@"label":@"timeout-decimal-above-max-rounds-down",@"value":[NSDecimalNumber decimalNumberWithString:@"1000.000000000000000001"]}]){
+        check([entry[@"label"] UTF8String],@"timeoutMs",entry[@"value"],false,defaults);
     }
-    assert(!probes&&!reads&&!writes);
+    for(NSDictionary *entry in @[
+        @{@"label":@"level-min-decimal",@"field":@"value",@"value":[NSDecimalNumber decimalNumberWithString:@"0.000"]},
+        @{@"label":@"level-max-decimal",@"field":@"value",@"value":[NSDecimalNumber decimalNumberWithString:@"1.000"]},
+        @{@"label":@"expected-decimal",@"field":@"expectedValue",@"value":[NSDecimalNumber decimalNumberWithString:@"0.75"]},
+        @{@"label":@"tolerance-min-decimal",@"field":@"tolerance",@"value":[NSDecimalNumber decimalNumberWithString:@"0.000001"]},
+        @{@"label":@"tolerance-max-decimal",@"field":@"tolerance",@"value":[NSDecimalNumber decimalNumberWithString:@"0.02"]}]){
+        NSString *field=entry[@"field"];auto expected=defaults;const double number=[entry[@"value"] doubleValue];
+        if([field isEqual:@"value"])expected.value=number;
+        else if([field isEqual:@"expectedValue"])expected.expected=number;
+        else expected.tolerance=[entry[@"label"] isEqual:@"tolerance-min-decimal"]?TLinkSettingMutation::GuardTolerance:0.02;
+        check([entry[@"label"] UTF8String],field,entry[@"value"],true,expected);
+    }
+    for(NSDictionary *entry in @[
+        @{@"label":@"level-decimal-above-one",@"field":@"value",@"value":[NSDecimalNumber decimalNumberWithString:@"1.00000000000000000001"]},
+        @{@"label":@"level-decimal-below-zero",@"field":@"value",@"value":[NSDecimalNumber decimalNumberWithString:@"-0.00000000000000000001"]},
+        @{@"label":@"expected-decimal-above-one",@"field":@"expectedValue",@"value":[NSDecimalNumber decimalNumberWithString:@"1.00000000000000000001"]},
+        @{@"label":@"tolerance-decimal-below-min",@"field":@"tolerance",@"value":[NSDecimalNumber decimalNumberWithString:@"0.000000999999999999999999999"]},
+        @{@"label":@"tolerance-decimal-above-max",@"field":@"tolerance",@"value":[NSDecimalNumber decimalNumberWithString:@"0.020000000000000000001"]},
+        @{@"label":@"tolerance-binary-late-reject",@"field":@"tolerance",@"value":@0}]){
+        check([entry[@"label"] UTF8String],entry[@"field"],entry[@"value"],false,defaults);
+    }
+    std::fprintf(stderr,"S2b1 parser cases=%u failures=%u\n",count,failures);
+    assert(failures==0&&!probes&&!reads&&!writes);
 }
 @interface UIScreen:NSObject <FixtureMutationScreen>
 + (id)mainScreen;

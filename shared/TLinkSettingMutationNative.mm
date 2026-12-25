@@ -12,39 +12,86 @@
 // not controlled by a request, preference, environment variable or build flag.
 static bool TLinkBrightnessMutationQualified(){return false;}
 static bool TLinkMutationNumber(id value,double &out){
-    if(![value isKindOfClass:[NSNumber class]]||CFGetTypeID((__bridge CFTypeRef)value)==CFBooleanGetTypeID())return false;
+    if(![value isKindOfClass:[NSNumber class]])return false;
+    if([value isKindOfClass:[NSDecimalNumber class]]){
+        const NSDecimal decimal=[(NSDecimalNumber *)value decimalValue];
+        if(NSDecimalIsNotANumber(&decimal))return false;
+    }else if(CFGetTypeID((__bridge CFTypeRef)value)==CFBooleanGetTypeID()){
+        return false;
+    }
     out=[value doubleValue];return std::isfinite(out);
 }
-static bool TLinkMutationLevel(id value,double &out){return TLinkMutationNumber(value,out)&&[value compare:@0]!=NSOrderedAscending&&[value compare:@1]!=NSOrderedDescending;}
+// NSDecimalNumber preserves more digits than double. Compare its decimal
+// representation against an exact decimal bound instead of relying on a
+// mixed NSNumber comparison after conversion to binary floating point.
+static bool TLinkMutationDecimalOrder(NSDecimalNumber *value,uint64_t mantissa,short exponent,NSComparisonResult &order){
+    const NSDecimal actual=[value decimalValue];
+    const NSDecimal bound=[[NSDecimalNumber decimalNumberWithMantissa:mantissa exponent:exponent isNegative:NO] decimalValue];
+    if(NSDecimalIsNotANumber(&actual)||NSDecimalIsNotANumber(&bound))return false;
+    order=NSDecimalCompare(&actual,&bound);
+    return true;
+}
+static bool TLinkMutationLevel(id value,double &out){
+    if(!TLinkMutationNumber(value,out))return false;
+    if(![value isKindOfClass:[NSDecimalNumber class]])return [value compare:@0]!=NSOrderedAscending&&[value compare:@1]!=NSOrderedDescending;
+    NSComparisonResult lo=NSOrderedAscending,hi=NSOrderedDescending;
+    return TLinkMutationDecimalOrder(value,0,0,lo)&&TLinkMutationDecimalOrder(value,1,0,hi)&&lo!=NSOrderedAscending&&hi!=NSOrderedDescending;
+}
+static bool TLinkMutationTolerance(id value,double &out){
+    if(!TLinkMutationNumber(value,out))return false;
+    if(![value isKindOfClass:[NSDecimalNumber class]])return true; // Existing Request::valid checks binary NSNumber bounds.
+    NSComparisonResult lo=NSOrderedAscending,hi=NSOrderedDescending;
+    if(!TLinkMutationDecimalOrder(value,1,-6,lo)||!TLinkMutationDecimalOrder(value,2,-2,hi)||lo==NSOrderedAscending||hi==NSOrderedDescending){
+        return false;
+    }
+    // Preserve exact accepted endpoints when storing the normalized double.
+    if(lo==NSOrderedSame)out=TLinkSettingMutation::GuardTolerance;
+    if(hi==NSOrderedSame)out=0.02;
+    return true;
+}
+static bool TLinkMutationTimeout(id value,uint64_t &out){
+    double n=0;
+    if(!TLinkMutationNumber(value,n)||n<50||n>1000||std::floor(n)!=n){
+        return false;
+    }
+    const uint64_t integer=uint64_t(n);
+    if([value isKindOfClass:[NSDecimalNumber class]]){
+        NSComparisonResult order=NSOrderedDescending;
+        if(!TLinkMutationDecimalOrder(value,integer,0,order)||order!=NSOrderedSame){
+            return false;
+        }
+    }else if([value compare:@(integer)]!=NSOrderedSame){
+        return false;
+    }
+    out=integer;
+    return true;
+}
 static bool TLinkMutationParse(id input,TLinkSettingMutation::Request &request){
+    // Parse into fresh defaults. A failed parse must not publish a partial request.
+    TLinkSettingMutation::Request candidate;
     if(![input isKindOfClass:[NSDictionary class]]||[input count]<4||[input count]>6)return false;
     NSSet *keys=[NSSet setWithArray:@[@"setting",@"action",@"value",@"expectedValue",@"tolerance",@"timeoutMs"]];
     for(id key in input)if(![key isKindOfClass:[NSString class]]||[key length]>32||![keys containsObject:key])return false;
     for(NSString *key in @[@"action",@"setting"])if(![input[key] isKindOfClass:[NSString class]]||[input[key] length]>24)return false;
-    if([input[@"action"] isEqual:@"set"])request.action=TLinkSettingMutation::Action::Set;
-    else if([input[@"action"] isEqual:@"restore"])request.action=TLinkSettingMutation::Action::Restore;else return false;
-    if([input[@"setting"] isEqual:@"brightness"])request.setting=TLinkSettingMutation::Setting::Brightness;
-    else if([input[@"setting"] isEqual:@"absoluteVolume"])request.setting=TLinkSettingMutation::Setting::AbsoluteVolume;
-    else if([input[@"setting"] isEqual:@"rotationLock"])request.setting=TLinkSettingMutation::Setting::RotationLock;
-    else if([input[@"setting"] isEqual:@"lowPowerMode"])request.setting=TLinkSettingMutation::Setting::LowPower;
-    else if([input[@"setting"] isEqual:@"timezone"])request.setting=TLinkSettingMutation::Setting::Timezone;else return false;
-    if(request.setting==TLinkSettingMutation::Setting::RotationLock||request.setting==TLinkSettingMutation::Setting::LowPower){
+    if([input[@"action"] isEqual:@"set"])candidate.action=TLinkSettingMutation::Action::Set;
+    else if([input[@"action"] isEqual:@"restore"])candidate.action=TLinkSettingMutation::Action::Restore;else return false;
+    if([input[@"setting"] isEqual:@"brightness"])candidate.setting=TLinkSettingMutation::Setting::Brightness;
+    else if([input[@"setting"] isEqual:@"absoluteVolume"])candidate.setting=TLinkSettingMutation::Setting::AbsoluteVolume;
+    else if([input[@"setting"] isEqual:@"rotationLock"])candidate.setting=TLinkSettingMutation::Setting::RotationLock;
+    else if([input[@"setting"] isEqual:@"lowPowerMode"])candidate.setting=TLinkSettingMutation::Setting::LowPower;
+    else if([input[@"setting"] isEqual:@"timezone"])candidate.setting=TLinkSettingMutation::Setting::Timezone;else return false;
+    if(candidate.setting==TLinkSettingMutation::Setting::RotationLock||candidate.setting==TLinkSettingMutation::Setting::LowPower){
         for(NSString *key in @[@"value",@"expectedValue"]){id n=input[key];if(![n isKindOfClass:[NSNumber class]]||CFGetTypeID((__bridge CFTypeRef)n)!=CFBooleanGetTypeID())return false;}
-        request.value=[input[@"value"] boolValue]?1:0;request.expected=[input[@"expectedValue"] boolValue]?1:0;
-    }else if(request.setting==TLinkSettingMutation::Setting::Timezone){
+        candidate.value=[input[@"value"] boolValue]?1:0;candidate.expected=[input[@"expectedValue"] boolValue]?1:0;
+    }else if(candidate.setting==TLinkSettingMutation::Setting::Timezone){
         // No timezone contents are accepted or collected by the native candidate.
         return false;
-    }else if(!TLinkMutationLevel(input[@"value"],request.value)||!TLinkMutationLevel(input[@"expectedValue"],request.expected))return false;
-    if(input[@"tolerance"]&&!TLinkMutationNumber(input[@"tolerance"],request.tolerance))return false;
-    if(input[@"timeoutMs"]){
-        double n=0;
-        if(!TLinkMutationNumber(input[@"timeoutMs"],n)||n<50||n>1000||std::floor(n)!=n||
-            [input[@"timeoutMs"] compare:@(uint64_t(n))]!=NSOrderedSame){
-            return false;
-        }
-        request.timeoutMs=uint64_t(n);
-    }
-    return request.valid();
+    }else if(!TLinkMutationLevel(input[@"value"],candidate.value)||!TLinkMutationLevel(input[@"expectedValue"],candidate.expected))return false;
+    if(input[@"tolerance"]&&!TLinkMutationTolerance(input[@"tolerance"],candidate.tolerance))return false;
+    if(input[@"timeoutMs"]&&!TLinkMutationTimeout(input[@"timeoutMs"],candidate.timeoutMs))return false;
+    if(!candidate.valid())return false;
+    request=candidate;
+    return true;
 }
 struct TLinkMutationProviderFault {};
 struct TLinkBrightnessMutationBackend {
