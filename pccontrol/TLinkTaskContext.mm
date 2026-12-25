@@ -46,6 +46,13 @@ TLinkTaskExecutionContext *TLinkNativeCallContext(TLinkTaskExecutionContext *par
     uint64_t deadline = TLinkNativeDeadline(child.defaultTimeoutSeconds);
     if (inherited && inherited->deadline()) deadline = std::min(deadline, inherited->deadline());
     auto token = parent.cancellationToken;
+    // D1 component sinks keep the exact native parent even without an ObjC
+    // cancellation token. Ordinary calls and stop-safe cleanup retain their path.
+    if(!cleanup&&inherited&&inherited->isolatedOutput()){
+        [child setNativeBudget:std::make_shared<TLinkNativeBudget>(TLinkNativeBudget::IsolatedOutput{},
+            deadline,child.defaultMaxOutputBytes,capture,inherited)];
+        return child;
+    }
     [child setNativeBudget:std::make_shared<TLinkNativeBudget>(token ? [token nativeCancellation] : std::shared_ptr<TLinkNativeCancellation>{},
         deadline, child.defaultMaxOutputBytes, cleanup, capture)];
     return child;

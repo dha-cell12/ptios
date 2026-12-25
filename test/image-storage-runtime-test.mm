@@ -1,3 +1,4 @@
+#include "../shared/TLinkScreenDescribeNative.h" // D1 production orchestration.
 #include "../shared/TLinkScreenGeometryNative.h" // G1 production sampler/codec.
 #include "../shared/TLinkNativeDispatch.h"
 #include <new>
@@ -189,6 +190,7 @@ static void frameVisionFixtures(){
 }
 
 #include "screen-geometry-root-runtime-fixture.inc"
+#include "screen-describe-root-runtime-fixture.inc"
 int main(int argc, char **argv) {
     assert(argc == 2);
     @autoreleasepool {
@@ -198,6 +200,7 @@ int main(int argc, char **argv) {
         imageCaptureRuntimeCases();
         frameCaptureRuntimeCases();
         rootGeometryCases();
+        rootDescribeCases();
         frameVisionFixtures();
         numericReleaseParityCases();
         numericImageReleaseParityCases();

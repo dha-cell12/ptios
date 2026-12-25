@@ -53,6 +53,7 @@ jobs:
           node scripts/check-recorder-safety.mjs
           node scripts/check-image-storage-safety.mjs
           node scripts/check-screen-geometry-safety.mjs
+          node scripts/check-screen-describe-safety.mjs
           node scripts/check-trollstore-frame-safety.mjs
           node scripts/check-socket-transport-safety.mjs
           node scripts/check-zoom-p2-observability.mjs

@@ -1,3 +1,4 @@
+import {restoreScreenDescribe} from './screen-describe-baseline.mjs';
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -11,6 +12,7 @@ const flag = " -DTLINK_ROOTLESS_RUNTIME=$(TLINK_ROOTLESS_RUNTIME)";
 // Reverse only its independently checked default/compile-flag additions; never
 // accept arbitrary makefile edits or replace historical expected hashes.
 export function restoreRootlessMakefile(source, file) {
+  source=restoreScreenDescribe(source,file);
   if (!source.includes("TLINK_ROOTLESS_RUNTIME")) return source;
   const spec = specs[file];
   assert.ok(spec, `unsupported rootless makefile: ${file}`);

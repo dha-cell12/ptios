@@ -1,0 +1,247 @@
+{
+  "base": "9be562841cb397ba152a51d3d6e04f7d80bfc06a",
+  "files": {
+    "pccontrol/Image.xm": {
+      "marker": "TLinkScreenDescribe",
+      "beforeHash": "3085e232388a8d0ffa76c2067ba56be393fc35ec171e9869c26a1287135e9253",
+      "currentHash": "4560a002548d32f71cf4b052e554d5858ba4a720995665db71358fb5df9230ee",
+      "edits": [
+        {
+          "offset": 44,
+          "length": 67,
+          "before": ""
+        },
+        {
+          "offset": 18663,
+          "length": 205,
+          "before": "static bool zx_captureFrame(const TLinkNativeFrameCaptureRequest &request,uint32_t &publishedId,TLinkNativeFrameCaptureValue &value,NSError **error){\n"
+        },
+        {
+          "offset": 20336,
+          "length": 60,
+          "before": ""
+        },
+        {
+          "offset": 20484,
+          "length": 84,
+          "before": ""
+        },
+        {
+          "offset": 23170,
+          "length": 98,
+          "before": ""
+        },
+        {
+          "offset": 23448,
+          "length": 76,
+          "before": "    return zx_captureFrame(request,publishedId,value,error);\n"
+        },
+        {
+          "offset": 91340,
+          "length": 75,
+          "before": ""
+        }
+      ]
+    },
+    "pccontrol/Makefile": {
+      "marker": "-fobjc-arc-exceptions",
+      "beforeHash": "82dd7d5f4a897dc9d361531c95ce8a195f4b1016f05f1cfb7a992af8cbfebfd5",
+      "currentHash": "681d6e60baeab9c2ed51ccb5c001fcdaf203c79f6a443a1e7f1c669067153de5",
+      "edits": [
+        {
+          "offset": 2005,
+          "length": 495,
+          "before": "pccontrol_CFLAGS = -Wno-error -Wno-module-import-in-extern-c -fobjc-arc -DENABLE_TESSERACT_OCR=1 -DTLINKAUTO_TOUCH_FILE_LOG=$(TLINKAUTO_TOUCH_FILE_LOG) -DTLINK_LICENSE_FORCE_ENFORCEMENT=$(TLINK_LICENSE_FORCE_ENFORCEMENT) -DTLINK_LICENSE_ROOTFULL_RUNTIME=1 -DTLINK_LICENSE_AUTHORITY_CLIENT=1 -DTLINK_ROOTHIDE_RUNTIME=$(TLINK_ROOTHIDE_RUNTIME) -DTLINK_ROOTLESS_RUNTIME=$(TLINK_ROOTLESS_RUNTIME)\n"
+        }
+      ]
+    },
+    "pccontrol/TLinkTaskContext.mm": {
+      "marker": "isolatedOutput()",
+      "beforeHash": "e29b027f6bb3429f3e0dbfa74e28e22907dec5e220c208f5d66748cdc6e13e24",
+      "currentHash": "137b0263e8ce48d07edd9e3a4ef6cac3cf94412c8c7faaee94aa77fe717d90c8",
+      "edits": [
+        {
+          "offset": 2838,
+          "length": 419,
+          "before": ""
+        },
+        {
+          "offset": 3550,
+          "length": 5,
+          "before": "@end"
+        }
+      ]
+    },
+    "pccontrol/TLinkautoJSRuntime.mm": {
+      "marker": "TLinkJSNativeMethodDescribeScreen",
+      "beforeHash": "9bde38543b572361de7144a5882c0475bec993cb090c6799423edb738092bbe1",
+      "currentHash": "fcc1f91c697ae8495b081d29e3297e7f55fa1e2b58a20ebd4099b75b894c5e92",
+      "edits": [
+        {
+          "offset": 74115,
+          "length": 170,
+          "before": ""
+        },
+        {
+          "offset": 85079,
+          "length": 140,
+          "before": ""
+        }
+      ]
+    },
+    "pccontrol/jsruntime/TLinkInProcessNativeBridge.mm": {
+      "marker": "TLinkScreenDescribe",
+      "beforeHash": "30c0b9176891c95ebdf9ab5dc50b46c60d8594974b63279ae8e130bb6469d81a",
+      "currentHash": "89b9eb7fb1ba6ba76c88ff58b6d9fb2fcdced108cb29a94be6f6fc88352b2373",
+      "edits": [
+        {
+          "offset": 109,
+          "length": 58,
+          "before": ""
+        },
+        {
+          "offset": 11120,
+          "length": 106,
+          "before": ""
+        },
+        {
+          "offset": 14726,
+          "length": 39,
+          "before": ""
+        },
+        {
+          "offset": 16408,
+          "length": 198,
+          "before": ""
+        }
+      ]
+    },
+    "pccontrol/jsruntime/TLinkJSNativeRequest.h": {
+      "marker": "TLinkJSNativeMethodDescribeScreen",
+      "beforeHash": "e7f06c448b4b967f51c76814d9e176cba4da776f6b4c5998df1619ef9e2f0aef",
+      "currentHash": "7ec1d0b9291bc28bfc98a75f8899bca51e5ec38f8d1b76246b925aea693c5e65",
+      "edits": [
+        {
+          "offset": 156,
+          "length": 94,
+          "before": ""
+        }
+      ]
+    },
+    "pccontrol/jsruntime/TLinkJSNativeRequest.mm": {
+      "marker": "TLinkJSNativeMethodDescribeScreen",
+      "beforeHash": "13e0be5af793b113ba7508e677c6ac895ee8242f9470d996c60d95e7a5da0146",
+      "currentHash": "a10491cc800774c5dcce32685dbb0cc3ba694a521e421099810f5b434b269911",
+      "edits": [
+        {
+          "offset": 92,
+          "length": 72,
+          "before": ""
+        }
+      ]
+    },
+    "pccontrol/jsruntime/TLinkautoDeviceBridge.h": {
+      "marker": "describeScreen:",
+      "beforeHash": "ea76f16b5973861c24f8db0f986a73fae5835264c051bbaabefc248e8d76cb1f",
+      "currentHash": "3f1ae4c641595f74a3b2647521d9f674ed205efc9297403d1180750cc5810fce",
+      "edits": [
+        {
+          "offset": 4991,
+          "length": 64,
+          "before": ""
+        }
+      ]
+    },
+    "shared/TLinkNativeBudget.h": {
+      "marker": "isolatedOutput()",
+      "beforeHash": "1975b1b7b06ab22537ce73e30f1f0f77ba46b3c44c3725863df639a12eb71fce",
+      "currentHash": "78e196560fd84a9953b38888a36b007b2452808336d46887164d15fee458f897",
+      "edits": [
+        {
+          "offset": 1771,
+          "length": 146,
+          "before": ""
+        },
+        {
+          "offset": 3097,
+          "length": 796,
+          "before": ""
+        },
+        {
+          "offset": 4139,
+          "length": 122,
+          "before": ""
+        }
+      ]
+    },
+    "shared/TLinkNativeFrameRelease.h": {
+      "marker": "TLinkReleaseDescribeFrame",
+      "beforeHash": "2519730a87fc66115fb8766c6867dbb57c1d75bb7eeca30fafacee7056f3b5ad",
+      "currentHash": "c5c510120ad1cf5a2ebd1e80dfc9148955e2c061c138b4da27df347f5d0dd04c",
+      "edits": [
+        {
+          "offset": 111,
+          "length": 18,
+          "before": ""
+        },
+        {
+          "offset": 270,
+          "length": 183,
+          "before": ""
+        }
+      ]
+    },
+    "stream-app/streamd/POCSocketServer.mm": {
+      "marker": "TLinkScreenDescribe",
+      "beforeHash": "87944bb01531c4299f03d0079f737cc561e51440f9f314d2c6cfa36b58f86f4f",
+      "currentHash": "094a2d6575ebdaaae0da9a478a5b9014a071c06c088b2b6d3cdda7683a2b309c",
+      "edits": [
+        {
+          "offset": 46,
+          "length": 80,
+          "before": ""
+        },
+        {
+          "offset": 33473,
+          "length": 106,
+          "before": ""
+        },
+        {
+          "offset": 103555,
+          "length": 253,
+          "before": ""
+        },
+        {
+          "offset": 109964,
+          "length": 108,
+          "before": ""
+        },
+        {
+          "offset": 142174,
+          "length": 68,
+          "before": ""
+        },
+        {
+          "offset": 214562,
+          "length": 59,
+          "before": ""
+        },
+        {
+          "offset": 216183,
+          "length": 156,
+          "before": ""
+        },
+        {
+          "offset": 218910,
+          "length": 59,
+          "before": ""
+        },
+        {
+          "offset": 498704,
+          "length": 400,
+          "before": "        cap = [cap stringByAppendingString:@\" screenGeometry=screen_geometry_v2 screenGeometryTask=25 screenGeometryCommand=geometry_v2 frameLifecycle=monotonic_owned_budgeted_v1 frameTTL=continuous_enforced frameReleaseOwned=script_run framePayloadBudgetMiB=96 imagePayloadBudgetMiB=64 visionPayloadBudgetMiB=128 frameMaxCount=4\"];\n"
+        }
+      ]
+    }
+  }
+}

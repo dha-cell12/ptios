@@ -1,4 +1,5 @@
 #include "../shared/TLinkBitmapResources.h"
+#include "../shared/TLinkScreenDescribe.h" // D1 capture adoption.
 #include "../shared/TLinkScreenGeometryNative.h" // G1 additive geometry snapshot.
 #import "TLinkTaskContext.h"
 #include "../shared/TLinkModernImagePolicy.h"
@@ -423,7 +424,7 @@ static BOOL zx_findTemplateSAD(const Mat &img, const Mat &templ,
 }
 
 // BEGIN numeric frame capture.
-static bool zx_captureFrame(const TLinkNativeFrameCaptureRequest &request,uint32_t &publishedId,TLinkNativeFrameCaptureValue &value,NSError **error){
+static bool zx_captureFrame(const TLinkNativeFrameCaptureRequest &request,uint32_t &publishedId,TLinkNativeFrameCaptureValue &value,NSError **error,TLinkScreenDescribe::FrameLease *describeLease=nullptr){
     const bool needGray=request.gray||!request.bgra,needBGRA=request.bgra||!request.gray;
     static_assert(kDefaultFrameTtlMs==1000&&kHardFrameTtlMs==5000,"capture TTL compatibility changed");
     const uint64_t ttlMs=TLinkNativeFrameCaptureTTL(request.ttlMs);
@@ -453,8 +454,10 @@ static bool zx_captureFrame(const TLinkNativeFrameCaptureRequest &request,uint32
         return false;
     }
     auto pendingFrame = std::make_shared<ZXFrameObject>();
+    if(describeLease)describeLease->snapshot(pendingFrame);
     pendingFrame->charge = std::move(charge);
     ZXFrameObject &frame = *pendingFrame;
+    TLinkScreenDescribe::AdoptPublished exactAdoption{describeLease,frame.frameId};
     frame.width = (int)CGImageGetWidth(screen);
     frame.height = (int)CGImageGetHeight(screen);
     frame.geometry=TLinkScreenGeometry::captured(geometryBefore,geometryAfter,
@@ -514,9 +517,10 @@ static bool zx_captureFrame(const TLinkNativeFrameCaptureRequest &request,uint32
 }
 
 bool captureStoredFrame(const TLinkNativeFrameCaptureRequest &request,uint32_t &publishedId,TLinkNativeFrameCaptureValue &value,NSError **error){
+    TLinkScreenDescribe::AdoptPublished adoption{TLinkScreenDescribe::takeCapture(),publishedId};
     publishedId=0;value=TLinkNativeFrameCaptureValue{};TLinkImageWork work(gImageCompute);
     if(!work){if(error)*error=zx_frameError(@"1;;image_compute_busy\r\n");return false;}
-    return zx_captureFrame(request,publishedId,value,error);
+    return zx_captureFrame(request,publishedId,value,error,adoption.lease);
 }
 // END numeric frame capture.
 
@@ -1705,3 +1709,5 @@ NSString* handleFindImageTaskFromRawData(UInt8 *eventData, NSError **error)
 }
 
 #include "TLinkScreenGeometryRoot.inc" // G1 task-25 adapter.
+
+#include "TLinkScreenDescribeCleanup.inc" // D1 allocation-safe rollback.

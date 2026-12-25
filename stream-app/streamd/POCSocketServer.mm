@@ -1,4 +1,5 @@
 #include "../../shared/TLinkFrameLifecycle.h"
+#include "../../shared/TLinkScreenDescribeNative.h" // D1 native orchestration.
 #include "../../shared/TLinkScreenGeometryNative.h" // G1 geometry snapshots.
 #include "../../shared/TLinkHelperSocketIO.h"
 #include "../../shared/TLinkAXWireBudget.h"
@@ -822,6 +823,8 @@ static NSDictionary *TLinkScriptUITreeTaskResult(TLinkScriptSession *session,
     }
     return object;
 }
+
+static NSDictionary *TLinkScriptDescribeScreen(TLinkScriptSession *session,NSDictionary *options); // D1
 
 static BOOL TLinkScriptPointFromObject(id item, double *x, double *y, int *r, int *g, int *b, BOOL requireColor)
 {
@@ -2034,6 +2037,10 @@ static void TLinkConfigureScriptContext(JSContext *context, TLinkScriptSession *
         NSArray<NSString *> *parts = TLinkScriptResultParts(result);
         return [result[@"ok"] boolValue] && parts.count > 0 ? TLinkScriptResultByAdding(result, @{@"path": parts[0], @"botPath": parts[0]}) : result;
     };
+    device[@"describeScreen"] = ^NSDictionary *(JSValue *optionsValue){
+        id options=(!optionsValue||optionsValue.isUndefined||optionsValue.isNull)?@{}:[optionsValue toObject];
+        return TLinkScriptDescribeScreen(weakSession,options);
+    };
     device[@"screenGeometry"] = ^NSDictionary *(JSValue *optionsValue){
         id options=(!optionsValue||optionsValue.isUndefined||optionsValue.isNull)?@{}:[optionsValue toObject];
         NSString *body=TLinkGeometryBody(options);
@@ -2126,6 +2133,8 @@ static void TLinkConfigureScriptContext(JSContext *context, TLinkScriptSession *
                 @"runtimeLocation": @"streamd",
                 @"fileHandleAPI": @YES,
                 @"smartWaitAPI": @YES,
+                @"describeScreenAPI": @YES,
+                @"describeScreenSchema": @"screen_describe_v1",
                 @"screenGeometryAPI": @YES,
                 @"screenGeometrySchema": @"screen_geometry_v2",
                 @"screenGeometryUIMapping": @"unsupported",
@@ -2779,6 +2788,7 @@ static int sTLinkKeptScreenWidth = 0;
 static int sTLinkKeptScreenHeight = 0;
 static int sTLinkKeptScreenBytesPerRow = 0;
 #include "TLinkFrameStore.inc"
+#include "TLinkScreenDescribeTroll.inc" // D1 caller-bound adapter.
 
 static CGSize TLinkImagePixelSize(UIImage *image)
 {
@@ -4389,6 +4399,7 @@ static NSData *TLinkHandleTemplateMatch(NSString *body)
 
 static NSData *TLinkHandleFrameCapture(NSString *body)
 {
+    auto describeLease=TLinkScreenDescribe::takeCapture();
     NSArray<NSString *> *parts = TLinkSplitBody(body);
     BOOL needGray = YES;
     BOOL needBGRA = YES;
@@ -4419,6 +4430,8 @@ static NSData *TLinkHandleFrameCapture(NSString *body)
     }
     UIImage *image = capture.image;
     TLinkFrameObject *frame = [[TLinkFrameObject alloc] init];
+    if(describeLease)describeLease->snapshot(std::make_shared<TLinkFrameBox>(frame));
+    TLinkDescribeTrollAdoption describeAdoption{describeLease,frame};
     frame.image = image;
     frame.width = capture.width;
     frame.height = capture.height;
@@ -4459,6 +4472,7 @@ static NSData *TLinkHandleFrameCapture(NSString *body)
         response=TLinkSuccess(ret);
         return response!=nil;
     });
+    if(describeLease&&frameId)describeLease->set(frameId);
     if(!frameId){
         if(TLinkFrameTooOld(frame,0,&err))return TLinkError(err);
         return TLinkError(TLinkFrameStopped()?@"frame_cancelled":@"frame_store_failed");
@@ -10624,7 +10638,7 @@ static NSData *TLinkHandleTaskLine(const char *line)
         cap = [cap stringByReplacingOccurrencesOfString:@"clearDataPrivhelper,gracefulShutdown"
                                              withString:@"clearDataPrivhelper,respringPrivhelper,licenseSignedLease,licenseDeviceBound,gracefulShutdown"];
         cap = [cap stringByAppendingString:@" respring=privhelper_validated_springboard_signal"];
-        cap = [cap stringByAppendingString:@" screenGeometry=screen_geometry_v2 screenGeometryTask=25 screenGeometryCommand=geometry_v2 frameLifecycle=monotonic_owned_budgeted_v1 frameTTL=continuous_enforced frameReleaseOwned=script_run framePayloadBudgetMiB=96 imagePayloadBudgetMiB=64 visionPayloadBudgetMiB=128 frameMaxCount=4"];
+        cap = [cap stringByAppendingString:@" describeScreen=screen_describe_v1 describeScreenImage=frame_handle screenGeometry=screen_geometry_v2 screenGeometryTask=25 screenGeometryCommand=geometry_v2 frameLifecycle=monotonic_owned_budgeted_v1 frameTTL=continuous_enforced frameReleaseOwned=script_run framePayloadBudgetMiB=96 imagePayloadBudgetMiB=64 visionPayloadBudgetMiB=128 frameMaxCount=4"];
         cap = [cap stringByAppendingString:@" multiTouchRaw=legacy_task10_parent_frames"];
         cap = [cap stringByAppendingString:@" zoomState=experimental zoomTask=64 zoomWire=task64_additive_zoom_v1"];
         cap = [cap stringByAppendingString:@" zoomFingerCounts=2,3 zoomBackend=legacy_multitouch_parent_frames zoomPhase=2"];

@@ -175,9 +175,11 @@ try {
     : ['-std=c++14', '-Wall', '-Wextra', '-Werror', '-fsanitize=address,undefined', '-fno-omit-frame-pointer', '-pthread', '-I', temp, file, '-o', binary]);
   run(binary, []);
   if (process.platform === 'darwin') {
+    const bridge=(await readFile(join(root,'pccontrol/jsruntime/TLinkInProcessNativeBridge.mm'),'utf8')).replaceAll('\r\n','\n');
+    await writeFile(join(temp,'DescribeOwnerFieldsUnderTest.inc'),bridge.slice(bridge.indexOf('static NSString *TLinkautoJSOwnerField('),bridge.indexOf('static NSString *TLinkautoJSOwnerSuffix(')));
     const runtime = join(temp, 'image-storage-runtime');
-    run(compiler, ['-std=c++14', '-Wall', '-Wextra', '-Werror', '-Wno-deprecated-declarations', '-fobjc-arc', '-fsanitize=address,undefined', '-fno-omit-frame-pointer',
-      '-framework', 'Foundation', '-framework', 'CoreGraphics', '-framework', 'ImageIO', '-I', temp, join(root, 'test/image-storage-runtime-test.mm'), join(root,'pccontrol/TLinkTaskContext.mm'), '-o', runtime]);
+    run(compiler, ['-std=c++14', '-Wall', '-Wextra', '-Werror', '-Wno-deprecated-declarations', '-fobjc-arc', '-fobjc-arc-exceptions', '-fsanitize=address,undefined', '-fno-omit-frame-pointer',
+      '-framework', 'Foundation', '-framework', 'CoreGraphics', '-framework', 'ImageIO', '-I', temp, join(root, 'test/image-storage-runtime-test.mm'), join(root,'pccontrol/TLinkTaskContext.mm'), join(root,'shared/TLinkAXJSONOutput.mm'), '-o', runtime]);
     run(runtime, [temp]);
   } else console.log('macOS actual image store/dispatch/snapshot/expiry integration is included in root CI; not run on this host.');
 } finally {

@@ -90,3 +90,11 @@ Q0 dùng state core hiện tại, app observations có kiểm soát, loopback TC
 Chạy thủ công từng orientation thiết bị hỗ trợ (portrait/upside-down/left/right) và ghi runtime, model/iOS, SHA/dirty, viewport orientation/scale, report/artifact. Thực hiện riêng matrix 1x/2x/3x có thể cung cấp và rotation giữa capture/OCR/touch; không suy orientation từ tỷ lệ ảnh. Companion kiểm actual pixel extent, normalized center, snapshot immutability và từ chối UI mapping chưa xác minh. Hiện cả hai backend v2 trả `unknown/unsupported`; case UI marker/rotation parity được ghi SKIP, report **PARTIAL**, `device_verified:false`, `qualification_complete:false`. Chưa được tính là bốn orientation đã hỗ trợ trên iPhone. Core test tổng hợp không thay thế matrix này.
 
 Xem [contract/handoff G1](../docs/icli-g1-screen-geometry-v2.md). Người dùng báo build trước đó PASS ngày 25/12/2026, không kèm SDK/artifact TestHost; không coi xác nhận này là nghiệm thu app hoặc Q3, cũng không áp dụng cho diff G1 mới.
+
+## D1 — Screen Describe companion
+
+`DescribeScreen.js` là script opt-in riêng cho Root in-process/TrollStore. Yêu cầu TestHost đang foreground, không có touch đang giữ. Script reset/chuyển Vision, gọi native `device.describeScreen` với OCR/retained frame, kiểm per-component status và binding ID, đổi marker A→B rồi OCR lại **cùng** frame trước TTL. Luôn release đúng handle của nó; không release-all, không thay settings, không cài/chạy thiết bị tự động. Kết quả ghi `qualification/testhost-screen-describe.json` trong project. Helper chưa expose API.
+
+OCR timeout/unavailable/truncated được ghi SKIP/partial, không biến thành PASS toàn bộ. Trả ảnh cũ qua snapshot/geometry, UIKit mapping và atomic UI chưa được nghiệm thu nên report giữ `PARTIAL`, `device_verified:false`, `qualification_complete:false`. TTL 5 giây bắt đầu từ capture; trên thiết bị chậm, lần OCR kiểm chứng thứ hai có thể fail expired, script không recapture để che lỗi. Chạy theo matrix runtime/model/iOS/SHA/orientation được phép, giữ report cùng build artifact; tiếp tục cần Q3 rotation/marker/RSS/latency/cancel/soak thực.
+
+Xem [contract/handoff D1](../docs/icli-d1-screen-describe.md). Chưa có kết quả Apple build hoặc iPhone của diff D1 tại host Windows.

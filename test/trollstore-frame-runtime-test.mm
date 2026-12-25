@@ -1,3 +1,4 @@
+#include "../shared/TLinkScreenDescribeNative.h" // D1 production orchestration.
 #include "../shared/TLinkScreenGeometryNative.h" // G1 production sampler/codec.
 #import <Foundation/Foundation.h>
 #import <CoreGraphics/CoreGraphics.h>
@@ -111,6 +112,7 @@ static NSData *TLinkError(NSString *body){return [[NSString stringWithFormat:@"-
 #include "FrameSessionStopUnderTest.inc"
 #include "FrameTypesUnderTest.inc"
 #include "FrameStoreUnderTest.inc"
+#include "../stream-app/streamd/TLinkScreenDescribeTroll.inc"
 #include "FrameImageSizeUnderTest.inc"
 static NSData *TLinkRGBADataFromImage(UIImage *image,int *width,int *height,int *row){
     ++renderCalls;if(failRGBA)return nil;
@@ -173,9 +175,24 @@ static BOOL TLinkReadRGBA(NSData *data,int width,int height,int row,int x,int y,
 #include "trollstore-ocr-frame-runtime-support.inc"
 #endif
 #include "../stream-app/streamd/TLinkScreenGeometryTroll.inc"
+static bool describeSwitchFrame=false,describeAdvanceRun=false;
 static NSData *TLinkHandleTaskLine(const char *line){
     NSString *text=[NSString stringWithUTF8String:line];
     const int taskType=[[text substringToIndex:2] intValue];NSString *body=[text substringFromIndex:2];
+    if(taskType==77||taskType==78){
+        NSDictionary *result=taskType==77?@{@"ok":@YES,@"foreground_context":@{@"ok":@YES,@"bundle_id":@"testhost",@"pid":@12,@"generation":@1,@"source":@"fixture"}}:
+            @{@"ok":@YES,@"bundle_id":@"testhost",@"pid":@12,@"partial":@NO,@"truncated":@NO,@"elements":@[@{@"label":@"FRAME A"}]};
+#ifdef TLINK_TEST_FRAME_OCR
+        if(taskType==78&&describeSwitchFrame){
+            NSMutableData *gray=[NSMutableData dataWithLength:16];memset(gray.mutableBytes,66,16);
+            TLinkOCRFrameTransport::Header header;header.width=4;header.height=4;header.stride=4;captureFixture.image=TLinkFrameOCR::image(gray,header);
+        }
+#else
+        (void)describeSwitchFrame;
+#endif
+        if(taskType==78&&describeAdvanceRun)assert(TLinkOpenScriptFrameRun(effectSession,2));
+        return TLinkSuccess([[NSJSONSerialization dataWithJSONObject:result options:0 error:nil] base64EncodedStringWithOptions:0]);
+    }
     if(taskType==25&&[body hasPrefix:@"geometry_v2;;"])return TLinkFrameGuarded([&]{return TLinkHandleScreenGeometry(body);});
 #include "FrameImageDispatchUnderTest.inc"
 #include "FrameDispatchUnderTest.inc"
@@ -440,6 +457,7 @@ static void publicationCases(){
 #include "trollstore-ocr-frame-runtime-fixture.inc"
 #endif
 #include "screen-geometry-troll-runtime-fixture.inc"
+#include "screen-describe-troll-runtime-fixture.inc"
 int main(int argc,char *argv[]){@autoreleasepool{
 #ifdef TLINK_TEST_FRAME_OCR
     a1Executable=[NSString stringWithUTF8String:argv[0]];
@@ -453,6 +471,7 @@ int main(int argc,char *argv[]){@autoreleasepool{
     ocrFrameCases();
 #endif
     trollGeometryCases();
+    trollDescribeCases();
     clearFrames();sTLinkImages.release(0,true);
     dispatch_semaphore_t stopped=dispatch_semaphore_create(0);
     dispatch_source_t timer=sTLinkFrameExpiryTimer;

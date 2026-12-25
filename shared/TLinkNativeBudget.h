@@ -44,6 +44,8 @@ enum class TLinkNativeStop { None, Cancelled, Deadline, OutputLimit };
 class TLinkNativeBudget {
     std::shared_ptr<TLinkNativeCancellation> cancellation_;
     std::shared_ptr<TLinkNativeBudget> parent_;
+    std::shared_ptr<TLinkNativeBudget> stopParent_; // D1: separate bounded component output, shared caller stop.
+    bool isolatedOutput_=false;
     uint64_t deadline_;
     size_t outputLimit_;
     bool cleanup_, capture_;
@@ -61,11 +63,22 @@ public:
         deadline_(deadline), outputLimit_(parent_ ? parent_->outputLimit() : 1024*1024), cleanup_(false), capture_(parent_ && parent_->capturesResponse()) {
         if (parent_ && parent_->deadline()) deadline_ = deadline_ ? std::min(deadline_, parent_->deadline()) : parent_->deadline();
     }
+    struct IsolatedOutput {};
+    TLinkNativeBudget(IsolatedOutput,uint64_t deadline,size_t limit,bool capture,std::shared_ptr<TLinkNativeBudget> parent)
+      : cancellation_(parent?parent->cancellation_:std::shared_ptr<TLinkNativeCancellation>{}),stopParent_(std::move(parent)),
+        isolatedOutput_(true),deadline_(deadline),outputLimit_(limit),cleanup_(false),capture_(capture) {
+        if(stopParent_){
+            if(stopParent_->deadline())deadline_=deadline_?std::min(deadline_,stopParent_->deadline()):stopParent_->deadline();
+            if(stopParent_->outputLimit())outputLimit_=outputLimit_?std::min(outputLimit_,stopParent_->outputLimit()):stopParent_->outputLimit();
+        }
+    }
+    bool isolatedOutput()const{return isolatedOutput_||(parent_&&parent_->isolatedOutput());}
     uint64_t deadline() const { return deadline_; }
     bool cleanup() const { return cleanup_; }
     bool capturesResponse() const { return capture_; }
     size_t outputLimit() const { return outputLimit_; }
     TLinkNativeStop reason() const {
+        if(stopParent_){const auto inherited=stopParent_->reason();if(inherited!=TLinkNativeStop::None)return inherited;}
         if (parent_) { const auto inherited=parent_->reason(); if(inherited!=TLinkNativeStop::None)return inherited; }
         if (overflow_.load(std::memory_order_acquire)) return TLinkNativeStop::OutputLimit;
         if (!cleanup_) {

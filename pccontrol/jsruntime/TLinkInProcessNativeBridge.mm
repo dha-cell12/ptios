@@ -1,6 +1,7 @@
 #import "TLinkInProcessNativeBridge.h"
 #import "../Task.h"
 #include "../../shared/TLinkTouchProfileNative.h"
+#include "../../shared/TLinkScreenDescribeNative.h" // D1
 #include "../../shared/TLinkScreenGeometryNative.h" // G1 bounded codec.
 #import "../Screen.h"
 #import "../TLinkTaskContext.h"
@@ -253,6 +254,7 @@ static NSDictionary *TLinkNativeFailure(NSString *code) {
 
 @interface TLinkInProcessNativeBridge ()
 - (NSDictionary *)executeRawPayload:(NSString *)payload context:(TLinkTaskExecutionContext *)context;
+- (NSDictionary *)screenDescription:(NSDictionary *)options context:(TLinkTaskExecutionContext *)context;
 @end
 
 @implementation TLinkInProcessNativeBridge
@@ -305,6 +307,7 @@ static NSDictionary *TLinkNativeFailure(NSString *code) {
     return @{ @"ok": @([status isEqualToString:@"0"]), @"raw": raw, @"parts": parts ?: @[] };
 }
 // END bounded native dispatch.
+#include "TLinkScreenDescribeRoot.inc"
 
 - (TLinkJSNativeResponse *)executeRequest:(TLinkJSNativeRequest *)request
                                   context:(TLinkTaskExecutionContext *)context
@@ -327,6 +330,9 @@ static NSDictionary *TLinkNativeFailure(NSString *code) {
     id<TLinkInProcessFacadeInterface> runtime = (id<TLinkInProcessFacadeInterface>)self.host;
     if (!runtime && ![method isEqualToString:TLinkJSNativeMethodRawTask]) {
         return [TLinkJSNativeResponse responseWithError:@"in-process bridge host missing" code:@-1];
+    }
+    if ([method isEqualToString:TLinkJSNativeMethodDescribeScreen]) {
+        return [TLinkJSNativeResponse responseWithValue:[self screenDescription:args.count?args[0]:@{} context:context]];
     }
     if ([method isEqualToString:TLinkJSNativeMethodScreenGeometry]) {
         NSString *body=TLinkGeometryBody(args.count?args[0]:@{});
