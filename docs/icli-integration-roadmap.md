@@ -50,8 +50,8 @@ Trạng thái: OPEN = chưa làm hoặc còn finding; PLANNED = chưa triển kh
 
 | ID | Hạng mục | Ưu tiên / cỡ | Phụ thuộc | Trạng thái tại mốc lập plan | Candidate SHA / review / Q0–Q3 |
 |---|---|---|---|---|---|
-| A0 | Image Object Transaction | P0 / S | Frame correctness baseline | REVIEWED_Q0 — EXIT GATE PENDING | Candidate A0 trên nền 7937e924; [handoff A0](icli-a0-image-object-transaction.md). Reviewer: source A0 không có P1 mới, Q0 độc lập PASS. CI SHA 2a36e48d compile Apple fixture nhưng fail kỳ vọng crop trong test; Q2 skipped. Đã sửa fixture theo clamp legacy, không sửa production; chờ CI đúng SHA bản sửa. Q3 outstanding, chưa chuyển A1. |
-| A1 | OCR Frame Parity | P0 / L | A0 review | OPEN, task 91 vẫn recapture | Chưa sửa; xem §A1 |
+| A0 | Image Object Transaction | P0 / S | Frame correctness baseline | REVIEWED_Q0 — OBSERVE PENDING | Theo reviewer/người dùng ngày 25/12/2026: SHA e8f236e, run [51685496466](https://github.com/dha-cell12/ptios/actions/runs/51685496466): Native Safety + Apple production fixture PASS; TrollStore enforced PASS và có TIPA; observe CANCELLED vì thiếu macOS ARM64 runner. Fixture bảo toàn clamp legacy, production không đổi. Observe chưa đạt exit gate; Q3 outstanding. Người dùng giao triển khai A1 và yêu cầu không chạy lại CI, không tự coi observe đã PASS. [Handoff A0](icli-a0-image-object-transaction.md). |
+| A1 | OCR Frame Parity | P0 / L | A0 review; người dùng cho phép tiến hành khi observe còn pending | IMPLEMENTED_UNREVIEWED | Candidate working tree trên e8f236e0; task 91 dùng snapshot/ROI stored scale, anonymous descriptor Gray8 v1, worker ownership/cancel/reaper và bounded result. [Handoff A1](icli-a1-ocr-frame-parity.md). Q0 cục bộ ghi trong handoff; Q1/Q2 candidate chưa chạy, Q3 outstanding. Không commit/push hoặc rerun CI. |
 | Q1 | TLinkTestHost / qualification | P0 / M–L | Không, có thể song song | PLANNED; có script qualification, chưa xác minh TestHost chuyên dụng | — |
 | G1 | Screen Geometry v2 | P0 / L | A1 contract + Q1 pilot | PLANNED, orientation TrollStore còn suy từ width/height | — |
 | D1 | Screen Describe | P0–P1 / L | A1 + G1 + Q1 | PLANNED | — |

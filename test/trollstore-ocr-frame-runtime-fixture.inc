@@ -1,0 +1,135 @@
+static NSString *a1Request(uint32_t frame,NSString *tail=@"0;;0;;0;;0;;eng;;1;;7;;;;1;;0;;pixel;;0"){
+    return [NSString stringWithFormat:@"%u;;%@",frame,tail];
+}
+static NSString *a1Text(NSDictionary *result){
+    NSArray *parts=[result[@"payload"] componentsSeparatedByString:@";;"];
+    if(![result[@"ok"] boolValue]||parts.count!=7)return @"";
+    NSData *data=[[NSData alloc] initWithBase64EncodedString:parts[0] options:0];return [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+}
+static void a1Capture(unsigned first=65,bool patterned=false){
+    NSMutableData *gray=[NSMutableData dataWithLength:16];memset(gray.mutableBytes,first,16);
+    if(patterned)for(unsigned i=0;i<16;++i)static_cast<uint8_t *>(gray.mutableBytes)[i]=uint8_t(first+i);
+    TLinkOCRFrameTransport::Header header;header.width=4;header.height=4;header.stride=4;
+    captureFixture.image=TLinkFrameOCR::image(gray,header);assert(captureFixture.image);
+    captureFixture.width=4;captureFixture.height=4;captureFixture.bytesPerRow=16;captureFixture.rgbaData=[NSMutableData dataWithLength:64];
+}
+static void ocrFrameCases(){
+    using namespace TLinkOCRFrameTransport;
+    clearFrames();sTLinkImages.release(0,true);mono+=10000;
+    const size_t helpers=TLinkVPNHelperChild::pending().load();
+    TLinkScriptSession *a=session(@"ocr-a"),*b=session(@"ocr-b");
+    @autoreleasepool{
+        a1Capture();const uint32_t identifier=frameId(TLinkScriptRunOwnedFrameTask(a,66,@"1;;0;;5000"));assert(identifier);
+        a1Capture(66);const unsigned captured=captureCalls;
+        NSDictionary *reply=TLinkScriptTaskResult(a,91,a1Request(identifier));
+        assert([a1Text(reply) hasPrefix:@"FRAME A tiếng Việt 🚦 eng"]&&captureCalls==captured);
+        assert([TLinkScriptTaskResult(b,91,a1Request(identifier))[@"raw"] containsString:@"frame_owner_mismatch"]);
+        assert([wire(TLinkHandleTesseractOCRCompat(a1Request(identifier))) containsString:@"frame_owner_mismatch"]);
+        // Raw entry binds this caller too, never the globally active session.
+        assert([a1Text(TLinkTaskResultFromResponseString(TLinkScriptRunTaskForSession(a,91,a1Request(identifier)))) hasPrefix:@"FRAME A"]);
+        NSString *whitelist=TLinkBase64String(@"tiếng Việt 🚦");
+        NSString *tail=[NSString stringWithFormat:@"1;;1;;1;;1;;vie;;2;;6;;%@;;3;;2;;point;;1000",whitelist];
+        UIScreen.mainScreen.scale=3;
+        reply=TLinkScriptTaskResult(a,91,a1Request(identifier,tail));
+        assert([a1Text(reply) containsString:@"vie tiếng Việt 🚦"]&&[reply[@"raw"] containsString:@"fixture:2:6:3:2:2:2"]);
+        UIScreen.mainScreen.scale=2;
+        // maxAge=0 retains the OCR-specific 1000ms default; generic frame 0
+        // still disables only the extra age limit. TTL is always enforced.
+        mono+=1001;assert([TLinkScriptTaskResult(a,91,a1Request(identifier))[@"raw"] containsString:@"frame_too_old"]);
+        reply=TLinkScriptTaskResult(a,91,a1Request(identifier,@"0;;0;;1;;1;;eng;;1;;7;;;;1;;0;;pixel;;4000"));assert([reply[@"ok"] boolValue]);
+        assert(TLinkOpenScriptFrameRun(a,a.currentRun));
+        assert([TLinkScriptTaskResult(a,91,a1Request(identifier))[@"raw"] containsString:@"frame_owner_mismatch"]);
+        clearFrames();
+        const uint32_t raw=capture(@"1;;0;;5000");assert(raw);
+        assert([wire(TLinkHandleTesseractOCRCompat(a1Request(raw))) hasPrefix:@"0;;"]);
+        assert([TLinkScriptTaskResult(a,91,a1Request(raw))[@"raw"] containsString:@"frame_owner_mismatch"]);clearFrames();
+        a1Capture();const uint32_t fresh=frameId(TLinkScriptRunOwnedFrameTask(a,66,@"1;;0;;5000"));assert(fresh);
+        for(NSString *bad in @[@"0;;0;;1;;1;;../eng;;1;;7;;;;1;;0;;pixel;;0",@"2147483648;;0;;1;;1;;eng;;1;;7;;;;1;;0;;pixel;;0",@"0;;0;;1;;1;;eng;;1;;7;;???;;1;;0;;pixel;;0",@"0;;0;;1;;1;;eng;;1;;7;;;;1;;3;;pixel;;0",@"0;;0;;1;;1;;eng;;1;;7;;;;1;;0;;point;;-1"]){
+            assert(![TLinkScriptTaskResult(a,91,a1Request(fresh,bad))[@"ok"] boolValue]);
+        }
+        assert(![TLinkScriptTaskResult(a,91,a1Request(INT_MAX))[@"ok"] boolValue]&&captureCalls==captured+2);
+        // Spatial ground truth in addition to the uniform A/B provenance marker:
+        // stored point (1,1) at 2x is pixel (2,2), byte 65+2*4+2='K'.
+        a1Capture(65,true);const uint32_t patterned=frameId(TLinkScriptRunOwnedFrameTask(a,66,@"1;;0;;5000"));assert(patterned);
+        UIScreen.mainScreen.scale=3;
+        reply=TLinkScriptTaskResult(a,91,a1Request(patterned,@"1;;1;;1;;1;;eng;;1;;7;;;;1;;0;;point;;1000"));
+        UIScreen.mainScreen.scale=2;assert([a1Text(reply) hasPrefix:@"FRAME K"]&&[reply[@"raw"] containsString:@":2:2"]);a1Capture();
+        auto cancellation=std::make_shared<TLinkNativeCancellation>();a1Cancellation=cancellation;
+        for(unsigned fault=1;fault<=6;++fault){
+            if(fault==2)continue;
+            a1PrepareFault=fault;
+            TLinkNativeBudgetScope scope(std::make_shared<TLinkNativeBudget>(cancellation,0,MaxResult));
+            reply=TLinkScriptTaskResult(a,91,a1Request(fresh));
+            assert([reply[@"ok"] boolValue]==(fault==6));a1PrepareFault=0;
+            cancellation=std::make_shared<TLinkNativeCancellation>();a1Cancellation=cancellation;
+        }
+        // Release while prepare holds the snapshot leaves source pixels valid.
+        assert(!TLinkFrameForId(fresh));
+        const uint32_t retained=frameId(TLinkScriptRunOwnedFrameTask(a,66,@"1;;0;;5000"));assert(retained);
+        const size_t baseline=sTLinkVisionMemory.stats().total;
+        {
+            auto full=sTLinkVisionMemory.reserve(TLinkImageKind::Image,64*1024*1024);assert(full);
+            assert([TLinkScriptTaskResult(a,91,a1Request(retained))[@"raw"] containsString:@"image_memory_limit"]&&TLinkFrameForId(retained));
+        }
+        {
+            NSString *saved=a1Executable;a1Executable=@"/no/such/tlink-a1-worker";
+            assert([TLinkScriptTaskResult(a,91,a1Request(retained))[@"raw"] containsString:@"ocr_worker_spawn_failed"]);a1Executable=saved;
+        }
+        for(unsigned fault=1;fault<=2;++fault){
+            a1TransportFault=fault;TLinkNativeBudgetScope scope(std::make_shared<TLinkNativeBudget>(cancellation,0,MaxResult));
+            assert(![TLinkScriptTaskResult(a,91,a1Request(retained))[@"ok"] boolValue]);a1TransportFault=0;
+            cancellation=std::make_shared<TLinkNativeCancellation>();a1Cancellation=cancellation;
+        }
+        for(const char *mode:{"bad","large","empty","crash"}){
+            setenv("TLINK_A1_FIXTURE_WORKER",mode,1);
+            assert(![TLinkScriptTaskResult(a,91,a1Request(retained))[@"ok"] boolValue]);
+            assert(sTLinkVisionMemory.stats().total==baseline);
+        }
+        unsetenv("TLINK_A1_FIXTURE_WORKER");
+        a1FinalCancel=true;
+        {TLinkNativeBudgetScope scope(std::make_shared<TLinkNativeBudget>(cancellation,0,MaxResult));assert(![TLinkScriptTaskResult(a,91,a1Request(retained))[@"ok"] boolValue]);}
+        a1FinalCancel=false;cancellation=std::make_shared<TLinkNativeCancellation>();a1Cancellation=cancellation;
+        setenv("TLINK_A1_FIXTURE_WORKER","hang",1);
+        std::thread cancel([cancellation]{std::this_thread::sleep_for(std::chrono::milliseconds(100));cancellation->cancel();});
+        {TLinkNativeBudgetScope scope(std::make_shared<TLinkNativeBudget>(cancellation,0,MaxResult));assert(![TLinkScriptTaskResult(a,91,a1Request(retained))[@"ok"] boolValue]);}cancel.join();
+        cancellation=std::make_shared<TLinkNativeCancellation>();a1Cancellation=cancellation;
+        {TLinkNativeBudgetScope scope(std::make_shared<TLinkNativeBudget>(cancellation,TLinkNativeDeadline(0.05),MaxResult));assert(![TLinkScriptTaskResult(a,91,a1Request(retained))[@"ok"] boolValue]);}
+        const auto began=std::chrono::steady_clock::now();
+        assert(![TLinkScriptTaskResult(a,91,a1Request(retained))[@"ok"] boolValue]);
+        assert(std::chrono::steady_clock::now()-began>=std::chrono::seconds(2));
+        unsetenv("TLINK_A1_FIXTURE_WORKER");
+        for(unsigned i=0;i<100&&TLinkVPNHelperChild::pending().load()!=helpers;++i)std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        assert(TLinkVPNHelperChild::pending().load()==helpers&&sTLinkVisionMemory.stats().total==baseline);
+        a1Cancellation.reset();
+        a1PrepareFault=2;reply=TLinkScriptTaskResult(a,91,a1Request(retained));a1PrepareFault=0;assert(![reply[@"ok"] boolValue]);
+        mono+=5000;assert(![TLinkScriptTaskResult(a,91,a1Request(retained))[@"ok"] boolValue]);
+        assert([TLinkScriptTaskResult(a,91,@"check_langs")[@"payload"] isEqualToString:@"check_langs;;ZW5nLHZpZQ=="]);
+        clearFrames();
+        // Eviction during preparation holds the exact image/charge as a reader.
+        a1Capture();const uint32_t evicted=frameId(TLinkScriptRunOwnedFrameTask(a,66,@"1;;0;;5000"));assert(evicted);
+        a1Capture(66);a1PrepareFault=7;
+        assert([a1Text(TLinkScriptTaskResult(a,91,a1Request(evicted))) hasPrefix:@"FRAME A"]&&!TLinkFrameForId(evicted));a1PrepareFault=0;clearFrames();
+        // Session generation changes while a real child is alive invalidate the
+        // originating request even if its numeric run is immediately reused.
+        const uint32_t changing=frameId(TLinkScriptRunOwnedFrameTask(a,66,@"1;;0;;5000"));assert(changing);
+        setenv("TLINK_A1_FIXTURE_WORKER","hang",1);
+        std::thread reopen([a]{std::this_thread::sleep_for(std::chrono::milliseconds(100));@autoreleasepool{assert(TLinkOpenScriptFrameRun(a,a.currentRun));}});
+        assert(![TLinkScriptTaskResult(a,91,a1Request(changing))[@"ok"] boolValue]);reopen.join();unsetenv("TLINK_A1_FIXTURE_WORKER");clearFrames();
+    }
+    for(unsigned i=0;i<100&&(TLinkVPNHelperChild::pending().load()!=helpers||sTLinkVisionMemory.stats().total);++i)std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    assert(!sTLinkVisionMemory.stats().total&&TLinkVPNHelperChild::pending().load()==helpers);
+    // Direct worker ingress tests use real anonymous descriptors and the actual
+    // production decoder, before an engine can run.
+    for(unsigned fault=0;fault<4;++fault){
+        File input,output;assert(input.create()&&output.create());Header h;h.width=2;h.height=2;h.stride=2;h.pixels=4;h.metadata=10;
+        uint8_t bytes[HeaderBytes];encode(h,bytes);if(fault==1)bytes[4]=99;
+        assert(writeAll(input.get(),bytes,fault==0?8:sizeof(bytes),[]{return false;}));
+        if(fault>=2){uint8_t rest[14]={};assert(writeAll(input.get(),rest,fault==2?13:14,[]{return false;}));}
+        posix_spawn_file_actions_t actions;assert(!posix_spawn_file_actions_init(&actions));
+        assert(!posix_spawn_file_actions_adddup2(&actions,input.get(),InputFD));assert(!posix_spawn_file_actions_adddup2(&actions,output.get(),OutputFD));
+        char *const argv[]={(char *)a1Executable.fileSystemRepresentation,(char *)"--tesseract-ocr-worker",nullptr};pid_t pid=-1;
+        assert(!posix_spawn(&pid,a1Executable.fileSystemRepresentation,&actions,nullptr,argv,environ));posix_spawn_file_actions_destroy(&actions);
+        int status=0;assert(waitpid(pid,&status,0)==pid&&WIFEXITED(status)&&WEXITSTATUS(status)==65);
+    }
+    initializeCapture();puts("A1 Apple production adapter cases passed: stored FRAME A after B, stored scale, Unicode/options/golden, raw/typed owner and generation isolation, age/TTL, anonymous descriptor faults, prepare/transport/wait/final stop, malformed/oversized/crashed worker and retained resources.");
+}

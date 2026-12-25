@@ -1,0 +1,76 @@
+{
+  "beforeHash": "5b8fe7da9de6a8b47339989af045ea859d8a471d534a5d4525c40192b342a7f6",
+  "currentHash": "182ecbe5a8846e77c33212698658cf0bc95310f4643c7b3b870b060a86283739",
+  "edits": [
+    {
+      "offset": 308,
+      "length": 112,
+      "before": ""
+    },
+    {
+      "offset": 50218,
+      "length": 164,
+      "before": ""
+    },
+    {
+      "offset": 139696,
+      "length": 55,
+      "before": ""
+    },
+    {
+      "offset": 215011,
+      "length": 89,
+      "before": ""
+    },
+    {
+      "offset": 428711,
+      "length": 121,
+      "before": "                                        double captureMs)\n"
+    },
+    {
+      "offset": 428834,
+      "length": 54,
+      "before": ""
+    },
+    {
+      "offset": 429713,
+      "length": 375,
+      "before": "    if (![[NSFileManager defaultManager] fileExistsAtPath:trainedData]) {\n"
+    },
+    {
+      "offset": 430836,
+      "length": 764,
+      "before": ""
+    },
+    {
+      "offset": 431601,
+      "length": 81,
+      "before": "    CFAbsoluteTime totalStart = CFAbsoluteTimeGetCurrent();\n"
+    },
+    {
+      "offset": 435765,
+      "length": 50,
+      "before": "    CFAbsoluteTime ocrStart = CFAbsoluteTimeGetCurrent();\n"
+    },
+    {
+      "offset": 435851,
+      "length": 58,
+      "before": "    double ocrMs = (CFAbsoluteTimeGetCurrent() - ocrStart) * 1000.0;\n"
+    },
+    {
+      "offset": 436205,
+      "length": 234,
+      "before": "    double totalMs = (CFAbsoluteTimeGetCurrent() - totalStart) * 1000.0;\n"
+    },
+    {
+      "offset": 436737,
+      "length": 39,
+      "before": "                         captureMs,\n"
+    },
+    {
+      "offset": 438981,
+      "length": 29,
+      "before": "static NSData *TLinkHandleTesseractOCRCompatInProcess(NSString *body)\n{\n    TLinkSetOCRWorkerPhase(\"tesseract_compat_enter\");\n    NSString *raw = TLinkCleanPayload(body);\n    if ([[raw lowercaseString] isEqualToString:@\"check_langs\"]) {\n        TLinkSetOCRWorkerPhase(\"tesseract_compat_check_langs\");\n        NSArray<NSString *> *languages = TLinkAvailableTesseractLanguages();\n        return TLinkSuccess([NSString stringWithFormat:@\"check_langs;;%@\", TLinkBase64String([languages componentsJoinedByString:@\",\"])]);\n    }\n\n    NSArray<NSString *> *parts = TLinkSplitBody(body);\n    if (parts.count < 13) {\n        return TLinkError(@\"tesseract_vision_fallback_format frame_id;;x;;y;;w;;h;;lang;;oem;;psm;;whitelist_b64;;scale_up;;threshold_mode;;coord;;max_age_ms\");\n    }\n\n    TLinkSetOCRWorkerPhase(\"tesseract_compat_parse\");\n    int x = [parts[1] intValue];\n    int y = [parts[2] intValue];\n    int w = [parts[3] intValue];\n    int h = [parts[4] intValue];\n    NSString *lang = parts[5].length > 0 ? parts[5] : @\"eng\";\n    int oem = parts[6].length > 0 ? [parts[6] intValue] : 1;\n    int psm = parts[7].length > 0 ? [parts[7] intValue] : 7;\n    NSString *whitelist = @\"\";\n    if (parts[8].length > 0) {\n        NSData *decoded = [[NSData alloc] initWithBase64EncodedString:parts[8] options:0];\n        whitelist = decoded ? [[NSString alloc] initWithData:decoded encoding:NSUTF8StringEncoding] ?: @\"\" : @\"\";\n    }\n    int scaleUp = parts[9].length > 0 ? [parts[9] intValue] : 2;\n    NSString *coord = parts[11].length > 0 ? parts[11] : @\"pixel\";\n    CGSize screen = TLinkScreenPixelSize();\n    int screenW = (int)llround(screen.width);\n    int screenH = (int)llround(screen.height);\n    if (screenW > 0 && screenH > 0) {\n        if (x < 0) {\n            w += x;\n            x = 0;\n        }\n        if (y < 0) {\n            h += y;\n            y = 0;\n        }\n        if (w <= 0) w = screenW - x;\n        if (h <= 0) h = screenH - y;\n        if (x >= screenW || y >= screenH) return TLinkError(@\"tesseract_vision_fallback_invalid_region\");\n        if (x + w > screenW) w = screenW - x;\n        if (y + h > screenH) h = screenH - y;\n    }\n    if (w <= 0 || h <= 0) return TLinkError(@\"tesseract_vision_fallback_invalid_region\");\n\n    TLinkOCRImagePlan inputPlan;\n    CGFloat coordinateScale = [coord.lowercaseString isEqualToString:@\"point\"] ? [UIScreen mainScreen].scale : 1.0;\n    double pixelW = (double)w * coordinateScale, pixelH = (double)h * coordinateScale;\n    if (!std::isfinite(pixelW) || !std::isfinite(pixelH) || pixelW < 1 || pixelH < 1 || pixelW > INT_MAX || pixelH > INT_MAX ||\n        !TLinkOCRPlanImage((uint64_t)ceil(pixelW), (uint64_t)ceil(pixelH), scaleUp, true, inputPlan))\n        return TLinkError(@\"ocr_scaled_image_too_large max_pixels=4000000 reduce_roi_or_scale\");\n    CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();\n    const uint64_t maxCompatOCRPixels = 4000000;\n    uint64_t totalPixels = (uint64_t)w * (uint64_t)h;\n    if (totalPixels > maxCompatOCRPixels) {\n        return TLinkError([NSString stringWithFormat:@\"tesseract_region_too_large max_pixels=%llu requested_pixels=%llu use_smaller_region\",\n                           (unsigned long long)maxCompatOCRPixels,\n                           (unsigned long long)totalPixels]);\n    }\n\n    NSString *captureError = nil;\n    TLinkSetOCRWorkerPhase(\"tesseract_compat_capture\");\n    UIImage *workerScreen = TLinkCaptureScreenImage(&captureError);\n    if (!workerScreen || !workerScreen.CGImage) {\n        return TLinkError([NSString stringWithFormat:@\"tesseract_vision_fallback_capture_failed %@\",\n                           captureError ?: @\"unknown\"]);\n    }\n\n    CGRect region = CGRectMake(x, y, w, h);\n    if ([coord.lowercaseString isEqualToString:@\"point\"]) {\n        CGFloat scale = [UIScreen mainScreen].scale;\n        region = CGRectMake(x * scale, y * scale, w * scale, h * scale);\n    }\n    NSString *cropError = nil;\n    TLinkSetOCRWorkerPhase(\"tesseract_compat_crop\");\n    UIImage *cropped = TLinkCropImage(workerScreen, region, &cropError);\n    if (!cropped) return TLinkError(cropError ?: @\"tesseract_crop_failed\");\n\n    double captureMs = (CFAbsoluteTimeGetCurrent() - start) * 1000.0;\n    TLinkSetOCRWorkerPhase(\"tesseract_true_ocr\");\n    return TLinkRunTrueTesseractOCR(cropped, lang, oem, psm, whitelist, scaleUp, 0, captureMs);\n}\n\nint TLinkRunTesseractOCRWorker(const char *payloadBase64, const char *outputPath)\n{\n    @autoreleasepool {\n        if (!payloadBase64 || !outputPath || outputPath[0] == '\\0') return 64;\n        TLinkInstallOCRWorkerSignalHandlers(outputPath);\n\n        TLinkSetOCRWorkerPhase(\"tesseract_worker_decode_payload\");\n        NSString *encoded = [NSString stringWithUTF8String:payloadBase64];\n        NSData *payloadData = [[NSData alloc] initWithBase64EncodedString:encoded ?: @\"\" options:0];\n        NSString *payload = payloadData ? [[NSString alloc] initWithData:payloadData encoding:NSUTF8StringEncoding] : nil;\n        if (!payload) return 65;\n\n        NSData *response = nil;\n        @try {\n            TLinkSetOCRWorkerPhase(\"tesseract_worker_call_handler\");\n            response = TLinkHandleTesseractOCRCompatInProcess(payload);\n        } @catch (NSException *exception) {\n            sTLinkKeptScreenImage = nil;\n            response = TLinkError([NSString stringWithFormat:@\"tesseract_ocr_worker_exception %@\",\n                                   exception.reason ?: exception.name ?: @\"unknown\"]);\n        }\n        if (response.length == 0) return 66;\n\n        TLinkSetOCRWorkerPhase(\"tesseract_worker_write_response\");\n        NSString *target = [NSString stringWithUTF8String:outputPath];\n        return [response writeToFile:target atomically:NO] ? 0 : 67;\n    }\n}\n\nstatic NSData *TLinkHandleTesseractOCRCompat(NSString *body)\n{\n    return TLinkRunOCRWorkerProcess(body, \"--tesseract-ocr-worker\");\n}\n"
+    }
+  ]
+}

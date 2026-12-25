@@ -168,11 +168,17 @@ static BOOL TLinkReadRGBA(NSData *data,int width,int height,int row,int x,int y,
 #include "FrameMatcherUnderTest.inc"
 #include "FrameComputeUnderTest.inc"
 #include "FrameImageHandlerUnderTest.inc"
+#ifdef TLINK_TEST_FRAME_OCR
+#include "trollstore-ocr-frame-runtime-support.inc"
+#endif
 static NSData *TLinkHandleTaskLine(const char *line){
     NSString *text=[NSString stringWithUTF8String:line];
     const int taskType=[[text substringToIndex:2] intValue];NSString *body=[text substringFromIndex:2];
 #include "FrameImageDispatchUnderTest.inc"
 #include "FrameDispatchUnderTest.inc"
+#ifdef TLINK_TEST_FRAME_OCR
+#include "FrameOCRDispatchUnderTest.inc"
+#endif
     return TLinkError(@"unsupported_fixture_task");
 }
 static bool POCPerformTouchFromRawData(const unsigned char *data,size_t bytes){(void)data;(void)bytes;return false;}
@@ -427,9 +433,21 @@ static void publicationCases(){
     assert(sTLinkVisionMemory.stats().total==0);
 }
 #include "trollstore-frame-image-transaction-runtime-fixture.inc"
-int main(){@autoreleasepool{
+#ifdef TLINK_TEST_FRAME_OCR
+#include "trollstore-ocr-frame-runtime-fixture.inc"
+#endif
+int main(int argc,char *argv[]){@autoreleasepool{
+#ifdef TLINK_TEST_FRAME_OCR
+    a1Executable=[NSString stringWithUTF8String:argv[0]];
+    if(argc==2&&strcmp(argv[1],"--tesseract-ocr-worker")==0)return A1WorkerMain();
+#else
+    (void)argc;(void)argv;
+#endif
     initializeCapture();TLinkEnsureVisionStores();lifetimeCases();ownerCases();
     productionCancellationCases();matchingCancellationCases();publicationCases();imageTransactionCases();faultAndTimerCases();
+#ifdef TLINK_TEST_FRAME_OCR
+    ocrFrameCases();
+#endif
     clearFrames();sTLinkImages.release(0,true);
     dispatch_semaphore_t stopped=dispatch_semaphore_create(0);
     dispatch_source_t timer=sTLinkFrameExpiryTimer;
@@ -439,5 +457,5 @@ int main(){@autoreleasepool{
     assert(dispatch_semaphore_wait(stopped,dispatch_time(DISPATCH_TIME_NOW,2*NSEC_PER_SEC))==0);
     captureFixture=nil;
 }assert(sTLinkVisionMemory.stats().total==0);
-    puts("TrollStore frame Foundation passed: production session/TaskResult/entry/frame dispatch, real native parent budgets, session/run/generation stop in capture/materialization/SAD/color/batch/final response, transactional count eviction and full-budget/render/TTL/response-fault refusal, held readers, concurrent admission, legacy/owned cleanup and real GCD expiry. UIKit capture/device qualification pending; task 91 worker remains outside this suite.");
+    puts("TrollStore frame Foundation passed: production session/TaskResult/entry/frame dispatch, real native parent budgets, session/run/generation stop in capture/materialization/SAD/color/batch/final response, transactional count eviction and full-budget/render/TTL/response-fault refusal, held readers, concurrent admission, legacy/owned cleanup and real GCD expiry. UIKit capture/device qualification pending; A1 worker fixture runs separately when enabled.");
 }

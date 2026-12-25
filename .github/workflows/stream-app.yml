@@ -25,6 +25,7 @@ on:
       - 'test/native-budget-*.cpp'
       - 'test/console-diagnostic-safety-test.cpp'
       - 'test/trollstore-frame-*'
+      - 'test/trollstore-ocr-frame-*'
       - 'test/bounded-size-*'
       - 'test/bounded-admission-*'
       - 'test/scoped-slot-*'
@@ -106,6 +107,7 @@ on:
       - 'test/native-budget-*.cpp'
       - 'test/console-diagnostic-safety-test.cpp'
       - 'test/trollstore-frame-*'
+      - 'test/trollstore-ocr-frame-*'
       - 'test/bounded-size-*'
       - 'test/bounded-admission-*'
       - 'test/scoped-slot-*'
@@ -335,6 +337,7 @@ jobs:
           node scripts/check-scheduler-safety.mjs
           node scripts/check-native-budget-safety.mjs
           node scripts/check-trollstore-frame-safety.mjs
+          node scripts/check-trollstore-ocr-frame-safety.mjs
           node scripts/check-h264-safety.mjs
           node scripts/check-license-hot-safety.mjs
           node scripts/check-helper-config-safety.mjs

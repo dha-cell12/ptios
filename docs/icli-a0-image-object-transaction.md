@@ -1,5 +1,7 @@
 # A0 — Image Object Transaction: handoff
 
+Cập nhật 25/12/2026 theo reviewer/người dùng: tại `e8f236e`, run [51685496466](https://github.com/dha-cell12/ptios/actions/runs/51685496466) có Native Safety và Apple production fixture PASS, TrollStore enforced PASS và artifact TIPA. Observe CANCELLED do thiếu macOS ARM64 runner; vẫn chưa đủ exit gate. Reviewer xác nhận fixture giữ crop clamping legacy và production không thay đổi. Người dùng giao triển khai A1 ngay, không chạy lại CI. Các câu “chưa chuyển A1” bên dưới là lịch sử handoff; Q3 iPhone thực tiếp tục outstanding. Không tự đánh dấu observe PASS hoặc DEVICE_VERIFIED.
+
 Ngày: 25/12/2026. Trạng thái **REVIEWED_Q0 — EXIT GATE PENDING**, theo cập nhật reviewer trong roadmap. Người dùng yêu cầu chốt riêng candidate A0 và push để lấy Apple CI; chưa chuyển A1. Các kết quả Q0 dưới đây ghi ở thời điểm handoff trước commit; Q1/Q2 chỉ được xác nhận bằng run đúng SHA candidate.
 
 ## Mốc và worktree

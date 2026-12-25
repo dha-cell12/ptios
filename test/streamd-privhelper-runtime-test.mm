@@ -29,6 +29,10 @@ static pid_t childPid=-1;
 @implementation TLinkScriptSession
 @end
 static NSString *TLinkScriptRunTask(int taskType,NSString *body);
+// The separate A1 fixture executes the real frame owner/worker path. This
+// helper fixture supplies that newly referenced dependency without routing it
+// into a privileged helper or changing the helper stop-scope oracle.
+static NSString *TLinkScriptRunOwnedFrameTask(TLinkScriptSession *,int task,NSString *body){assert(task==91);return body;}
 #include "StreamdScriptHelperScope.inc"
 static TLinkScriptSession *sessionToStop;
 static bool stopDuringPath=false,stopDuringAllocation=false,stopAfterSpawn=false,stopDuringProbe=false;

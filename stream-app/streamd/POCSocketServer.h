@@ -37,7 +37,7 @@ void POCStartSocketServer(void);
 // streamd's isolated OCR worker mode so a Vision native crash cannot take down
 // tcp/6000.
 int TLinkRunVisionOCRWorker(const char *payloadBase64, const char *outputPath);
-int TLinkRunTesseractOCRWorker(const char *payloadBase64, const char *outputPath);
+int TLinkRunTesseractOCRWorker(void);
 
 #ifdef __cplusplus
 }

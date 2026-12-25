@@ -25,12 +25,14 @@ struct NSString {};
 struct TLinkScriptSession {bool stopRequested=false;};
 static bool TLinkScriptStopRequested(TLinkScriptSession *session){return !session||session->stopRequested;}
 static NSString *TLinkScriptRunTask(int taskType,NSString *body);
+static NSString *TLinkScriptRunOwnedFrameTask(TLinkScriptSession *,int task,NSString *body){assert(task==91);return body;}
 ${helperScope}
 static bool fail=false;
 static NSString *TLinkScriptRunTask(int taskType,NSString *body){if(taskType==17){assert(!sTLinkScriptHelperStop);return body;}assert(sTLinkScriptHelperStop);if(taskType==74)assert(!sTLinkScriptHelperStop->stopped());if(fail)throw std::runtime_error("task");return body;}
 int main(){TLinkScriptSession old,fresh;old.stopRequested=true;NSString body;
 assert(!sTLinkScriptHelperStop);
 assert(TLinkScriptRunTaskForSession(&old,17,&body)==&body&&!sTLinkScriptHelperStop);
+assert(TLinkScriptRunTaskForSession(&fresh,91,&body)==&body&&!sTLinkScriptHelperStop);
 {TLinkScriptHelperStopScope outer(&old,true);const auto previous=sTLinkScriptHelperStop;assert(previous->stopped());
 assert(TLinkScriptRunTaskForSession(&fresh,11,&body)==&body&&sTLinkScriptHelperStop==previous);
 assert(TLinkScriptRunTaskForSession(&old,74,&body)==&body&&sTLinkScriptHelperStop==previous);

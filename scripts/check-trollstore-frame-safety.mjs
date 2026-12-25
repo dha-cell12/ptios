@@ -90,7 +90,9 @@ try{
  await writeFile(join(temp,'FrameMatcherUnderTest.inc'),section('static NSString *TLinkFindImageResponse(','static NSData *TLinkHandleImageObject('));
  await writeFile(join(temp,'FrameOwnedBindingUnderTest.inc'),section('    device[@"releaseOwnedFrames"]','    device[@"framePickColor"]'));
  if(process.platform==='darwin'){
+  await writeFile(join(temp,'FrameOCRUnderTest.inc'),await read('stream-app/streamd/TLinkFrameOCR.inc'));
+  await writeFile(join(temp,'FrameOCRDispatchUnderTest.inc'),section('    if (taskType == 91) {','    if (taskType == 93) {'));
   const runtime=join(temp,'runtime');
-  run(compiler,['-std=c++14','-Wall','-Wextra','-Werror','-Wno-unused-function','-fobjc-arc','-fobjc-arc-exceptions','-fsanitize=address,undefined','-fno-omit-frame-pointer','-framework','Foundation','-framework','CoreGraphics','-framework','Accelerate','-framework','ImageIO','-framework','JavaScriptCore','-I',temp,join(root,'test/trollstore-frame-runtime-test.mm'),'-o',runtime]);run(runtime,[]);
+  run(compiler,[...(process.env.TLINK_TEST_FRAME_OCR?['-DTLINK_TEST_FRAME_OCR=1']:[]),'-std=c++14','-Wall','-Wextra','-Werror','-Wno-unused-function','-fobjc-arc','-fobjc-arc-exceptions','-fsanitize=address,undefined','-fno-omit-frame-pointer','-framework','Foundation','-framework','CoreGraphics','-framework','Accelerate','-framework','ImageIO','-framework','JavaScriptCore','-I',temp,join(root,'test/trollstore-frame-runtime-test.mm'),'-o',runtime]);run(runtime,[]);
  }else console.log('Actual TrollStore frame/ARC/CG/timer/capture/owner adapter test is wired to Apple CI; UIKit/HID/device capture remains a device check.');
 }finally{assert.equal(dirname(temp),tempRoot);assert.ok(basename(temp).startsWith('tlink-ts-frame-'));await rm(temp,{recursive:true,force:true,maxRetries:5,retryDelay:100});}
