@@ -21,6 +21,22 @@ static NSDictionary *input(NSString *action=@"set",double value=0.5,double expec
     return @{@"setting":@"brightness",@"action":action,@"value":@(value),@"expectedValue":@(expected)};
 }
 static NSDictionary *invoke(NSDictionary *request){return FixtureRunSettingMutation(request,[]{return false;});}
+static void timeoutParseCases(){
+    // The extracted parser is current production code. Verify omission and
+    // both inclusive limits without invoking the native device provider.
+    NSMutableDictionary *request=[input() mutableCopy];TLinkSettingMutation::Request parsed;
+    assert(TLinkMutationParse(request,parsed)&&parsed.timeoutMs==500);
+    for(NSNumber *valid in @[@50,@1000,@50.0,[NSDecimalNumber decimalNumberWithString:@"1000.000"]]){
+        request[@"timeoutMs"]=valid;parsed=TLinkSettingMutation::Request{};
+        assert(TLinkMutationParse(request,parsed)&&parsed.timeoutMs==[valid unsignedLongLongValue]);
+    }
+    for(id invalid in @[@49,@1001,@50.5,@YES,@(NAN),@(INFINITY),@"50",
+        [NSDecimalNumber decimalNumberWithString:@"50.000000000000000000001"]]){
+        request[@"timeoutMs"]=invalid;parsed=TLinkSettingMutation::Request{};parsed.timeoutMs=777;
+        assert(!TLinkMutationParse(request,parsed)&&parsed.timeoutMs==777);
+    }
+    assert(!probes&&!reads&&!writes);
+}
 @interface UIScreen:NSObject <FixtureMutationScreen>
 + (id)mainScreen;
 - (CGFloat)brightness;
@@ -57,6 +73,7 @@ static void bounded(NSDictionary *reply){NSData *json=[NSJSONSerialization dataW
     assert(![reply[@"verified"] boolValue]&&![reply[@"deviceQualified"] boolValue]&&![reply[@"automaticRestore"] boolValue]);}
 static void cases(){
     assert(![NSThread isMainThread]&&TLinkCurrentNativeBudget()==expectedParent);
+    timeoutParseCases();
     // The actual linked production implementation must always deny, even if
     // the separate fixture implementation's qualification provider is enabled.
     assert(![[TLinkSettingMutationCapabilities() objectForKey:@"productionWriteSupported"] boolValue]);

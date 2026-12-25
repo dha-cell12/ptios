@@ -36,8 +36,14 @@ static bool TLinkMutationParse(id input,TLinkSettingMutation::Request &request){
         return false;
     }else if(!TLinkMutationLevel(input[@"value"],request.value)||!TLinkMutationLevel(input[@"expectedValue"],request.expected))return false;
     if(input[@"tolerance"]&&!TLinkMutationNumber(input[@"tolerance"],request.tolerance))return false;
-    if(input[@"timeoutMs"]){double n=0;if(!TLinkMutationNumber(input[@"timeoutMs"],n)||n<50||n>1000||std::floor(n)!=n||
-        [input[@"timeoutMs"] compare:@(uint64_t(n))]!=NSOrderedSame)return false;request.timeoutMs=uint64_t(n);}
+    if(input[@"timeoutMs"]){
+        double n=0;
+        if(!TLinkMutationNumber(input[@"timeoutMs"],n)||n<50||n>1000||std::floor(n)!=n||
+            [input[@"timeoutMs"] compare:@(uint64_t(n))]!=NSOrderedSame){
+            return false;
+        }
+        request.timeoutMs=uint64_t(n);
+    }
     return request.valid();
 }
 struct TLinkMutationProviderFault {};

@@ -177,3 +177,60 @@ S2a routing/sampler/codec/export/companion files remain unchanged relative to
 base. Final candidate: seven tracked unstaged files, nine untracked files,
 empty index, unchanged base HEAD/branch. Keep S2b1 IMPLEMENTED_UNREVIEWED and
 production write capability closed; do not mark S2b release/device verified.
+
+### Apple Clang timeout parser warning fix - 2026-12-26
+
+User-reported macOS CI failure: `-Werror,-Wmisleading-indentation` in both
+`shared/TLinkSettingMutationNative.mm:39-40` and generated
+`SettingMutationUnderTest.inc:34-35`. The compiler sees a multiline
+unbraced rejecting `if` followed by `return false;request.timeoutMs=...`
+on the same line. Generated code is extracted from the current production
+source, so it reports the same source issue twice; it is not a separate
+implementation or a native main-run-loop failure.
+
+On base `acf87682302298f8e4f60dc33d00cde3e63b5882`, branch
+`codex/consolidate-legacy-implementations`:
+
+- Only the original timeout block's braces/whitespace change in production.
+  The rejecting branch remains before the assignment; numeric type/non-bool,
+  finite, inclusive 50..1000, integral double and exact NSNumber comparison
+  predicates, assignment, absent default, `request.valid()`, and all gates
+  remain as before. No warning flag has been disabled.
+- The checker now asserts the exact braced timeout rejection and subsequent
+  assignment in both the production text and its measured extraction before
+  generating the include. Old source was verified rejected; current source
+  and extraction accepted. No generated include is checked in or edited.
+- The Apple fixture adds direct current-parser tests for omission (500),
+  accepted 50/1000/50.0/exact decimal, and rejected out-of-range, fractional,
+  bool, non-finite, non-number and high-precision non-integral decimal inputs.
+  Reject paths leave a sentinel timeout unassigned; no provider calls or
+  writes occur in those cases. The production write gate remains false.
+
+A targeted token scan inspected 995 tracked active C/C++/Objective-C/Logos
+sources (excluding frozen fixture snapshots and third-party/frameworks) for
+multiline unbraced control tails before the next statement and misleadingly
+indented next-line statements. The reported block was the only exact
+multiline-condition/same-line tail in the initial relevant 804-file scope;
+after correction no matching suspect remained in the expanded active scan.
+Macro-continuation false positives were not changed. This source heuristic
+does not replace Apple Clang or claim all warning classes are eliminated.
+78 checker scripts containing Werror and Apple-oriented source/framework
+references were identified; existing compiler settings remain intact.
+
+**Local verification:** Windows x64 with VS2019 cl, Node 20.20.2. Node
+syntax, old/new source guard, extraction, whitespace and production
+brace-only token comparison PASS. Fresh full 106/106 local checker
+regression PASS without retries (log
+`%TEMP%/ptios-s2b1-timeout-werror-local-106.log`). Standalone S2b1 /O2 PASS,
+exit 0. A local clang++ was not present in PATH or the checked LLVM/Visual
+Studio locations and no Apple SDK was available, so actual Apple compiler
+and new parser-only Foundation test results are **NOT RUN** on this host.
+The next verification is the existing macOS entry point:
+
+```sh
+node scripts/check-setting-mutation-safety.mjs
+```
+
+Require actual S2b1 Foundation completion marker and successful exit on the
+fixed candidate, with `-Werror` still active. No Q2/Q3 or production write
+qualification is inferred. No CI dispatched, commit, push or device action.

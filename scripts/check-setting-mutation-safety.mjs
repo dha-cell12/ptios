@@ -19,6 +19,11 @@ try{
   assert.throws(()=>restoreSettingMutationMakefile(source+'\n# unrelated mutation\n',path),/complete .*S2b1/);
  }
  const native=await read('shared/TLinkSettingMutationNative.mm');
+ // The multiline timeout rejection must own a braced block and the parsed
+ // assignment must follow it. Apple Clang rejects the old one-line tail with
+ // -Wmisleading-indentation; check both original and measured source below.
+ const timeoutParseBlock=/if\(input\[@"timeoutMs"\]\)\{\s*double n=0;\s*if\(!TLinkMutationNumber\(input\[@"timeoutMs"\],n\)\|\|n<50\|\|n>1000\|\|std::floor\(n\)!=n\|\|\s*\[input\[@"timeoutMs"\] compare:@\(uint64_t\(n\)\)\]!=NSOrderedSame\)\{\s*return false;\s*\}\s*request\.timeoutMs=uint64_t\(n\);\s*\}/;
+ assert.match(native,timeoutParseBlock,'S2b1 exact timeout guard must be braced before assignment');
  const gate='static bool TLinkBrightnessMutationQualified(){return false;}';assert.equal(native.split(gate).length,2);
  assert.doesNotMatch(native,/getenv|NSUserDefaults|setVolume|setActive|setCategory|setLowPower|setOrientation|AVAudioSession|NSTimeZone|NSLog\(|posix_spawn|system\(/);
  assert.match(native,/@"productionWriteSupported":@NO/);assert.match(native,/@"jsAPIExposed":@NO,@"rawTaskExposed":@NO/);
@@ -29,6 +34,7 @@ try{
   .replaceAll('TLinkMutationScreen','FixtureMutationScreen').replaceAll('TLinkSettingMutationCapabilities','FixtureSettingMutationCapabilities')
   .replaceAll('TLinkRunSettingMutation','FixtureRunSettingMutation');
  assert.equal((measured.match(/fixtureMutationQualified\(\)/g)||[]).length,1);
+ assert.match(measured,timeoutParseBlock,'S2b1 extracted timeout guard must match production control flow');
  await writeFile(join(temp,'SettingMutationUnderTest.inc'),measured);
  if(process.platform==='darwin'){
   const executable=join(temp,'native');run(compiler,['-std=c++14','-Wall','-Wextra','-Werror','-Wno-unused-function','-UNDEBUG','-fobjc-arc','-fobjc-arc-exceptions','-fsanitize=address,undefined','-fno-sanitize-recover=all','-fno-omit-frame-pointer','-framework','Foundation','-framework','CoreFoundation','-I',temp,join(root,'test/setting-mutation-runtime-test.mm'),join(root,'shared/TLinkSettingMutationNative.mm'),'-o',executable]);run(executable,[]);
