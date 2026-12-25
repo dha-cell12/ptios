@@ -107,3 +107,59 @@ package build vẫn **NOT RUN** trên host Windows; không suy ra CI đã PASS.
 Không rerun CI, commit/push hoặc thao tác trên thiết bị cho bản sửa này.
 
 Đề nghị reviewer đọc toàn bộ tracked/untracked diff, kiểm exact reverse layer, chạy Apple checker/build đúng candidate và TestHost matrix khi có thiết bị được phép. Duy trì trạng thái IMPLEMENTED_UNREVIEWED; không tự đánh dấu VERIFIED hoặc chuyển D1. UI mapping là capability unsupported có chủ đích cho đến khi provider có evidence, không phải inferred success.
+
+### Sửa SIGABRT Apple Q1 do detached main queue - 2026-12-26
+
+CI được người dùng báo: D1/S1/S2a và TrollStore frame đã PASS; G1 portable
+và TestHost companion cũng PASS. Tiếp theo Foundation fixture abort tại
+`+[UIScreen mainScreen]` với `[NSThread isMainThread]` false, và Node báo
+`status=null`/SIGABRT thay vì exit 0. Đây là lỗi lifecycle của fixture sau
+khi biên dịch, không phải lỗi phép biến đổi geometry hoặc cú pháp JavaScript.
+
+**Root cause:** `test/screen-geometry-runtime-test.mm` khởi công việc từ
+worker rồi gọi `dispatch_main` ở process main thread. Trên Darwin, libdispatch
+có thể drain công việc đã chờ, kết thúc main thread và bỏ cờ thread-bound của
+main queue; callback sau đó chạy trên thread khác. Main queue không còn đủ
+để đảm bảo điều kiện UIKit thật sự chạy trên main thread. Xem [Apple
+libdispatch implementation](https://github.com/apple-oss-distributions/libdispatch/blob/main/src/queue.c#L7845-L7911)
+và [Apple dispatch_main documentation](https://developer.apple.com/documentation/dispatch/dispatchmain%28%29?language=objc).
+Việc một fixture tương tự có thể PASS trước đó không loại bỏ race lifecycle.
+
+Bản sửa trên HEAD `3c0035af5bf26075378788d08ce82a34d7f6d209`, branch
+`codex/consolidate-legacy-implementations`:
+
+- Fixture giữ process main thread sống, chạy CFRunLoop ở default mode, dùng
+  worker C++ riêng và atomic completion release/acquire. Main chỉ join sau
+  khi worker hoàn thành; giới hạn 30 giây làm timeout thành lỗi test. Không
+  đổi worker thành caller main để làm test dễ PASS.
+- Giữ nguyên oracle `[NSThread isMainThread]` và đúng native budget trong
+  fake UIScreen, thêm kiểm tra identity lúc vào worker, block main, lúc
+  hoàn thành, budget restoration, cancellation và deadline không gọi provider.
+  Marker PASS chỉ được in sau worker join. Link CoreFoundation trực tiếp,
+  giữ assertion bằng `-UNDEBUG` và sanitizer không recover khi có lỗi.
+- Checker có static guard từ chối fixture gọi detached `dispatch_main()`,
+  giữ oracle provider, caller off-main, bounded main-run-loop pump, thứ tự
+  completion trước join và dispatch policy thực của sampler. Guard đã
+  chứng minh từ chối fixture cũ và chấp nhận candidate hiện tại trên Windows.
+
+Call-site audit: G1 live task25 Root/Troll cùng pre/post frame capture gọi
+`TLinkGeometryObserve`, dùng inline khi trên main, còn worker dùng
+`TLinkNativeDispatchSync` với TLS budget kế thừa, không giữ frame-store mutex
+quanh main queue; compute gate là admission atomic. Production streamd
+`main.mm` giữ main thread qua CFRunLoopRun; Root chạy trong SpringBoard.
+Các đường legacy Root `Screen getScale`/capture và TrollStore `frame.scale`
+có lời gọi UIScreen độc lập và không được thay thế bằng G1 ở batch này.
+Không khẳng định mọi UIKit legacy call đã được main-thread-audit/qualified.
+Không thêm dispatch_sync hoặc thay native helper/production để tránh thay đổi
+legacy behavior hay gây deadlock. Các fixture C1 Apple Q1 và các frozen
+contract/hash giữ nguyên. Một số fixture S2/L2 cũng dùng dispatch_main; chúng
+không thuộc bản sửa G1 này và không được coi là đã sửa/qualified.
+
+**Kiểm thử cục bộ:** VS2019 cl, Windows, Node 20.20.2 với NODE_OPTIONS như
+trên. Node syntax và guard old/new PASS. G1 portable/TestHost,
+TrollStore frame (bao gồm A0 image transaction) và image-storage PASS cả
+thường và CL=/O2, exit 0, không retry. Diff whitespace PASS. Apple Foundation
+bản sửa **NOT RUN**; cần chạy lại `node scripts/check-screen-geometry-safety.mjs`
+trên macOS và thấy marker G1 Foundation cùng exit 0. Q2/Q3 không tự suy ra
+PASS. Không rerun CI, commit, push hoặc thao tác thiết bị; source production
+không đổi.

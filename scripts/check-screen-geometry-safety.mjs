@@ -14,6 +14,17 @@ try{
  // disambiguate these names in Objective-C++ adapters or Foundation fixtures.
  for(const path of ['shared/TLinkScreenGeometryNative.h','test/screen-geometry-runtime-test.mm'])
   assert.doesNotMatch(await read(path),/(?<![\w:])(?:Size|Rect|Point)\b/,`${path}: qualify geometry types to avoid Apple SDK collisions`);
+ // The fixture must service the original process main thread, not a detached
+ // main dispatch queue. Preserve both the provider's main-thread/budget oracle
+ // and the real off-main caller, and join only after the run-loop pump finishes.
+ const fixture=await read('test/screen-geometry-runtime-test.mm');
+ assert.doesNotMatch(fixture,/\bdispatch_main\s*\(/,'G1 fixture must retain the actual main thread');
+ assert.match(fixture,/\+ \(instancetype\)mainScreen\{\s*assert\(\[NSThread isMainThread\]\);assert\(TLinkCurrentNativeBudget\(\)==expectedBudget\)/);
+ assert.match(fixture,/std::thread worker\([\s\S]*assert\(!\[NSThread isMainThread\]\)/);
+ assert.match(fixture,/while\(!finished\.load\(std::memory_order_acquire\)&&TLinkNativeNowNs\(\)<deadline\)\{[\s\S]*CFRunLoopRunInMode\(kCFRunLoopDefaultMode,/);
+ assert.match(fixture,/assert\(finished\.load\(std::memory_order_acquire\)\);worker\.join\(\)/);
+ const sampler=await read('shared/TLinkScreenGeometryNative.h');
+ assert.match(sampler,/if\(supported&&!TLinkNativeStopped\(\)\)\{\s*if\(\[NSThread isMainThread\]\)read\(\);else TLinkNativeDispatchSync\(dispatch_get_main_queue\(\),read\)/);
  const windows=process.platform==='win32',compiler=process.env.CXX||(windows?'cl':'clang++'),msvc=/^(cl|cl\.exe)$/i.test(basename(compiler));
  const binary=join(temp,windows?'core.exe':'core'),file=join(root,'test/screen-geometry-safety-test.cpp');
  run(compiler,msvc?['/nologo','/std:c++14','/W4','/WX','/EHsc',file,`/Fe${binary}`,`/Fo${join(temp,'core.obj')}`]:['-std=c++14','-Wall','-Wextra','-Werror','-fsanitize=address,undefined','-fno-omit-frame-pointer','-pthread',file,'-o',binary]);run(binary,[]);
@@ -34,7 +45,7 @@ try{
  const task=await read('pccontrol/Task.xm');assert.ok(task.indexOf('TLinkRootfullLicenseTaskAllowed(taskType')<task.indexOf('TLinkRootScreenGeometry(geometryBody,context,&err)'));
  assert.doesNotMatch((await read('pccontrol/TLinkautoJSRuntime.mm')).split('static NSSet<NSString *> *TLinkautoJSHelperRPCAllowlist')[1].split('return methods;')[0],/TLinkJSNativeMethodScreenGeometry/);
  if(process.platform==='darwin'){
-  const runtime=join(temp,'native');run(compiler,['-std=c++14','-Wall','-Wextra','-Werror','-Wno-unused-function','-fobjc-arc','-fobjc-arc-exceptions','-fsanitize=address,undefined','-fno-omit-frame-pointer','-framework','Foundation','-framework','CoreGraphics',join(root,'test/screen-geometry-runtime-test.mm'),'-o',runtime]);run(runtime,[]);
+  const runtime=join(temp,'native');run(compiler,['-std=c++14','-Wall','-Wextra','-Werror','-Wno-unused-function','-UNDEBUG','-fobjc-arc','-fobjc-arc-exceptions','-fsanitize=address,undefined','-fno-sanitize-recover=all','-fno-omit-frame-pointer','-framework','Foundation','-framework','CoreFoundation','-framework','CoreGraphics',join(root,'test/screen-geometry-runtime-test.mm'),'-o',runtime]);run(runtime,[]);
   run(process.execPath,['scripts/check-image-storage-safety.mjs']);run(process.execPath,['scripts/check-trollstore-frame-safety.mjs']);
  }else console.log('G1 Foundation sampler/codec and production frame adapters NOT RUN on this host; wired to Apple CI. UIKit/device mapping remains Q3 outstanding.');
 }finally{assert.equal(dirname(temp),tempRoot);assert.ok(basename(temp).startsWith('tlink-geometry-'));await rm(temp,{recursive:true,force:true,maxRetries:5,retryDelay:100});}

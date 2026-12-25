@@ -1,7 +1,8 @@
 #include "../shared/TLinkScreenGeometryNative.h"
+#include <atomic>
 #include <cassert>
 #include <cstdio>
-#include <cstdlib>
+#include <thread>
 
 // Provider double only; compile/execute the actual sampler, parser, codec and
 // dispatch/budget scopes. Actual UIKit orientation remains device qualification.
@@ -44,6 +45,7 @@ static void codecCases(){
     NSDictionary *failed=@{@"ok":@NO,@"raw":@"1;;frame_not_found"};assert([TLinkGeometryDecodeResult(failed)[@"error"] isEqual:@"frame_not_found"]);
 }
 static void samplerCases(){
+    assert([NSThread isMainThread]&&TLinkCurrentNativeBudget()==expectedBudget);
     using namespace TLinkScreenGeometry;
     auto first=TLinkGeometryObserve(),second=TLinkGeometryObserve();assert(first.sample.valid&&first.generation==second.generation);
     auto frame=captured(first,second,TLinkScreenGeometry::Size{780,1688});assert(frame.captured&&frame.contextStable&&!frame.uiMappingVerified);
@@ -65,16 +67,36 @@ static void samplerCases(){
     // Scoped conversion input cannot relabel actual provider measurements.
     auto synthetic=frame;synthetic.sample.scale=8;{Scope scope(&synthetic);assert(TLinkGeometryObserve().sample.scale==2);}assert(!context());
 }
-int main(){
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{@autoreleasepool{
-        auto budget=std::make_shared<TLinkNativeBudget>(nullptr,TLinkNativeDeadline(10),16384);
-        TLinkNativeBudgetScope scope(budget);expectedBudget=budget;
-        // Off-main entry exercises the actual production main-queue transfer.
-        auto observed=TLinkGeometryObserve();assert(observed.sample.valid);
-        TLinkNativeDispatchSync(dispatch_get_main_queue(),^{@autoreleasepool{codecCases();samplerCases();}});
-        const auto reads=screenReads;auto cancelled=std::make_shared<TLinkNativeCancellation>();cancelled->cancel();
-        {TLinkNativeBudgetScope stopped(std::make_shared<TLinkNativeBudget>(cancelled,0,32));assert(!TLinkGeometryObserve().sample.valid);}
-        assert(screenReads==reads&&TLinkCurrentNativeBudget()==budget);
-        puts("G1 Foundation passed: actual sampler/strict codec, main-thread parent scope, provider faults, immutable stored scale, unknown UI mapping and cancellation. UIKit/device NOT qualified.");
-    }std::exit(0);});dispatch_main();
-}
+int main(){@autoreleasepool{
+    // A command-line dispatch_main entry point can retire the original main
+    // thread and let its queue drain elsewhere. This fixture needs thread
+    // identity, not merely queue identity, just like UIKit-backed sampling.
+    assert([NSThread isMainThread]&&!TLinkCurrentNativeBudget());
+    CFRunLoopRef mainLoop=CFRunLoopGetMain();assert(CFRunLoopGetCurrent()==mainLoop);
+    std::atomic_bool finished{false};
+    std::thread worker([&]{
+        @autoreleasepool{
+            assert(![NSThread isMainThread]);
+            auto budget=std::make_shared<TLinkNativeBudget>(nullptr,TLinkNativeDeadline(10),16384);
+            TLinkNativeBudgetScope scope(budget);expectedBudget=budget;
+            // Off-main entry must transfer onto the original main thread and
+            // restore the worker's parent budget when the read returns.
+            auto observed=TLinkGeometryObserve();assert(observed.sample.valid&&screenReads==1&&TLinkCurrentNativeBudget()==budget);
+            TLinkNativeDispatchSync(dispatch_get_main_queue(),^{@autoreleasepool{
+                assert([NSThread isMainThread]&&TLinkCurrentNativeBudget()==expectedBudget);codecCases();samplerCases();
+            }});
+            const auto reads=screenReads;auto cancelled=std::make_shared<TLinkNativeCancellation>();cancelled->cancel();
+            {TLinkNativeBudgetScope stopped(std::make_shared<TLinkNativeBudget>(cancelled,0,32));assert(!TLinkGeometryObserve().sample.valid);}
+            {TLinkNativeBudgetScope expired(std::make_shared<TLinkNativeBudget>(nullptr,1,32));assert(!TLinkGeometryObserve().sample.valid);}
+            assert(screenReads==reads&&TLinkCurrentNativeBudget()==budget);
+        }
+        assert(!TLinkCurrentNativeBudget());finished.store(true,std::memory_order_release);CFRunLoopWakeUp(mainLoop);
+    });
+    // Never wait/join while the worker may still be synchronously waiting for
+    // the main queue. Keep the real main run loop servicing those requests.
+    const auto deadline=TLinkNativeDeadline(30);
+    while(!finished.load(std::memory_order_acquire)&&TLinkNativeNowNs()<deadline){@autoreleasepool{CFRunLoopRunInMode(kCFRunLoopDefaultMode,.01,true);}}
+    assert(finished.load(std::memory_order_acquire));worker.join();
+    assert([NSThread isMainThread]&&CFRunLoopGetCurrent()==mainLoop&&!TLinkCurrentNativeBudget());expectedBudget.reset();
+    puts("G1 Foundation passed: actual sampler/strict codec, main-thread parent scope, provider faults, immutable stored scale, unknown UI mapping and cancellation. UIKit/device NOT qualified.");
+}}
