@@ -1,0 +1,32 @@
+name: Clipboard Apple Q1
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  clipboard-apple-q1:
+    name: C1a Foundation and C1b JavaScriptCore fixtures
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout candidate
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Run strict Apple Q1
+        shell: bash
+        env:
+          CXX: clang++
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          sw_vers
+          uname -m
+          xcrun --sdk macosx --show-sdk-version
+          clang++ --version
+          node --version
+          node scripts/check-clipboard-metadata-safety.mjs --require-apple

@@ -9,7 +9,15 @@
 #include <cassert>
 #include <cstdio>
 namespace C=TLinkClipboardMetadata;
-static unsigned licenseCalls=0;
+static unsigned licenseCalls=0,defaultBoardProbes=0;
+// Test-only macOS stand-in for the default dynamic factory. The actual OS
+// clipboard is never linked or queried; a probe would violate closed policy.
+@interface UIPasteboard:NSObject
++ (id)generalPasteboard;
+@end
+@implementation UIPasteboard
++ (id)generalPasteboard{++defaultBoardProbes;return nil;}
+@end
 static bool licenseAllowed=true;
 static std::function<void()> licenseHook;
 BOOL TLinkRootfullLicenseTaskAllowed(NSInteger task,NSString **error){(void)error;assert(task==24);++licenseCalls;if(licenseHook)licenseHook();return licenseAllowed;}
@@ -71,6 +79,8 @@ static void unsupported(NSDictionary *reply){
     assert([reply[@"ok"] boolValue]);NSDictionary *m=reply[@"clipboardInfo"];
     assert([m[@"schema"] isEqual:@"clipboard_info_v1"]&&[m[@"availability"] isEqual:@"unsupported"]&&[m[@"status"] isEqual:@"partial"]);
     assert([m[@"source"] isEqual:@"not_observed"]&&[m[@"accessPolicy"] isEqual:@"runtime_context_unqualified"]);
+    assert([m[@"availabilityReason"] isEqual:@"no_trusted_foreground_metadata_context"]&&[m[@"readOnly"] isEqual:@YES]);
+    assert([m[@"complete"] isEqual:@NO]&&[m[@"verified"] isEqual:@NO]);
     assert(m[@"changeCount"]==NSNull.null&&m[@"itemCount"]==NSNull.null&&m[@"reportedEmpty"]==NSNull.null&&m[@"samplesAgree"]==NSNull.null);
     assert([m[@"representationKinds"] count]==0&&![m[@"representationKindsKnown"] boolValue]);
     assert(![m[@"contentIncluded"] boolValue]&&![m[@"rawTypeIdentifiersIncluded"] boolValue]&&![m[@"deviceQualified"] boolValue]);
@@ -83,8 +93,12 @@ static JSContext *troll(TLinkFixtureClipboardSession *session){
     context[@"device"]=device;return context;
 }
 int main(){@autoreleasepool{
-    NSDictionary *caps=TLinkClipboardInfoCapabilities(YES);assert([caps[@"apiAvailable"] boolValue]&&![caps[@"metadataReadSupported"] boolValue]&&![caps[@"remoteSupported"] boolValue]);
-    assert(![TLinkClipboardInfoCapabilities(NO)[@"apiAvailable"] boolValue]);
+    assert(NSClassFromString(@"UIPasteboard")==UIPasteboard.class);
+    NSDictionary *caps=TLinkClipboardInfoCapabilities(YES),*absent=TLinkClipboardInfoCapabilities(NO);
+    assert([caps[@"apiAvailable"] isEqual:@YES]&&[absent[@"apiAvailable"] isEqual:@NO]);
+    for(NSString *key in @[@"metadataReadSupported",@"remoteSupported",@"deviceQualified",@"contentReadSupported",@"imageDimensionsSupported",@"postWriteVerificationSupported"]){
+        assert([caps[key] isEqual:@NO]&&[absent[key] isEqual:@NO]);
+    }
     TLinkFixtureClipboardActor *actor=[TLinkFixtureClipboardActor new];actor.running=YES;actor.runId=@"run-A";actor.taskContext=context();
     actor.bridge=[TLinkFixtureClipboardBridge new];actor.bridge.host=actor;
     TLinkFixtureClipboardDevice *device=[TLinkFixtureClipboardDevice new];device.runtime=actor;device.appQueryRunId=actor.runId;
@@ -115,6 +129,6 @@ int main(){@autoreleasepool{
     session.frameRunOpen=NO;failed(eval(ts,@"device.clipboardInfo()"),@"clipboard_info_cancelled");session.frameRunOpen=YES;
     {auto parent=std::make_shared<TLinkNativeBudget>(nullptr,1,16384);TLinkNativeBudgetScope scope(parent);failed(eval(ts,@"device.clipboardInfo()"),@"clipboard_info_timeout");assert(TLinkCurrentNativeBudget()==parent);}
     {auto parent=std::make_shared<TLinkNativeBudget>(nullptr,TLinkNativeDeadline(5),32);TLinkNativeBudgetScope scope(parent);failed(eval(ts,@"device.clipboardInfo()"),@"clipboard_info_response_too_large");assert(TLinkCurrentNativeBudget()==parent);}
-    assert(!sTLinkFrameRequestOwner&&!TLinkCurrentNativeBudget()&&!C::pending()&&!C::bindingPending());
+    assert(!sTLinkFrameRequestOwner&&!TLinkCurrentNativeBudget()&&!C::pending()&&!C::bindingPending()&&!defaultBoardProbes);
     puts("C1b Foundation/JSCore passed: current Root/Troll local dispatch, pinned caller/session/run/generation, license/busy/fault/stop/parent controls and redacted unsupported response. Runtime policy stays closed; no OS clipboard probe or device qualification.");
 }}

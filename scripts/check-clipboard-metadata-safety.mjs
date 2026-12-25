@@ -6,8 +6,15 @@ import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..'),read=async p=>(await readFile(join(root,p),'utf8')).replaceAll('\r\n','\n');
+const flags=process.argv.slice(2);
+assert.ok(flags.length<=1&&flags.every(flag=>flag==='--require-apple'),'Usage: node scripts/check-clipboard-metadata-safety.mjs [--require-apple]');
+const requireApple=flags.includes('--require-apple');
+if(requireApple&&process.platform!=='darwin'){
+ console.error('C1 Apple Q1 NOT RUN: --require-apple requires a macOS runner with Foundation and JavaScriptCore; refusing a portable-only PASS.');
+ process.exit(1);
+}
 const tempRoot=resolve(tmpdir()),temp=await mkdtemp(join(tempRoot,'tlink-clipboard-meta-'));
-function run(command,args){const r=spawnSync(command,args,{cwd:root,encoding:'utf8',timeout:240000});if(r.stdout)process.stdout.write(r.stdout);if(r.stderr)process.stderr.write(r.stderr);if(r.error)throw r.error;assert.equal(r.status,0,`${command} signal=${r.signal}`);}
+function run(command,args){const r=spawnSync(command,args,{cwd:root,encoding:'utf8',timeout:240000});if(r.stdout)process.stdout.write(r.stdout);if(r.stderr)process.stderr.write(r.stderr);if(r.error)throw r.error;assert.equal(r.status,0,`${command} signal=${r.signal}`);return r.stdout||'';}
 try{
  const windows=process.platform==='win32',compiler=process.env.CXX||(windows?'cl':'clang++'),msvc=/^(cl|cl\.exe)$/i.test(basename(compiler));
  const file=join(root,'test/clipboard-metadata-safety-test.cpp'),binary=join(temp,windows?'core.exe':'core');
@@ -45,7 +52,15 @@ try{
  await writeFile(join(temp,'ClipboardOwnerUnderTest.inc'),section(await read('stream-app/streamd/TLinkFrameStore.inc'),'struct TLinkFrameRequestOwner {','struct TLinkFrameReadScope;'));
  run(process.execPath,['test/testhost-clipboard-info-test.mjs']);
  if(process.platform==='darwin'){
-  const executable=join(temp,'native');run(compiler,['-std=c++14','-Wall','-Wextra','-Werror','-Wno-unused-function','-fobjc-arc','-fobjc-arc-exceptions','-fsanitize=address,undefined','-fno-omit-frame-pointer','-framework','Foundation',join(root,'test/clipboard-metadata-runtime-test.mm'),'-o',executable]);run(executable,[]);
-  const bindings=join(temp,'bindings');run(compiler,['-std=c++14','-Wall','-Wextra','-Werror','-Wno-unused-function','-fobjc-arc','-fobjc-arc-exceptions','-fsanitize=address,undefined','-fno-omit-frame-pointer','-framework','Foundation','-framework','JavaScriptCore','-I',temp,join(root,'test/clipboard-metadata-bindings-runtime-test.mm'),join(root,'pccontrol/TLinkTaskContext.mm'),join(root,'pccontrol/jsruntime/TLinkJSNativeRequest.mm'),join(root,'pccontrol/jsruntime/TLinkJSNativeResponse.mm'),'-o',bindings]);run(bindings,[]);
- }else console.log('C1 Foundation/JSCore/Root/Troll fixtures NOT RUN on this host. Local clipboardInfo API implemented with unsupported read access; no pasteboard probe/content/daemon fallback. Apple/device/privacy qualification outstanding.');
+  const appleFlags=['-std=c++14','-Wall','-Wextra','-Werror','-Wno-unused-function','-UNDEBUG','-fobjc-arc','-fobjc-arc-exceptions','-fsanitize=address,undefined','-fno-sanitize-recover=all','-fno-omit-frame-pointer','-framework','Foundation'];
+  const executable=join(temp,'native');run(compiler,[...appleFlags,'-framework','CoreFoundation',join(root,'test/clipboard-metadata-runtime-test.mm'),'-o',executable]);
+  assert.match(run(executable,[]),/^C1a Foundation passed:/m,'C1a Foundation fixture did not report completion');
+  const bindings=join(temp,'bindings');run(compiler,[...appleFlags,'-framework','JavaScriptCore','-I',temp,join(root,'test/clipboard-metadata-bindings-runtime-test.mm'),join(root,'pccontrol/TLinkTaskContext.mm'),join(root,'pccontrol/jsruntime/TLinkJSNativeRequest.mm'),join(root,'pccontrol/jsruntime/TLinkJSNativeResponse.mm'),'-o',bindings]);
+  assert.match(run(bindings,[]),/^C1b Foundation\/JSCore passed:/m,'C1b binding fixture did not report completion');
+  console.log('C1 Apple Q1 PASS: both macOS Foundation/JSCore executables completed with sanitizers; Q2 iOS builds and Q3 device qualification NOT RUN.');
+ }else {
+  const strict=spawnSync(process.execPath,[fileURLToPath(import.meta.url),'--require-apple'],{cwd:root,encoding:'utf8',timeout:10000});
+  if(strict.error)throw strict.error;assert.equal(strict.status,1);assert.match(strict.stderr,/C1 Apple Q1 NOT RUN/);assert.doesNotMatch(strict.stdout,/C1 Apple Q1 PASS/);
+  console.log('C1 Foundation/JSCore/Root/Troll fixtures NOT RUN on this host. Strict Apple Q1 command rejected the non-macOS host. Local clipboardInfo API implemented with unsupported read access; no pasteboard probe/content/daemon fallback. Apple/device/privacy qualification outstanding.');
+ }
 }finally{assert.equal(dirname(temp),tempRoot);assert.ok(basename(temp).startsWith('tlink-clipboard-meta-'));await rm(temp,{recursive:true,force:true,maxRetries:5,retryDelay:100});}

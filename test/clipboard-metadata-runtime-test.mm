@@ -1,5 +1,7 @@
 #include "../shared/TLinkClipboardMetadataNative.h"
+#import <CoreFoundation/CoreFoundation.h>
 #include <cassert>
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <stdexcept>
@@ -68,7 +70,7 @@ static void cases(){
     value=info(run());assert([value[@"availability"] isEqual:@"available"]&&[value[@"changeCount"] isEqual:@"7"]&&[value[@"itemCount"] isEqual:@"1"]);
     assert(probes==1&&generations==2&&itemReads==2&&typeReads==1&&[value[@"representationKinds"] isEqual:@[@"text"]]);
     reset();representations=@[@"public.png",@"public.utf8-plain-text",@"public.url",@"com.private.secret-format",@"public.png"];
-    value=info(run());assert([value[@"representationKinds"] isEqual:@[@"text",@"image",@"url",@"other"]]&&!contentReads);
+    value=info(run());assert(([value[@"representationKinds"] isEqual:@[@"text",@"image",@"url",@"other"]]&&!contentReads));
     reset();representations=@[[NSString stringWithFormat:@"com.private.%@",[@"x" stringByPaddingToLength:4096 withString:@"x" startingAtIndex:0]]];
     value=info(run());assert([value[@"representationKinds"] isEqual:@[@"other"]]);
     reset(8);representations=@[];value=info(run());assert([value[@"reportedEmpty"] boolValue]&&[value[@"representationKindsKnown"] boolValue]);
@@ -76,7 +78,7 @@ static void cases(){
     for(unsigned fault:{1u,3u}){reset(fault);value=info(run());assert([value[@"availability"] isEqual:@"inconsistent"]);hidden(value);}
     for(unsigned fault:{2u,4u,5u,6u,10u}){reset(fault);value=info(run());assert([value[@"availability"] isEqual:@"unavailable"]);hidden(value);if(fault==2||fault==4||fault==10)assert(!typeReads);}
     reset(11);value=info(run());assert([value[@"availability"] isEqual:@"unsupported"]&&!generations&&!itemReads&&!typeReads);hidden(value);
-    reset(9);value=info(run());assert([value[@"changeCount"] isEqual:[NSString stringWithFormat:@"%lld",(long long)NSIntegerMax]]);
+    reset(9);value=info(run());assert(([value[@"changeCount"] isEqual:[NSString stringWithFormat:@"%lld",(long long)NSIntegerMax]]));
     reset();NSMutableArray *many=[NSMutableArray array];for(unsigned n=0;n<65;++n)[many addObject:@"public.text"];representations=many;
     value=info(run());assert([value[@"availability"] isEqual:@"unavailable"]);hidden(value);
     reset();representations=@[(id)NSNull.null];value=info(run());assert([value[@"availability"] isEqual:@"unavailable"]);hidden(value);
@@ -99,9 +101,16 @@ static void cases(){
     {TLinkNativeBudgetScope scope(expectedParent);failed(TLinkRunClipboardMetadata(live,allowed,acquire),@"clipboard_info_busy");assert(!probes);}
     dispatch_semaphore_signal(resume);first.join();second.join();assert(!C::pending()&&!contentReads);
 }
-int main(){
+int main(){@autoreleasepool{
+    assert(NSThread.isMainThread);
     failed(TLinkRunClipboardMetadata(live),@"clipboard_info_context_missing");
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{@autoreleasepool{cases();
-        puts("C1a Foundation passed: exact candidate metadata reader, same board/main queue/parent, no-policy/denial without probe, first-item categories without payload/raw identifiers, drift/redaction/limits/ABI/provider faults, stop/output/deadline and pre-queue two-slot admission. OS clipboard/device qualification NOT established.");}std::exit(0);});
-    dispatch_main();
-}
+    std::atomic_bool finished{false};
+    std::thread worker([&]{@autoreleasepool{cases();}finished.store(true,std::memory_order_release);});
+    // Service synchronous main-queue transfers from the actual process main thread.
+    // Keep the fixture bounded and join before printing the completion marker.
+    const auto deadline=TLinkNativeDeadline(30);
+    while(!finished.load(std::memory_order_acquire)&&TLinkNativeNowNs()<deadline){@autoreleasepool{CFRunLoopRunInMode(kCFRunLoopDefaultMode,.01,true);}}
+    assert(finished.load(std::memory_order_acquire));worker.join();
+    assert(NSThread.isMainThread&&!TLinkCurrentNativeBudget()&&!C::pending());
+    puts("C1a Foundation passed: exact candidate metadata reader, same board/main queue/parent, no-policy/denial without probe, first-item categories without payload/raw identifiers, drift/redaction/limits/ABI/provider faults, stop/output/deadline and pre-queue two-slot admission. OS clipboard/device qualification NOT established.");
+}}

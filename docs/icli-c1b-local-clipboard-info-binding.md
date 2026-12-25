@@ -133,9 +133,13 @@ license, busy-before-license, invalid options with throwing getters, missing
 context, parent deadline/output and TLS/admission restoration. The binding
 keeps its real empty access policy; the fixture does not sample an OS clipboard.
 
-**Q1 Foundation/JSCore fixtures NOT RUN on Windows. Q2 Apple runtime builds and
+**Q1 Foundation/JSCore fixtures NOT RUN on Windows.** The strict macOS-only
+entry point and isolated CI workflow are documented in [C1 Apple Q1](icli-c1-apple-q1.md).
+After Q1 harness preparation Q0 normal, /O2 and the full 106/106 Windows
+suite passed again; these do not prove the Apple fixture run.
+Q2 Apple runtime builds and
 Q3 real-device/foreground/privacy/permission/consistency qualification remain
-outstanding.** Windows checker success includes explicitly skipped Apple
+outstanding. Windows checker success includes explicitly skipped Apple
 branches. No device clipboard was read or changed. No earlier build report is
 applied to this diff; C1 remains unreviewed and not device-qualified.
 
