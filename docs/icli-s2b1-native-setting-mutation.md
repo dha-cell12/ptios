@@ -1,0 +1,179 @@
+# S2b1 — native brightness mutation candidate
+
+2026-12-26. **IMPLEMENTED_UNREVIEWED — CANDIDATE ONLY / PRODUCTION GATE CLOSED.**
+
+S2a was staged when this turn began and was committed by the user during
+inspection as `7125c82397d067b03d0b0cc57e3db1d94636fdf5`. This batch uses that
+commit as its base, on `codex/consolidate-legacy-implementations`, with a clean
+working tree/index before its first edit. The agent did not stage, commit,
+push, rerun CI or operate a device. S2a review/Apple/device PASS is not implied.
+
+This is the native implementation/checkpoint for S2b, **not completion of the
+S2b exit gate**. Roadmap requires read-back and device qualification before a
+setter is advertised supported. Those prerequisites are absent. Production
+qualification is therefore a literal false, with no caller option, preference,
+environment variable or build-flag override. No JS method, raw task, helper
+allowlist entry or remote endpoint is added. `device.settings()` continues to
+advertise `writeSupported:false`; its existing handler and sampler are intact.
+
+## Native candidate and request
+
+`TLinkSettingMutationCapabilities()` describes the candidate and fixed denial.
+`TLinkRunSettingMutation(request, actorStopped)` is an internal ObjC++ entry,
+compiled into Root and streamd. It requires a current native parent budget and
+an explicit nonempty actor-stop callback. The callback must be thread-safe and
+bind a caller identity retained for the entire synchronous call. The module
+does not infer or authenticate a session/run from global active state. Public
+caller/run binding remains part of future integration, not a claim of S2b1.
+
+Allowed keys are `setting`, `action`, `value`, `expectedValue`, optional
+`tolerance` and `timeoutMs`. Action must be explicitly `set` or `restore`.
+Brightness/absolute-volume values are finite normalized numbers in [0,1],
+with booleans rejected. Rotation/Low Power require actual booleans. Unknown
+keys, including `qualified`/force-style overrides, and invalid setting/action
+strings are rejected. Names/keys are bounded. Timezone content is not accepted.
+
+Read-back tolerance defaults to 0.01, allowed [0.000001, 0.02]. Timeout is a
+strict integer, default 500 ms, allowed [50,1000]; boolean/fractional and
+out-of-range values fail, including decimal fractions rounded by double.
+
+| Setting | Native candidate | Production / public activation |
+| --- | --- | --- |
+| brightness | `UIScreen.mainScreen` getter/setter with conditional guard/read-back | Qualification denied; no UI access or write |
+| absolute volume | No backend | Unsupported; hardware keys unchanged |
+| rotation lock | No backend | Unsupported; no orientation inference |
+| Low Power | Read-only | Mutation refused |
+| timezone | No content accepted | Mutation unavailable |
+
+Missing parent/actor context is refused. A valid production brightness request
+returns `device_qualification_pending`, without joining main, querying a screen
+or invoking a setter. Code support is not a device qualification record.
+
+## Conditional attempt and result semantics
+
+In the fixture-enabled candidate path, a single process-wide lease is acquired
+**before** synchronous main dispatch and retained through result preparation.
+One pending/active attempt is allowed; contenders return busy without joining
+main. Reentry also fails busy. Root/streamd are separate processes; this does
+not establish a cross-process or OS-wide setting lock.
+
+The same retained primary screen object is used for the operation. Two valid
+pre-read values must agree within fixed normalized guard tolerance 0.000001,
+and the last must match the caller's `expectedValue` within that tolerance.
+Observed drift or precondition mismatch refuses before invoking a setter.
+The setter is called at most once. Two valid post-read values must agree and
+the last must match the requested value within the chosen read-back tolerance.
+
+The result distinguishes:
+
+- `attempted`: invocation began; even a throwing setter may already have
+  changed state. `mayHaveChanged` remains true after any invocation.
+- `accepted`: the setter returned normally; this alone does not establish
+  an effective change. Ignored/restricted writes can produce read-back mismatch.
+- `readbackMatched`: bounded getter observations matched the target. This
+  remains separate from `verified:false` / `deviceQualified:false`.
+- provider failure, precondition mismatch, external change before/after the
+  attempt, uncertain write, missing/invalid read-back, mismatch, busy, unsupported,
+  cancellation/deadline/output limits before or after invocation.
+
+`restore` is another explicit conditional request: caller supplies the saved
+original value as `value` and the last accepted observation as `expectedValue`.
+It does not grant a cleanup bypass. A changed current value refuses restore;
+no retry or automatic rollback is performed. Failure after an attempt does not
+silently restore a stale snapshot or claim the setting was unchanged.
+
+This guard is **not an atomic OS compare/exchange**. An external change in the
+gap after the final pre-read cannot be excluded by UIScreen's API. Agreement
+of two samples does not prove no intermediate change. This limitation, actual
+display selection, auto-brightness/OS restrictions and safe restoration need
+device qualification before public activation.
+
+## Budget, receipts and lifecycle limits
+
+The child native budget inherits earlier parent deadline/cancellation/output;
+actor and native stop are checked before sampling, between reads, immediately
+before and after the invocation, and after read-back. An expired queued request
+is skipped/reported without invoking a setter. Synchronous queue residence and
+opaque getter/setter calls cannot be hard-preempted; a caller can wait beyond
+its deadline for main to become available, while holding the single lease.
+
+Four KiB of output allowance is checked before any attempt; it is headroom,
+not a transport reservation. Receipt schema is
+`device_setting_mutation_candidate_v1`, with fixed status/warning strings,
+bounded scalar observations, monotonic observation time, `atomic:false`,
+`automaticRestore:false`, `deliveryGuaranteed:false`. No paths, arbitrary
+input strings, exception text, identifiers or user content are echoed/logged.
+
+A cancellation/timeout/output limit after invocation reports an after-attempt
+status and retains accepted/uncertainty facts. No late success or automatic
+second write is generated in that path. Allocation or future transport failure
+can still prevent receipt delivery after a side effect. The native candidate
+does not promise transactional mutation+ACK. Public routing must solve
+caller/run/epoch binding and this receipt/commit boundary before activation;
+existing frame publication exceptions are not expanded by this batch.
+
+The backend converts ObjC provider/actor exceptions into contained C++ failures
+so request state and admission unwind stay inside the main operation. There
+are no timers, polling collectors, audio-session operations, new entitlements,
+preference writes, rotation controls or Low Power/timezone setters.
+
+## Evidence and outstanding work
+
+Windows x64/PowerShell, MSVC 19.29 via `vcvars64.bat`, `CXX=cl`,
+`NODE_OPTIONS=--preserve-symlinks --preserve-symlinks-main`:
+
+- `& "$env:TEMP/ptios-s2b-check.cmd"`: new checker, S2a and TrollStore frame
+  core/guards PASS. New core covers 100,000 conditional set/restore cycles,
+  invalid/unqualified/unsupported denial, observed external changes,
+  accepted/read-back mismatch, setter/provider faults before/after effect,
+  eight pre/post-invocation cancellation/deadline/output checkpoints and
+  80,000 concurrent admissions, with zero final admissions. Simulated backend.
+- `& "$env:TEMP/ptios-s2b-o2.cmd"`: `/O2` new core/source guards PASS, repeated
+  after pre-queue admission refinement.
+- `& "$env:TEMP/ptios-s2b-preprocess.cmd"`: four JS syntax checks and
+  macro/assert preprocessing of native header/implementation/fixture PASS.
+  This is not Apple compilation or Foundation runtime evidence.
+- Full workflow-discovered local run: 103 checkers, 102 process PASS and one
+  D1 mutation-refusal assertion failed solely because the new Makefile guard's
+  error label omitted `D1 adapter`. The guard still rejected the mutation.
+  The label was corrected; `& "$env:TEMP/ptios-s2b-final.cmd"` reran D1, the
+  mutation checker and Rootless staging/guards PASS. Combined result is
+  **103/103**, not a retry-free full run. Log `%TEMP%/ptios-a1-all.log` retains
+  the initial failure. Public-key validation requiring separate arguments is
+  excluded by that temporary runner.
+- Git `sh.exe %TEMP%/ptios-a1-workflow-static.sh`: **688/688 PASS** (523 grep,
+  165 file-existence checks), without CI execution or a YAML parse claim.
+- Whitespace/EOF, base/index/scope and unchanged predecessor specifications
+  are checked at handoff.
+
+**Q1 NOT RUN on Windows.** The Foundation fixture links the exact production
+translation unit and tests its denial even when a separate fixture candidate
+is enabled. That separate current-source copy renames symbols/types and
+injects only its qualification provider, preventing an override of production
+code. Fake UIScreen tests getter/setter/main-parent transfer, strict input,
+pre/post-effect faults, uncertain/read-back outcomes, reentry, conditional
+restore refusal, post-attempt cancellation/output, queued admission bounds
+and no admission leaks. These are provider doubles, not actual UIKit changes.
+
+**Q2 Apple build/package NOT RUN. Q3 OUTSTANDING.** No real screen/setting
+was changed or qualified. Remaining S2b work includes review, Apple compilation
+and fixtures, an explicitly authorized native TestHost/device qualification
+target with independent observation/safe restoration, and then public
+caller-bound routing/receipt integration if its gates are met. No bypass or
+production enablement is provided to simulate those prerequisites. S2b2 and
+A2 have not been started by this source checkpoint.
+
+## Files and preservation
+
+New shared core/native declaration+implementation, portable/Foundation tests,
+checker, two-Makefile reverse helper/spec and this handoff. Existing edits are
+two Makefile source-list additions, exact historical loader hooks, two workflow
+checker commands and the roadmap. Reverse helpers verify complete current/base
+hashes and remove only the declared new source-list line. No previous
+specification/hash/oracle is rewritten, and actual fixtures compile current
+native code rather than a restored historical source.
+
+S2a routing/sampler/codec/export/companion files remain unchanged relative to
+base. Final candidate: seven tracked unstaged files, nine untracked files,
+empty index, unchanged base HEAD/branch. Keep S2b1 IMPLEMENTED_UNREVIEWED and
+production write capability closed; do not mark S2b release/device verified.

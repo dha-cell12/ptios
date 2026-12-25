@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {restoreSettingMutationMakefile} from './setting-mutation-makefile-baseline.mjs';
 import {restoreTrollFrameCorrectness} from './trollstore-frame-correctness-baseline.mjs';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
@@ -13,6 +14,7 @@ export function restoreTrollFrameLifecycle(source){
     return source;
 }
 export function restoreTrollFrameMakefile(source,file){
+    source=restoreSettingMutationMakefile(source,file);
     if(file!=='stream-app/streamd/Makefile'||!source.includes(' -fobjc-arc-exceptions '))return source;
     assert.equal(hash(source),spec.makefile.currentHash,'complete TrollStore frame ARC exception flags');
     source=source.replace(' -fobjc-arc-exceptions ',' ');

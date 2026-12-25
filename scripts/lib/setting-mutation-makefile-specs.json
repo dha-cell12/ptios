@@ -1,0 +1,15 @@
+{
+  "base": "7125c82397d067b03d0b0cc57e3db1d94636fdf5",
+  "files": {
+    "pccontrol/Makefile": {
+      "line": "pccontrol_FILES += ../shared/TLinkSettingMutationNative.mm # S2b1 denied-by-default native candidate.\n",
+      "beforeHash": "681d6e60baeab9c2ed51ccb5c001fcdaf203c79f6a443a1e7f1c669067153de5",
+      "currentHash": "8b6f9026fc0d48d4bf65e3c372018efdc9fe62481e472454f88406a3bb78f931"
+    },
+    "stream-app/streamd/Makefile": {
+      "line": "streamd_FILES += ../../shared/TLinkSettingMutationNative.mm # S2b1 denied-by-default native candidate.\n",
+      "beforeHash": "0a29fe0ce2d6581a66f88b09e62c89a39d7cad0e5b8c99238f8f1bfd4281ceb6",
+      "currentHash": "cdedbf1da12b7d396e1ffa57715ecfe6b89a603b7a7d246197c4599d98af8cf6"
+    }
+  }
+}
