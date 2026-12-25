@@ -234,3 +234,63 @@ node scripts/check-setting-mutation-safety.mjs
 Require actual S2b1 Foundation completion marker and successful exit on the
 fixed candidate, with `-Werror` still active. No Q2/Q3 or production write
 qualification is inferred. No CI dispatched, commit, push or device action.
+
+### Timeout decimal parser recovery and batch diagnostics - 2026-12-26
+
+CI now reached the S2b1 runtime fixture after the Clang brace fix, then aborted
+on `!TLinkMutationParse(request,parsed)&&parsed.timeoutMs==777` in
+`timeoutParseCases`. The combined assertion and unlabeled loop do not establish
+which value, return result or post-state differed. On the old source
+`2b02a035b39c72a9acd78efc0a4ec9e53b1e2cb7`, 49/1001/50.5, bool, nonfinite
+and string have individual guards before timeout assignment. The principal
+suspect is the high-precision decimal fraction: Python Decimal independently
+confirmed `50.000000000000000000001 != 50` as decimal but double compares equal
+at 50.0. Comparable near-boundary level/tolerance values show the same
+precision collision. This is evidence of the binary conversion hazard, not a
+reproduction of the Apple NSNumber compare implementation or the exact CI case.
+The original documented timeout contract explicitly excludes such rounded
+fractions; weakening that test is not a valid fix.
+
+Parser now uses canonical decimal bounds and NSDecimalCompare for
+NSDecimalNumber. NaN is rejected directly before binary conversion;
+normalized level and documented [0.000001,0.02] tolerance bounds are checked
+in the decimal domain too; exact tolerance endpoints map to their canonical
+binary constants. The normal non-decimal NSNumber comparisons, boolean
+rejection, binary finite/range/integer checks and mutation policy are retained.
+See [Apple Decimal precision](https://developer.apple.com/documentation/Foundation/NSDecimalNumber)
+and [decimal comparison](https://developer.apple.com/documentation/foundation/nsdecimalcompare%28_%3A_%3A%29).
+
+Parse uses a fresh Request candidate (defaults 500 ms / 0.01), then publishes
+only after valid. Returning false leaves the caller's entire prior Request
+unchanged; successful reuse cannot retain omitted stale timeout/tolerance
+values. The previous production caller already started with a fresh Request.
+The literal false production write gate and no provider-before-qualification
+behavior are unchanged.
+
+The fixture retains the actual extracted parser and existing bad-request receipt
+cases, adds 28 labeled parser-only cases (default reuse, exact valid boundaries,
+non-NSNumber/bool/NaN/Inf/range/fraction, rounded decimal timeout/level/tolerance
+and late invalid request), and counts every mismatch before assertion. Any
+failure reports input field/label/class/value, binary and decimal representations
+where available, return/exception state, and full pre/post/expected Request.
+Fake provider probe/read/write counts must remain zero.
+
+The parser, guard, fixture, runner and manual diagnostic workflow were committed
+externally by the user while work was underway in
+`a38044e2233bfd2c5446e569078b952e359d1942`, branch
+`codex/consolidate-legacy-implementations`. The later opted-in existing
+StreamControl workflow addition and handoff are separate working-tree edits.
+See [Apple checker batch diagnostics](icli-apple-native-diagnostics.md) for the
+direct macOS command, feature-branch troubleshooting opt-in and default-branch
+registration caveat. The normal production gate/triggers are retained.
+
+Local Windows validation: S2b1 default and /O2 portable/checker extraction PASS;
+fresh full **106/106 local checkers PASS**, exit 0 without retry after the
+parser/diagnostic and opt-in changes. Log
+`%TEMP%/ptios-s2b1-decimal-diagnostics-local-106.log`. Batch synthetic runner
+failure/timeout/skip/launch/continue/report tests and non-macOS strict refusal
+PASS. Apple Foundation execution of the new parser cases and the actual macOS
+batch remain **NOT RUN**; the exact original failing input is still unverified.
+Require the S2b1 Foundation marker, parser case summary with zero failures and
+successful exit on the candidate Apple runner. No agent commit, push, CI
+dispatch, device operation or qualification occurred.

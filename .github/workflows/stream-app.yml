@@ -184,6 +184,7 @@ jobs:
         run: git rev-parse HEAD
 
       - name: Sanity check StreamControl sources
+        id: streamcontrol_validation
         run: |
           set -euxo pipefail
           test -f stream-app/Makefile
@@ -984,6 +985,33 @@ jobs:
           grep -q 'confirmDeleteEntryAtIndexPath' stream-app/app/ScriptsViewController.mm
           grep -q 'trailingSwipeActionsConfigurationForRowAtIndexPath' stream-app/app/ScriptsViewController.mm
           grep -q 'requestTask:20' stream-app/app/ScriptsViewController.mm
+
+      # Explicit troubleshooting only: preserve the original fail-fast result
+      # and production build gate, but collect all checker failures on demand.
+      - name: Collect all Apple checker failures (opt-in after validation fails)
+        id: apple_native_diagnostics
+        if: ${{ failure() && steps.streamcontrol_validation.outcome == 'failure' && vars.PTIOS_APPLE_NATIVE_DIAGNOSTICS == 'true' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/run-apple-native-diagnostics.mjs --jobs 2 --timeout-seconds 360 --out "${RUNNER_TEMP}/ptios-apple-native-diagnostics"
+
+      - name: Write opt-in diagnostic summary
+        if: ${{ always() && (steps.apple_native_diagnostics.outcome == 'success' || steps.apple_native_diagnostics.outcome == 'failure') }}
+        shell: bash
+        run: |
+          if [[ -f "${RUNNER_TEMP}/ptios-apple-native-diagnostics/summary.md" ]]; then
+            cat "${RUNNER_TEMP}/ptios-apple-native-diagnostics/summary.md" >> "${GITHUB_STEP_SUMMARY}"
+          fi
+
+      - name: Upload opt-in diagnostic logs
+        if: ${{ always() && (steps.apple_native_diagnostics.outcome == 'success' || steps.apple_native_diagnostics.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: apple-native-diagnostics-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ptios-apple-native-diagnostics/
+          if-no-files-found: warn
+          retention-days: 7
 
   build:
     needs: validate
