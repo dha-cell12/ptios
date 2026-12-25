@@ -1,5 +1,6 @@
 #import "TLinkTaskContext.h"
 #import "TLinkautoJSRuntime.h"
+#include "../shared/TLinkAppQueriesJS.h" // A2b2 local script boundary.
 #import "TLinkDiagnostic.h"
 #import <os/lock.h>
 
@@ -1725,6 +1726,19 @@ static NSDictionary *TLinkautoJSOCRResultByAddingDecodedError(NSDictionary *resu
     return [self.runtime executeNativeRequest:TLinkJSNativeMethodSettings arguments:@[]];
 }
 
+// BEGIN A2b2 public local app-query methods.
+- (NSDictionary *)appQueryFromURL:(JSValue *)url options:(JSValue *)options lookup:(BOOL)lookup
+{
+    id<TLinkAppQueryActor> actor=self.runtime;NSString *run=[self.appQueryRunId copy];
+    if(!run.length||![actor running]||[actor isAborted]||![[actor runId] isEqual:run])return TLinkAppQueryFailure(@"app_query_cancelled");
+    NSDictionary *request=TLinkAppQueryJSRequest(lookup,url,options);
+    if(!request)return TLinkAppQueryFailure(@"app_query_invalid_request");
+    return [self.runtime executeNativeRequest:TLinkJSNativeMethodAppQuery arguments:@[request,run]];
+}
+- (NSDictionary *)listRunningApps:(JSValue *)options{return [self appQueryFromURL:nil options:options lookup:NO];}
+- (NSDictionary *)canHandleURL:(JSValue *)url options:(JSValue *)options{return [self appQueryFromURL:url options:options lookup:YES];}
+// END A2b2 public local app-query methods.
+
 - (NSDictionary *)info
 {
     return [self.runtime executeNativeRequest:TLinkJSNativeMethodInfo arguments:@[]];
@@ -1962,6 +1976,7 @@ static NSDictionary *TLinkautoJSOCRResultByAddingDecodedError(NSDictionary *resu
         @"settingsAPI": @([effectiveLocation isEqualToString:@"in-process"]),
         @"settingsSchema": @"device_settings_v1",
         @"settingsWriteSupported": @NO,
+        @"appQueries": TLinkAppQueryCapabilities([effectiveLocation isEqualToString:@"in-process"]), // A2b2 API presence, not provider qualification.
         @"describeScreenSchema": @"screen_describe_v1",
         @"describeScreenAPI": @([effectiveLocation isEqualToString:@"in-process"]),
         @"screenGeometryAPI": @([effectiveLocation isEqualToString:@"in-process"]),

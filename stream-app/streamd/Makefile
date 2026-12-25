@@ -13,6 +13,7 @@ TOOL_NAME = streamd
 streamd_FILES = main.mm TouchInjector.mm POCSocketServer.mm RemoteBridgeAgent.mm HIDInjectCore.mm WireProtocolParser.mm CaptureCore.mm StreamCaptureProbe.mm StreamCaptureSource.mm H264Stream.mm ../../shared/TLinkAdaptiveStreaming.mm ../../shared/TLinkEventChannel.mm ../../shared/TLinkPersistenceJSON.mm ../../shared/TLinkJSFileHandle.mm ../../shared/TLinkRunHistory.mm ../../shared/TLinkVPNDiagnostics.mm ../../shared/TLinkVPNPrivateRequest.mm ../../shared/TLinkLicenseVerifier.mm ../../shared/TLinkAccessibilityTree.mm ../../shared/TLinkAXJSONOutput.mm
 streamd_FRAMEWORKS = Foundation CoreFoundation UIKit CoreGraphics QuartzCore IOSurface Security VideoToolbox CoreVideo CoreMedia Vision CoreML ImageIO JavaScriptCore Accelerate Photos
 streamd_FILES += ../../shared/TLinkSettingMutationNative.mm # S2b1 denied-by-default native candidate.
+streamd_FILES += ../../shared/TLinkAppQueriesDarwin.mm # A2b2 local read-only provider.
 streamd_PRIVATE_FRAMEWORKS = IOKit
 streamd_CFLAGS = -fobjc-arc -fobjc-arc-exceptions -Wno-error -Wno-module-import-in-extern-c -Iheaders
 streamd_CCFLAGS = -std=c++14

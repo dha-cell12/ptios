@@ -1,0 +1,163 @@
+{
+  "base": "18c69d29d6127b7a5ab4df1007d374b4b066a497",
+  "files": {
+    "pccontrol/Makefile": {
+      "marker": "A2b2",
+      "beforeHash": "8b6f9026fc0d48d4bf65e3c372018efdc9fe62481e472454f88406a3bb78f931",
+      "currentHash": "8e4e00fefed0a9be190d0e72968d2d0c408b0f228e60de2c37f85756148ab605",
+      "edits": [
+        {
+          "offset": 2187,
+          "length": 87,
+          "before": ""
+        }
+      ]
+    },
+    "stream-app/streamd/Makefile": {
+      "marker": "A2b2",
+      "beforeHash": "cdedbf1da12b7d396e1ffa57715ecfe6b89a603b7a7d246197c4599d98af8cf6",
+      "currentHash": "571885053cd8d02b58f9e5a6f9bdf3c456d9de6223461a52d9f342a66ca0a64e",
+      "edits": [
+        {
+          "offset": 1141,
+          "length": 88,
+          "before": ""
+        }
+      ]
+    },
+    "pccontrol/TLinkautoJSRuntime.mm": {
+      "marker": "A2b2",
+      "beforeHash": "4a7216b982ea2cbef652497d3e809f75292fdfc8b3bdb2933df229d580b8ff4c",
+      "currentHash": "43691970dab270088772d5c0bc083af3d3086fa8b8ae9719b6d26cf9ac45396e",
+      "edits": [
+        {
+          "offset": 60,
+          "length": 72,
+          "before": ""
+        },
+        {
+          "offset": 74779,
+          "length": 914,
+          "before": ""
+        },
+        {
+          "offset": 86619,
+          "length": 151,
+          "before": ""
+        }
+      ]
+    },
+    "pccontrol/jsruntime/TLinkInProcessNativeBridge.mm": {
+      "marker": "A2b2",
+      "beforeHash": "dceecbcd2325677ba3058fd05eaef61e6bcc9923b3d266288446c651974851ea",
+      "currentHash": "80ac1af0bfe5d76dd8fda59bdb0d71a8c540e08409f20246b6151222bd58a15c",
+      "edits": [
+        {
+          "offset": 39,
+          "length": 130,
+          "before": ""
+        },
+        {
+          "offset": 11491,
+          "length": 80,
+          "before": ""
+        },
+        {
+          "offset": 15398,
+          "length": 467,
+          "before": ""
+        }
+      ]
+    },
+    "pccontrol/jsruntime/TLinkJSNativeRequest.h": {
+      "marker": "A2b2",
+      "beforeHash": "d7f3183efef26874fa501becca18f323a766ca3e6a86438f90af6e9d5fe2437e",
+      "currentHash": "7df21cbfe95402f53753af7488bc72c4df2214932fe673de57fa5e2b80dee711",
+      "edits": [
+        {
+          "offset": 103,
+          "length": 83,
+          "before": ""
+        }
+      ]
+    },
+    "pccontrol/jsruntime/TLinkJSNativeRequest.mm": {
+      "marker": "A2b2",
+      "beforeHash": "853f481a6bb57ced71af5d8988bef231398afe69681c9c3906b9124057237e13",
+      "currentHash": "8dffcb7e1bcb82bdbdc916b2767480e44a68997851d55a7909e9362db852116d",
+      "edits": [
+        {
+          "offset": 33,
+          "length": 82,
+          "before": ""
+        }
+      ]
+    },
+    "pccontrol/jsruntime/TLinkJSRuntimeCore.mm": {
+      "marker": "A2b2",
+      "beforeHash": "ca9180ce541cc1680eb34b48c5167c39a1c10e10e64690fd3b100550e72d3967",
+      "currentHash": "275e095855ee5b914535dea29d9c10d087ec4e6910624182db7611eb4b4552a5",
+      "edits": [
+        {
+          "offset": 29325,
+          "length": 94,
+          "before": ""
+        }
+      ]
+    },
+    "pccontrol/jsruntime/TLinkautoDeviceBridge.h": {
+      "marker": "A2b2",
+      "beforeHash": "c0fb4c7d01382c9197ebee9638d18b9721f891d276840d647e6271cdf7f189cf",
+      "currentHash": "15262f87d93f23b25a331346dc302203485a492f9c1a7e963e9ca180626d6354",
+      "edits": [
+        {
+          "offset": 5070,
+          "length": 175,
+          "before": ""
+        },
+        {
+          "offset": 6925,
+          "length": 91,
+          "before": ""
+        }
+      ]
+    },
+    "stream-app/streamd/POCSocketServer.mm": {
+      "marker": "A2b2",
+      "beforeHash": "dd853a8e63fe93bf970443e859db9ba967e400d5b174af6c9850be21b4910d4a",
+      "currentHash": "756fec98d051d46628b34bd956c375036646dc97b488bca9e5f15e0ccdb42bb9",
+      "edits": [
+        {
+          "offset": 153,
+          "length": 85,
+          "before": ""
+        },
+        {
+          "offset": 34137,
+          "length": 155,
+          "before": ""
+        },
+        {
+          "offset": 53388,
+          "length": 275,
+          "before": ""
+        },
+        {
+          "offset": 105699,
+          "length": 713,
+          "before": ""
+        },
+        {
+          "offset": 112412,
+          "length": 91,
+          "before": ""
+        },
+        {
+          "offset": 144713,
+          "length": 80,
+          "before": ""
+        }
+      ]
+    }
+  }
+}

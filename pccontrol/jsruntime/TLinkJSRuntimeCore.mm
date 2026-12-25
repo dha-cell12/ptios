@@ -606,6 +606,7 @@ struct TLinkConsoleLogEntry {
 
     deviceBridge = [[TLinkautoDeviceBridge alloc] init];
     deviceBridge.runtime = facade;
+    deviceBridge.appQueryRunId = _runId; // A2b2 pins this context before any JS getters run.
     context[@"device"] = deviceBridge;
     context[@"manifest"] = _manifest ?: @{};
 

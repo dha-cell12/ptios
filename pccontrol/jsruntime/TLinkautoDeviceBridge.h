@@ -131,6 +131,10 @@ JSExportAs(runShell,
 );
 - (NSDictionary *)systemStatus; // S1
 - (NSDictionary *)settings; // S2a read-only device_settings_v1.
+- (NSDictionary *)listRunningApps:(JSValue *)options; // A2b2 local only.
+JSExportAs(canHandleURL,
+- (NSDictionary *)canHandleURL:(JSValue *)url options:(JSValue *)options
+);
 - (NSDictionary *)info;
 - (NSDictionary *)describeScreen:(NSDictionary *)options; // D1
 - (NSDictionary *)screenGeometry:(NSDictionary *)options; // G1 additive, no legacy coordinate changes.
@@ -175,6 +179,7 @@ JSExportAs(writeJSON,
 
 @interface TLinkautoDeviceBridge : NSObject <TLinkautoDeviceJSExport>
 @property(nonatomic, weak) id runtime;
+@property(nonatomic, copy) NSString *appQueryRunId; // A2b2 native-only; outside JSExport.
 - (void)closeOpenFiles;
 @end
 

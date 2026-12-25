@@ -345,6 +345,7 @@ jobs:
             node scripts/check-device-settings-safety.mjs
             node scripts/check-setting-mutation-safety.mjs
             node scripts/check-settings-candidate-safety.mjs
+          node scripts/check-app-queries-safety.mjs
           node scripts/check-unicode-log-tail-safety.mjs
           node scripts/check-diagnostic-log-query-safety.mjs
           node scripts/check-diagnostic-log-stream-safety.mjs

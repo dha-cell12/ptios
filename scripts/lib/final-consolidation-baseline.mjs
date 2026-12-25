@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {restoreAppQueryBindings} from './app-query-bindings-baseline.mjs';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 const hash=text=>createHash('sha256').update(text).digest('hex');
@@ -13,6 +14,7 @@ function tokens(source,edit={}){
         .filter(token=>!/^\s+$/.test(token)&&!token.startsWith('//')&&!token.startsWith('/*')).join('');
 }
 export function restoreFinalConsolidation(source,path,parts=finalConsolidationParts){
+    try{source=restoreAppQueryBindings(source,path);}catch(error){assert.fail('complete final consolidation adapter: '+error.message);}
     const spec=finalConsolidationSpecs.files[path];if(!spec)return source;
     source=source.replaceAll('\r\n','\n');
     if(!spec.edits.some(edit=>source.includes(edit.common)))return source;

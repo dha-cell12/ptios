@@ -1,0 +1,20 @@
+// A2b2: pinned caller/run/generation, independent of globally active sessions.
+static NSDictionary *TLinkScriptAppQuery(TLinkScriptSession *session,NSString *boundSession,NSInteger boundRun,uint64_t boundGeneration,NSDictionary *request){
+    @try{try{
+        auto parent=TLinkCurrentNativeBudget();
+        if(!parent)parent=std::make_shared<TLinkNativeBudget>(nullptr,TLinkNativeDeadline(0.5),32768);
+        TLinkNativeBudgetScope scope(parent);
+        if(!session||![boundSession isKindOfClass:NSString.class]||!boundSession.length||boundSession.length>96)return TLinkAppQueryFailure(@"app_query_cancelled");
+        @synchronized(session){if(![session.sessionId isEqual:boundSession])return TLinkAppQueryFailure(@"app_query_cancelled");}
+        TLinkFrameRequestOwner owner(session);
+        if(!boundGeneration||owner.run!=boundRun||owner.generation!=boundGeneration)return TLinkAppQueryFailure(@"app_query_cancelled");
+        // Keep native deadline/output reasons distinct from actor cancellation.
+        return TLinkInvokeAppQuery(request,parent,[&]{
+            if(parent->reason()!=TLinkNativeStop::None)return false;
+            @synchronized(session){if(![session.sessionId isEqual:boundSession])return true;}
+            return owner.stopped();
+        },[]{
+            NSString *error=nil;return TLinkLicenseFeatureAllowed(@"automation",&error)!=NO;
+        });
+    }catch(...){return TLinkAppQueryFailure(@"app_query_failed");}}@catch(NSException *exception){(void)exception;return TLinkAppQueryFailure(@"app_query_failed");}
+}

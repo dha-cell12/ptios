@@ -1,4 +1,6 @@
 #import "TLinkInProcessNativeBridge.h"
+#include "../../shared/TLinkAppQueriesBindings.h" // A2b2 local typed entry.
+#include "../../shared/TLinkRootfullLicensePolicy.h"
 #import "../Task.h"
 #include "../../shared/TLinkTouchProfileNative.h"
 #include "../../shared/TLinkSystemStatusNative.h" // S1 codec.
@@ -259,6 +261,7 @@ static NSDictionary *TLinkNativeFailure(NSString *code) {
 - (NSDictionary *)screenDescription:(NSDictionary *)options context:(TLinkTaskExecutionContext *)context;
 @end
 
+#include "TLinkAppQueriesRoot.inc" // A2b2 current typed actor/license adapter.
 @implementation TLinkInProcessNativeBridge
 
 // BEGIN bounded native dispatch (also exercised by the macOS integration harness).
@@ -316,6 +319,11 @@ static NSDictionary *TLinkNativeFailure(NSString *code) {
                                     error:(NSError **)error {
     NSString *method = request.method;
     NSArray *args = request.arguments;
+    if([method isEqual:TLinkJSNativeMethodAppQuery]){ // A2b2 before compatibility context creation.
+        if(args.count!=2||![args[0] isKindOfClass:NSDictionary.class]||![args[1] isKindOfClass:NSString.class])
+            return [TLinkJSNativeResponse responseWithValue:TLinkAppQueryFailure(@"app_query_invalid_request")];
+        return [TLinkJSNativeResponse responseWithValue:TLinkRootAppQuery((id<TLinkAppQueryActor>)self.host,args[1],context,args[0])];
+    }
     NSDictionary *touchProfile=nil;
     if(TLinkTouchProfileTask(method)&&[args.lastObject isKindOfClass:[NSDictionary class]])touchProfile=args.lastObject[@"__tlinkTouchProfileV1"];
     BOOL cleanup = [method isEqualToString:TLinkJSNativeMethodReleaseFrame] ||

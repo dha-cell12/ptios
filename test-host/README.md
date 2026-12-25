@@ -171,3 +171,20 @@ Cần người kiểm thử đối chiếu giá trị với nguồn độc lập
 OCR timeout/unavailable/truncated được ghi SKIP/partial, không biến thành PASS toàn bộ. Trả ảnh cũ qua snapshot/geometry, UIKit mapping và atomic UI chưa được nghiệm thu nên report giữ `PARTIAL`, `device_verified:false`, `qualification_complete:false`. TTL 5 giây bắt đầu từ capture; trên thiết bị chậm, lần OCR kiểm chứng thứ hai có thể fail expired, script không recapture để che lỗi. Chạy theo matrix runtime/model/iOS/SHA/orientation được phép, giữ report cùng build artifact; tiếp tục cần Q3 rotation/marker/RSS/latency/cancel/soak thực.
 
 Xem [contract/handoff D1](../docs/icli-d1-screen-describe.md). Chưa có kết quả Apple build hoặc iPhone của diff D1 tại host Windows.
+
+## A2 — App Queries companion, chỉ đọc qua script cục bộ
+
+`AppQueries.js` là companion opt-in cho Root in-process/TrollStore. API mới
+`device.listRunningApps({limit: 64})` trả inventory partial với identity được
+đối chiếu; thiếu dữ liệu không có nghĩa không có app. Foreground hiện unknown.
+`device.canHandleURL('example:', {limit: 1})` chỉ query scheme, không mở app;
+provider hiện unsupported/canHandle=null. Helper/raw/remote không expose API này.
+
+Script ghi `qualification/testhost-app-queries.json` chỉ gồm counts/status và
+false qualification flags; không lưu bundle names/PIDs/paths hoặc raw inventory.
+Không launch/kill app, đổi settings, fallback listBundles hoặc tự chạy trên device.
+Report luôn PARTIAL nếu còn qualification thiếu. Q0/Node không thay Apple/device
+evidence; cần đối chiếu độc lập trên runtime/OS/SHA và thiết bị được phép.
+
+Xem [handoff A2b2](../docs/icli-a2b2-local-app-query-bindings.md). Source đang
+IMPLEMENTED_UNREVIEWED; Apple fixture/build và Q3 chưa được nghiệm thu.
