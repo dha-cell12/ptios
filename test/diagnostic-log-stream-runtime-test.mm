@@ -3,9 +3,9 @@
 #include "../shared/TLinkDiagnosticLogQueryNative.h"
 #include "../shared/TLinkDiagnosticLogStream.h"
 #import "../stream-app/app/TLinkLogStore.h"
+#include "apple-fixture-main-run-loop.h"
 #include <cassert>
 #include <cstdio>
-#include <cstdlib>
 #include <new>
 static std::atomic<unsigned> rowFault{0},liveRows{0},formattedRows{0};
 struct TLinkDiagnosticStreamRow;
@@ -48,10 +48,11 @@ static unsigned caseNumber=0,reuseNumber=0;
 static NSMutableArray *retainedTokens;
 static TLinkLogStore *reuseStore;
 static std::atomic<unsigned> preflightEnds{0};
+static TLinkAppleFixtureMainLoop::Completion *fixtureCompletion=nullptr;
 static void nextCase();
 static void later(dispatch_block_t work){dispatch_async(dispatch_get_main_queue(),work);}
 static void settled(StreamFixture *fixture,uint64_t until){
-    assert(TLinkNativeNowNs()<until);
+    assert([NSThread isMainThread]&&TLinkNativeNowNs()<until);
     if(![fixture.pump isFinished]||TLinkDiagnosticLogStreamCore::active()||liveRows){
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_MSEC),dispatch_get_main_queue(),^{settled(fixture,until);});return;
     }
@@ -124,7 +125,7 @@ static void activate(StreamFixture *fixture){
     [fixture.store appendLine:@"clipboard=stream-private-value"];
 }
 static void nextCase(){@autoreleasepool{
-    assert(!TLinkDiagnosticLogStreamCore::active()&&!liveRows&&!TLinkCurrentNativeBudget());
+    assert([NSThread isMainThread]&&!TLinkDiagnosticLogStreamCore::active()&&!liveRows&&!TLinkCurrentNativeBudget());
     NSDictionary *shortOptions=@{@"flushMs":@50,@"maxDurationMs":@150};
     switch(caseNumber++){
         case 0:start(@"future",@{@"flushMs":@50,@"maxBatchRows":@2},@"cancelled",1);break;
@@ -145,7 +146,7 @@ static void nextCase(){@autoreleasepool{
         default:
             if(reuseNumber<12){--caseNumber;start(@"reuse",@{@"flushMs":@50,@"maxDurationMs":@100},@"deadline",5);return;}
             retainedTokens=nil;reuseStore=nil;
-            puts("L2b Foundation passed: current store/pump, bounded serial batches/drop-new/total bytes, Unicode suppression, instance/future-only filters, reentrant cancel/slow consumer/handle drop/owner clear/deallocation/idle expiry/parent stop, provider/callback faults, terminal once and retained-token registry bounds; zero final internal payloads/admissions. Device CPU/UI/package pending.");std::exit(0);
+            assert(fixtureCompletion);fixtureCompletion->signal();
     }
 }}
 static void waitPreflight(uint64_t until){
@@ -154,7 +155,7 @@ static void waitPreflight(uint64_t until){
     nextCase();
 }
 static void preflight(){@autoreleasepool{
-    TLinkLogStore *store=[TLinkLogStore new];__block unsigned calls=0;NSDictionary *error=nil;
+    assert([NSThread isMainThread]);TLinkLogStore *store=[TLinkLogStore new];__block unsigned calls=0;NSDictionary *error=nil;
     for(id input in @[@[],@{@"source":@"system"},@{@"predicate":@"x"},@{@"maxDurationMs":@YES},@{@"maxPendingRows":@65},@{@"maxBatchBytes":@16383},@{@"flushMs":@49},@{@"maxTotalBytes":@1048577}]){
         assert(![store streamWithOptions:input handler:^(NSDictionary *event){(void)event;++calls;} error:&error]);assert(error&&!calls&&!TLinkDiagnosticLogStreamCore::active());
     }
@@ -170,4 +171,10 @@ static void preflight(){@autoreleasepool{
     const uint64_t until=TLinkNativeDeadline(4);
     later(^{waitPreflight(until);});
 }}
-int main(){@autoreleasepool{dispatch_async(dispatch_get_main_queue(),^{preflight();});dispatch_main();}}
+int main(){@autoreleasepool{
+    TLinkAppleFixtureMainLoop::Completion completion;fixtureCompletion=&completion;
+    dispatch_async(dispatch_get_main_queue(),^{preflight();});
+    completion.wait(60);fixtureCompletion=nullptr;
+    assert(!currentCase&&!TLinkDiagnosticLogStreamCore::active()&&!liveRows&&!TLinkCurrentNativeBudget());
+    puts("L2b Foundation passed: current store/pump, bounded serial batches/drop-new/total bytes, Unicode suppression, instance/future-only filters, reentrant cancel/slow consumer/handle drop/owner clear/deallocation/idle expiry/parent stop, provider/callback faults, terminal once and retained-token registry bounds; zero final internal payloads/admissions. Device CPU/UI/package pending.");
+}}

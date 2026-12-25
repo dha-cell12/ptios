@@ -3,9 +3,9 @@
 #include "../shared/TLinkDiagnosticLogQueryNative.h"
 #include "../shared/TLinkDiagnosticLogStream.h"
 #import "../stream-app/app/TLinkLogStore.h"
+#include "apple-fixture-main-run-loop.h"
 #include <cassert>
 #include <cstdio>
-#include <cstdlib>
 static double epoch=1700000000;
 static NSDate *fixtureLogDate(){return [NSDate dateWithTimeIntervalSince1970:epoch];}
 static unsigned encodeFault=0,captureFault=0;
@@ -30,8 +30,8 @@ static NSArray *fixtureQuerySnapshot(NSArray *lines,NSRange range){
 - (void)scrollRangeToVisible:(NSRange)range;
 @end
 @implementation DiagnosticTextView
-- (void)setText:(NSString *)text{_text=[text copy];++_assignments;}
-- (void)scrollRangeToVisible:(NSRange)range{assert(NSMaxRange(range)<=self.text.length);}
+- (void)setText:(NSString *)text{assert([NSThread isMainThread]);_text=[text copy];++_assignments;}
+- (void)scrollRangeToVisible:(NSRange)range{assert([NSThread isMainThread]);assert(NSMaxRange(range)<=self.text.length);}
 @end
 // Foundation stand-in executes the actual production notification/reload methods.
 // UIKit layout/rendering itself remains Q3.
@@ -51,6 +51,7 @@ static TLinkLogStore *store;
 static LegacyLogStore *legacy;
 static NSUInteger currentNotifications=0,legacyNotifications=0;
 static id currentObserver,legacyObserver;
+static TLinkAppleFixtureMainLoop::Completion *fixtureCompletion=nullptr;
 static void later(dispatch_block_t work){dispatch_async(dispatch_get_main_queue(),work);}
 static NSDictionary *query(NSDictionary *options=nil){
     NSDictionary *result=[store queryWithOptions:options];assert([result[@"ok"] boolValue]);
@@ -58,10 +59,9 @@ static NSDictionary *query(NSDictionary *options=nil){
     assert(bytes&&bytes.length<=[result[@"maxBytes"] unsignedIntegerValue]);return result;
 }
 static void finish(){
-    assert(!TLinkDiagnosticLogQuery::pending()&&!TLinkCurrentNativeBudget());
+    assert([NSThread isMainThread]&&fixtureCompletion&&!TLinkDiagnosticLogQuery::pending()&&!TLinkCurrentNativeBudget());
     [[NSNotificationCenter defaultCenter] removeObserver:currentObserver];[[NSNotificationCenter defaultCenter] removeObserver:legacyObserver];
-    puts("L2a Foundation passed: current store/query/UI reload, frozen append/allLines/recent/clear parity, actual JSON byte caps, typed filters, Unicode/sensitive suppression, drop/clear counts, native stop/output/deadline, two-query admission, instance isolation, concurrent main-queue handoff and weak coalesced UI refresh. UIKit/device unqualified.");
-    std::exit(0);
+    fixtureCompletion->signal();
 }
 static void uiCases(){
     TLinkLogStore *shared=[TLinkLogStore sharedStore];[shared appendLine:@"Bearer hidden-ui-value"];[shared appendLine:@"healthy UI line"];
@@ -75,9 +75,9 @@ static void uiCases(){
     }});
 }
 static void parallelCases(){
-    dispatch_group_t group=dispatch_group_create();
+    assert([NSThread isMainThread]);dispatch_group_t group=dispatch_group_create();
     for(unsigned n=0;n<16;++n)dispatch_group_async(group,dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{@autoreleasepool{
-        auto cancellation=std::make_shared<TLinkNativeCancellation>();
+        assert(![NSThread isMainThread]);auto cancellation=std::make_shared<TLinkNativeCancellation>();
         auto parent=std::make_shared<TLinkNativeBudget>(cancellation,TLinkNativeDeadline(2),65536);TLinkNativeBudgetScope scope(parent);
         NSDictionary *result=[store queryWithOptions:@{@"maxLines":@10,@"maxBytes":@4096,@"timeoutMs":@250}];
         assert(TLinkCurrentNativeBudget()==parent);
@@ -147,6 +147,7 @@ static void queryCases(){@autoreleasepool{
     });
 }}
 int main(){@autoreleasepool{
+    TLinkAppleFixtureMainLoop::Completion completion;fixtureCompletion=&completion;
     store=[TLinkLogStore new];legacy=[LegacyLogStore new];store.maximumLineCount=3;legacy.maximumLineCount=3;
     currentObserver=[[NSNotificationCenter defaultCenter] addObserverForName:TLinkLogStoreDidAppendNotification object:store queue:nil usingBlock:^(NSNotification *note){(void)note;assert([NSThread isMainThread]);++currentNotifications;}];
     legacyObserver=[[NSNotificationCenter defaultCenter] addObserverForName:LegacyLogStoreDidAppendNotification object:legacy queue:nil usingBlock:^(NSNotification *note){(void)note;assert([NSThread isMainThread]);++legacyNotifications;}];
@@ -155,5 +156,7 @@ int main(){@autoreleasepool{
         for(unsigned n=0;n<5;++n){NSString *line=[NSString stringWithFormat:@"entry-%u",n];[store appendLine:line];[legacy appendLine:line];}
         assert(!store.allLines.count);later(^{queryCases();});
     });
-    dispatch_main();
+    completion.wait(60);fixtureCompletion=nullptr;
+    assert(!TLinkDiagnosticLogQuery::pending()&&!TLinkCurrentNativeBudget());
+    puts("L2a Foundation passed: current store/query/UI reload, frozen append/allLines/recent/clear parity, actual JSON byte caps, typed filters, Unicode/sensitive suppression, drop/clear counts, native stop/output/deadline, two-query admission, instance isolation, concurrent main-queue handoff and weak coalesced UI refresh. UIKit/device unqualified.");
 }}

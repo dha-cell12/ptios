@@ -1,24 +1,25 @@
 #include "../shared/TLinkDeviceSettingsNative.h"
+#include "apple-fixture-main-run-loop.h"
 #include <cassert>
 #include <cstdio>
-#include <cstdlib>
 #include <stdexcept>
-static unsigned reads=0,writes=0,throwAt=0;
+static unsigned reads=0,writes=0,throwAt=0,screenCalls=0;
 static double beforeValue=0.25,afterValue=0.25;
 static bool missingScreen=false,throwScreen=false;
-static TLinkNativeBudgetPtr expectedParent;
+static TLinkNativeBudgetPtr expectedParent,expectedSamplingBudget;
 @interface UIScreen:NSObject <TLinkSettingsScreen>
 - (void)setBrightness:(CGFloat)value;
 @end
 @implementation UIScreen
 + (id)mainScreen{
-    assert([NSThread isMainThread]&&TLinkCurrentNativeBudget());
+    assert([NSThread isMainThread]&&TLinkCurrentNativeBudget());++screenCalls;
     if(expectedParent)assert(TLinkCurrentNativeBudget()->deadline()<=expectedParent->deadline());
+    if(expectedSamplingBudget)assert(TLinkCurrentNativeBudget()==expectedSamplingBudget);
     if(throwScreen)[NSException raise:@"fixture" format:@"screen"];
     if(missingScreen)return nil;
     static UIScreen *screen;static dispatch_once_t once;dispatch_once(&once,^{screen=[UIScreen new];});return screen;
 }
-- (CGFloat)brightness{assert([NSThread isMainThread]);++reads;if(throwAt==reads)[NSException raise:@"fixture" format:@"brightness"];return reads%2?beforeValue:afterValue;}
+- (CGFloat)brightness{assert([NSThread isMainThread]&&TLinkCurrentNativeBudget());if(expectedSamplingBudget)assert(TLinkCurrentNativeBudget()==expectedSamplingBudget);++reads;if(throwAt==reads)[NSException raise:@"fixture" format:@"brightness"];return reads%2?beforeValue:afterValue;}
 - (void)setBrightness:(CGFloat)value{(void)value;++writes;}
 @end
 static NSString *rootReply;
@@ -38,9 +39,31 @@ static TLinkDeviceSettings::Raw cancelReader(void *context){auto value=static_ca
 static NSDictionary *decode(NSString *body){
     NSDictionary *reply=TLinkSettingsDecode(@{@"ok":@YES,@"raw":[@"0;;" stringByAppendingString:body]});assert([reply[@"ok"] boolValue]);return reply[@"settings"];
 }
-static NSDictionary *observe(){reads=0;NSString *error=nil,*body=TLinkSettingsBody(TLinkSystemStatus::Runtime::SpringBoard,&error);assert(body&&!error);return decode(body);}
+static TLinkDeviceSettings::Raw scopedSettingsRead(void *context){
+    // Test the actual child selected by the production body and real provider:
+    // queue handoff must transfer this exact budget, not merely some TLS value.
+    auto child=TLinkCurrentNativeBudget();
+    assert(expectedParent&&child&&child!=expectedParent&&child->deadline()<=expectedParent->deadline());
+    assert(!expectedSamplingBudget);expectedSamplingBudget=child;
+    const auto result=TLinkSettingsRead(context);
+    assert(TLinkCurrentNativeBudget()==child);expectedSamplingBudget.reset();return result;
+}
+static NSDictionary *observe(){
+    reads=0;NSString *error=nil,*body=TLinkSettingsBody(TLinkSystemStatus::Runtime::SpringBoard,&error,{},scopedSettingsRead);
+    assert(body&&!error&&TLinkCurrentNativeBudget()==expectedParent&&!expectedSamplingBudget);return decode(body);
+}
 static void cases(){
+    assert(![NSThread isMainThread]&&TLinkCurrentNativeBudget()==expectedParent);
     NSDictionary *value=observe();assert([value[@"brightness"][@"value"] doubleValue]==0.25&&reads==2&&!writes);
+    // Also execute the inline branch on the original main thread. A nested
+    // synchronous dispatch to that same queue would fail the driver deadline.
+    const unsigned initialCalls=screenCalls;
+    TLinkNativeDispatchSync(dispatch_get_main_queue(),^{@autoreleasepool{
+        assert([NSThread isMainThread]&&TLinkCurrentNativeBudget()==expectedParent);
+        NSDictionary *inlineValue=observe();assert([inlineValue[@"brightness"][@"value"] doubleValue]==0.25&&reads==2);
+        assert(TLinkCurrentNativeBudget()==expectedParent);
+    }});
+    assert(screenCalls==initialCalls+1&&TLinkCurrentNativeBudget()==expectedParent);
     assert([value[@"brightness"][@"status"] isEqual:@"available"]&&![value[@"brightness"][@"verified"] boolValue]);
     assert([value[@"readOnly"] boolValue]&&![value[@"atomic"] boolValue]&&[value[@"cache"] isEqual:@"none"]);
     for(NSString *key in @[@"absoluteVolume",@"rotationLock",@"autoBrightness",@"timezone"]){
@@ -71,6 +94,14 @@ static void cases(){
         assert([error isEqual:fault==1?@"settings_timeout":fault==2?@"settings_response_too_large":@"settings_cancelled"]);
         assert(TLinkCurrentNativeBudget()==parent&&parent->response().empty());
     }
+    // Real getter, not an injected reader: stopped parents must avoid UIKit.
+    const unsigned beforeStopCalls=screenCalls,beforeStopReads=reads;
+    {auto cancellation=std::make_shared<TLinkNativeCancellation>();cancellation->cancel();
+        auto parent=std::make_shared<TLinkNativeBudget>(cancellation,TLinkNativeDeadline(5),16384);TLinkNativeBudgetScope scope(parent);
+        assert(!TLinkSettingsBody(TLinkSystemStatus::Runtime::Unknown,&error)&&[error isEqual:@"settings_cancelled"]);assert(TLinkCurrentNativeBudget()==parent);}
+    {auto parent=std::make_shared<TLinkNativeBudget>(nullptr,1,16384);TLinkNativeBudgetScope scope(parent);
+        assert(!TLinkSettingsBody(TLinkSystemStatus::Runtime::Unknown,&error)&&[error isEqual:@"settings_timeout"]);assert(TLinkCurrentNativeBudget()==parent);}
+    assert(screenCalls==beforeStopCalls&&reads==beforeStopReads&&TLinkCurrentNativeBudget()==expectedParent);
     rootSettings(reinterpret_cast<const unsigned char *>("settings_read_v1"),16,nullptr);
     value=TLinkSettingsDecode(@{@"ok":@YES,@"raw":rootReply})[@"settings"];assert([value[@"runtime"] isEqual:@"springboard_bridge"]);
     {auto parent=std::make_shared<TLinkNativeBudget>(nullptr,TLinkNativeDeadline(5),16384,false,true);TLinkNativeBudgetScope scope(parent);
@@ -85,9 +116,12 @@ static void cases(){
     assert(![TLinkSettingsDecode(@{@"ok":@YES,@"raw":[@"0;;" stringByAppendingString:[badVersion base64EncodedStringWithOptions:0]]})[@"ok"] boolValue]);
     assert(!writes&&!TLinkDeviceSettings::pending());
 }
-int main(){dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{@autoreleasepool{
-    expectedParent=std::make_shared<TLinkNativeBudget>(nullptr,TLinkNativeDeadline(15),16384);
-    {TLinkNativeBudgetScope scope(expectedParent);cases();assert(TLinkCurrentNativeBudget()==expectedParent);}
-    expectedParent.reset();assert(!TLinkCurrentNativeBudget());
+int main(){@autoreleasepool{
+    TLinkAppleFixtureMainLoop::runWorker([]{
+        expectedParent=std::make_shared<TLinkNativeBudget>(nullptr,TLinkNativeDeadline(15),16384);
+        {TLinkNativeBudgetScope scope(expectedParent);cases();assert(TLinkCurrentNativeBudget()==expectedParent);}
+        expectedParent.reset();assert(!TLinkCurrentNativeBudget()&&!expectedSamplingBudget);
+    });
+    assert(!writes&&!TLinkDeviceSettings::pending());
     puts("S2a Foundation passed: current two-sample brightness getter/main-queue parent scope, invalid/provider/external-change states, no setter calls, actual bounded serializer, exact Root task25 branch, native stop/deadline/output/admission/exception unwind and legacy failure decoding. Device/OS behavior pending.");
-}std::exit(0);});dispatch_main();}
+}}

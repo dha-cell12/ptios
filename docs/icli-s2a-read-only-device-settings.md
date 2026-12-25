@@ -173,3 +173,10 @@ Final candidate has **16 tracked unstaged and 11 untracked files**, empty
 index, unchanged HEAD/branch. Recommend review plus Apple fixtures/build on
 the same candidate and authorized read-only device qualification. Keep S2a
 IMPLEMENTED_UNREVIEWED; stop before S2b setters and before A2.
+
+### Apple Q1 fixture lifecycle recovery (2026-12-26)
+
+The user-reported native main-thread/budget assertion failure and the related
+S2b1/L2 fixture audit are documented in
+[Apple fixture main-run-loop recovery](icli-apple-fixture-main-run-loop-recovery.md).
+Local 106/106 and focused /O2 regression PASS; Apple native remains NOT RUN.

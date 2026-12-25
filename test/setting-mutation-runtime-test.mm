@@ -1,11 +1,11 @@
 #include "../shared/TLinkSettingMutationNative.h"
 #include "../shared/TLinkSettingMutation.h"
 #include "../shared/TLinkNativeDispatch.h"
+#include "apple-fixture-main-run-loop.h"
 #import <CoreFoundation/CoreFoundation.h>
 #import <CoreGraphics/CGBase.h>
 #include <cassert>
 #include <cstdio>
-#include <cstdlib>
 #include <thread>
 static bool fixtureQualified=false;
 static unsigned probes=0,reads=0,writes=0,mode=0;
@@ -56,6 +56,7 @@ static void reset(unsigned next=0){mode=next;currentValue=0.25;probes=reads=writ
 static void bounded(NSDictionary *reply){NSData *json=[NSJSONSerialization dataWithJSONObject:reply options:0 error:nil];assert(json&&json.length<=4096);
     assert(![reply[@"verified"] boolValue]&&![reply[@"deviceQualified"] boolValue]&&![reply[@"automaticRestore"] boolValue]);}
 static void cases(){
+    assert(![NSThread isMainThread]&&TLinkCurrentNativeBudget()==expectedParent);
     // The actual linked production implementation must always deny, even if
     // the separate fixture implementation's qualification provider is enabled.
     assert(![[TLinkSettingMutationCapabilities() objectForKey:@"productionWriteSupported"] boolValue]);
@@ -99,7 +100,7 @@ static void cases(){
     // Admission is held BEFORE joining main, so a blocked queue cannot grow
     // one candidate ticket per caller. The contender must return without UI.
     reset();dispatch_semaphore_t entered=dispatch_semaphore_create(0),resume=dispatch_semaphore_create(0);
-    dispatch_async(dispatch_get_main_queue(),^{dispatch_semaphore_signal(entered);assert(dispatch_semaphore_wait(resume,dispatch_time(DISPATCH_TIME_NOW,3*NSEC_PER_SEC))==0);});
+    dispatch_async(dispatch_get_main_queue(),^{assert([NSThread isMainThread]);dispatch_semaphore_signal(entered);assert(dispatch_semaphore_wait(resume,dispatch_time(DISPATCH_TIME_NOW,3*NSEC_PER_SEC))==0);});
     assert(dispatch_semaphore_wait(entered,dispatch_time(DISPATCH_TIME_NOW,2*NSEC_PER_SEC))==0);
     std::thread queued([]{@autoreleasepool{auto parent=std::make_shared<TLinkNativeBudget>(nullptr,TLinkNativeDeadline(5),16384);TLinkNativeBudgetScope scope(parent);
         NSDictionary *value=invoke(input());assert([value[@"ok"] boolValue]||[value[@"status"] isEqual:@"timeout"]);}});
@@ -109,13 +110,14 @@ static void cases(){
     dispatch_semaphore_signal(resume);queued.join();
     assert(!TLinkSettingMutation::pending());
 }
-int main(){
+int main(){@autoreleasepool{
     // Missing caller budget is rejected by the actual production TU.
     assert([[TLinkRunSettingMutation(input(),[]{return false;}) objectForKey:@"status"] isEqual:@"context_missing"]);
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{@autoreleasepool{
+    TLinkAppleFixtureMainLoop::runWorker([]{
         expectedParent=std::make_shared<TLinkNativeBudget>(nullptr,TLinkNativeDeadline(15),16384);
         {TLinkNativeBudgetScope scope(expectedParent);cases();assert(TLinkCurrentNativeBudget()==expectedParent);}
         expectedParent.reset();assert(!TLinkCurrentNativeBudget());
-        puts("S2b1 Foundation passed: exact production denial/no override, current native candidate with fixture-only qualification, main-queue parent transfer, strict input, setter/readback/provider faults, reentry, conditional restore/external-change refusal, post-attempt cancel/output receipts and no admission leaks. No real UIKit/device writes qualified.");
-    }std::exit(0);});dispatch_main();
-}
+    });
+    assert(!TLinkSettingMutation::pending());
+    puts("S2b1 Foundation passed: exact production denial/no override, current native candidate with fixture-only qualification, main-queue parent transfer, strict input, setter/readback/provider faults, reentry, conditional restore/external-change refusal, post-attempt cancel/output receipts and no admission leaks. No real UIKit/device writes qualified.");
+}}
