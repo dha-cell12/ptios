@@ -46,7 +46,7 @@ static void codecCases(){
 static void samplerCases(){
     using namespace TLinkScreenGeometry;
     auto first=TLinkGeometryObserve(),second=TLinkGeometryObserve();assert(first.sample.valid&&first.generation==second.generation);
-    auto frame=captured(first,second,Size{780,1688});assert(frame.captured&&frame.contextStable&&!frame.uiMappingVerified);
+    auto frame=captured(first,second,TLinkScreenGeometry::Size{780,1688});assert(frame.captured&&frame.contextStable&&!frame.uiMappingVerified);
     TLinkGeometryQuery query;query.frameId=1;NSString *error=nil;
     NSString *encoded=TLinkGeometryEncode(frame,query,@"fixture",&error);assert(encoded&&!error);
     NSDictionary *decoded=TLinkGeometryDecodeResult(@{@"ok":@YES,@"raw":[@"0;;" stringByAppendingString:encoded]});
@@ -54,8 +54,8 @@ static void samplerCases(){
     assert([geometry[@"orientation"] isEqual:@"unknown"]&&![geometry[@"verified"] boolValue]);
     UIScreen *screen=[UIScreen mainScreen];screen.bounds=CGRectMake(0,0,844,390);screen.scale=3;
     auto rotated=TLinkGeometryObserve();assert(rotated.generation>frame.generation&&frame.sample.scale==2);
-    assert(!captured(first,rotated,Size{780,1688}).contextStable);
-    query.conversion=true;query.from=Space::CapturePoints;query.to=Space::Pixels;query.point=Point{10,20};
+    assert(!captured(first,rotated,TLinkScreenGeometry::Size{780,1688}).contextStable);
+    query.conversion=true;query.from=Space::CapturePoints;query.to=Space::Pixels;query.point=TLinkScreenGeometry::Point{10,20};
     encoded=TLinkGeometryEncode(frame,query,@"fixture",&error);assert(encoded);
     decoded=TLinkGeometryDecodeResult(@{@"ok":@YES,@"raw":[@"0;;" stringByAppendingString:encoded]});
     assert([decoded[@"geometry"][@"converted"][0] intValue]==20&&[decoded[@"geometry"][@"converted"][1] intValue]==40);

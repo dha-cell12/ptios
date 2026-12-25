@@ -80,4 +80,30 @@ Host Windows x64, PowerShell, Node 20.20.2, MSVC 19.29 (`vcvars64.bat`, `CXX=cl`
 - **Q1 Apple NOT RUN tại host này:** runner macOS đã nối standalone sampler/codec thực với provider double, production Root capture/store/query/context và production TrollStore capture/entry/TaskResult/query. Cases gồm owner/run/generation/stop, snapshot pixels, max-age/TTL/clock, output refusal và exception/TLS restore. Actual UIKit/capture hardware không nằm trong fixture double.
 - **Q2 G1 build/package NOT RUN; Q3 OUTSTANDING.** Xác nhận build PASS của người dùng là trước diff G1, không có run/SHA mới để gán cho candidate này. Không có Q3 iPhone/rotation/marker/OCR/latency/RSS/soak evidence.
 
+### Sửa lỗi Apple SDK name lookup — 2026-12-25
+
+Log người dùng cung cấp báo `reference to 'Size' is ambiguous` và tương tự
+`Rect` khi compile `trollstore-frame-runtime-test.mm` qua geometry adapter.
+Apple `MacTypes.h` có các kiểu global `Size`, `Rect`, `Point`; dùng
+`using namespace TLinkScreenGeometry` không phân giải được các tên trùng này.
+Trên working tree sạch tại HEAD `6f97118885c3810af65164f89479319c521383a9`,
+bản sửa chỉ qualify các geometry type thành `TLinkScreenGeometry::Size`,
+`::Rect`, `::Point` trong shared native adapter và standalone Apple fixture.
+Không đổi phép tính, crop, schema, wire format hoặc frozen baseline/hash.
+
+`check-screen-geometry-safety.mjs` thêm guard chống tên kiểu chưa qualify ở
+hai file này; kiểm tra guard từ source thực xác nhận HEAD trước sửa bị từ chối
+và candidate được chấp nhận. Các command sau PASS trên Windows/MSVC thường
+(`CXX=cl`, cùng `NODE_OPTIONS` nêu trên), qua
+`& "$env:TEMP/ptios-geometry-build-fix.cmd"`:
+
+- `node --check scripts/check-screen-geometry-safety.mjs`
+- `node scripts/check-screen-geometry-safety.mjs`
+- `node scripts/check-trollstore-frame-safety.mjs`
+- `node scripts/check-image-storage-safety.mjs`
+
+`git diff --check` PASS. Apple Foundation/Objective-C++ compile/runtime và
+package build vẫn **NOT RUN** trên host Windows; không suy ra CI đã PASS.
+Không rerun CI, commit/push hoặc thao tác trên thiết bị cho bản sửa này.
+
 Đề nghị reviewer đọc toàn bộ tracked/untracked diff, kiểm exact reverse layer, chạy Apple checker/build đúng candidate và TestHost matrix khi có thiết bị được phép. Duy trì trạng thái IMPLEMENTED_UNREVIEWED; không tự đánh dấu VERIFIED hoặc chuyển D1. UI mapping là capability unsupported có chủ đích cho đến khi provider có evidence, không phải inferred success.

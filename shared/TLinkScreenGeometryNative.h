@@ -32,8 +32,8 @@ static inline TLinkScreenGeometry::Snapshot TLinkGeometryObserve(){
                ![screen respondsToSelector:@selector(fixedCoordinateSpace)])return;
             id<TLinkGeometryCoordinateSpace> fixed=[screen fixedCoordinateSpace];if(!fixed||![fixed respondsToSelector:@selector(bounds)])return;
             const CGRect ui=[screen bounds],reference=[fixed bounds],native=[screen nativeBounds];
-            Sample value;value.ui=Size{ui.size.width,ui.size.height};value.fixed=Size{reference.size.width,reference.size.height};
-            value.nativePixels=Size{native.size.width,native.size.height};value.scale=[screen scale];value.nativeScale=[screen nativeScale];
+            Sample value;value.ui=TLinkScreenGeometry::Size{ui.size.width,ui.size.height};value.fixed=TLinkScreenGeometry::Size{reference.size.width,reference.size.height};
+            value.nativePixels=TLinkScreenGeometry::Size{native.size.width,native.size.height};value.scale=[screen scale];value.nativeScale=[screen nativeScale];
             // UIScreen has no verified frontmost-app orientation in either daemon.
             // No aspect-ratio inference and no arbitrary application/scene selection.
             value.valid=ui.origin.x==0&&ui.origin.y==0&&reference.origin.x==0&&reference.origin.y==0&&native.origin.x==0&&native.origin.y==0&&
@@ -133,12 +133,12 @@ static inline NSString *TLinkGeometryEncode(const TLinkScreenGeometry::Snapshot 
         @"scaleSource":@"UIScreen.scale",@"nativeScaleSource":@"UIScreen.nativeScale",
         @"consistency":query.frameId?(snapshot.contextStable?@"capture_endpoint_samples_equal":@"unverified_or_context_changed"):@"live_sample_only"
     } mutableCopy];
-    Size points;result[@"capturePoints"]=extent(snapshot,Space::CapturePoints,points)?TLinkGeometrySize(points):(id)[NSNull null];
+    TLinkScreenGeometry::Size points;result[@"capturePoints"]=extent(snapshot,Space::CapturePoints,points)?TLinkGeometrySize(points):(id)[NSNull null];
     if(query.conversion){
         const char *failure=nullptr;
-        if(query.rectangle){Rect rect;failure=convertRect(snapshot,query.from,query.to,query.rect,rect,query.clamp,query.rounded);
+        if(query.rectangle){TLinkScreenGeometry::Rect rect;failure=convertRect(snapshot,query.from,query.to,query.rect,rect,query.clamp,query.rounded);
             if(!failure)result[@"converted"]=@[@(rect.x),@(rect.y),@(rect.width),@(rect.height)];
-        }else{Point point;failure=convert(snapshot,query.from,query.to,query.point,point,query.clamp,query.rounded);
+        }else{TLinkScreenGeometry::Point point;failure=convert(snapshot,query.from,query.to,query.point,point,query.clamp,query.rounded);
             if(!failure)result[@"converted"]=@[@(point.x),@(point.y)];}
         if(failure){if(error)*error=[NSString stringWithUTF8String:failure];return nil;}
     }
