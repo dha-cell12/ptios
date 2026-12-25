@@ -27,6 +27,68 @@ Mặc định ký ad-hoc, không entitlement/provisioning profile. IPA này cầ
 
 Workflow `.github/workflows/test-host.yml` là **workflow_dispatch riêng**, tạo artifacts device/simulator sau Q0. Chưa dispatch trong batch này; không thay production workflow/package.
 
+## S2b2 — target brightness candidate riêng, thao tác thủ công
+
+Target này **có thể đổi brightness của thiết bị lab khi người vận hành xác nhận
+trên UI**. Không cài/chạy tự động. TestHost mặc định không có panel này; Root và
+streamd vẫn giữ production write gate false, không thêm JS/task setter.
+
+Chỉ build trên macOS/Xcode khi cần target riêng:
+
+```sh
+python3 scripts/build_tlink_testhost.py --settings-candidate --sdk iphoneos
+python3 scripts/build_tlink_testhost.py --settings-candidate --sdk iphonesimulator
+```
+
+Kết quả nằm ở `test-host/build/settings-candidate/<sdk>/`, executable/app
+`TLinkSettingsCandidate`, bundle `com.tlinkauto.testhost.settingscandidate`,
+display name **Settings LAB CANDIDATE**. Artifact là `TLinkSettingsCandidate.ipa`
+hoặc `TLinkSettingsCandidate-simulator.zip`; không ghi đè artifact mặc định.
+Nếu chỉ định `--output`, builder từ chối dùng chung thư mục đã ghi metadata
+của variant khác; hãy giữ output riêng cho TestHost mặc định và candidate.
+Build manifest có variant, SDK, SHA/dirty và hash source native/copy; vẫn
+`installed:false`, `device_verified:false`, `production_write_supported:false`.
+Workflow TestHost chỉ build thêm target này nếu input `settings_candidate`
+được chọn; mặc định false. Không workflow nào được dispatch trong đợt này.
+
+Panel chỉ hoạt động khi bundle/manifest đúng variant, foreground trên primary
+display và người vận hành đã bật xác nhận được phép dùng thiết bị lab. Capture
+snapshot chỉ đọc, có xác nhận riêng trước khi thay `latest.json`. Một lần đổi
+brightness cần một xác nhận UI khác, với target hiển thị (range UI 0.1–0.9).
+App lưu intent journal thành công trước khi gọi candidate; save failure chặn
+mutation. Restore là một hành động xác nhận riêng, kiểm tra giá trị đang có với
+giá trị cuối mà run sở hữu; original có thể nằm ở biên 0/1 và không bị clamp.
+
+Mất foreground/Control Center sẽ disarm và vô hiệu confirmation cũ; quay lại
+không tự rearm hoặc restore. Muốn restore phải cấp xác nhận lại và current
+value vẫn phải khớp. Giá trị đổi, outcome không chắc chắn hoặc getter disagreement
+được giữ để review, không retry/rollback tự động. `Close run` không đổi setting;
+trường hợp còn effect cần người vận hành kiểm tra/khôi phục thủ công phù hợp.
+Khởi động lại app không nhận quyền restore từ file cũ. Guard UIScreen không phải
+atomic compare/exchange: thay đổi ngoài app trong khe giữa read và write vẫn là
+hạn chế phải nghiệm thu, không được hứa loại trừ toàn bộ race.
+
+Report local duy nhất: `Documents/SettingsCandidate/latest.json` trong sandbox,
+tối đa 32 KiB. Intent được ghi atomic trước attempt, nhưng không có bảo đảm
+fsync/power-loss. Export qua nút UI trước khi bắt đầu run mới (sẽ ghi đè latest).
+Report lưu receipt, separate UIKit getter observations và declaration của người
+vận hành; declaration/đọc cùng getter không phải physical/OS ground truth độc lập.
+Ngay cả restored/read-back matched cũng giữ PARTIAL/device_verified=false,
+qualification_complete=false và không nghiệm thu SpringBoard/streamd.
+
+Kiểm tra report đã export cục bộ, không kết nối thiết bị:
+
+```sh
+python3 scripts/validate_settings_candidate_report.py exported-report.json
+```
+
+Validator không xuất PASS hoặc bật production: kết quả hợp lệ vẫn PARTIAL,
+eligible_for_production=false, kèm intent/manual-attention/source-match flags.
+Schema, false qualification, ownership/restore/observer contradiction, NaN,
+duplicate keys và report quá lớn bị từ chối. Source hash khớp chỉ là metadata
+consistency, không xác thực binary/deployment hay thiết bị. Xem
+[handoff S2b2](../docs/icli-s2b2-settings-candidate-testhost.md).
+
 ## Runner cục bộ và thiết bị
 
 Không có `--host` thì chỉ tạo báo cáo SKIP, không kết nối:

@@ -3,6 +3,11 @@ name: TLink TestHost qualification artifacts
 # Kept separate from production packaging. No device install/launch/test occurs.
 on:
   workflow_dispatch:
+    inputs:
+      settings_candidate:
+        description: 'Also build the separate manually confirmed brightness lab target (no install/launch)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -19,7 +24,9 @@ jobs:
         with:
           node-version: '24'
       - name: Test qualification state, runner and Smart Wait fixtures
-        run: node scripts/check-testhost-qualification.mjs
+        run: |
+          node scripts/check-testhost-qualification.mjs
+          node scripts/check-settings-candidate-safety.mjs
 
   package:
     needs: portable
@@ -42,3 +49,26 @@ jobs:
             test-host/build/iphoneos/TestHostBuildInfo.json
             test-host/build/iphonesimulator/TLinkTestHost-simulator.zip
             test-host/build/iphonesimulator/TestHostBuildInfo.json
+
+  settings-candidate-package:
+    if: ${{ inputs.settings_candidate }}
+    needs: portable
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Package separate brightness candidate only; never install or launch
+        run: |
+          python3 scripts/build_tlink_testhost.py --settings-candidate --sdk iphoneos --output test-host/build/settings-candidate/iphoneos
+          python3 scripts/build_tlink_testhost.py --settings-candidate --sdk iphonesimulator --output test-host/build/settings-candidate/iphonesimulator
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TLinkSettingsCandidate-${{ github.sha }}
+          if-no-files-found: error
+          path: |
+            test-host/build/settings-candidate/iphoneos/TLinkSettingsCandidate.ipa
+            test-host/build/settings-candidate/iphoneos/TestHostBuildInfo.json
+            test-host/build/settings-candidate/iphonesimulator/TLinkSettingsCandidate-simulator.zip
+            test-host/build/settings-candidate/iphonesimulator/TestHostBuildInfo.json
