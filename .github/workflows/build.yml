@@ -54,6 +54,10 @@ jobs:
           node scripts/check-image-storage-safety.mjs
           node scripts/check-screen-geometry-safety.mjs
           node scripts/check-screen-describe-safety.mjs
+          node scripts/check-system-status-safety.mjs
+          node scripts/check-unicode-log-tail-safety.mjs
+          node scripts/check-diagnostic-log-query-safety.mjs
+          node scripts/check-diagnostic-log-stream-safety.mjs
           node scripts/check-trollstore-frame-safety.mjs
           node scripts/check-socket-transport-safety.mjs
           node scripts/check-zoom-p2-observability.mjs

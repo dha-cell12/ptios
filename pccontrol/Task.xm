@@ -1,3 +1,4 @@
+#include "../shared/TLinkSystemStatusNative.h" // S1 additive read-only task25.
 #include "../shared/TLinkAXWireBudget.h"
 #import "../shared/TLinkAXJSONOutput.h"
 #include "../shared/TLinkAXWireOutput.h"
@@ -2786,6 +2787,12 @@ void processTaskWithContext(UInt8 *buff, size_t actualLength, CFWriteStreamRef w
     {
         @autoreleasepool {
             NSError *err = nil;
+            const bool statusCommand=eventDataLength==9&&memcmp(eventData,"status_v1",9)==0;
+            if(statusCommand){
+                NSString *failure=nil,*body=TLinkSystemStatusBody(TLinkSystemStatus::Runtime::SpringBoard,&failure);
+                NSString *reply=body?[NSString stringWithFormat:@"0;;%@\r\n",body]:[NSString stringWithFormat:@"1;;%@\r\n",failure?:@"status_failed"];
+                notifyClient((UInt8 *)reply.UTF8String,writeStreamRef);return;
+            }
             // G1 stays behind the existing task-25 license/native-parent gate.
             const bool geometryCommand=eventDataLength>=13&&memcmp(eventData,"geometry_v2;;",13)==0;
             NSString *geometryBody=geometryCommand&&eventDataLength<=2800?

@@ -1,0 +1,11 @@
+{
+  "beforeImplementationHash": "25691f924c8198f5dfbb2a43037b1d907591fbe149b20914c900c851f07551c2",
+  "beforeHeaderHash": "0610eecf3c82a9d480c8b43e3515aa219ab05d95db557638be7701b5d4ac64b5",
+  "base": "57c8356c30b4d19ee3be065d2279961bd26c2d83",
+  "schema": "diagnostic_log_query_v1",
+  "scope": "ptios_control_app_only",
+  "systemWide": false,
+  "remote": false,
+  "stream": false,
+  "crashReports": false
+}

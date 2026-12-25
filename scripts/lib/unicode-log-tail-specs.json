@@ -1,0 +1,19 @@
+{
+  "base": "57c8356c30b4d19ee3be065d2279961bd26c2d83",
+  "file": "shared/TLinkRunHistory.mm",
+  "beforeHash": "207a314cacd7bf82a6b4155516e8a38ff629a852f4d47e7c322e1e1c5ad18623",
+  "currentHash": "6a6386177accfd1961776c21b9883aeca67ae342de214bf2b5ea10ca574602ab",
+  "frozenFixtureHash": "838cf2e0944153859abaa4671b95af58bc80fcc4f9ecee84851c8d7ea40957a2",
+  "edits": [
+    {
+      "offset": 273,
+      "length": 91,
+      "before": ""
+    },
+    {
+      "offset": 13901,
+      "length": 376,
+      "before": "        NSString *text = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] ?: @\"\";\n"
+    }
+  ]
+}

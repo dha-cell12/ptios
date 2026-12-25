@@ -1,5 +1,6 @@
 #import "TLinkJSNativeRequest.h"
 
+NSString * const TLinkJSNativeMethodSystemStatus = @"systemStatus";
 NSString * const TLinkJSNativeMethodRawTask = @"rawTask";
 NSString * const TLinkJSNativeMethodDescribeScreen = @"describeScreen";
 NSString * const TLinkJSNativeMethodScreenGeometry = @"screenGeometry";

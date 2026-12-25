@@ -1,3 +1,4 @@
+import {restoreSystemStatus} from './system-status-baseline.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
@@ -6,6 +7,7 @@ const hash=source=>createHash('sha256').update(source).digest('hex');
 // Exact reverse layer for historical guards only. Current D1/native fixtures
 // compile and execute current source, including the adoption and parent budget.
 export function restoreScreenDescribe(source,path){
+    source=restoreSystemStatus(source,path);
     const spec=screenDescribeSpecs.files[path];if(!spec)return source;
     source=source.replaceAll('\r\n','\n');if(!source.includes(spec.marker))return source;
     const label=path==='pccontrol/Makefile'?'rootless pccontrol/Makefile':path==='shared/TLinkNativeBudget.h'?'shared scoped slot':path.includes('POCSocketServer')?'TrollStore frame lifecycle':path==='pccontrol/Image.xm'?'shared image store operations':'touch profile';

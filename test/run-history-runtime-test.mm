@@ -26,6 +26,7 @@
 #include "../shared/TLinkHistoryElapsedPOSIX.h"
 #include "../shared/TLinkASCIIPreparation.h"
 #include "../shared/TLinkTextTail.h"
+#include "../shared/TLinkUTF8TailWindow.h"
 #include "../shared/TLinkHistoryRetirement.h"
 #include "../shared/TLinkHistoryRecoveryCompare.h"
 #include "ax-node-pool-owner.h"
@@ -392,6 +393,14 @@ static NSString *fixtureRoot;
 NSString *TLinkRunHistoryRootPath(void);
 #include "HistoryUnderTest.inc"
 #include "HistoryStatusSnapshotBefore.inc"
+}
+namespace BeforeUnicode {
+using Current::kTLinkFailureConsoleLogMaxBytes;
+using Current::TLinkRunHistoryTailFromText;
+using Current::fixtureRoot;
+using Current::sTLinkRunHistoryRecovered;
+using Current::TLinkRunHistoryFinish;
+#include "HistoryConsoleBeforeUnicode.inc"
 }
 namespace BeforeOwnedRead {
 static NSString *fixtureRoot;
@@ -1116,7 +1125,11 @@ static void historyCompactIndexCases(){
 #include "history-index-runtime-fixture.inc"
 #include "history-lock-runtime-fixture.inc"
 #include "history-shared-lock-runtime-fixture.inc"
+// Keep the complete C03x oracle unchanged against the exact pre-L1 fallback.
+#define Current BeforeUnicode
 #include "history-console-tail-runtime-fixture.inc"
+#undef Current
+#include "unicode-log-tail-runtime-fixture.inc"
 #include "history-permission-runtime-fixture.inc"
 #include "history-elapsed-runtime-fixture.inc"
 #include "history-elapsed-proof-runtime-fixture.inc"
@@ -1266,6 +1279,7 @@ int main(int argc,char **argv){@autoreleasepool{
     historyValidatedLockCases();
     historySharedSnapshotLockCases();
     historyConsoleTailCases();
+    historyUnicodeLogTailCases();
     historyConditionalPermissionCases();
     historyElapsedCases();
     historyElapsedProofCases(argv[0]);

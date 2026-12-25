@@ -1,9 +1,11 @@
+import {restoreUnicodeLogTail} from './unicode-log-tail-baseline.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 const hash=s=>createHash('sha256').update(s).digest('hex');
 export const historyElapsedProofSpec=JSON.parse(readFileSync(new URL('./history-elapsed-proof-specs.json',import.meta.url),'utf8'));
 export function restoreHistoryElapsedProof(source){
+    source=restoreUnicodeLogTail(source);
     if(!source.includes('#include "TLinkHistoryElapsedPOSIX.h"'))return source;
     const spec=historyElapsedProofSpec;assert.equal(hash(source),spec.currentHash,'complete C03bf history elapsed supplement');
     for(const part of [...spec.parts].reverse()){

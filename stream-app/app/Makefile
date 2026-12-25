@@ -17,6 +17,7 @@ StreamControl_RESOURCE_DIRS = CompatibilityExamples
 StreamControl_FRAMEWORKS = UIKit CoreFoundation CoreGraphics CoreVideo QuartzCore Vision CoreML ImageIO Photos UserNotifications BackgroundTasks Security NetworkExtension
 StreamControl_CFLAGS = -fobjc-arc -Wno-error -Wno-module-import-in-extern-c -DTLINK_VPN_TROLLSTORE_RUNTIME=1
 StreamControl_CCFLAGS = -std=c++14
+StreamControl_CFLAGS += -fobjc-arc-exceptions # L2a query temporaries unwind on native exceptions.
 ifeq ($(TLINK_LICENSE_FORCE_ENFORCEMENT),1)
 StreamControl_CFLAGS += -DTLINK_LICENSE_FORCE_ENFORCEMENT=1
 endif

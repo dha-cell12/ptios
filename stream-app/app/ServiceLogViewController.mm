@@ -4,6 +4,7 @@
 
 @implementation TLinkServiceLogViewController {
     UITextView *_textView;
+    BOOL _reloadScheduled;
 }
 
 - (void)viewDidLoad
@@ -49,12 +50,23 @@
 - (void)logStoreDidChange:(NSNotification *)notification
 {
     (void)notification;
-    [self reloadLog:YES];
+    if(_reloadScheduled)return;
+    _reloadScheduled=YES;
+    __weak typeof(self) weakSelf=self;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        TLinkServiceLogViewController *strongSelf=weakSelf;if(!strongSelf)return;
+        strongSelf->_reloadScheduled=NO;[strongSelf reloadLog:YES];
+    });
 }
 
 - (void)reloadLog:(BOOL)scrollToBottom
 {
-    NSArray<NSString *> *lines = [[TLinkLogStore sharedStore] allLines];
+    NSDictionary *result=[[TLinkLogStore sharedStore] queryWithOptions:@{@"maxLines":@200,@"maxBytes":@65536,@"maxScanLines":@512}];
+    if(![result[@"ok"] boolValue]){_textView.text=@"Service logs are temporarily unavailable.";return;}
+    NSMutableArray<NSString *> *lines=[NSMutableArray array];
+    if([result[@"truncated"] boolValue])[lines addObject:@"Some earlier or long messages are omitted."];
+    if([result[@"redactedEntries"] unsignedIntegerValue])[lines addObject:@"Sensitive diagnostic lines are hidden."];
+    for(NSDictionary *entry in result[@"entries"])[lines addObject:entry[@"message"]];
     _textView.text = [lines componentsJoinedByString:@"\n"];
     if (scrollToBottom && _textView.text.length > 0) {
         NSRange end = NSMakeRange(_textView.text.length - 1, 1);

@@ -1,6 +1,7 @@
 #import "TLinkInProcessNativeBridge.h"
 #import "../Task.h"
 #include "../../shared/TLinkTouchProfileNative.h"
+#include "../../shared/TLinkSystemStatusNative.h" // S1 codec.
 #include "../../shared/TLinkScreenDescribeNative.h" // D1
 #include "../../shared/TLinkScreenGeometryNative.h" // G1 bounded codec.
 #import "../Screen.h"
@@ -330,6 +331,9 @@ static NSDictionary *TLinkNativeFailure(NSString *code) {
     id<TLinkInProcessFacadeInterface> runtime = (id<TLinkInProcessFacadeInterface>)self.host;
     if (!runtime && ![method isEqualToString:TLinkJSNativeMethodRawTask]) {
         return [TLinkJSNativeResponse responseWithError:@"in-process bridge host missing" code:@-1];
+    }
+    if ([method isEqualToString:TLinkJSNativeMethodSystemStatus]) {
+        return [TLinkJSNativeResponse responseWithValue:TLinkSystemStatusDecode([self executeRawPayload:@"25status_v1" context:context])];
     }
     if ([method isEqualToString:TLinkJSNativeMethodDescribeScreen]) {
         return [TLinkJSNativeResponse responseWithValue:[self screenDescription:args.count?args[0]:@{} context:context]];

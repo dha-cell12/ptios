@@ -129,6 +129,7 @@ JSExportAs(pathTask,
 JSExportAs(runShell,
 - (NSDictionary *)runShell:(NSString *)command timeoutSeconds:(double)timeoutSeconds
 );
+- (NSDictionary *)systemStatus; // S1
 - (NSDictionary *)info;
 - (NSDictionary *)describeScreen:(NSDictionary *)options; // D1
 - (NSDictionary *)screenGeometry:(NSDictionary *)options; // G1 additive, no legacy coordinate changes.

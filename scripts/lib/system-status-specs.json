@@ -1,0 +1,151 @@
+{
+  "base": "57c8356c30b4d19ee3be065d2279961bd26c2d83",
+  "files": {
+    "pccontrol/TLinkautoJSRuntime.mm": {
+      "marker": "systemStatus",
+      "beforeHash": "fcc1f91c697ae8495b081d29e3297e7f55fa1e2b58a20ebd4099b75b894c5e92",
+      "currentHash": "48476991891b0f5cd281b07db5ea763678ab2906552b3252ca297382ee142478",
+      "edits": [
+        {
+          "offset": 74455,
+          "length": 130,
+          "before": ""
+        },
+        {
+          "offset": 85209,
+          "length": 134,
+          "before": ""
+        }
+      ]
+    },
+    "pccontrol/Task.xm": {
+      "marker": "TLinkSystemStatus",
+      "beforeHash": "c8e1170a23e7b2c273d05531c4cd60d8d37c0a5ab4f5a90c2bd1ef618cfbcb2b",
+      "currentHash": "66bf96e42e653ab9ebdc96492ae879542ac20bb591d2ee8cbfd42176123a5a04",
+      "edits": [
+        {
+          "offset": 0,
+          "length": 80,
+          "before": ""
+        },
+        {
+          "offset": 159600,
+          "length": 485,
+          "before": ""
+        }
+      ]
+    },
+    "pccontrol/jsruntime/TLinkInProcessNativeBridge.mm": {
+      "marker": "TLinkSystemStatus",
+      "beforeHash": "89b9eb7fb1ba6ba76c88ff58b6d9fb2fcdced108cb29a94be6f6fc88352b2373",
+      "currentHash": "33479da62307091838aeff38e221e58ccb23be8723b38b306d1c9a4c13c34b7c",
+      "edits": [
+        {
+          "offset": 109,
+          "length": 63,
+          "before": ""
+        },
+        {
+          "offset": 16471,
+          "length": 213,
+          "before": ""
+        }
+      ]
+    },
+    "pccontrol/jsruntime/TLinkJSNativeRequest.h": {
+      "marker": "TLinkJSNativeMethodSystemStatus",
+      "beforeHash": "7ec1d0b9291bc28bfc98a75f8899bca51e5ec38f8d1b76246b925aea693c5e65",
+      "currentHash": "f693a4aeb66f36b1fe6cda699ea917b88a08ae91c88ab4ceb6dee556fb8cebbf",
+      "edits": [
+        {
+          "offset": 104,
+          "length": 96,
+          "before": ""
+        }
+      ]
+    },
+    "pccontrol/jsruntime/TLinkJSNativeRequest.mm": {
+      "marker": "systemStatus",
+      "beforeHash": "a10491cc800774c5dcce32685dbb0cc3ba694a521e421099810f5b434b269911",
+      "currentHash": "b2996dba3580cfe79efc9cea5bac21d18afe2d8a802fd1e96985418cb0abb700",
+      "edits": [
+        {
+          "offset": 34,
+          "length": 68,
+          "before": ""
+        }
+      ]
+    },
+    "pccontrol/jsruntime/TLinkautoDeviceBridge.h": {
+      "marker": "systemStatus",
+      "beforeHash": "3f1ae4c641595f74a3b2647521d9f674ed205efc9297403d1180750cc5810fce",
+      "currentHash": "36ed3e2d34ccbdc02191effa9601eb03e89986ea5f390541e83c7a81c1f3b5ef",
+      "edits": [
+        {
+          "offset": 4967,
+          "length": 38,
+          "before": ""
+        }
+      ]
+    },
+    "stream-app/streamd/POCSocketServer.mm": {
+      "marker": "TLinkSystemStatus",
+      "beforeHash": "094a2d6575ebdaaae0da9a478a5b9014a071c06c088b2b6d3cdda7683a2b309c",
+      "currentHash": "8e14048cc8e74a3ec83d8133de9c513573b799b9fdbe9ecfdab536f5ed8b27ad",
+      "edits": [
+        {
+          "offset": 0,
+          "length": 74,
+          "before": ""
+        },
+        {
+          "offset": 29751,
+          "length": 120,
+          "before": ""
+        },
+        {
+          "offset": 30364,
+          "length": 126,
+          "before": "    NSString *raw=(task==48||(task>=66&&task<=70)||task==91||TLinkGeometryTask(task,body))?\n"
+        },
+        {
+          "offset": 51118,
+          "length": 104,
+          "before": ""
+        },
+        {
+          "offset": 104542,
+          "length": 146,
+          "before": ""
+        },
+        {
+          "offset": 110442,
+          "length": 102,
+          "before": ""
+        },
+        {
+          "offset": 174342,
+          "length": 308,
+          "before": ""
+        },
+        {
+          "offset": 499592,
+          "length": 480,
+          "before": "        cap = [cap stringByAppendingString:@\" describeScreen=screen_describe_v1 describeScreenImage=frame_handle screenGeometry=screen_geometry_v2 screenGeometryTask=25 screenGeometryCommand=geometry_v2 frameLifecycle=monotonic_owned_budgeted_v1 frameTTL=continuous_enforced frameReleaseOwned=script_run framePayloadBudgetMiB=96 imagePayloadBudgetMiB=64 visionPayloadBudgetMiB=128 frameMaxCount=4\"];\n"
+        }
+      ]
+    },
+    "stream-app/streamd/TLinkFrameStore.inc": {
+      "marker": "TLinkSystemStatus",
+      "beforeHash": "bd16ced94cb35731af7aed4ac3bcb252b775eb3916ca97df2ec70a0e11653e08",
+      "currentHash": "ba4f3572331b0bd5fe0e69e50daa428e12f7fc40d56bd70eaf36f4e7e35bc10e",
+      "edits": [
+        {
+          "offset": 3674,
+          "length": 173,
+          "before": "            if(TLinkGeometryTask(task,body))result=TLinkScriptRunTask(task,body);\n"
+        }
+      ]
+    }
+  }
+}

@@ -6,6 +6,7 @@
 #include "TLinkHistoryStatusMemo.inc"
 #include "TLinkASCIIPreparation.h"
 #include "TLinkTextTail.h"
+#include "TLinkUTF8TailWindow.h" // L1: bounded left-edge alignment, strict suffix decode.
 #import "TLinkEventChannel.h"
 #include "TLinkRunElapsed.h"
 #include "TLinkHistoryElapsedPOSIX.h"
@@ -323,7 +324,10 @@ static NSArray<NSString *> *TLinkRunHistoryTailFromConsoleFile(NSString *path)
             if (got <= 0) return @[];
             offset += (NSUInteger)got;
         }
-        NSString *text = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] ?: @"";
+        const auto window = TLinkUTF8TailWindow::align((const uint8_t *)data.bytes, data.length, start > 0);
+        if (!window.valid || !window.length) return @[];
+        NSString *text = [[NSString alloc] initWithBytes:(const uint8_t *)data.bytes + window.offset
+                                                 length:window.length encoding:NSUTF8StringEncoding] ?: @"";
         return TLinkRunHistoryTailFromText(text);
     } @catch (__unused NSException *exception) {
         return @[];

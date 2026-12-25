@@ -1715,6 +1715,11 @@ static NSDictionary *TLinkautoJSOCRResultByAddingDecodedError(NSDictionary *resu
     return [self.runtime executeNativeRequest:TLinkJSNativeMethodScreenGeometry arguments:@[options?:@{}]];
 }
 
+- (NSDictionary *)systemStatus
+{
+    return [self.runtime executeNativeRequest:TLinkJSNativeMethodSystemStatus arguments:@[]];
+}
+
 - (NSDictionary *)info
 {
     return [self.runtime executeNativeRequest:TLinkJSNativeMethodInfo arguments:@[]];
@@ -1947,6 +1952,8 @@ static NSDictionary *TLinkautoJSOCRResultByAddingDecodedError(NSDictionary *resu
         @"fileHandleModes": @[@"r", @"rb", @"r+", @"rb+", @"w", @"wb", @"w+", @"wb+", @"a", @"ab", @"a+", @"ab+"],
         @"maxOpenFiles": @(kTLinkautoJSMaxOpenFiles),
         @"maxFileTransferBytes": @(kTLinkautoJSMaxStorageFileBytes),
+        @"systemStatusAPI": @([effectiveLocation isEqualToString:@"in-process"]),
+        @"systemStatusSchema": @"system_status_v1",
         @"describeScreenSchema": @"screen_describe_v1",
         @"describeScreenAPI": @([effectiveLocation isEqualToString:@"in-process"]),
         @"screenGeometryAPI": @([effectiveLocation isEqualToString:@"in-process"]),

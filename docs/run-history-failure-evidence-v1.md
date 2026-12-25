@@ -45,6 +45,9 @@ evidence.
 - Each evidence log line is capped at 1,000 characters.
 - Since C03x, console-file fallback reads a fixed window of at most 256 KiB
   ending at the opened descriptor's observed size; later appends do not extend it.
+- Since L1, a truncated window may discard at most three leading UTF-8
+  continuation bytes before strict decoding. Whole-file prefixes, invalid
+  interior bytes and incomplete final characters are not repaired.
 - Directories are mode `0750`; files are mode `0640` and owned by mobile.
 - Common license, pairing, VPN, private-key, admin-token, and bearer-token
   values are redacted from errors and log tails. Scripts should still avoid
@@ -338,14 +341,42 @@ does not switch the descriptor, and later appends cannot increase bytes read.
 Missing/inaccessible/empty/nonregular/symlink leaves, read errors and early EOF
 yield an empty best-effort tail. NS exceptions also yield an empty tail; C++
 exceptions retain the existing preparation unwind behavior, with the descriptor
-released. Keep UTF8/newline/redaction/line limits, including empty output for
-invalid UTF8 at a cut multibyte boundary. A failed run can still persist its
-original error without a tail. Supplied nonempty lines skip console-file IO.
+released. Newline/redaction/line limits remain unchanged. Originally C03x also
+returned an empty tail for a valid file whose fixed window started inside a
+multibyte character; L1 intentionally changes only that boundary policy below.
+A failed run can still persist its original error without a tail. Supplied
+nonempty lines skip console-file IO.
 
 Preparation stays outside flock. This bounds fallback payload/buffer bytes, not
 all decoded objects/RSS or IO time. It does not make the file immutable during
 in-place writes, pin ancestor directories or add durability. Runtime race/fault
 cases require macOS CI; device IO and latency qualification remain separate.
+
+### Unicode window boundary policy (L1 intentional change)
+
+If the descriptor window starts after byte zero, drop only the maximal leading
+run of 1–3 continuation bytes (0x80–0xBF). A fourth leading continuation byte
+rejects the window. At file offset zero, discard nothing. Strictly decode the
+entire remaining suffix as UTF-8: malformed leaders, overlong encodings,
+surrogates, invalid interior bytes and incomplete right-edge characters still
+yield an empty tail. No replacement characters, lossy encoding, interior repair
+or search for a later valid line is allowed.
+
+The policy inspects at most four bytes already in the original window. It does
+not read lookbehind bytes, expand the 256-KiB cap, grow the observed endpoint or
+allocate another byte-window copy. It does not establish that the discarded
+prefix belonged to a valid scalar before the window; those preceding bytes are
+unobserved. A partial first text line remains partial and retains the existing
+1,000-character line cap. A marker at the end of a single oversized line is not
+guaranteed to survive that cap; acceptance fixtures put the final marker on its
+own line. CRLF/blank-line handling, redaction, 50-line durable evidence and
+3-line/240-character status projection remain unchanged.
+
+The complete original C03x native fixture is retained against the exact pre-L1
+fallback. A separate L1 fixture calls the current production fallback and public
+failed-finish path, showing the intentional boundary difference plus unchanged
+read/error/race/cleanup/privacy limits. See [L1 handoff](icli-l1-unicode-log-tail.md)
+for executed versus pending qualification.
 
 ## Conditional directory/lock permissions (C03y)
 

@@ -1,4 +1,5 @@
 import {restoreOwnedReadSource} from './lib/owned-read-buffer-baseline.mjs';
+import {restoreUnicodeLogTail} from './lib/unicode-log-tail-baseline.mjs';
 import {checkHistoryElapsedLookup} from './lib/history-elapsed-proof-baseline.mjs';
 import {persistenceJSONBeforeStorage} from './lib/persistence-json-storage-baseline.mjs';
 import {restoreHistoryRecoveryCodec,checkHistoryRecoveryCompare} from './lib/history-recovery-codec-baseline.mjs';
@@ -356,6 +357,7 @@ const adapt=text=>text.replace(/^#(?:import|include).*\n/gm,'')
         .replace('[[NSFileManager defaultManager] removeItemAtPath:standard error:nil]','historyRemoveArtifact(standard)')
         .replace('unlink(path.fileSystemRepresentation)','historyUnlinkArtifact(path.fileSystemRepresentation)');
 const adaptedCurrent=adapt(actualHistory),adaptedBeforeIndex=adapt(preparedHistory);
+const beforeUnicode=restoreUnicodeLogTail(actualHistory);
 for(const source of [actualHistory,preparedHistory,beforeOwnedRead,beforeRecoveryCodec,old,beforeHistoryWork]){
     assert.equal(source.split(wallClockFunction).length-1,1,'one complete wall-clock provider per current/frozen history');
     const fixture=adapt(source);
@@ -395,6 +397,7 @@ if(process.platform!=='darwin'){
     try{
         const memo=(await read('shared/TLinkHistoryStatusMemo.inc')).replace('if(!budget.node(depth))return nil;','if(historyMemoCopyProbe(depth)||!budget.node(depth))return nil;');
         await writeFile(join(temp,'HistoryStatusMemoUnderTest.inc'),memo);
+        await writeFile(join(temp,'HistoryConsoleBeforeUnicode.inc'),adapt(between(beforeUnicode,'static NSArray<NSString *> *TLinkRunHistoryTailFromConsoleFile(','static BOOL TLinkRunHistoryRemoveArtifact(')));
         await writeFile(join(temp,'HistoryStatusSnapshotBefore.inc'),(await read('test/fixtures/history-status-snapshot-before-c03bd.inc')).replace('NSDictionary *TLinkRunHistorySnapshot(NSUInteger limit)','static NSDictionary *TLinkRunHistoryBeforeStatusMemo(NSUInteger limit)'));
         await Promise.all([writeFile(join(temp,'PersistenceJSONBeforeStorage.inc'),previousJSON),writeFile(join(temp,'PersistenceJSONUnderTest.inc'),await read('shared/TLinkPersistenceJSON.mm')),writeFile(join(temp,'HistoryBeforeOwnedRead.inc'),adapt(beforeOwnedRead)),writeFile(join(temp,'HistoryBeforeRecoveryCodec.inc'),adapt(beforeRecoveryCodec)),writeFile(join(temp,'HistoryUnderTest.inc'),adaptedCurrent),writeFile(join(temp,'HistoryBeforeIndexWork.inc'),adaptedBeforeIndex),writeFile(join(temp,'HistoryLegacy.inc'),adapt(old)),writeFile(join(temp,'HistoryBeforeWork.inc'),adapt(beforeHistoryWork)),writeFile(join(temp,'HistoryClockUnderTest.inc'),monotonicFunction)]);
         const binary=join(temp,'run-history-runtime'),owner=join(temp,'work-owner.o');

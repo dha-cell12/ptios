@@ -1,3 +1,4 @@
+#include "../shared/TLinkSystemStatusNative.h" // S1 production sampler/codec.
 #include "../shared/TLinkScreenDescribeNative.h" // D1 production orchestration.
 #include "../shared/TLinkScreenGeometryNative.h" // G1 production sampler/codec.
 #import <Foundation/Foundation.h>
@@ -192,6 +193,9 @@ static NSData *TLinkHandleTaskLine(const char *line){
 #endif
         if(taskType==78&&describeAdvanceRun)assert(TLinkOpenScriptFrameRun(effectSession,2));
         return TLinkSuccess([[NSJSONSerialization dataWithJSONObject:result options:0 error:nil] base64EncodedStringWithOptions:0]);
+    }
+    if(taskType==25){
+#include "FrameStatusUnderTest.inc"
     }
     if(taskType==25&&[body hasPrefix:@"geometry_v2;;"])return TLinkFrameGuarded([&]{return TLinkHandleScreenGeometry(body);});
 #include "FrameImageDispatchUnderTest.inc"
@@ -458,6 +462,7 @@ static void publicationCases(){
 #endif
 #include "screen-geometry-troll-runtime-fixture.inc"
 #include "screen-describe-troll-runtime-fixture.inc"
+#include "system-status-troll-runtime-fixture.inc"
 int main(int argc,char *argv[]){@autoreleasepool{
 #ifdef TLINK_TEST_FRAME_OCR
     a1Executable=[NSString stringWithUTF8String:argv[0]];
@@ -472,6 +477,7 @@ int main(int argc,char *argv[]){@autoreleasepool{
 #endif
     trollGeometryCases();
     trollDescribeCases();
+    trollSystemStatusCases();
     clearFrames();sTLinkImages.release(0,true);
     dispatch_semaphore_t stopped=dispatch_semaphore_create(0);
     dispatch_source_t timer=sTLinkFrameExpiryTimer;

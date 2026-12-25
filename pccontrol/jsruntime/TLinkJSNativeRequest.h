@@ -3,6 +3,7 @@
 
 #import <Foundation/Foundation.h>
 
+extern NSString * const TLinkJSNativeMethodSystemStatus; // S1, excluded from helper allowlist.
 extern NSString * const TLinkJSNativeMethodRawTask;
 extern NSString * const TLinkJSNativeMethodDescribeScreen; // D1, no helper allowlist change.
 extern NSString * const TLinkJSNativeMethodScreenGeometry; // G1, absent from helper allowlist.
