@@ -2,6 +2,7 @@
 #import <JavaScriptCore/JavaScriptCore.h>
 #include "../shared/jsruntime/TLinkJSAppBindings.h"
 #include "../shared/jsruntime/TLinkJSAppDarwin.h"
+#include "../shared/jsruntime/TLinkJSDeviceDarwin.h"
 #include "../shared/TLinkAppQueriesDarwin.h"
 #include "../shared/TLinkRootfullLicensePolicy.h"
 #include "../shared/TLinkLicenseVerifier.h"

@@ -7,6 +7,7 @@
 // its numeric endpoint. Helper touch requires a separately negotiated owner RPC.
 // app.running/app.info/app.state/app.list use local licensed observation providers;
 // helper app queries remain unsupported.
+// system.battery uses a licensed native read-only observer; helper is unsupported.
 FOUNDATION_EXPORT NSDictionary *TLinkJSSDKCapabilities(NSString *platform, NSString *execution);
 FOUNDATION_EXPORT BOOL TLinkJSSDKRequested(NSDictionary *manifest);
 FOUNDATION_EXPORT BOOL TLinkJSSDKPreflight(NSDictionary *manifest, NSString *platform, NSString *execution, NSError **error);

@@ -1,5 +1,10 @@
 # SDK v2 staged runtime example
 
+`Battery.tl` performs one S2j `device.system.battery()` query with identical
+native bundle bytes on Rootfull and TrollStore. It never enables monitoring;
+disabled monitoring returns explicit null/unknown fields. Levels use percent
+0..100. Helper fails required preflight. Apple/device execution is unqualified.
+
 `AppList.tl` performs one S2i `device.app.list({limit:16})` query on Root/
 TrollStore native execution. The sorted primary registration list is partial;
 omission does not establish absence. It queries no process state, launches

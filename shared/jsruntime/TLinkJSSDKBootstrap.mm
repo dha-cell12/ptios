@@ -6,6 +6,7 @@
 #include "TLinkJSTouchNative.h"
 #include "TLinkJSSystemInfoBindings.h"
 #include "TLinkJSAppBindings.h"
+#include "TLinkJSDeviceBindings.h"
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -44,6 +45,7 @@ NSDictionary *TLinkJSSDKCapabilitiesWithTouch(NSString *platform,NSString *execu
     Code authorization=Code::Unsupported;
     if(driver){try{SafeDriver safe(*driver);authorization=safe.availability();if(authorization==Code::OK&&!safe.owner().valid())authorization=Code::OwnerMismatch;}catch(...){authorization=Code::BackendUnavailable;}}
     const auto appProvider=TLinkJSSDK::App::nativeProvider(platform.UTF8String?:"",execution.UTF8String?:"");
+    const auto deviceProvider=TLinkJSSDK::Device::nativeProvider(platform.UTF8String?:"",execution.UTF8String?:"");
     for(size_t i=0;i<count;++i){
         NSString *name=[NSString stringWithUTF8String:contracts[i].capability];
         BOOL touch=operation(contracts[i].operation);
@@ -70,6 +72,13 @@ NSDictionary *TLinkJSSDKCapabilitiesWithTouch(NSString *platform,NSString *execu
             features[name]=@{@"apiAvailable":@YES,@"backendAvailable":@(appProvider&&appAuthorization!=AppCode::Unsupported&&appAuthorization!=AppCode::BackendUnavailable),
                 @"authorized":@(appAuthorization==AppCode::OK),@"authorizationCode":appCode,@"qualification":@"not_run",
                 @"reason":appReason};
+        }
+        if(contracts[i].operation==TLinkJSSDK::Operation::SystemBattery){
+            using DeviceCode=TLinkJSSDK::Device::Code;const auto status=TLinkJSSDK::Device::availability(deviceProvider);
+            NSString *code=[NSString stringWithUTF8String:TLinkJSSDK::App::name(status)];
+            features[name]=@{@"apiAvailable":@YES,@"backendAvailable":@(deviceProvider&&status!=DeviceCode::Unsupported&&status!=DeviceCode::BackendUnavailable),
+                @"authorized":@(status==DeviceCode::OK),@"authorizationCode":code,@"qualification":@"not_run",
+                @"reason":status==DeviceCode::OK?@"read_only_battery_observer":code};
         }
     }
     features[@"module.require"]=@{@"apiAvailable":@YES,@"backendAvailable":@YES,@"authorized":@YES,
@@ -148,10 +157,11 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
     host[@"info"]=info;host[@"capabilities"]=TLinkJSSDKCapabilitiesWithTouch(platform,execution,driver);
     auto active=std::make_shared<std::atomic<bool>>(true);
     auto appProvider=TLinkJSSDK::App::nativeProvider(platform.UTF8String?:"",execution.UTF8String?:"");
+    auto deviceProvider=TLinkJSSDK::Device::nativeProvider(platform.UTF8String?:"",execution.UTF8String?:"");
     struct ActiveScope {
-        std::shared_ptr<std::atomic<bool>> value;TLinkJSSDK::Touch::DriverPtr driver;TLinkJSSDK::App::ProviderPtr app;
-        ~ActiveScope(){value->store(false,std::memory_order_release);if(app)app->close();if(driver){try{TLinkJSSDK::Touch::SafeDriver safe(*driver);safe.close();}catch(...){}}}
-    } activeScope{active,driver,appProvider};
+        std::shared_ptr<std::atomic<bool>> value;TLinkJSSDK::Touch::DriverPtr driver;TLinkJSSDK::App::ProviderPtr app;TLinkJSSDK::Device::ProviderPtr device;
+        ~ActiveScope(){value->store(false,std::memory_order_release);if(device)device->close();if(app)app->close();if(driver){try{TLinkJSSDK::Touch::SafeDriver safe(*driver);safe.close();}catch(...){}}}
+    } activeScope{active,driver,appProvider,deviceProvider};
     NSMutableArray *touchOperations=[NSMutableArray array];
     size_t operationCount=0;const auto contracts=TLinkJSSDK::Contracts(operationCount);
     for(size_t i=0;i<operationCount;++i)if(TLinkJSSDK::Touch::operation(contracts[i].operation)){
@@ -173,6 +183,12 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
     host[@"systemInfo"]=^NSDictionary *(JSValue *arguments){
         if(!active->load(std::memory_order_acquire))return SDKFailure(@"cancelled");
         return TLinkJSSDK::SystemInfo::invoke([arguments toObject],[stop]{return stop();});
+    };
+    host[@"systemBattery"]=^NSDictionary *(JSValue *arguments){
+        if(!active->load(std::memory_order_acquire))return SDKFailure(@"cancelled");
+        return TLinkJSSDK::Device::invokeBattery([arguments toObject],deviceProvider,[active,stop]{
+            return active->load(std::memory_order_acquire)?TLinkJSSDK::App::stopped(stop()):TLinkJSSDK::Device::Code::Cancelled;
+        });
     };
     host[@"appRunning"]=^NSDictionary *(JSValue *options){
         if(!active->load(std::memory_order_acquire))return SDKFailure(@"cancelled");

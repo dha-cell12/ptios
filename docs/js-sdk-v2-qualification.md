@@ -18,12 +18,13 @@ Contract/evidence: [SDK v2 contract](js-sdk-v2-contract.md).
 | S2g app.info | Root/TrollStore native source wired | Task-33/automation gates, bounded UTF-8 nullable metadata and repeated primary registration checks. Node/native C++ PASS; actual Foundation/Darwin/JSCore and device execution pending. |
 | S2h app.state | Root/TrollStore native source wired | Task-32/automation gates, requested primary registration, repeated PID/birth/executable checks. Positive observation or explicit unknown; no absence/foreground inference. Apple/device pending. |
 | S2i app.list | Root/TrollStore native source wired | Task-53/automation gates, sorted bounded partial registry, dedup/conflict checks and selected registration rechecks. No process dependency. Apple/device pending. |
+| S2j system.battery | Root/TrollStore native source wired | Task-25/automation gates, read-only UIDevice observation, explicit null unknowns, percent units, shared S1 admission and run/endpoint/revoke checks. Helper unsupported; Apple/device pending. |
 | S2 exit | Outstanding | Typed app/device providers and actual Apple runner/build/device/legacy-contention evidence still required. |
 | S3 | Outstanding | Opaque native-backed frame/image/file objects and descriptor-bounded storage adapters still required. |
 | S4 | Outstanding | Runtime capability snapshots/preflight and proven Rich subset still required. |
 | S5 | Outstanding | Common packaged v2 example suite and complete regression still required. |
 | Q0 components | PASS on Windows/Node | Contract, arguments, actual ES5 module/bootstrap code, same on-disk example across three simulated identities, exact inverse/source-wiring gates. |
-| Native C++ touch/system/app fixtures | PASS on Windows MSVC | Visual Studio 2019 BuildTools x64 enabled; `check-js-sdk-runtime.mjs --require-native` executed nine C++ executables, including bounded app.list normalization/freshness and operation-specific admission. Apple Clang/sanitizer counterpart and actual iOS behavior remain pending. |
+| Native C++ touch/system/app fixtures | PASS on Windows MSVC | Visual Studio 2019 BuildTools x64 enabled; `check-js-sdk-runtime.mjs --require-native` executed ten C++ executables, including battery normalization, shared S1 admission and cross-translation-unit endpoint identity. Apple Clang/sanitizer counterpart and actual iOS behavior remain pending. |
 | Q1 components | NOT RUN locally | Requires macOS Foundation/JavaScriptCore and Clang; CI is wired, not dispatched. Includes registered default-native endpoint, revoke/missing-client/terminal fixtures with fakes. |
 | Q1 actual three runners | NOT RUN | Production v2 branches are source-wired, but full actual runner execution has not run on Apple. |
 | Q2 Root/helper and TrollStore observe/enforced packages | NOT RUN | No exact-candidate Apple builds or artifacts produced. |
@@ -65,6 +66,13 @@ Node/source and nine C++ executables on Windows MSVC, plus existing A2
 portable/TestHost cases. Apple fixtures now cover actual registry collection
 against owned registrations and controlled workspace/proxy classes, and SDK
 JSCore with controlled callbacks. Those Apple portions remain NOT RUN locally.
+
+The [S2j battery continuation](js-sdk-v2-s2-battery.md) passes SDK contract,
+Node/source and ten C++ executables on Windows MSVC, plus existing A2 and S1
+system-status portable/companion checks. Apple fixtures use the current native
+registration blocks with a UIDevice double and actual shared SDK/JSCore;
+those Apple portions are NOT RUN locally. Monitoring writes are never requested
+and unknown values never imply an empty battery or unplugged device.
 
 The baseline inventories 121 pre-existing checkers. This batch verifies their
 presence and the selected unchanged native/protocol source boundaries, not

@@ -15,17 +15,22 @@ const touchOperations = parseRegistry(await readSource('shared/jsruntime/TLinkJS
 const validManifest = {name: 'Fixture', runtime: 'javascriptcore', apiVersion: 2, entry: 'main.js',
   coordinateSpace: 'native-pixels', execution: 'auto', profile: 'core',
   requiredCapabilities: ['runtime.info', 'module.require'], optionalCapabilities: ['screen.capture']};
-function create({platform = 'rootfull', execution = 'native', required, files, denied = [], manifest: selectedManifest, touch, app} = {}) {
+function create({platform = 'rootfull', execution = 'native', required, files, denied = [], manifest: selectedManifest, touch, app, battery} = {}) {
   const context = vm.createContext({});
   const features = Object.fromEntries(available.map(name => [name, {apiAvailable: true, backendAvailable: true,
     authorized: !denied.includes(name), qualification: 'not_run', reason: 'shared_runtime_component'}]));
   features['screen.capture'] = {apiAvailable: false, backendAvailable: false, authorized: false,
     qualification: 'not_run', reason: 'provider_not_migrated'};
   const manifest = {...(selectedManifest ?? validManifest), requiredCapabilities: required ?? selectedManifest?.requiredCapabilities ?? validManifest.requiredCapabilities};
-  const calls = {reads: [], sleep: [], logs: [], touch: [], systemInfo: [], appRunning: [], appInfo: [], appState: [], appList: []}, state = {stopCode: null};
+  const calls = {reads: [], sleep: [], logs: [], touch: [], systemInfo: [], appRunning: [], appInfo: [], appState: [], appList: [], battery: []}, state = {stopCode: null};
+  features['system.battery']={apiAvailable:true,backendAvailable:!!battery&&execution==='native'&&battery.available!==false,
+    authorized:!!battery&&battery.authorized!==false,qualification:'not_run',reason:'read_only_battery_observer',authorizationCode:'license_required'};
   const host = {info: {apiVersion: 2, engine: 'JavaScriptCore', runtime: platform, execution, runId: 'fixture', manifest},
     capabilities: {contractVersion: 2, runtime: platform, execution, features},
     stopCode: () => state.stopCode,
+    systemBattery: args=>{calls.battery.push(args);return {ok:true,code:'ok',value:{schema:'battery_v2',status:'partial',
+      monitoringEnabled:!!battery?.monitoring,levelPercent:battery?.monitoring?50:null,charging:battery?.monitoring?false:null,
+      levelStatus:battery?.monitoring?'available':'unknown',chargingStatus:battery?.monitoring?'available':'unknown',deviceQualified:false}};},
     systemInfo: args => {calls.systemInfo.push(args);return {ok:true,code:'ok',value:{schema:'system_info_v2',
       source:'NSProcessInfo',atomic:false,startedMonoMs:1,completedMonoMs:2,osVersion:{major:26,minor:1,patch:0},
       cpu:{logicalCount:8,activeCount:6},physicalMemoryBytes:'18446744073709551615'}};},
@@ -80,7 +85,8 @@ for (const [platform, execution] of [['rootfull', 'native'], ['rootfull', 'helpe
     assert.equal(device.system.info(...args).code,'invalid_argument');
   assert.equal(fixture.calls.systemInfo.length,1,'Unexpected arguments never reach the native reader');
   assert.equal(Object.isFrozen(device.system),true);
-  assert.equal(device.system.battery,undefined,'Unmigrated battery is not advertised as implemented');
+  assert.equal(device.system.battery().code,'unsupported','Battery API presence never grants an unavailable provider');
+  assert.deepEqual(fixture.calls.battery,[]);
   assert.equal(device.runtime.apiVersion, 2);
   for (const duration of [0, 1, 10, 20, 21, 100, 300, 1000]) assert.equal(device.sleep(duration).value.requestedMs, duration);
   const before = fixture.calls.sleep.length;
@@ -235,6 +241,30 @@ for(const platform of ['rootfull','trollstore']){
   const f=create({platform,manifest:listManifest,files:listFiles,app:{}});
   assert.equal(f.install().run().complete,false);assert.equal(f.calls.appList.length,1);assert.equal(f.calls.appList[0].limit,16);
   assert.deepEqual(f.calls.appRunning,[]);assert.deepEqual(f.calls.appState,[]);assert.deepEqual(f.calls.appInfo,[]);assert.deepEqual(f.calls.touch,[]);
+}
+for(const platform of ['rootfull','trollstore'])for(const monitoring of [false,true]){
+  const f=create({platform,files:{'main.js':''},battery:{monitoring}});f.install();
+  const reply=f.context.device.system.battery();assert.equal(reply.ok,true);assert.equal(reply.value.levelPercent,monitoring?50:null);
+  assert.equal(reply.value.charging,monitoring?false:null);assert.equal(f.calls.battery.length,1);
+  for(const args of [[undefined],[null],[{}],[1],[true],['all'],[1,2]])assert.equal(f.context.device.system.battery(...args).code,'invalid_argument');
+  assert.equal(f.calls.battery.length,1);assert.equal(f.context.device.battery,undefined);
+  f.state.stopCode='cancelled';assert.equal(f.context.device.system.battery().code,'cancelled');assert.equal(f.calls.battery.length,1);
+}
+for(const battery of [{available:false},{authorized:false}]){
+  const f=create({required:['system.battery'],files:{'main.js':''},battery});
+  assert.throws(()=>f.install(),battery.available===false?/unsupported/:/license_required/);
+  assert.deepEqual(f.calls.reads,[]);assert.deepEqual(f.calls.battery,[]);
+}
+const helperBattery=create({execution:'helper',required:['system.battery'],files:{'main.js':''},battery:{}});
+assert.throws(()=>helperBattery.install(),/unsupported/);assert.deepEqual(helperBattery.calls.reads,[]);assert.deepEqual(helperBattery.calls.battery,[]);
+const batteryExample='Examples-JavaScript-v2/Battery.tl/';
+const batteryManifest=JSON.parse(await readSource(batteryExample+'manifest.json'));
+const batteryFiles={'main.js':await readSource(batteryExample+'main.js')};
+for(const platform of ['rootfull','trollstore'])for(const monitoring of [false,true]){
+  const f=create({platform,files:batteryFiles,manifest:batteryManifest,battery:{monitoring}});
+  assert.equal(f.install().run().levelPercent,monitoring?50:null);assert.equal(f.calls.battery.length,1);
+  for(const key of ['touch','appRunning','appInfo','appState','appList'])assert.deepEqual(f.calls[key],[]);
+  if(!monitoring)assert.match(f.calls.logs[1].message,/unknown/);
 }
 for (const capability of ['screen.capture', 'unknown.feature', 'runtime.stop.hard']) {
   const fixture = create({required: [capability], files: {'main.js': "throw new Error('must not execute');"}});

@@ -65,6 +65,14 @@
             }
         };
     }
+    if (typeof host.systemBattery === 'function') {
+        device.system = device.system || {};
+        device.system.battery = function () {
+            if (arguments.length) return fail('invalid_argument', 'system.battery takes no arguments');
+            var admission = requireCapabilities(['system.battery']);
+            return admission.ok ? host.systemBattery([]) : admission;
+        };
+    }
     if (typeof host.appRunning === 'function') {
         device.app = {
             running: function (options) {

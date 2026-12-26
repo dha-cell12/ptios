@@ -35,6 +35,7 @@ try {
     const sources=[resolve(root,fixture)];
     if(['test/js-sdk-v2-touch-broker-test.cpp','test/js-sdk-v2-touch-native-test.cpp'].includes(fixture))sources.push(resolve(root,'test/js-sdk-v2-touch-broker-other.cpp'));
     if(fixture==='test/js-sdk-v2-app-test.cpp')sources.push(resolve(root,'test/js-sdk-v2-app-other.cpp'));
+    if(fixture==='test/js-sdk-v2-device-test.cpp')sources.push(resolve(root,'test/js-sdk-v2-device-other.cpp'));
     const args=msvc?['/nologo','/std:c++14','/W4','/WX','/EHsc',...sources,`/Fe${binary}`,`/Fo${temp}${sep}`]:
       [...(apple&&!process.env.CXX?['clang++']:[]),'-std=c++14','-Wall','-Wextra','-Werror','-pthread',
         '-fsanitize=address,undefined','-fno-omit-frame-pointer',...sources,'-o',binary];
@@ -59,7 +60,9 @@ try {
     compileCore('test/js-sdk-v2-app-state-test.cpp',appState,false);run(appState,[]);
     const appList=join(temp,windows?'app-list.exe':'app-list');
     compileCore('test/js-sdk-v2-app-list-test.cpp',appList,false);run(appList,[]);
-  }else console.log(`SDK v2 native C++ touch/system.info/app fixtures SKIP: ${compiler} not found. Use CXX or --require-native to require compilation; no native PASS claimed.`);
+    const device=join(temp,windows?'device.exe':'device');
+    compileCore('test/js-sdk-v2-device-test.cpp',device,false);run(device,[]);
+  }else console.log(`SDK v2 native C++ touch/system/app fixtures SKIP: ${compiler} not found. Use CXX or --require-native to require compilation; no native PASS claimed.`);
   if(!apple){
     console.log('SDK v2 JavaScript/source Q0 PASS. Q1 Foundation/JSCore fixtures SKIP: require macOS/Xcode.');
   }else{
@@ -98,6 +101,13 @@ try {
       '-fsanitize=address,undefined','-fno-omit-frame-pointer','-framework','Foundation','-framework','CoreFoundation',
       resolve(root,'shared/TLinkAppQueriesDarwin.mm'),resolve(root,'test/js-sdk-v2-app-info-darwin-test.mm'),'-o',appInfoDarwin]);
     run(appInfoDarwin,[]);
+    const deviceRuntime=join(temp,'device-runtime');
+    run('xcrun',['clang++','-std=c++14','-fobjc-arc','-fobjc-arc-exceptions','-Wall','-Wextra','-Werror',
+      '-Wno-nullability-completeness','-fsanitize=address,undefined','-fno-omit-frame-pointer',
+      '-framework','Foundation','-framework','CoreFoundation','-framework','JavaScriptCore','-I',temp,
+      resolve(root,'shared/jsruntime/TLinkJSManifest.mm'),resolve(root,'shared/jsruntime/TLinkJSSDKBootstrap.mm'),
+      resolve(root,'shared/TLinkAppQueriesDarwin.mm'),resolve(root,'test/js-sdk-v2-device-runtime-test.mm'),'-o',deviceRuntime]);
+    run(deviceRuntime,[]);
   }
 } finally { await rm(temp, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}); }
-console.log('S2 native/helper touch, shared system.info and local app.running/app.info/app.state/app.list are source-wired. Apple/device evidence, remaining app/device providers and S3-S5 remain outstanding; no physical qualification is claimed.');
+console.log('S2 native/helper touch, shared system.info and local app/battery observers are source-wired. Apple/device evidence, remaining app/device providers and S3-S5 remain outstanding; no physical qualification is claimed.');

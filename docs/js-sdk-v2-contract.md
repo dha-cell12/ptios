@@ -149,6 +149,27 @@ the process-path provider. Root task-53/TrollStore automation gates, shared
 admission, 500ms cooperative ceiling and 32KiB output limit remain enforced.
 Known missing classes/selectors fail required preflight. Helper is unsupported.
 
+S2j adds native Root/TrollStore `device.system.battery()` with no arguments.
+Root task-25 and TrollStore automation gates apply; helper remains unsupported.
+Capability discovery reads class/selector metadata, never battery properties.
+The observer reads UIDevice on the main queue and never enables monitoring.
+Disabled monitoring skips numeric getters; monitoring disabled during a read
+discards its numeric values. `battery_v2` has `status:'partial'`,
+`source:'UIDevice_read_only'`, `atomic:false`, `cache:'none'`,
+`deviceQualified:false`, `monitoringEnabled`, `levelPercent`, `levelStatus`,
+`charging`, `chargingStatus`, `batteryState`, `startedMonoMs`, `completedMonoMs`.
+`levelPercent` is a number in 0..100 or null. `charging` is true for charging/full,
+false for unplugged, or null. Field statuses are `available`, `unknown` or
+`unavailable`; disabled monitoring, level -1 and state 0 mean unknown. Invalid/
+nonfinite values mean unavailable, with null output. `batteryState` is
+`unknown`, `unplugged`, `charging` or `full`. Independent fields are not an
+atomic snapshot. Shared S1 admission permits four concurrent observations and
+is held through serialization. A cooperative 2000ms ceiling, inherited caller
+deadline and 2KiB/caller output limits apply; queue waiting consumes the same
+budget but synchronous queue residence/getters cannot be forcibly interrupted.
+Stop, revoke, replaced endpoints and terminal closure refuse publication or
+later reads. No retries or monitoring writes are performed.
+
 Stable failure codes: `invalid_argument`, `unsupported`, `permission_denied`,
 `license_required`, `busy`, `cancelled`, `timeout`, `outcome_uncertain`,
 `not_found`, `expired`, `owner_mismatch`, `context_changed`, `output_limit`,
