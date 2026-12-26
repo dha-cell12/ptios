@@ -46,7 +46,17 @@ def encode(value):
 def strict_json(value):
     def invalid(_):
         raise QualificationError("nonstandard_json_constant")
-    return json.loads(value, parse_constant=invalid)
+    def finite(text):
+        number = float(text)
+        check(math.isfinite(number), "nonfinite_json_number")
+        return number
+    def pairs(items):
+        result = {}
+        for key, item in items:
+            check(key not in result, "duplicate_json_key")
+            result[key] = item
+        return result
+    return json.loads(value, parse_constant=invalid, parse_float=finite, object_pairs_hook=pairs)
 
 
 def valid_handle(value):
@@ -562,6 +572,16 @@ def main():
             report = {"schema": "tlink_testhost_qualification_v1", "status": "FAIL", "error": type(exc).__name__, "device_verified": False, "qualification_complete": False, "cases": []}
         finally:
             client.close()
+    # Record the exact requested case plan even for a no-device/connection
+    # failure report. The offline reviewer can detect incomplete/extra cases;
+    # this does not attest the installed runtime or authorize a device action.
+    report["runtime_requested"] = args.runtime
+    report["package_runtime_verified"] = False
+    report["run_plan"] = {"schema": "tlink_testhost_run_plan_v1", "iterations": args.iterations,
+                          "duration_seconds": args.duration, "idle_seconds": args.idle_seconds,
+                          "device_requested": bool(args.host),
+                          "device_authorized": bool(args.host and args.device_authorized),
+                          "clipboard_authorized": bool(args.host and args.clipboard_authorized)}
     report["runtime_sha_declared"] = args.runtime_sha
     report["runtime_sha_verified"] = False
     report["device_label"] = args.device_label[:80]

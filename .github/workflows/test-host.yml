@@ -40,6 +40,10 @@ jobs:
         run: |
           python3 scripts/build_tlink_testhost.py --sdk iphoneos --output test-host/build/iphoneos
           python3 scripts/build_tlink_testhost.py --sdk iphonesimulator --output test-host/build/iphonesimulator
+      - name: Review standalone package structure and exact candidate provenance (offline)
+        run: |
+          python3 scripts/review_tlink_testhost.py --artifact test-host/build/iphoneos/TLinkTestHost.ipa --manifest test-host/build/iphoneos/TestHostBuildInfo.json --expected-sha "${{ github.sha }}" --sdk iphoneos
+          python3 scripts/review_tlink_testhost.py --artifact test-host/build/iphonesimulator/TLinkTestHost-simulator.zip --manifest test-host/build/iphonesimulator/TestHostBuildInfo.json --expected-sha "${{ github.sha }}" --sdk iphonesimulator
       - uses: actions/upload-artifact@v4
         with:
           name: TLinkTestHost-${{ github.sha }}
@@ -63,6 +67,10 @@ jobs:
         run: |
           python3 scripts/build_tlink_testhost.py --settings-candidate --sdk iphoneos --output test-host/build/settings-candidate/iphoneos
           python3 scripts/build_tlink_testhost.py --settings-candidate --sdk iphonesimulator --output test-host/build/settings-candidate/iphonesimulator
+      - name: Review separate candidate package structure and provenance (offline)
+        run: |
+          python3 scripts/review_tlink_testhost.py --variant settings_candidate --artifact test-host/build/settings-candidate/iphoneos/TLinkSettingsCandidate.ipa --manifest test-host/build/settings-candidate/iphoneos/TestHostBuildInfo.json --expected-sha "${{ github.sha }}" --sdk iphoneos
+          python3 scripts/review_tlink_testhost.py --variant settings_candidate --artifact test-host/build/settings-candidate/iphonesimulator/TLinkSettingsCandidate-simulator.zip --manifest test-host/build/settings-candidate/iphonesimulator/TestHostBuildInfo.json --expected-sha "${{ github.sha }}" --sdk iphonesimulator
       - uses: actions/upload-artifact@v4
         with:
           name: TLinkSettingsCandidate-${{ github.sha }}

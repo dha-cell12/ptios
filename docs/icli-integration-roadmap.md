@@ -64,6 +64,14 @@ Trạng thái: OPEN = chưa làm hoặc còn finding; PLANNED = chưa triển kh
 | I1 | iPad Pointer | P2 / L | G1 + Q1 + iPad thật | DEFERRED tới khi có thiết bị/use-case; chưa xác minh support | — |
 | M1 | Service/Package/Project Diagnostics | P2 / M | S1 + L2 | M1a/M1b IMPLEMENTED_UNREVIEWED - LOCAL READ-ONLY / APPLE-DEVICE OUTSTANDING | M1a local historical supervisor + fixed own bundle metadata ([handoff](icli-m1a-managed-service-diagnostics.md)); M1b base 9c32e1b1 adds explicitly selected managed .tl project aggregate metadata, descriptor/owner/no-follow/race containment, fixed bounded typed info.plist Entry/Orientation classifications, no names/path/content, helper/action/task/remote or arbitrary plist. Q0 108/108 Windows plus real Linux POSIX ASan/UBSan PASS; new Apple Q1/Q2/Q3 outstanding. [M1b handoff](icli-m1b-project-diagnostics.md). Other packages/peers remain unsupported absent bounded authorized evidence. |
 
+**Post-M1 qualification tooling (not a feature or gate promotion):** independent
+[TestHost offline evidence preflight](icli-qualification-evidence-preflight.md)
+binds new Q2 archive sidecars to their exact bytes and clean intended candidate
+SHA, validates structure and the primary Q3 report's requested plan. It never
+attests signature authenticity or installed runtime/device, nor expands
+diagnostic providers; all readiness/device gates remain unchanged. Applicable
+Q2 and Q3 actual-platform evidence still required independently.
+
 S/M/L là phạm vi tương đối, không cam kết thời gian.
 
 **Tuần tự mặc định:** A0 → A1 → Q1 → G1 → D1 → S1 → L1 → L2 → S2 → A2 → C1 → I1 (nếu đủ điều kiện) → M1.

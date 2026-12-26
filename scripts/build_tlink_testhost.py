@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build only the unprivileged qualification app; never install or launch it."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import platform
@@ -97,7 +98,17 @@ def build(sdk, output, identity="-", settings_candidate=False):
                     member = zipfile.ZipInfo(path.relative_to(temporary).as_posix())
                     member.external_attr = (0o100755 if path.name == executable else 0o100644) << 16
                     archive.writestr(member, path.read_bytes(), compress_type=zipfile.ZIP_DEFLATED)
-        (output / "TestHostBuildInfo.json").write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
+        # The digest binds the external sidecar to the final archive. Keep it
+        # outside the embedded plist (putting the ZIP hash inside it is circular).
+        digest = hashlib.sha256()
+        artifact_bytes = 0
+        with artifact.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(chunk)
+                artifact_bytes += len(chunk)
+        external = dict(info, artifact_filename=artifact.name, artifact_bytes=artifact_bytes,
+                        artifact_sha256=digest.hexdigest())
+        (output / "TestHostBuildInfo.json").write_text(json.dumps(external, indent=2) + "\n", encoding="utf-8")
     return artifact
 
 

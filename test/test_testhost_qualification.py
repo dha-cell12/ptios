@@ -1,4 +1,5 @@
 import base64
+import hashlib
 from copy import deepcopy
 from contextlib import redirect_stderr
 import io
@@ -416,6 +417,13 @@ class PackagingAndCLITests(unittest.TestCase):
                     self.assertEqual(manifest["source_sha"], "a" * 40)
                     self.assertEqual(manifest["entitlements"], [])
                     self.assertEqual(archive.getinfo(app + "TLinkTestHost").external_attr >> 16, 0o100755)
+                external = json.loads((artifact.parent / "TestHostBuildInfo.json").read_text(encoding="utf-8"))
+                identities = {"artifact_filename", "artifact_bytes", "artifact_sha256"}
+                self.assertEqual({k: v for k, v in external.items() if k not in identities}, manifest)
+                self.assertTrue(identities.isdisjoint(manifest))
+                self.assertEqual(external["artifact_filename"], artifact.name)
+                self.assertEqual(external["artifact_bytes"], len(artifact.read_bytes()))
+                self.assertEqual(external["artifact_sha256"], hashlib.sha256(artifact.read_bytes()).hexdigest())
                 self.assertTrue(any(command[0] == "codesign" and "--verify" in command for command in commands))
                 self.assertFalse(any("--entitlements" in command for command in commands))
 

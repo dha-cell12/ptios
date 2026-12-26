@@ -27,6 +27,16 @@ Mặc định ký ad-hoc, không entitlement/provisioning profile. IPA này cầ
 
 Workflow `.github/workflows/test-host.yml` là **workflow_dispatch riêng**, tạo artifacts device/simulator sau Q0. Chưa dispatch trong batch này; không thay production workflow/package.
 
+## Offline qualification evidence review
+
+The external BuildInfo sidecar now also records the finished archive byte
+length, filename and SHA-256. Use the matching IPA/ZIP, sidecar and independent
+full candidate SHA with `scripts/review_tlink_testhost.py` on Windows/macOS/Linux.
+This checks consistency only, never installs/launches and cannot verify a
+device or release. The standard runner now also records its requested run
+plan for offline completeness checking; legacy reports without it remain
+historical. See [exact commands and Q2/Q3 checklist](../docs/icli-qualification-evidence-preflight.md).
+
 ## S2b2 — target brightness candidate riêng, thao tác thủ công
 
 Target này **có thể đổi brightness của thiết bị lab khi người vận hành xác nhận
