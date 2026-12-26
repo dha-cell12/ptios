@@ -29,14 +29,16 @@ static pid_t childPid=-1;
 @implementation TLinkScriptSession
 @end
 static NSString *TLinkScriptRunTask(int taskType,NSString *body);
-// The separate A1 fixture executes the real frame owner/worker path. This
-// helper fixture supplies that newly referenced dependency without routing it
-// into a privileged helper or changing the helper stop-scope oracle.
-static NSString *TLinkScriptRunOwnedFrameTask(TLinkScriptSession *,int task,NSString *body){assert(task==91);return body;}
+// Observe the destination without invoking the separate owned-frame backend.
+static NSString *TLinkScriptRunOwnedFrameTask(TLinkScriptSession *session,int task,NSString *body);
 #include "StreamdScriptHelperScope.inc"
 static TLinkScriptSession *sessionToStop;
 static bool stopDuringPath=false,stopDuringAllocation=false,stopAfterSpawn=false,stopDuringProbe=false;
 static unsigned taskFault=0;
+static NSString *TLinkScriptRunOwnedFrameTask(TLinkScriptSession *session,int task,NSString *body){
+    assert(session&&session==sessionToStop&&(task==91||task==25)&&!sTLinkScriptHelperStop);
+    return body;
+}
 static NSString *TLinkPrivhelperPath(){if(stopDuringPath)sessionToStop.stopRequested=YES;return helperPath;}
 static void *fixtureCalloc(size_t count,size_t size){++allocCalls;if(allocCalls==failAllocation)return nullptr;void *p=::calloc(count,size);if(p)assert(allocations.insert(p).second);return p;}
 static char *fixtureDup(const char *s){++allocCalls;if(stopDuringAllocation)sessionToStop.stopRequested=YES;if(allocCalls==failAllocation)return nullptr;char *p=::strdup(s);if(p)assert(allocations.insert(p).second);return p;}
@@ -90,7 +92,7 @@ static NSString *TLinkScriptRunTask(int taskType,NSString *body){
     (void)body;
     if(taskFault==1)[NSException raise:@"ScriptHelperFixture" format:@"task"];
     if(taskFault==2)throw std::runtime_error("task");
-    if(taskType==17||taskType==30){assert(!sTLinkScriptHelperStop);return @"non-helper";}
+    if(taskType==17||taskType==25||taskType==30){assert(!sTLinkScriptHelperStop);return @"non-helper";}
     if(taskType==74)sessionToStop.stopRequested=YES;
     return [NSString stringWithFormat:@"%d",TLinkRunPrivhelper(@[@"--fixture"],3000)];
 }
@@ -117,6 +119,18 @@ static void boundedCases(){
     assert(TLinkRunPrivhelper(@[@"--fixture"],100)==-107&&spawns==before&&pending().load()==4);
     heldDone=true;awaitEmpty();reset();assert(TLinkRunPrivhelper(@[@"--fixture"],3000)==0);awaitEmpty();
     for(unsigned n=0;n<32;++n){reset();assert(TLinkRunPrivhelper(@[@"--fixture"],3000)==0);awaitEmpty();assert(allocations.empty());}
+}
+static void ownedRouteCases(){
+    reset();TLinkScriptSession *session=[TLinkScriptSession new];sessionToStop=session;
+    for(NSString *body in @[@"geometry_v2;;fixture",@"status_v1",@"settings_read_v1"]){
+        assert(TLinkScriptRunTaskForSession(session,25,body)==body);
+        assert([TLinkScriptRunTaskForSession(session,17,body) isEqualToString:@"non-helper"]);
+    }
+    for(NSString *body in @[@"geometry_v2",@"status_v1_extra",@"settings_read_v1_extra",@""]){
+        assert([TLinkScriptRunTaskForSession(session,25,body) isEqualToString:@"non-helper"]);
+    }
+    NSString *raw=@"fixture";assert(TLinkScriptRunTaskForSession(session,91,raw)==raw);
+    assert(!sTLinkScriptHelperStop&&spawns==0&&allocCalls==0);
 }
 static void cancellationCases(){
     for(unsigned phase=0;phase<5;++phase){
@@ -159,5 +173,5 @@ static void cancellationCases(){
     assert(!released&&pending().load()==1);heldDone=true;awaitEmpty();
     puts("Streamd script helper stop passed: bound preflight/path/allocation/in-flight cancellation, nested/reentrant scope restoration, NS/C++ unwind, nil/lifetime, external isolation and intentional respring.");
 }
-int main(){@autoreleasepool{parityCases();boundedCases();cancellationCases();reset();dispatch_sync(reaperQueue(),^{});
+int main(){@autoreleasepool{parityCases();boundedCases();ownedRouteCases();cancellationCases();reset();dispatch_sync(reaperQueue(),^{});
     puts("Streamd privhelper passed: actual/frozen argv/spawn/exit/allocation parity, real disposable children, bounded timeout/reap, EINTR/ECHILD, four retained unknown children/fifth refusal, late retirement and 32 balanced lifecycles. No privileged helper or real service controlled.");}}

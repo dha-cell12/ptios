@@ -1,7 +1,9 @@
 #include "../shared/TLinkDiagnosticLogStream.h"
+#include "diagnostic-log-stream-fixture-counter.h"
 #include <cassert>
 #include <cstdio>
 #include <memory>
+#include <string>
 #include <thread>
 #include <vector>
 using namespace TLinkDiagnosticLogStreamCore;
@@ -10,7 +12,22 @@ struct Payload {unsigned value;explicit Payload(unsigned n):value(n){++live;}~Pa
 using Value=std::shared_ptr<Payload>;
 using Core=Queue<Value>;
 static bool offer(Core &q,unsigned n,size_t bytes=32){Core::Reservation slot(q);if(!slot)return false;auto p=std::make_shared<Payload>(n);return slot.commit(p,bytes);}
+static void fixtureCounterCases(){
+    auto parse=[](const std::u16string &text,uint64_t &out){
+        return TLinkDiagnosticStreamFixture::parseCounter(text.size(),[&](size_t i){return text[i];},out);
+    };
+    uint64_t out=17;
+    assert(parse(u"0",out)&&out==0);
+    assert(parse(u"9",out)&&out==9);
+    assert(parse(u"9223372036854775808",out)&&out==UINT64_C(9223372036854775808));
+    assert(parse(u"18446744073709551615",out)&&out==UINT64_MAX);
+    for(const auto *invalid:{u"",u"00",u"01",u"-1",u"+1",u" 1",u"1 ",u"1.0",u"1e2",u"18446744073709551616",u"100000000000000000000",u"\uFF11\uFF12"}){
+        out=17;assert(!parse(invalid,out)&&out==17);
+    }
+    out=17;assert(!parse(std::u16string{u'1',u'\0',u'2'},out)&&out==17);
+}
 int main(){
+    fixtureCounterCases();
     Options options;assert(options.valid());
     for(unsigned n=0;n<14;++n){Options bad;
         if(n==0)bad.pendingRows=0;if(n==1)bad.pendingRows=65;if(n==2)bad.pendingBytes=32767;if(n==3)bad.pendingBytes=131073;

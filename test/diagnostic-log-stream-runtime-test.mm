@@ -4,10 +4,13 @@
 #include "../shared/TLinkDiagnosticLogStream.h"
 #import "../stream-app/app/TLinkLogStore.h"
 #include "apple-fixture-main-run-loop.h"
+#include "diagnostic-log-stream-fixture-counter.h"
 #include <cassert>
 #include <cstdio>
 #include <cstdlib>
+#include <exception>
 #include <new>
+#include <typeinfo>
 static std::atomic<unsigned> rowFault{0},liveRows{0},formattedRows{0};
 struct TLinkDiagnosticStreamRow;
 static std::shared_ptr<TLinkDiagnosticStreamRow> fixtureStreamRow(NSDictionary *row);
@@ -106,13 +109,38 @@ static void trace(StreamFixture *fixture,Phase phase){
     if(inspectPump&&fixture.pump)[fixture.pump fixtureDumpQueue];
     fflush(stderr);assert(false&&"L2b fixture failed before completion");std::abort();
 }
+// Counters on this wire schema are saturating decimal NSStrings, not
+// NSNumbers. Read the exact uint64_t domain without signed/lenient conversion.
+static bool parseFixtureCounter(id value,uint64_t &out){
+    if(![value isKindOfClass:NSString.class])return false;
+    NSString *text=value;
+    return TLinkDiagnosticStreamFixture::parseCounter(text.length,[&](size_t i){return [text characterAtIndex:i];},out);
+}
+static uint64_t fixtureCounter(StreamFixture *fixture,NSDictionary *event,NSString *key){
+    id value=event[key];uint64_t n=0;
+    if(!parseFixtureCounter(value,n)){
+        fprintf(stderr,"L2b invalid decimal counter key=%s class=%s\n",key.UTF8String,value?NSStringFromClass([value class]).UTF8String:"<missing>");
+        failFixture(fixture,"invalid canonical uint64 decimal counter",false);
+    }
+    return n;
+}
+static void fixtureCounterCases(){
+    uint64_t n=17;
+    assert(parseFixtureCounter(@"0",n)&&n==0);
+    assert(parseFixtureCounter(@"9223372036854775808",n)&&n==UINT64_C(9223372036854775808));
+    assert(parseFixtureCounter(@"18446744073709551615",n)&&n==UINT64_MAX);
+    for(id invalid in @[@0,@YES,[NSNull null],@"",@"00",@"01",@"-1",@"+1",@"1 ",@"1.0",@"18446744073709551616",@"１２"]){
+        n=17;assert(!parseFixtureCounter(invalid,n)&&n==17);
+    }
+    n=17;assert(!parseFixtureCounter(nil,n)&&n==17);
+}
 static void settled(StreamFixture *fixture){
     assert([NSThread isMainThread]&&fixture==currentCase&&[fixture.pump isFinished]&&!TLinkDiagnosticLogStreamCore::active()&&!liveRows);
     assert(fixture->terminalVerifiedAt.load()&&fixture->terminalEntries.load()==1&&fixture->callbackEntries.load()==fixture->callbackVerified.load());
     assert(fixture.ends==1&&fixture.ended);
     if(fixture.mode==1||fixture.mode==2||fixture.mode==3||fixture.mode==4||fixture.mode==6)assert(fixture.dataCalls==1);
     if(fixture.mode==5)assert(fixture.dataCalls==0);
-    if(fixture.mode==2)assert([fixture.lastEnd[@"droppedEntries"] unsignedLongLongValue]>0&&formattedRows<=5);
+    if(fixture.mode==2)assert(fixtureCounter(fixture,fixture.lastEnd,@"droppedEntries")>0&&formattedRows<=5);
     if([fixture.name isEqual:@"reuse"]){[retainedTokens addObject:fixture.handle];assert(fixture.store.streams.count<=2);++reuseNumber;}
     trace(fixture,Phase::Settled);
     rowFault=0;fixture.handle=nil;fixture.pump=nil;fixture.store=nil;fixture.other=nil;currentCase=nil;
@@ -144,23 +172,34 @@ static void received(StreamFixture *fixture,NSDictionary *event){@autoreleasepoo
     // Production intentionally contains callback exceptions. Do not let an
     // unexpected fixture exception masquerade as missing progress. Only the
     // explicit injected exceptions below this guarded region may escape.
-    @try{try{
+    const char *step="callback-entry";
+    // On Apple, a C++ catch(...) can also catch an Objective-C exception.
+    // Let the inner typed NSException handler identify it before C++ fallback.
+    try{@try{
         assert(![NSThread isMainThread]);
         end=[event[@"kind"] isEqual:@"end"];
         if(end){++fixture->terminalEntries;trace(fixture,Phase::TerminalEntered);}
         else trace(fixture,Phase::BatchEntered);
+        step="serialize-event";
         NSData *bytes=[NSJSONSerialization dataWithJSONObject:event options:0 error:nil];assert(bytes);
         NSString *wire=[[NSString alloc] initWithData:bytes encoding:NSUTF8StringEncoding];assert(![wire containsString:@"stream-private-value"]);
+        step="native-budget";
         if(end)assert(!TLinkCurrentNativeBudget());else assert(TLinkCurrentNativeBudget()&&TLinkCurrentNativeBudget()->deadline()<=fixture->parent->deadline());
         @synchronized(fixture){
             assert(!fixture.ended);
-            assert([event[@"admittedDataBytesBeforeEvent"] unsignedLongLongValue]==fixture.dataBytes);
+            step="decimal-counters";
+            const uint64_t accepted=fixtureCounter(fixture,event,@"acceptedEntries");
+            const uint64_t dropped=fixtureCounter(fixture,event,@"droppedEntries");
+            assert(fixtureCounter(fixture,event,@"admittedDataBytesBeforeEvent")==fixture.dataBytes);
+            assert(fixtureCounter(fixture,event,@"admittedBatchesBeforeEvent")==fixture.dataCalls);
+            assert(accepted>=[event[@"entries"] count]&&(!dropped||[event[@"truncated"] boolValue]));
+            step="event-validation";
             if(end){
                 ++fixture.ends;fixture.ended=YES;fixture.lastEnd=event;
                 id reason=event[@"reason"];
                 const char *actualReason=[reason isKindOfClass:NSString.class]?[reason UTF8String]:"<missing/non-string>";
                 fprintf(stderr,"L2b case=%u terminal expected=%s actual=%s bytes=%zu\n",fixture.sequence,fixture.reason.UTF8String,actualReason,size_t(bytes.length));fflush(stderr);
-                assert(bytes.length<=2048&&[event[@"reason"] isEqual:fixture.reason]);
+                assert(bytes.length<=2048&&[event[@"reason"] isEqual:fixture.reason]&&[event[@"entries"] count]==0);
             }else{assert([event[@"kind"] isEqual:@"batch"]);++fixture.dataCalls;fixture.dataBytes+=bytes.length;
                 const NSUInteger cap=[fixture.options[@"maxBatchBytes"] unsignedIntegerValue]?:16384;
                 const NSUInteger rows=[fixture.options[@"maxBatchRows"] unsignedIntegerValue]?:8;
@@ -172,6 +211,7 @@ static void received(StreamFixture *fixture,NSDictionary *event){@autoreleasepoo
             assert(fixture.dataBytes+(end?bytes.length:0)<=total);
         }
         ++fixture->callbackVerified;
+        step="post-validation";
         if(end){
             const uint64_t now=TLinkNativeNowNs();
             fixture->terminalVerifiedAt.store(now,std::memory_order_release);
@@ -188,8 +228,16 @@ static void received(StreamFixture *fixture,NSDictionary *event){@autoreleasepoo
                 trace(fixture,Phase::SlowReleased);
             }
         }
-    }catch(...){failFixture(fixture,"unexpected C++ exception in fixture callback",false);}}
-    @catch(NSException *exception){fprintf(stderr,"L2b unexpected fixture ObjC exception name=%s\n",exception.name.UTF8String);failFixture(fixture,"unexpected Objective-C exception in fixture callback",false);}
+    }@catch(NSException *exception){
+        fprintf(stderr,"L2b unexpected fixture ObjC exception step=%s name=%s reason=%s\n",step,exception.name.UTF8String?:"<none>",exception.reason.UTF8String?:"<none>");
+        failFixture(fixture,"unexpected Objective-C exception in fixture callback",false);
+    }}catch(const std::exception &exception){
+        fprintf(stderr,"L2b unexpected fixture C++ exception step=%s type=%s what=%s\n",step,typeid(exception).name(),exception.what());
+        failFixture(fixture,"unexpected standard C++ exception in fixture callback",false);
+    }catch(...){
+        fprintf(stderr,"L2b unexpected fixture non-standard/foreign exception step=%s\n",step);
+        failFixture(fixture,"unexpected non-standard C++ or foreign exception in fixture callback",false);
+    }
     if(end){if(fixture.mode==4){trace(fixture,Phase::TerminalFault);throw 4;}return;}
     if(fixture.mode==3){trace(fixture,Phase::CallbackFault);[NSException raise:@"stream-fixture" format:@"callback"];}
     if(fixture.mode==6){trace(fixture,Phase::CallbackFault);throw 6;}
@@ -270,6 +318,7 @@ static void waitPreflight(uint64_t until){
 }
 static void preflight(){@autoreleasepool{
     assert([NSThread isMainThread]);trace(nil,Phase::PreflightStarted);
+    fixtureCounterCases();
     TLinkLogStore *store=[TLinkLogStore new];__block unsigned calls=0;NSDictionary *error=nil;
     for(id input in @[@[],@{@"source":@"system"},@{@"predicate":@"x"},@{@"maxDurationMs":@YES},@{@"maxPendingRows":@65},@{@"maxBatchBytes":@16383},@{@"flushMs":@49},@{@"maxTotalBytes":@1048577}]){
         assert(![store streamWithOptions:input handler:^(NSDictionary *event){(void)event;++calls;} error:&error]);assert(error&&!calls&&!TLinkDiagnosticLogStreamCore::active());

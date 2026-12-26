@@ -28,7 +28,9 @@ try{
  :['-std=c++11','-Wall','-Wextra','-Werror','-fsanitize=address,undefined','-fno-omit-frame-pointer','-pthread',file,'-o',binary]);run(binary,[]);
  if(process.platform==='darwin'){
   const runtime=join(temp,'vision-runtime');
-  run(compiler,['-std=c++11','-Wall','-Wextra','-Werror','-Wno-unused-parameter','-Wno-deprecated-declarations','-fobjc-arc','-DZX_DAEMON=1',
+  // The frame provider/payload is built by pccontrol (C++14). The standalone
+  // Vision policy above keeps its C++11 coverage for the daemon's manager.
+  run(compiler,['-std=c++14','-Wall','-Wextra','-Werror','-Wno-unused-parameter','-Wno-deprecated-declarations','-fobjc-arc','-DZX_DAEMON=1',
    '-g','-fsanitize=address,undefined','-fno-omit-frame-pointer','-framework','Foundation','-framework','CoreGraphics','-framework','CoreImage','-framework','Vision','-framework','ImageIO',
    '-I',temp,'-I',join(root,'shared'),join(root,'test/vision-runtime-test.mm'),'-o',runtime]);run(runtime,[]);
  }else console.log('macOS actual VKOcrManager lifecycle/cancel/output fixture wired to CI; not run on Windows. UIKit drawing and real OCR accuracy need device qualification.');

@@ -79,6 +79,15 @@ const scriptStart=caller.indexOf('static BOOL TLinkScriptStopRequested(TLinkScri
 const scriptEnd=caller.indexOf('static void TLinkScriptCloseOpenFiles',scriptStart);
 assert.ok(scriptStart>=0&&scriptEnd>scriptStart);
 const scriptStop=caller.slice(scriptStart,scriptEnd);
+// The real stop-scope wrapper calls these Foundation task predicates before
+// admitting helper work. Compile their production definitions, not always-false stubs.
+const predicatesStart=caller.indexOf('static BOOL TLinkSystemStatusTask(');
+const predicatesEnd=caller.indexOf('static BOOL TLinkFrameCleanupTask(',predicatesStart);
+assert.ok(predicatesStart>=0&&predicatesEnd>predicatesStart,'locate script-owned task predicates');
+const routePredicates=caller.slice(predicatesStart,predicatesEnd);
+assert.deepEqual([...routePredicates.matchAll(/^static BOOL (\w+)\(/gm)].map(m=>m[1]).sort(),
+    ['TLinkDeviceSettingsTask','TLinkGeometryTask','TLinkSystemStatusTask']);
+const nativeHelperScope=scriptStop+'\n'+routePredicates+'\n'+scriptHelperScope(caller);
 // Public declarations remain global in the fixture. Qualify namespace-bound calls
 // so ADL through NSString/NSDictionary cannot add those global declarations.
 const script=scriptStop+'\nstatic NSDictionary *CallScript(TLinkScriptSession *strongSession,NSString *helperPath,NSDictionary *request)\n{\n    return '+vpnPrivateScriptCall.replace('TLinkVPNRunPrivateConfigurationHelperWithStop(', 'Current::TLinkVPNRunPrivateConfigurationHelperWithStop(')+';\n}\n';
@@ -146,7 +155,7 @@ try{
         await Promise.all([writeFile(join(temp,'VPNPrivateRequestUnderTest.inc'),nativeSources[0]),writeFile(join(temp,'VPNPrivateRequestLegacy.inc'),nativeSources[1]),writeFile(join(temp,'VPNScriptStopUnderTest.inc'),script)]);
         const runtime=join(temp,'runtime');run(compiler,['-std=c++11','-Wall','-Wextra','-Werror','-fobjc-arc','-g','-fsanitize=address,undefined','-fno-omit-frame-pointer','-framework','Foundation','-I',temp,join(root,'test/vpn-helper-child-runtime-test.mm'),'-o',runtime]);run(runtime,[]);
         await Promise.all([writeFile(join(temp,'StreamdHelperUnderTest.inc'),directHelper.replace('TLinkVPNHelperChild::Owner child;','TLinkVPNHelperChild::Owner child{fixtureOps()};').replace('child.wait(std::min(requested, 30000U), TLinkVPNHelperChild::GraceMs, stop)','child.wait(std::min(requested, fixtureWaitLimit),20,stop)')),
-            writeFile(join(temp,'StreamdScriptHelperScope.inc'),scriptStop+scriptHelperScope(caller)),
+            writeFile(join(temp,'StreamdScriptHelperScope.inc'),nativeHelperScope),
             writeFile(join(temp,'StreamdHelperLegacy.inc'),legacyStreamdHelper.replaceAll('TLinkRunPrivhelper(','LegacyRunPrivhelper('))]);
         const streamdRuntime=join(temp,'streamd-helper');run(compiler,['-std=c++14','-Wall','-Wextra','-Werror','-fobjc-arc','-g','-fsanitize=address,undefined','-fno-omit-frame-pointer','-framework','Foundation','-I',temp,join(root,'test/streamd-privhelper-runtime-test.mm'),'-o',streamdRuntime]);run(streamdRuntime,[]);
     }else console.log('macOS actual child/reaper/credential transport runtime included in CI; not run on this host.');

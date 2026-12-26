@@ -53,9 +53,16 @@ fragments.push(['ScriptLogStatus.inc',status],['ScriptLogStatusLegacy.inc',oldSt
 const clear=between(files.server,'static NSData *TLinkHandleClearScriptLog(','static NSData *TLinkHandleToast(');
 fragments.push(['ScriptLogClear.inc',clear],['ScriptLogClearLegacy.inc',clear.replaceAll('TLinkScriptSession','LegacyScriptSession').replaceAll('sTLinkScriptSession','sLegacyScriptSession').replace('TLinkHandleClearScriptLog(','LegacyClearScriptLog(')]);
 const hooks=(text,name)=>{
-    const consoleHook=between(text,'    __weak TLinkScriptSession *weakSession = session;','    JSValue *device =');
-    const deviceHook=between(text,'    device[@"log"] =','    device[@"toast"] =');
-    return `static void ${name}(JSContext *context,TLinkScriptSession *session){\n${consoleHook}    JSValue *device=[JSValue valueWithNewObjectInContext:context];\n${deviceHook}    context[@"device"]=device;\n}\n`;
+    // App/clipboard queries snapshot their caller between weakSession and the console.
+    // They are not installed by this log-only fixture; retain only the real log bindings.
+    const setup=between(text,'static void TLinkConfigureScriptContext(JSContext *context, TLinkScriptSession *session)','    device[@"toast"] =');
+    const owner=setup.match(/^    __weak TLinkScriptSession \*weakSession = session;$/m);
+    const start=setup.indexOf('    JSValue *console =');
+    assert.ok(owner&&start>owner.index,'weak production session precedes log hooks');
+    const logHooks=setup.slice(start);
+    assert.match(logHooks,/console\[@"log"\] =[\s\S]*console\[@"error"\] =[\s\S]*context\[@"console"\] = console;[\s\S]*JSValue \*device =[\s\S]*device\[@"log"\] =/);
+    assert.doesNotMatch(logHooks,/\bappQuery(?:Session|Run|Generation)\b/,'query-only snapshots do not belong to log hooks');
+    return `static void ${name}(JSContext *context,TLinkScriptSession *session){\n${owner[0]}\n${logHooks}    context[@"device"]=device;\n}\n`;
 };
 fragments.push(['ScriptLogHooks.inc',hooks(files.server,'FixtureLogHooks')]);
 const oldHooks=hooks(oldServer,'LegacyLogHooks').replaceAll('TLinkScriptSession','LegacyScriptSession').replaceAll('TLinkScriptAppendLog','LegacyScriptAppendLog');

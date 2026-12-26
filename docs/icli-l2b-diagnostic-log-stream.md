@@ -280,3 +280,42 @@ verification of this fixture, packages and real-device qualification remain
 outstanding.
 
 Full workflow-discovered Windows checker regression passed 106/106 in one run; `%TEMP%/ptios-l2b-watchdog-local-106.log`. The final test-only deadline handoff cleanup keeps the backup watchdog armed through the next main callback; no new production change or Apple qualification.
+
+## Apple first-batch exception follow-up (b69769b2)
+
+A subsequent user CI trace reached the first `future` batch on the private
+queue, then the fixture failed with one callback entry, zero validated
+callbacks, and the `unexpected C++ exception` diagnostic. The stream's
+production wire contract encodes its four saturating counters as decimal
+NSStrings. The fixture sent `unsignedLongLongValue` (an NSNumber selector)
+to `admittedDataBytesBeforeEvent` and would do the same to `droppedEntries`
+during slow-consumer settlement. This mismatches the published string
+schema and can raise an Objective-C unrecognized-selector exception, which
+the previous inner C++ catch-all could misclassify. It is a fixture defect,
+not a reason to change the production wire encoding.
+
+The fixture now decodes canonical ASCII decimal strings in the entire
+uint64_t range with checked overflow and no signed/clamping coercion. All
+four counters are checked; admitted data bytes and batch counts must match
+the independently observed callback events, and the slow-consumer drop
+assertion remains. Boundary, overflow and malformed string cases run in the
+portable helper tests; additional Foundation cases enforce the exact string
+type versus NSNumber/null/missing inputs. The inner Objective-C handler
+reports the synthetic callback step, NSException name/reason before the
+outer C++ handler, which reports standard exception type/what or a
+non-standard/foreign exception. Deliberate provider/callback exceptions
+remain outside the fixture's unexpected-error guard. No production stream
+behavior or schema, gates, caps, watchdog bounds or qualification is changed.
+Apple runtime validation of this correction remains outstanding.
+
+The user later supplied the #460 batch artifact for `21d63fa0`, before the
+new per-case diagnostics: 100 OK, 6 FAIL, 0 TIMEOUT, 0 NOT_RUN across all
+106 checks; the prior L2b main-loop assertion is listed as FAIL. The newer
+first-batch trace locates a fixture callback failure, not a blocked main loop.
+
+Windows L2b/L2a normal checkers, L2b `/O2`, JS syntax and native macro/assert
+preprocessing pass after the counter repair. A Clang 12 Objective-C++
+frontend probe of the extracted counter helper and nested exception guard
+with minimal class/interface stubs also passes strict warning checks; it is
+not an Apple SDK build. The actual Foundation/GCD/ARC test and device gates
+remain NOT RUN here.

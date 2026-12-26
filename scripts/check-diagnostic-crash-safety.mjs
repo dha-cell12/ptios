@@ -17,8 +17,8 @@ try{
  assert.match(await read('stream-app/app/Makefile'),/TLinkDiagnosticCrashReports\.mm/);
  for(const path of ['shared/TLinkDiagnosticLogQueryNative.h','stream-app/app/TLinkLogStore.mm','stream-app/app/TLinkDiagnosticLogStreamNative.inc'])
   assert.match(await read(path),/@"crashReportsSupported":@YES/);
- const strip=s=>s.replace(/^\s*#(?:import|include).*\n/gm,'');
- const measured=strip(native).replace('return "/private/var/mobile/Library/Logs/CrashReporter";','return fixtureCrashRoot();')
+ // The fixture supplies project headers at their real paths; retain the production system headers.
+ const measured=native.replace(/^[ \t]*#(?:import|include)[ \t]+"[^"\n]+"[^\n]*\n/gm,'').replace('return "/private/var/mobile/Library/Logs/CrashReporter";','return fixtureCrashRoot();')
   .replace('return TLinkNativeNowNs()/1000000;','return fixtureNow;')
   .replace('[NSJSONSerialization dataWithJSONObject:result options:0 error:nil]','fixtureCrashJSON(result)');
  assert.equal((measured.match(/fixtureCrashRoot\(\)/g)||[]).length,1);assert.equal((measured.match(/fixtureCrashJSON\(/g)||[]).length,1);

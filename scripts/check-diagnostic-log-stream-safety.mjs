@@ -19,6 +19,15 @@ try{
  assert.match(fixture,/terminalVerifiedAt\.store\(now,std::memory_order_release\)/);
  assert.match(fixture,/watchdogDone\.store\(true,std::memory_order_release\);watchdog\.join\(\)/);
  assert.match(fixture,/completion\.wait\(60,"L2b diagnostic stream"\)/);
+ // The schema intentionally exposes all four saturating counters as decimal
+ // strings rather than NSNumber; fixtures must check that exact wire type.
+ for(const key of ['acceptedEntries','droppedEntries','admittedBatchesBeforeEvent','admittedDataBytesBeforeEvent']){
+  assert.ok(fixture.includes(`fixtureCounter(fixture,event,@"${key}")`));
+  assert.ok(!fixture.includes(`[@"${key}"] unsignedLongLongValue`));
+ }
+ assert.match(fixture,/fixtureCounter\(fixture,fixture\.lastEnd,@"droppedEntries"\)>0/);
+ assert.match(fixture,/fixtureCounterCases\(\);/);
+ assert.match(fixture,/try\{@try\{[\s\S]*?\}@catch\(NSException \*exception\)\{[\s\S]*?\}\}catch\(const std::exception &exception\)\{/);
  const windows=process.platform==='win32',compiler=process.env.CXX||(windows?'cl':'clang++'),msvc=/^(cl|cl\.exe)$/i.test(basename(compiler));
  const file=join(root,'test/diagnostic-log-stream-safety-test.cpp'),binary=join(temp,windows?'core.exe':'core');
  run(compiler,msvc?['/nologo','/std:c++14','/W4','/WX','/EHsc',file,`/Fe${binary}`,`/Fo${join(temp,'core.obj')}`]:['-std=c++14','-Wall','-Wextra','-Werror','-fsanitize=address,undefined','-fno-omit-frame-pointer','-pthread',file,'-o',binary]);run(binary,[]);
@@ -33,6 +42,8 @@ try{
  assert.match(pump,/dispatch_queue_create\("com.tlinkauto.service-log-stream",DISPATCH_QUEUE_SERIAL\)/);
  assert.match(pump,/__weak TLinkDiagnosticLogPump/);assert.match(pump,/claimTerminal/);assert.match(pump,/_admission->release\(\)/);
  assert.match(pump,/TLinkDiagnosticLogText\(line/);assert.match(pump,/TLinkDiagnosticLogQuery::match/);
+ for(const key of ['acceptedEntries','droppedEntries','admittedBatchesBeforeEvent','admittedDataBytesBeforeEvent'])
+  assert.ok(pump.includes(`@"${key}":[NSString stringWithFormat:@"%llu"`));
  assert.doesNotMatch(pump,/dispatch_sync|NSLog\(|NSPredicate|NSFileHandle|dataWithContentsOfFile|posix_spawn|socket\(/);
  assert.match(await read('shared/TLinkDiagnosticLogQueryNative.h'),/@"streamSupported":@YES/);
  const marker='// L2b current native stream implementation (included by current-source fixtures).';

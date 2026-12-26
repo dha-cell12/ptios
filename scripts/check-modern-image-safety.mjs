@@ -64,7 +64,12 @@ try{
  await writeFile(join(temp,'ModernPayload.inc'),section('// BEGIN immutable image payload types','// END immutable image payload types.'));
  await writeFile(join(temp,'ModernFindFrame.inc'),section('// BEGIN numeric frame image match.','// BEGIN numeric frame color pick.'));
  await writeFile(join(temp,'ModernBatch.inc'),section('NSString* handleFrameBatchTaskFromRawData','bool zx_copyFrameGrayRegionForOCR'));
- await writeFile(join(temp,'ModernFindFresh.inc'),source.slice(source.indexOf('NSString* handleFindImageTaskFromRawData')));
+ // Extract the production handler through its own closing brace, not through EOF.
+ // The trailing G1 and D1 adapters have different dependencies and separate fixtures.
+ const fresh=section('NSString* handleFindImageTaskFromRawData(', '\n}\n')+'\n}\n';
+ assert.match(fresh,/zx_findTemplateSAD\([\s\S]*return \[NSString stringWithFormat:[^\n]+score\];\n\}\n$/,'complete fresh image matcher and response');
+ assert.doesNotMatch(fresh,/^\s*#(?:include|import)\b/m,'fresh matcher fixture must not include adjacent adapters');
+ await writeFile(join(temp,'ModernFindFresh.inc'),fresh);
  await writeFile(join(temp,'FrameColorHelpers.inc'),
   section('static NSError *zx_frameError(','static std::string zx_stringFromPart(')+
   section('static NSArray<NSString *> *zx_splitEventData(UInt8 *eventData)\n{','static bool zx_renderBGRAFromCGImage(CGImageRef img, std::vector<uint8_t> &out, int *outW, int *outH, int *outBpr)\n{')+

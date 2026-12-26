@@ -69,9 +69,9 @@ template<class Stop>const char *read(int root,const char *name,size_t limit,Work
         if(n<0&&errno==EINTR)continue;
         if(n<=0)return "crash_report_changed";offset+=size_t(n);
     }
-    struct stat final{};
+    struct stat afterRead{};
     if(stop())return "crash_cancelled";
-    if(::fstat(file.get(),&final)!=0||!sameFile(observed,final)||!identity(root,name,final))return "crash_report_changed";
+    if(::fstat(file.get(),&afterRead)!=0||!sameFile(observed,afterRead)||!identity(root,name,afterRead))return "crash_report_changed";
     return nullptr;
 }
 }
