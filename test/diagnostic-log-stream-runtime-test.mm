@@ -6,6 +6,7 @@
 #include "apple-fixture-main-run-loop.h"
 #include <cassert>
 #include <cstdio>
+#include <cstdlib>
 #include <new>
 static std::atomic<unsigned> rowFault{0},liveRows{0},formattedRows{0};
 struct TLinkDiagnosticStreamRow;
@@ -20,6 +21,21 @@ static NSData *fixtureStreamJSON(id object,bool row){
     return [NSJSONSerialization dataWithJSONObject:object options:0 error:nil];
 }
 #include "DiagnosticLogStreamStoreUnderTest.inc"
+// Test-only introspection on a timeout. The normal fixture path uses the
+// unchanged production API; this snapshot never calls or releases a callback.
+@interface TLinkDiagnosticLogPump (TLinkFixtureQueueInspection)
+- (void)fixtureDumpQueue;
+@end
+@implementation TLinkDiagnosticLogPump (TLinkFixtureQueueInspection)
+- (void)fixtureDumpQueue{
+    if(!_queue){fputs("L2b queue absent\n",stderr);return;}
+    const auto s=_queue->stats();
+    fprintf(stderr,"L2b queue: reason=%s scheduled=%d terminal=%d finished=%d deliveryAdmitted=%d queued=%zu reserved=%zu inflight=%zu accepted=%llu dropped=%llu admittedBatches=%llu admittedBytes=%llu\n",
+        TLinkDiagnosticLogStreamCore::name(s.reason),int(s.scheduled),int(s.terminal),int(s.finished),int(s.deliveryAdmitted),
+        s.queuedRows,s.reservedRows,s.inflightRows,(unsigned long long)s.accepted,(unsigned long long)s.dropped,
+        (unsigned long long)s.admittedBatches,(unsigned long long)s.admittedBytes);fflush(stderr);
+}
+@end
 static std::shared_ptr<TLinkDiagnosticStreamRow> fixtureStreamRow(NSDictionary *row){
     if(rowFault==4)throw std::bad_alloc();
     auto raw=new TLinkDiagnosticStreamRow(row);++liveRows;
@@ -27,6 +43,8 @@ static std::shared_ptr<TLinkDiagnosticStreamRow> fixtureStreamRow(NSDictionary *
 }
 @interface StreamFixture:NSObject {
 @public std::shared_ptr<TLinkNativeCancellation> cancellation;TLinkNativeBudgetPtr parent;
+    std::atomic<unsigned> callbackEntries,callbackVerified,terminalEntries;
+    std::atomic<uint64_t> terminalVerifiedAt;
 }
 @property(nonatomic,strong) TLinkLogStore *store;
 @property(nonatomic,strong) TLinkLogStore *other;
@@ -35,7 +53,7 @@ static std::shared_ptr<TLinkDiagnosticStreamRow> fixtureStreamRow(NSDictionary *
 @property(nonatomic,copy) NSString *name;
 @property(nonatomic,copy) NSString *reason;
 @property(nonatomic,copy) NSDictionary *options;
-@property(nonatomic,assign) unsigned mode,dataCalls,ends;
+@property(nonatomic,assign) unsigned mode,dataCalls,ends,sequence;
 @property(nonatomic,assign) uint64_t dataBytes;
 @property(nonatomic,assign) BOOL ended;
 @property(nonatomic,strong) NSDictionary *lastEnd;
@@ -44,64 +62,155 @@ static std::shared_ptr<TLinkDiagnosticStreamRow> fixtureStreamRow(NSDictionary *
 @implementation StreamFixture
 @end
 static StreamFixture *currentCase;
-static unsigned caseNumber=0,reuseNumber=0;
+static unsigned caseNumber=0,reuseNumber=0,fixtureSequence=0;
 static NSMutableArray *retainedTokens;
 static TLinkLogStore *reuseStore;
 static std::atomic<unsigned> preflightEnds{0};
 static TLinkAppleFixtureMainLoop::Completion *fixtureCompletion=nullptr;
 static void nextCase();
 static void later(dispatch_block_t work){dispatch_async(dispatch_get_main_queue(),work);}
-static void settled(StreamFixture *fixture,uint64_t until){
-    assert([NSThread isMainThread]&&TLinkNativeNowNs()<until);
-    if(![fixture.pump isFinished]||TLinkDiagnosticLogStreamCore::active()||liveRows){
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_MSEC),dispatch_get_main_queue(),^{settled(fixture,until);});return;
+
+enum class Phase:unsigned {PreflightQueued,PreflightStarted,PreflightWaiting,Created,Activating,Registered,
+    BatchEntered,BatchVerified,SlowWaiting,SlowFill,SlowReleased,CallbackFault,TerminalEntered,TerminalVerified,TerminalFault,Settled,Complete};
+static const char *phaseName(Phase p){
+    switch(p){
+        case Phase::PreflightQueued:return "preflight-queued";case Phase::PreflightStarted:return "preflight-started";
+        case Phase::PreflightWaiting:return "preflight-waiting";case Phase::Created:return "created";case Phase::Activating:return "activating";
+        case Phase::Registered:return "registered";case Phase::BatchEntered:return "batch-entered";case Phase::BatchVerified:return "batch-verified";
+        case Phase::SlowWaiting:return "slow-waiting";case Phase::SlowFill:return "slow-fill-main";case Phase::SlowReleased:return "slow-released";
+        case Phase::CallbackFault:return "intentional-callback-fault";case Phase::TerminalEntered:return "terminal-entered";
+        case Phase::TerminalVerified:return "terminal-verified";case Phase::TerminalFault:return "intentional-terminal-fault";
+        case Phase::Settled:return "settled";case Phase::Complete:return "complete";
     }
+    return "unknown";
+}
+static const uint64_t suiteStarted=TLinkNativeNowNs();
+static std::atomic<uint64_t> watchdogDeadline{0};
+static std::atomic<unsigned> watchdogCase{0},watchdogPhase{unsigned(Phase::PreflightQueued)},watchdogCallbacks{0},watchdogTerminal{0};
+static std::atomic_bool watchdogDone{false};
+static void trace(StreamFixture *fixture,Phase phase){
+    if(fixture&&watchdogCase.load()==fixture.sequence){
+        watchdogCallbacks.store(fixture->callbackEntries.load());watchdogTerminal.store(fixture->terminalEntries.load());
+    }
+    watchdogPhase.store(unsigned(phase));
+    fprintf(stderr,"L2b +%llums case=%u name=%s phase=%s thread=%s\n",
+        (unsigned long long)((TLinkNativeNowNs()-suiteStarted)/1000000),fixture?fixture.sequence:0,
+        fixture?fixture.name.UTF8String:"preflight",phaseName(phase),[NSThread isMainThread]?"main":"delivery");
+    fflush(stderr);
+}
+[[noreturn]] static void failFixture(StreamFixture *fixture,const char *why,bool inspectPump){
+    fprintf(stderr,"L2b failure: %s; case=%u name=%s phase=%s callbackEntries=%u validated=%u terminals=%u terminalVerified=%d active=%u liveRows=%u formattedRows=%u\n",
+        why,fixture?fixture.sequence:0,fixture?fixture.name.UTF8String:"preflight",phaseName(Phase(watchdogPhase.load())),
+        fixture?fixture->callbackEntries.load():0,fixture?fixture->callbackVerified.load():0,fixture?fixture->terminalEntries.load():0,
+        fixture?int(fixture->terminalVerifiedAt.load()!=0):0,TLinkDiagnosticLogStreamCore::active().load(),liveRows.load(),formattedRows.load());
+    if(inspectPump&&fixture.pump)[fixture.pump fixtureDumpQueue];
+    fflush(stderr);assert(false&&"L2b fixture failed before completion");std::abort();
+}
+static void settled(StreamFixture *fixture){
+    assert([NSThread isMainThread]&&fixture==currentCase&&[fixture.pump isFinished]&&!TLinkDiagnosticLogStreamCore::active()&&!liveRows);
+    assert(fixture->terminalVerifiedAt.load()&&fixture->terminalEntries.load()==1&&fixture->callbackEntries.load()==fixture->callbackVerified.load());
     assert(fixture.ends==1&&fixture.ended);
     if(fixture.mode==1||fixture.mode==2||fixture.mode==3||fixture.mode==4||fixture.mode==6)assert(fixture.dataCalls==1);
     if(fixture.mode==5)assert(fixture.dataCalls==0);
     if(fixture.mode==2)assert([fixture.lastEnd[@"droppedEntries"] unsignedLongLongValue]>0&&formattedRows<=5);
     if([fixture.name isEqual:@"reuse"]){[retainedTokens addObject:fixture.handle];assert(fixture.store.streams.count<=2);++reuseNumber;}
+    trace(fixture,Phase::Settled);
     rowFault=0;fixture.handle=nil;fixture.pump=nil;fixture.store=nil;fixture.other=nil;currentCase=nil;
+    // Keep the watchdog armed through cleanup and the next main-queue handoff.
+    watchdogDeadline.store(TLinkNativeDeadline(4));
     later(^{nextCase();});
 }
+// Main owns case progress independently of the callback. A missing terminal
+// must fail this case, not leave the whole fixture waiting for a callback to
+// post its own wakeup. The original four-second post-terminal cleanup bound
+// still applies; the earlier parent duration is at most five seconds.
+static void watchCase(StreamFixture *fixture,uint64_t terminalUntil){
+    assert([NSThread isMainThread]&&fixture==currentCase);
+    // Observe pump finish BEFORE acquiring the callback timestamp: finish is
+    // published only after callback return, so this order cannot confuse
+    // a callback racing the poll with a finished pump missing its terminal.
+    const bool finished=fixture.pump&&[fixture.pump isFinished];
+    const uint64_t terminalAt=fixture->terminalVerifiedAt.load(std::memory_order_acquire);
+    if(finished&&!terminalAt)failFixture(fixture,"pump finished without a verified terminal callback",true);
+    if(terminalAt&&terminalAt>=terminalUntil)failFixture(fixture,"terminal callback arrived after case deadline",true);
+    const uint64_t until=terminalAt?terminalAt+UINT64_C(4000000000):terminalUntil;
+    if(TLinkNativeNowNs()>=until)failFixture(fixture,terminalAt?"terminal received but cleanup did not settle":"no verified terminal before case deadline",true);
+    if(finished&&terminalAt&&!TLinkDiagnosticLogStreamCore::active()&&!liveRows){settled(fixture);return;}
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,10*NSEC_PER_MSEC),dispatch_get_main_queue(),^{watchCase(fixture,terminalUntil);});
+}
 static void received(StreamFixture *fixture,NSDictionary *event){@autoreleasepool{
-    assert(![NSThread isMainThread]);NSData *bytes=[NSJSONSerialization dataWithJSONObject:event options:0 error:nil];assert(bytes);
-    NSString *wire=[[NSString alloc] initWithData:bytes encoding:NSUTF8StringEncoding];assert(![wire containsString:@"stream-private-value"]);
-    const bool end=[event[@"kind"] isEqual:@"end"];
-    if(end)assert(!TLinkCurrentNativeBudget());else assert(TLinkCurrentNativeBudget()&&TLinkCurrentNativeBudget()->deadline()<=fixture->parent->deadline());
-    @synchronized(fixture){
-        assert(!fixture.ended);
-        assert([event[@"admittedDataBytesBeforeEvent"] unsignedLongLongValue]==fixture.dataBytes);
-        if(end){++fixture.ends;fixture.ended=YES;fixture.lastEnd=event;assert(bytes.length<=2048&&[event[@"reason"] isEqual:fixture.reason]);}
-        else{assert([event[@"kind"] isEqual:@"batch"]);++fixture.dataCalls;fixture.dataBytes+=bytes.length;
-            const NSUInteger cap=[fixture.options[@"maxBatchBytes"] unsignedIntegerValue]?:16384;
-            const NSUInteger rows=[fixture.options[@"maxBatchRows"] unsignedIntegerValue]?:8;
-            assert(bytes.length<=cap&&[event[@"entries"] count]<=rows);
-            for(NSDictionary *row in event[@"entries"]){assert([row[@"message"] length]<=1024&&[row[@"severity"] isEqual:@"unknown"]);
-                assert(![row[@"message"] containsString:@"before-registration"]&&![row[@"message"] containsString:@"other-store"]);}
+    bool end=false;
+    ++fixture->callbackEntries;
+    // Production intentionally contains callback exceptions. Do not let an
+    // unexpected fixture exception masquerade as missing progress. Only the
+    // explicit injected exceptions below this guarded region may escape.
+    @try{try{
+        assert(![NSThread isMainThread]);
+        end=[event[@"kind"] isEqual:@"end"];
+        if(end){++fixture->terminalEntries;trace(fixture,Phase::TerminalEntered);}
+        else trace(fixture,Phase::BatchEntered);
+        NSData *bytes=[NSJSONSerialization dataWithJSONObject:event options:0 error:nil];assert(bytes);
+        NSString *wire=[[NSString alloc] initWithData:bytes encoding:NSUTF8StringEncoding];assert(![wire containsString:@"stream-private-value"]);
+        if(end)assert(!TLinkCurrentNativeBudget());else assert(TLinkCurrentNativeBudget()&&TLinkCurrentNativeBudget()->deadline()<=fixture->parent->deadline());
+        @synchronized(fixture){
+            assert(!fixture.ended);
+            assert([event[@"admittedDataBytesBeforeEvent"] unsignedLongLongValue]==fixture.dataBytes);
+            if(end){
+                ++fixture.ends;fixture.ended=YES;fixture.lastEnd=event;
+                id reason=event[@"reason"];
+                const char *actualReason=[reason isKindOfClass:NSString.class]?[reason UTF8String]:"<missing/non-string>";
+                fprintf(stderr,"L2b case=%u terminal expected=%s actual=%s bytes=%zu\n",fixture.sequence,fixture.reason.UTF8String,actualReason,size_t(bytes.length));fflush(stderr);
+                assert(bytes.length<=2048&&[event[@"reason"] isEqual:fixture.reason]);
+            }else{assert([event[@"kind"] isEqual:@"batch"]);++fixture.dataCalls;fixture.dataBytes+=bytes.length;
+                const NSUInteger cap=[fixture.options[@"maxBatchBytes"] unsignedIntegerValue]?:16384;
+                const NSUInteger rows=[fixture.options[@"maxBatchRows"] unsignedIntegerValue]?:8;
+                assert(bytes.length<=cap&&[event[@"entries"] count]<=rows);
+                for(NSDictionary *row in event[@"entries"]){assert([row[@"message"] length]<=1024&&[row[@"severity"] isEqual:@"unknown"]);
+                    assert(![row[@"message"] containsString:@"before-registration"]&&![row[@"message"] containsString:@"other-store"]);}
+            }
+            const uint64_t total=[fixture.options[@"maxTotalBytes"] unsignedLongLongValue]?:262144;
+            assert(fixture.dataBytes+(end?bytes.length:0)<=total);
         }
-        const uint64_t total=[fixture.options[@"maxTotalBytes"] unsignedLongLongValue]?:262144;
-        assert(fixture.dataBytes+(end?bytes.length:0)<=total);
-    }
-    if(end){later(^{settled(fixture,TLinkNativeDeadline(4));});if(fixture.mode==4)throw 4;return;}
-    if(fixture.mode==1)[fixture.handle cancel];
-    if(fixture.mode==2){
-        later(^{for(unsigned n=0;n<200;++n)[fixture.store appendLine:@"slow consumer flood"];
-            later(^{[fixture.handle cancel];dispatch_semaphore_signal(fixture.releaseSlow);});});
-        assert(dispatch_semaphore_wait(fixture.releaseSlow,dispatch_time(DISPATCH_TIME_NOW,3*NSEC_PER_SEC))==0);
-    }
-    if(fixture.mode==3)[NSException raise:@"stream-fixture" format:@"callback"];
-    if(fixture.mode==6)throw 6;
+        ++fixture->callbackVerified;
+        if(end){
+            const uint64_t now=TLinkNativeNowNs();
+            fixture->terminalVerifiedAt.store(now,std::memory_order_release);
+            watchdogDeadline.store(now+UINT64_C(4000000000));
+            trace(fixture,Phase::TerminalVerified);
+        }else{
+            trace(fixture,Phase::BatchVerified);
+            if(fixture.mode==1)[fixture.handle cancel];
+            if(fixture.mode==2){
+                trace(fixture,Phase::SlowWaiting);
+                later(^{trace(fixture,Phase::SlowFill);for(unsigned n=0;n<200;++n)[fixture.store appendLine:@"slow consumer flood"];
+                    later(^{[fixture.handle cancel];dispatch_semaphore_signal(fixture.releaseSlow);});});
+                assert(dispatch_semaphore_wait(fixture.releaseSlow,dispatch_time(DISPATCH_TIME_NOW,3*NSEC_PER_SEC))==0);
+                trace(fixture,Phase::SlowReleased);
+            }
+        }
+    }catch(...){failFixture(fixture,"unexpected C++ exception in fixture callback",false);}}
+    @catch(NSException *exception){fprintf(stderr,"L2b unexpected fixture ObjC exception name=%s\n",exception.name.UTF8String);failFixture(fixture,"unexpected Objective-C exception in fixture callback",false);}
+    if(end){if(fixture.mode==4){trace(fixture,Phase::TerminalFault);throw 4;}return;}
+    if(fixture.mode==3){trace(fixture,Phase::CallbackFault);[NSException raise:@"stream-fixture" format:@"callback"];}
+    if(fixture.mode==6){trace(fixture,Phase::CallbackFault);throw 6;}
 }}
 static void activate(StreamFixture *fixture);
 static void start(NSString *name,NSDictionary *options,NSString *reason,unsigned mode){
     formattedRows=0;
     StreamFixture *fixture=[StreamFixture new];currentCase=fixture;fixture.name=name;fixture.reason=reason;fixture.options=options;fixture.mode=mode;
+    fixture.sequence=++fixtureSequence;fixture->callbackEntries.store(0);fixture->callbackVerified.store(0);fixture->terminalEntries.store(0);fixture->terminalVerifiedAt.store(0);
     fixture.store=[name isEqual:@"reuse"]?reuseStore:[TLinkLogStore new];fixture.other=[TLinkLogStore new];fixture.releaseSlow=dispatch_semaphore_create(0);
+    watchdogCase.store(fixture.sequence);watchdogCallbacks.store(0);watchdogTerminal.store(0);
+    const uint64_t terminalUntil=TLinkNativeDeadline(7);watchdogDeadline.store(terminalUntil);trace(fixture,Phase::Created);
+    // Install this before any data/terminal callback, including future-only
+    // activation queued on main. It observes, never drives the native pump.
+    watchCase(fixture,terminalUntil);
     if([name isEqual:@"future"]){[fixture.store appendLine:@"before-registration"];later(^{activate(fixture);});}
     else activate(fixture);
 }
 static void activate(StreamFixture *fixture){
+    assert([NSThread isMainThread]&&fixture==currentCase);
+    trace(fixture,Phase::Activating);
     NSString *name=fixture.name;NSDictionary *options=fixture.options;
     __weak StreamFixture *weakFixture=fixture;NSDictionary *error=nil;
     fixture->cancellation=std::make_shared<TLinkNativeCancellation>();
@@ -110,7 +219,8 @@ static void activate(StreamFixture *fixture){
         fixture.handle=[fixture.store streamWithOptions:options handler:^(NSDictionary *event){StreamFixture *value=weakFixture;assert(value);received(value,event);} error:&error];
         assert(TLinkCurrentNativeBudget()==fixture->parent);
     }
-    assert(fixture.handle&&!error);fixture.pump=fixture.handle.pump;
+    assert(fixture.handle&&!error);fixture.pump=fixture.handle.pump;assert(fixture.pump);
+    trace(fixture,Phase::Registered);
     if([name isEqual:@"drop-handle"]){fixture.handle=nil;return;}
     if([name isEqual:@"owner"]){fixture.store=nil;return;}
     if([name isEqual:@"clear"]){[fixture.store clear];return;}
@@ -146,35 +256,61 @@ static void nextCase(){@autoreleasepool{
         default:
             if(reuseNumber<12){--caseNumber;start(@"reuse",@{@"flushMs":@50,@"maxDurationMs":@100},@"deadline",5);return;}
             retainedTokens=nil;reuseStore=nil;
+            trace(nil,Phase::Complete);watchdogDeadline.store(TLinkNativeDeadline(4));
             assert(fixtureCompletion);fixtureCompletion->signal();
     }
 }}
 static void waitPreflight(uint64_t until){
-    assert(TLinkNativeNowNs()<until);
-    if(TLinkDiagnosticLogStreamCore::active()||preflightEnds!=2){dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_MSEC),dispatch_get_main_queue(),^{waitPreflight(until);});return;}
-    nextCase();
+    assert([NSThread isMainThread]);
+    if(TLinkNativeNowNs()>=until){fprintf(stderr,"L2b preflight ends=%u active=%u\n",preflightEnds.load(),TLinkDiagnosticLogStreamCore::active().load());failFixture(nil,"preflight did not settle",false);}
+    if(TLinkDiagnosticLogStreamCore::active()||preflightEnds!=2){
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,10*NSEC_PER_MSEC),dispatch_get_main_queue(),^{waitPreflight(until);});return;
+    }
+    watchdogDeadline.store(TLinkNativeDeadline(4));nextCase();
 }
 static void preflight(){@autoreleasepool{
-    assert([NSThread isMainThread]);TLinkLogStore *store=[TLinkLogStore new];__block unsigned calls=0;NSDictionary *error=nil;
+    assert([NSThread isMainThread]);trace(nil,Phase::PreflightStarted);
+    TLinkLogStore *store=[TLinkLogStore new];__block unsigned calls=0;NSDictionary *error=nil;
     for(id input in @[@[],@{@"source":@"system"},@{@"predicate":@"x"},@{@"maxDurationMs":@YES},@{@"maxPendingRows":@65},@{@"maxBatchBytes":@16383},@{@"flushMs":@49},@{@"maxTotalBytes":@1048577}]){
         assert(![store streamWithOptions:input handler:^(NSDictionary *event){(void)event;++calls;} error:&error]);assert(error&&!calls&&!TLinkDiagnosticLogStreamCore::active());
     }
     {auto parent=std::make_shared<TLinkNativeBudget>(nullptr,1,65536);TLinkNativeBudgetScope scope(parent);
         assert(![store streamWithOptions:nil handler:^(NSDictionary *event){(void)event;++calls;} error:&error]);assert(!calls&&!TLinkDiagnosticLogStreamCore::active());
     }
-    TLinkDiagnosticLogStreamHandler ended=^(NSDictionary *event){assert([event[@"kind"] isEqual:@"end"]);++preflightEnds;};
+    TLinkDiagnosticLogStreamHandler ended=^(NSDictionary *event){assert([event[@"kind"] isEqual:@"end"]);const unsigned n=++preflightEnds;
+        fprintf(stderr,"L2b preflight terminal %u\n",n);fflush(stderr);};
     TLinkDiagnosticLogStream *a=[store streamWithOptions:nil handler:ended error:&error];
     TLinkDiagnosticLogStream *b=[store streamWithOptions:nil handler:ended error:&error];assert(a&&b);
     assert(![store streamWithOptions:nil handler:ended error:&error]&&[error[@"error"] isEqual:@"log_stream_busy"]);
     [a cancel];[b cancel];
     retainedTokens=[NSMutableArray array];reuseStore=[TLinkLogStore new];
-    const uint64_t until=TLinkNativeDeadline(4);
+    const uint64_t until=TLinkNativeDeadline(4);watchdogDeadline.store(until);trace(nil,Phase::PreflightWaiting);
     later(^{waitPreflight(until);});
 }}
 int main(){@autoreleasepool{
     TLinkAppleFixtureMainLoop::Completion completion;fixtureCompletion=&completion;
+    // A single bounded, joined watchdog outside the main and delivery queues
+    // reports a blocked main queue too. It never runs fixture/provider work.
+    watchdogDeadline.store(TLinkNativeDeadline(4));
+    std::thread watchdog([]{
+        while(!watchdogDone.load(std::memory_order_acquire)){
+            const uint64_t until=watchdogDeadline.load(std::memory_order_acquire),now=TLinkNativeNowNs();
+            // Main still enforces the exact case deadline. This backup abort
+            // gives its richer queue dump a brief chance to print first, then
+            // fails even if main itself is blocked.
+            if(until&&now>=until&&now-until>=UINT64_C(250000000)&&watchdogDeadline.load(std::memory_order_acquire)==until&&!watchdogDone.load(std::memory_order_acquire)){
+                fprintf(stderr,"L2b independent watchdog expired: case=%u phase=%s callbacks=%u terminals=%u preflightEnds=%u active=%u liveRows=%u\n",
+                    watchdogCase.load(),phaseName(Phase(watchdogPhase.load())),watchdogCallbacks.load(),watchdogTerminal.load(),
+                    preflightEnds.load(),TLinkDiagnosticLogStreamCore::active().load(),liveRows.load());fflush(stderr);
+                assert(false&&"L2b watchdog expired before case completion");std::abort();
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        }
+    });
+    trace(nil,Phase::PreflightQueued);
     dispatch_async(dispatch_get_main_queue(),^{preflight();});
-    completion.wait(60);fixtureCompletion=nullptr;
+    completion.wait(60,"L2b diagnostic stream");fixtureCompletion=nullptr;
+    watchdogDone.store(true,std::memory_order_release);watchdog.join();watchdogDeadline.store(0);
     assert(!currentCase&&!TLinkDiagnosticLogStreamCore::active()&&!liveRows&&!TLinkCurrentNativeBudget());
     puts("L2b Foundation passed: current store/pump, bounded serial batches/drop-new/total bytes, Unicode suppression, instance/future-only filters, reentrant cancel/slow consumer/handle drop/owner clear/deallocation/idle expiry/parent stop, provider/callback faults, terminal once and retained-token registry bounds; zero final internal payloads/admissions. Device CPU/UI/package pending.");
 }}

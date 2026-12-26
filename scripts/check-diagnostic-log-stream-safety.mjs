@@ -10,7 +10,15 @@ const tempRoot=resolve(tmpdir()),temp=await mkdtemp(join(tempRoot,'tlink-log-str
 function run(command,args){const r=spawnSync(command,args,{cwd:root,encoding:'utf8',timeout:240000});if(r.stdout)process.stdout.write(r.stdout);if(r.stderr)process.stderr.write(r.stderr);if(r.error)throw r.error;assert.equal(r.status,0,`${command} signal=${r.signal}`);}
 const strip=s=>s.replace(/^\s*#(?:import|include).*\n/gm,'');
 try{
- await assertMainRunLoopFixture(root,'test/diagnostic-log-stream-runtime-test.mm','async');
+ const fixture=await assertMainRunLoopFixture(root,'test/diagnostic-log-stream-runtime-test.mm','async');
+ // Case progress is independent of terminal delivery, while all old data,
+ // terminal, backpressure, ownership and cleanup assertions remain required.
+ assert.match(fixture,/watchCase\(fixture,terminalUntil\);\s*if\(\[name isEqual:@"future"\]\)/);
+ assert.match(fixture,/finished&&!terminalAt\)failFixture/);
+ assert.match(fixture,/finished&&terminalAt&&!TLinkDiagnosticLogStreamCore::active\(\)&&!liveRows\)\{settled/);
+ assert.match(fixture,/terminalVerifiedAt\.store\(now,std::memory_order_release\)/);
+ assert.match(fixture,/watchdogDone\.store\(true,std::memory_order_release\);watchdog\.join\(\)/);
+ assert.match(fixture,/completion\.wait\(60,"L2b diagnostic stream"\)/);
  const windows=process.platform==='win32',compiler=process.env.CXX||(windows?'cl':'clang++'),msvc=/^(cl|cl\.exe)$/i.test(basename(compiler));
  const file=join(root,'test/diagnostic-log-stream-safety-test.cpp'),binary=join(temp,windows?'core.exe':'core');
  run(compiler,msvc?['/nologo','/std:c++14','/W4','/WX','/EHsc',file,`/Fe${binary}`,`/Fo${join(temp,'core.obj')}`]:['-std=c++14','-Wall','-Wextra','-Werror','-fsanitize=address,undefined','-fno-omit-frame-pointer','-pthread',file,'-o',binary]);run(binary,[]);

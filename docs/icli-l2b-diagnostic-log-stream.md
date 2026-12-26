@@ -220,3 +220,63 @@ New files are the shared stream core, public native handle header, native
 pump include, portable/native runtime fixtures, stream checker and this
 handoff. Existing query, store API and coalesced UI remain covered by the
 L2a checker. This batch stops at L2b for review.
+
+## Apple runtime timeout follow-up (21d63fa0)
+
+The user-reported L2b native checker passed the portable core, then aborted at
+the 60-second Apple main-loop completion assertion. That log did not identify
+a case, callback, timer or queue state. The current stream/pump ownership,
+timer, admission, drain ticket and terminal paths were reviewed; no specific
+production bug is established by this generic fixture timeout. Other native
+fixtures (including L2a) share the real-main-thread run-loop helper, which
+remains a CoreFoundation pump of the actual process main thread, not
+dispatch_main or a substitute queue.
+
+The original asynchronous fixture scheduled its `settled()` polling exclusively
+from a successfully received end callback. Missing terminal delivery, or an
+unexpected callback exception contained by the production stream contract,
+therefore left the fixture without a case-level completion observer. The
+fixture now starts an independent main-owned case watcher before activation:
+it requires a verified terminal callback, the actual pump finished state,
+zero admissions and zero retained internal payload rows before advancing.
+It fails if the pump finished without a terminal, a terminal came too late,
+or cleanup did not settle. Preserve the original four-second post-terminal
+cleanup deadline, add a seven-second pre-terminal deadline (the fixture's
+parent budget is five seconds), and retain the original overall 60-second
+assertion. A joined independent watchdog also reports progress if the main
+queue is blocked; its small diagnostic grace only permits the main timeout
+to print a queue snapshot first, not successful acceptance after a deadline.
+
+The fixture prints synthetic case name/sequence and elapsed time at
+creation, activation, registration, batch/terminal entry and validation,
+slow-reader handoff, deliberate callback exceptions and settlement. Terminal
+diagnostics include expected/actual reason and byte size; case timeout dumps
+queue reason, scheduled/terminal/finished flags, queued/reserved/in-flight
+rows and admitted bytes when main can inspect the pump. Unexpected fixture
+callback exceptions fail explicitly; the existing intentional ObjC/C++
+callback/terminal/provider fault cases still exercise production containment.
+All previous terminal-reason, one-terminal, payload/queue/byte, owner/handle
+drop, filter, redaction, callback thread and zero-final-resource assertions
+remain. The shared run-loop helper now prints its CFRunLoop return counts
+on timeout without changing its pumping behavior.
+
+The public CI run [#460](https://github.com/dha-cell12/ptios/actions/runs/51872662722)
+for this HEAD completed its auto diagnostic collect step with failure, wrote
+a summary and successfully uploaded one artifact
+`apple-native-diagnostics-21d63fa05539ff7838b0a7fff4cfeab0a672536a-1`
+(107,118 bytes). Public unauthenticated metadata establishes existence only;
+the artifact contents/outcome counts were not available to this agent at
+this checkpoint. The user-provided L2b error itself does not identify a
+specific failing case. Do not claim the new fixture or a production change
+has solved that unknown Apple timeout without a real native run.
+
+Windows L2a/L2b checkers, L2b /O2 and native macro/assert preprocessing,
+S2a/S2b1 checker regressions and shared attached-main source audit passed.
+A Clang 12 frontend minimal Objective-C++ stub additionally compiled the
+test-only category's ivar-inspection shape; this is not Foundation/Apple
+compilation. No production stream/store/queue code, schema, permissions,
+caps, device gates or workflow changes were made. Apple native runtime
+verification of this fixture, packages and real-device qualification remain
+outstanding.
+
+Full workflow-discovered Windows checker regression passed 106/106 in one run; `%TEMP%/ptios-l2b-watchdog-local-106.log`. The final test-only deadline handoff cleanup keeps the backup watchdog armed through the next main callback; no new production change or Apple qualification.

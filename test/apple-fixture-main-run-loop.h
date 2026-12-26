@@ -8,6 +8,7 @@
 #include "../shared/TLinkNativeBudget.h"
 #include <atomic>
 #include <cassert>
+#include <cstdio>
 #include <thread>
 
 #ifdef NDEBUG
@@ -40,13 +41,28 @@ public:
         const bool already=finished_.exchange(true,std::memory_order_acq_rel);assert(!already);
         CFRunLoopSourceSignal(source_);CFRunLoopWakeUp(loop_);
     }
-    void wait(double seconds){
+    void wait(double seconds,const char *label="Apple fixture"){
         assert([NSThread isMainThread]&&CFRunLoopGetCurrent()==loop_&&!TLinkCurrentNativeBudget());
         const auto deadline=TLinkNativeDeadline(seconds);
         assert(deadline);
+        uint64_t handled=0,timedOut=0,finishedMode=0,stoppedMode=0,other=0;
         while(!finished_.load(std::memory_order_acquire)&&TLinkNativeNowNs()<deadline){@autoreleasepool{
-            CFRunLoopRunInMode(kCFRunLoopDefaultMode,.01,true);
+            const SInt32 result=CFRunLoopRunInMode(kCFRunLoopDefaultMode,.01,true);
+            switch(result){
+                case kCFRunLoopRunHandledSource:++handled;break;
+                case kCFRunLoopRunTimedOut:++timedOut;break;
+                case kCFRunLoopRunFinished:++finishedMode;break;
+                case kCFRunLoopRunStopped:++stoppedMode;break;
+                default:++other;break;
+            }
         }}
+        if(!finished_.load(std::memory_order_acquire)){
+            fprintf(stderr,"%s main run loop timed out: %.2f seconds, handled=%llu timedOut=%llu finishedMode=%llu stoppedMode=%llu other=%llu main=%d source=%d\n",
+                label,seconds,(unsigned long long)handled,(unsigned long long)timedOut,(unsigned long long)finishedMode,
+                (unsigned long long)stoppedMode,(unsigned long long)other,int([NSThread isMainThread]),
+                int(CFRunLoopContainsSource(loop_,source_,kCFRunLoopDefaultMode)));
+            fflush(stderr);
+        }
         assert(finished_.load(std::memory_order_acquire)&&"Apple fixture timed out before completion");
         assert([NSThread isMainThread]&&CFRunLoopGetCurrent()==loop_&&!TLinkCurrentNativeBudget());
     }
