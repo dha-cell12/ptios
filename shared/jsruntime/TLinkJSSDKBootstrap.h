@@ -3,7 +3,7 @@
 #import <JavaScriptCore/JavaScriptCore.h>
 #import "TLinkJSManifest.h"
 
-// Runtime/module/sleep plus native touch when the matching process has installed
+// Runtime/module/sleep/system.info plus native touch when the process has installed
 // its numeric endpoint. Helper touch requires a separately negotiated owner RPC.
 FOUNDATION_EXPORT NSDictionary *TLinkJSSDKCapabilities(NSString *platform, NSString *execution);
 FOUNDATION_EXPORT BOOL TLinkJSSDKRequested(NSDictionary *manifest);

@@ -1,5 +1,12 @@
 # SDK v2 staged runtime example
 
+`SystemInfo.tl` uses the S2e shared `device.system.info()` provider. The same
+`execution:auto` bundle reads local Foundation OS version, logical/active CPU
+counts and physical memory on Root native, Root helper and TrollStore. It
+keeps the memory byte count as a decimal string and performs one read-only
+query. It does not require the touch broker or a helper owner RPC. The Node
+matrix uses a controlled host; actual Foundation/JSC is a separate Apple gate.
+
 `Touch.tl` additionally exercises the S2c Root/TrollStore **native** provider.
 It requires `touch.batch` and uses the same bundle bytes in both native runners;
 this native example keeps `execution:native`. S2d separately wires the Root helper

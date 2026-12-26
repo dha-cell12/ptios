@@ -5,10 +5,13 @@
 #import "../shared/jsruntime/TLinkJSBundleTemplate.h"
 #import "../shared/jsruntime/TLinkJSSources.h"
 #include "../shared/jsruntime/TLinkJSContract.h"
+#include "../shared/jsruntime/TLinkJSSystemInfoBindings.h"
 #include <sys/stat.h>
 #include <unistd.h>
 #include <cstdio>
 #include <cstdlib>
+#include <limits>
+#include <stdexcept>
 
 static void check(bool value,const char *message){if(!value){fprintf(stderr,"FAIL: %s\n",message);std::abort();}}
 static NSDictionary *validManifest(){return @{@"name":@"Fixture",@"runtime":@"javascriptcore",@"apiVersion":@2,
@@ -21,7 +24,44 @@ static void put(NSString *root,NSString *path,NSData *data){
 }
 static void text(NSString *root,NSString *path,NSString *source){put(root,path,[source dataUsingEncoding:NSUTF8StringEncoding]);}
 static void saveManifest(NSString *root,NSDictionary *manifest){put(root,@"manifest.json",[NSJSONSerialization dataWithJSONObject:manifest options:0 error:nil]);}
+static void systemInfoCases(){
+    using namespace TLinkJSSDK::SystemInfo;
+    Sample sample;sample.major=26;sample.logicalCPUs=8;sample.activeCPUs=6;
+    sample.physicalMemoryBytes=std::numeric_limits<uint64_t>::max();
+    unsigned reads=0,clockReads=0;uint64_t start=100,finish=101;NSString *stopped=nil;
+    Reader reader=[&]{++reads;return sample;};Stop stop=[&]{return stopped;};
+    Clock clock=[&]{return clockReads++?finish:start;};
+    NSDictionary *result=invoke(@[],stop,reader,clock);
+    check([result[@"ok"] boolValue]&&reads==1,"system.info one native reader call");
+    check([result[@"value"][@"physicalMemoryBytes"] isEqual:@"18446744073709551615"],"uint64 bytes keep decimal precision");
+    check(!result[@"raw"]&&!result[@"parts"]&&[result[@"value"] count]==8,"system.info closed result schema");
+    check(![result[@"value"][@"atomic"] boolValue],"Foundation getters are non-atomic observations");
+    check([NSJSONSerialization dataWithJSONObject:result options:0 error:nil].length<2048,"fixed bounded output");
+    for(id arguments in @[@[@1],@{},NSNull.null])
+        check([invoke(arguments,stop,reader,clock)[@"code"] isEqual:@"invalid_argument"],"native no-argument schema");
+    check(reads==1,"invalid native arguments have no query");
+    stopped=@"cancelled";
+    check([invoke(@[],stop,reader,clock)[@"code"] isEqual:@"cancelled"]&&reads==1,"cancel before provider");
+    stopped=@"timeout";
+    check([invoke(@[],stop,reader,clock)[@"code"] isEqual:@"timeout"]&&reads==1,"parent timeout before provider");
+    check([invoke(@[],Stop{},reader,clock)[@"code"] isEqual:@"cancelled"]&&reads==1,"missing owner callback fails closed");
+    stopped=nil;clockReads=0;
+    Reader cancelDuringRead=[&]{++reads;stopped=@"output_limit";return sample;};
+    check([invoke(@[],stop,cancelDuringRead,clock)[@"code"] isEqual:@"output_limit"],"parent stop after read overrides data");
+    stopped=nil;clockReads=0;finish=start+deadlineMs();
+    check([invoke(@[],stop,reader,clock)[@"code"] isEqual:@"timeout"],"registry deadline boundary");
+    clockReads=0;finish=start-1;
+    check([invoke(@[],stop,reader,clock)[@"code"] isEqual:@"backend_unavailable"],"clock regression rejected");
+    clockReads=0;finish=start+1;sample.activeCPUs=9;
+    check([invoke(@[],stop,reader,clock)[@"code"] isEqual:@"backend_unavailable"],"invalid native fields rejected");
+    Reader cppThrow=[]()->Sample{throw std::runtime_error("fixture");};clockReads=0;
+    check([invoke(@[],stop,cppThrow,clock)[@"code"] isEqual:@"backend_unavailable"],"C++ provider exception");
+    Reader objcThrow=[]()->Sample{@throw [NSException exceptionWithName:@"fixture" reason:@"read" userInfo:nil];};clockReads=0;
+    check([invoke(@[],stop,objcThrow,clock)[@"code"] isEqual:@"backend_unavailable"],"Objective-C provider exception");
+    check([invoke(@[],[]{return (NSString *)nil;})[@"ok"] boolValue],"actual Foundation metadata sampler");
+}
 int main(){@autoreleasepool{
+    systemInfoCases();
     size_t count=0;const auto contracts=TLinkJSSDK::Contracts(count);
     check(count>=61 && contracts[0].operation==TLinkJSSDK::Operation::RuntimeInfo,"native registry");
     NSError *error=nil;
@@ -64,9 +104,9 @@ int main(){@autoreleasepool{
         check(![TLinkJSManifest openBundle:[alias stringByAppendingPathComponent:@"Demo.tl"] underRoot:root error:&error],"project ancestor symlink refused");
         for(NSArray *identity in @[@[@"rootfull",@"native"],@[@"rootfull",@"helper"],@[@"trollstore",@"native"]]){
             NSString *project=[root stringByAppendingPathComponent:[NSString stringWithFormat:@"%@-%@.tl",identity[0],identity[1]]];
-            NSMutableDictionary *manifest=[validManifest() mutableCopy];manifest[@"requiredCapabilities"]=@[@"runtime.info",@"module.require",@"sleep"];
+            NSMutableDictionary *manifest=[validManifest() mutableCopy];manifest[@"requiredCapabilities"]=@[@"runtime.info",@"module.require",@"sleep",@"system.info"];
             saveManifest(project,manifest);
-            text(project,@"main.js",@"this.fixtureInfo=device.runtime.info().value; this.fixtureSleep=device.sleep(1); console.log('Unicode',require('./unicode.json').text,{n:2});");
+            text(project,@"main.js",@"this.fixtureInfo=device.runtime.info().value; this.fixtureSleep=device.sleep(1); this.fixtureSystem=device.system.info(); this.invalidSystem=device.system.info({}); console.log('Unicode',require('./unicode.json').text,{n:2});");
             text(project,@"unicode.json",@"{\"text\":\"Tiếng Việt 👩🏽‍💻\"}");
             TLinkJSManifest *fixture=[TLinkJSManifest openBundle:project underRoot:root error:&error];
             check(fixture!=nil,"matrix project admission");
@@ -77,9 +117,15 @@ int main(){@autoreleasepool{
             check(success && !ctx.exception && logCount==1,"actual Foundation/JSC shared installer matrix");
             check([[ctx[@"fixtureInfo"][@"runtime"] toString] isEqual:identity[0]],"matrix runtime identity");
             check([ctx[@"fixtureSleep"][@"ok"] toBool] && [ctx[@"fixtureSleep"][@"value"][@"requestedMs"] toInt32]==1,"native millisecond sleep");
+            check([ctx[@"fixtureSystem"][@"ok"] toBool]&&[[ctx[@"fixtureSystem"][@"value"][@"schema"] toString] isEqual:@"system_info_v2"],"actual JSCore system.info matrix");
+            check([[ctx[@"invalidSystem"][@"code"] toString] isEqual:@"invalid_argument"],"JSCore rejects arguments before query");
+            JSValue *lateSystem=[ctx[@"device"][@"system"] invokeMethod:@"info" withArguments:@[]];
+            check([[lateSystem[@"code"] toString] isEqual:@"cancelled"],"system.info closes at run terminal");
             for(NSString *name in @[@"manifest",@"sleep",@"include",@"TLinkauto",@"vpnconf",@"_tlinkautoLog",@"__TLinkJSArguments"])
                 check([ctx[name] isUndefined],"no legacy/private globals in v2 context");
             NSDictionary *caps=TLinkJSSDKCapabilities(identity[0],identity[1]);
+            check([caps[@"features"][@"system.info"][@"authorized"] boolValue]&&
+                [caps[@"features"][@"system.info"][@"qualification"] isEqual:@"not_run"],"local metadata availability does not imply device qualification");
             check(![caps[@"features"][@"screen.capture"][@"apiAvailable"] boolValue],"unmigrated capture not advertised");
             check(![caps[@"features"][@"runtime.stop.hard"][@"backendAvailable"] boolValue],"hard-stop not falsely qualified");
             JSContext *cancelContext=[[JSContext alloc] init];

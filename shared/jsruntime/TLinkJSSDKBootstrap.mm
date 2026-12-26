@@ -4,6 +4,7 @@
 #import "../TLinkJSConsolePrelude.h"
 #include "TLinkJSTouchBindings.h"
 #include "TLinkJSTouchNative.h"
+#include "TLinkJSSystemInfoBindings.h"
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -35,7 +36,7 @@ NSDictionary *TLinkJSSDKCapabilities(NSString *platform, NSString *execution) {
     return TLinkJSSDKCapabilitiesWithTouch(platform,execution,SDKNativeTouch(platform,execution,nil));
 }
 NSDictionary *TLinkJSSDKCapabilitiesWithTouch(NSString *platform,NSString *execution,const TLinkJSSDK::Touch::DriverPtr &driver){
-    NSSet *supported=[NSSet setWithArray:@[@"runtime.info",@"runtime.capabilities",@"runtime.require",@"runtime.shouldStop",@"sleep",@"module.require"]];
+    NSSet *supported=[NSSet setWithArray:@[@"runtime.info",@"runtime.capabilities",@"runtime.require",@"runtime.shouldStop",@"sleep",@"module.require",@"system.info"]];
     NSMutableDictionary *features=[NSMutableDictionary dictionary];
     size_t count=0;const auto contracts=TLinkJSSDK::Contracts(count);
     using namespace TLinkJSSDK::Touch;
@@ -49,7 +50,7 @@ NSDictionary *TLinkJSSDKCapabilitiesWithTouch(NSString *platform,NSString *execu
         BOOL authorized=touch?(driver&&authorization==Code::OK):available;
         NSString *denial=[NSString stringWithUTF8String:TLinkJSSDK::Touch::name(authorization)];
         NSString *reason=touch?(!driver?@"exclusive_input_owner_unavailable":authorization==Code::OK?@"owned_touch_driver":denial):
-            available?@"shared_runtime_component":@"provider_not_migrated";
+            [name isEqual:@"system.info"]?@"process_local_foundation_metadata":available?@"shared_runtime_component":@"provider_not_migrated";
         features[name]=@{@"apiAvailable":@(available),@"backendAvailable":@(backend),@"authorized":@(authorized),
             @"qualification":@"not_run",@"reason":reason,@"authorizationCode":touch?denial:@"permission_denied"};
     }
@@ -149,6 +150,10 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
         auto op=static_cast<TLinkJSSDK::Operation>(static_cast<uint16_t>(idValue));
         if(!TLinkJSSDK::Touch::operation(op))return @{@"ok":@NO,@"code":@"invalid_argument",@"error":@"Invalid touch operation",@"retryable":@NO};
         return TLinkJSSDK::Touch::invoke(op,[value toObject],driver);
+    };
+    host[@"systemInfo"]=^NSDictionary *(JSValue *arguments){
+        if(!active->load(std::memory_order_acquire))return SDKFailure(@"cancelled");
+        return TLinkJSSDK::SystemInfo::invoke([arguments toObject],[stop]{return stop();});
     };
     host[@"stopCode"]=^NSString *{return active->load(std::memory_order_acquire)?stop():@"cancelled";};
     host[@"readModule"]=^NSDictionary *(NSString *path){

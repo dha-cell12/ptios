@@ -8,7 +8,7 @@ const [bootstrapSource, argumentSource, moduleSource, consoleHeader] = await Pro
 ].map(readSource));
 const consoleBody = consoleHeader.slice(consoleHeader.indexOf('return @'), consoleHeader.lastIndexOf(';\n}'));
 const consoleSource = [...consoleBody.matchAll(/@?"(?:\\.|[^"\\])*"/g)].map(m => JSON.parse(m[0].replace(/^@/, ''))).join('');
-const available = ['runtime.info', 'runtime.capabilities', 'runtime.require', 'runtime.shouldStop', 'sleep', 'module.require'];
+const available = ['runtime.info', 'runtime.capabilities', 'runtime.require', 'runtime.shouldStop', 'sleep', 'module.require', 'system.info'];
 const touchOperations = parseRegistry(await readSource('shared/jsruntime/TLinkJSContract.def'))
   .filter(op => ['touch.tap','touch.swipe','touch.longPress','touch.gesture','touch.batch'].includes(op.name))
   .map(op => ({id:op.id,name:op.name.slice(6),capability:op.capability}));
@@ -22,10 +22,13 @@ function create({platform = 'rootfull', execution = 'native', required, files, d
   features['screen.capture'] = {apiAvailable: false, backendAvailable: false, authorized: false,
     qualification: 'not_run', reason: 'provider_not_migrated'};
   const manifest = {...(selectedManifest ?? validManifest), requiredCapabilities: required ?? selectedManifest?.requiredCapabilities ?? validManifest.requiredCapabilities};
-  const calls = {reads: [], sleep: [], logs: [], touch: []}, state = {stopCode: null};
+  const calls = {reads: [], sleep: [], logs: [], touch: [], systemInfo: []}, state = {stopCode: null};
   const host = {info: {apiVersion: 2, engine: 'JavaScriptCore', runtime: platform, execution, runId: 'fixture', manifest},
     capabilities: {contractVersion: 2, runtime: platform, execution, features},
     stopCode: () => state.stopCode,
+    systemInfo: args => {calls.systemInfo.push(args);return {ok:true,code:'ok',value:{schema:'system_info_v2',
+      source:'NSProcessInfo',atomic:false,startedMonoMs:1,completedMonoMs:2,osVersion:{major:26,minor:1,patch:0},
+      cpu:{logicalCount:8,activeCount:6},physicalMemoryBytes:'18446744073709551615'}};},
     sleep: ms => {calls.sleep.push(ms);return {ok: true, code: 'ok', value: {requestedMs: ms, elapsedMs: ms}};},
     readModule: path => {
       calls.reads.push(path);
@@ -55,6 +58,13 @@ for (const [platform, execution] of [['rootfull', 'native'], ['rootfull', 'helpe
   assert.equal(info.runtime, platform); assert.equal(info.execution, execution);
   assert.equal(fixture.calls.logs[0].message, 'Unicode Tiếng Việt 👩🏽‍💻 {"count":2}');
   const device = fixture.context.device;
+  assert.equal(device.system.info().value.physicalMemoryBytes,'18446744073709551615');
+  assert.equal(fixture.calls.systemInfo.length,1,'One local typed query per call, including helper identity');
+  for(const args of [[undefined],[null],[{}],[1],['raw'],[true],[1,2]])
+    assert.equal(device.system.info(...args).code,'invalid_argument');
+  assert.equal(fixture.calls.systemInfo.length,1,'Unexpected arguments never reach the native reader');
+  assert.equal(Object.isFrozen(device.system),true);
+  assert.equal(device.system.battery,undefined,'Unmigrated battery is not advertised as implemented');
   assert.equal(device.runtime.apiVersion, 2);
   for (const duration of [0, 1, 10, 20, 21, 100, 300, 1000]) assert.equal(device.sleep(duration).value.requestedMs, duration);
   const before = fixture.calls.sleep.length;
@@ -75,6 +85,24 @@ for (const [platform, execution] of [['rootfull', 'native'], ['rootfull', 'helpe
   fixture.state.stopCode = 'cancelled';
   assert.equal(device.runtime.shouldStop(), true);
   assert.equal(device.runtime.require(['runtime.info']).code, 'cancelled');
+  assert.equal(device.system.info().code,'cancelled');
+  assert.equal(fixture.calls.systemInfo.length,1,'Terminal callbacks never read process information');
+}
+const systemDenied=create({required:['system.info'],denied:['system.info'],files:{'main.js':'throw new Error("must not run")'}});
+assert.throws(()=>systemDenied.install(),/permission_denied/);assert.deepEqual(systemDenied.calls.reads,[]);
+assert.deepEqual(systemDenied.calls.systemInfo,[],'Required capability denial has no native query');
+const optionalSystemDenied=create({denied:['system.info'],files:{'main.js':''}});optionalSystemDenied.install();
+assert.equal(optionalSystemDenied.context.device.system.info().code,'permission_denied');
+assert.deepEqual(optionalSystemDenied.calls.systemInfo,[]);
+const timedOut=create({files:{'main.js':''}});timedOut.install();timedOut.state.stopCode='timeout';
+assert.equal(timedOut.context.device.system.info().code,'timeout');assert.deepEqual(timedOut.calls.systemInfo,[]);
+const systemExample='Examples-JavaScript-v2/SystemInfo.tl/';
+const systemManifest=JSON.parse(await readSource(systemExample+'manifest.json'));
+const systemFiles={'main.js':await readSource(systemExample+'main.js')};
+for(const [platform,execution] of [['rootfull','native'],['rootfull','helper'],['trollstore','native']]){
+  const f=create({platform,execution,manifest:systemManifest,files:systemFiles});
+  assert.equal(f.install().run().schema,'system_info_v2');assert.equal(f.calls.systemInfo.length,1);
+  assert.deepEqual(f.calls.touch,[]);assert.deepEqual(f.calls.sleep,[]);
 }
 for (const capability of ['screen.capture', 'unknown.feature', 'runtime.stop.hard']) {
   const fixture = create({required: [capability], files: {'main.js': "throw new Error('must not execute');"}});

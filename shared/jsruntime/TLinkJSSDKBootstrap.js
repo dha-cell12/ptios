@@ -56,6 +56,15 @@
             };
         });
     }
+    if (typeof host.systemInfo === 'function') {
+        device.system = {
+            info: function () {
+                if (arguments.length) return fail('invalid_argument', 'system.info takes no arguments');
+                var admission = requireCapabilities(['system.info']);
+                return admission.ok ? host.systemInfo([]) : admission;
+            }
+        };
+    }
     freeze(device);
     // Run preflight before creating/evaluating any user module, including main.
     var admission = requireCapabilities(info.manifest.requiredCapabilities);

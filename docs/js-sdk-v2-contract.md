@@ -67,6 +67,20 @@ Other operations use these result envelopes:
 { ok: false, code: 'unsupported', error: 'Backend not available', retryable: false }
 ```
 
+S2e adds `device.system.info()` in the common bootstrap for all three runners.
+It takes no arguments (including no explicit `undefined`) and returns a
+`system_info_v2` value with `osVersion:{major,minor,patch}`,
+`cpu:{logicalCount,activeCount}`, `physicalMemoryBytes`, `source:'NSProcessInfo'`,
+`atomic:false`, `startedMonoMs` and `completedMonoMs`. Physical bytes are a
+uint64 decimal **string**; the other numeric fields are exact integers.
+This is uncached process-local Foundation metadata. It does not include
+device/user identifiers, available memory, battery or other service state.
+Native validation rejects invalid observations instead of inventing values.
+The registry's 5s cooperative ceiling and caller stop are checked around the
+read and before return. A retained callback fails `cancelled` after run exit.
+Availability does not imply device qualification; that flag stays `not_run`.
+App queries and the remaining system/device methods are not completed by S2e.
+
 Stable failure codes: `invalid_argument`, `unsupported`, `permission_denied`,
 `license_required`, `busy`, `cancelled`, `timeout`, `outcome_uncertain`,
 `not_found`, `expired`, `owner_mismatch`, `context_changed`, `output_limit`,

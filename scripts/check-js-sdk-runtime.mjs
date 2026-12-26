@@ -48,7 +48,9 @@ try {
     compileCore('test/js-sdk-v2-touch-native-test.cpp',native,false);run(native,[]);
     const rpc=join(temp,windows?'touch-rpc.exe':'touch-rpc');
     compileCore('test/js-sdk-v2-touch-rpc-test.cpp',rpc,false);run(rpc,[]);
-  }else console.log(`SDK v2 native C++ touch core/broker/endpoint fixtures SKIP: ${compiler} not found. Use CXX or --require-native to require compilation; no native PASS claimed.`);
+    const systemInfo=join(temp,windows?'system-info.exe':'system-info');
+    compileCore('test/js-sdk-v2-system-info-test.cpp',systemInfo,false);run(systemInfo,[]);
+  }else console.log(`SDK v2 native C++ touch/system.info fixtures SKIP: ${compiler} not found. Use CXX or --require-native to require compilation; no native PASS claimed.`);
   if(!apple){
     console.log('SDK v2 JavaScript/source Q0 PASS. Q1 Foundation/JSCore fixtures SKIP: require macOS/Xcode.');
   }else{
@@ -67,5 +69,5 @@ try {
       resolve(root,'test/js-sdk-v2-touch-runtime-test.mm'),'-o',touchRuntime]);
     run(touchRuntime,[]);
   }
-} finally { await rm(temp, {recursive: true, force: true}); }
-console.log('S2 Root/TrollStore native providers and helper one-RPC touch are source-wired. Apple/device evidence, app/device providers and S3-S5 remain outstanding; no physical qualification is claimed.');
+} finally { await rm(temp, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}); }
+console.log('S2 native/helper touch and shared system.info are source-wired. Apple/device evidence, app/remaining device providers and S3-S5 remain outstanding; no physical qualification is claimed.');

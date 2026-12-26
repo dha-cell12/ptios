@@ -13,6 +13,7 @@ Contract/evidence: [SDK v2 contract](js-sdk-v2-contract.md).
 | S2b input admission | Source wired; native execution pending | One process broker covers both numeric injectors and the diagnostic digitizer path; current-source contention fixtures added. |
 | S2c native dispatch | Root/TrollStore providers source wired | Numeric endpoints register during touch initialization with policy, caller stop, ceilings and dispatch outcomes. Portable C++ fixtures executed; Apple/iOS pending. |
 | S2d helper touch RPC | Source wired | Typed operation/batch through a single replay-reserved owner request, 5s transport window, owner/session/run and geometry checks. Portable C++ fixtures executed; Apple actual runner/device pending. |
+| S2e system.info | Shared provider source wired | Local Foundation OS/CPU/physical-memory schema, uint64 decimal bytes, native validation, cooperative deadline/stop and terminal closure. Common example and Node matrix added; current Apple Foundation/JSC execution pending. |
 | S2 exit | Outstanding | Typed app/device providers and actual Apple runner/build/device/legacy-contention evidence still required. |
 | S3 | Outstanding | Opaque native-backed frame/image/file objects and descriptor-bounded storage adapters still required. |
 | S4 | Outstanding | Runtime capability snapshots/preflight and proven Rich subset still required. |
@@ -25,6 +26,12 @@ Contract/evidence: [SDK v2 contract](js-sdk-v2-contract.md).
 | Q3 iPhone ground truth/performance/resource matrix | NOT RUN | No device actions taken. |
 
 The completed S2d Windows regression ran 110 independent workflow checkers and the diagnostic runner test. First pass 109/111 successful; both historical-comparison failures were fixed and reran successfully (see [S2d](js-sdk-v2-s2-helper-touch-rpc.md)). Current Root/TrollStore injector C++ fixtures also PASS. Apple-only checks were not run.
+
+The [S2e system.info continuation](js-sdk-v2-s2-system-info.md) passed the SDK
+contract and runtime gates with VS 2019 x64: Node/source checks and all five
+C++ executables. Its added Foundation/JSCore tests remain NOT RUN on this
+Windows host. This targeted run does not replace the full S2d regression or
+the actual Apple runner/package/device matrix.
 
 The baseline inventories 121 pre-existing checkers. This batch verifies their
 presence and the selected unchanged native/protocol source boundaries, not
@@ -80,7 +87,7 @@ still a staged boundary, so strict v2 admission is not a claim that every
 JavaScript loader is already a v2-only clean-break loader. S5 must retire those
 paths with caller evidence; RAW/controller/native task contracts remain separate.
 
-Remaining: Apple full runner/build/device gates; S2 typed app/device providers; S3
+Remaining: Apple full runner/build/device gates; S2 typed app queries and remaining device providers; S3
 opaque owned resources/storage; S4 proven Rich providers; S5 example/replay
 migration and common packaging. Follow the full Q1–Q3 matrix with the same
 bundle bytes/hash and actual TestHost ground truth on authorized lab devices.
