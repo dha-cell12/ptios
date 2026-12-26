@@ -15,19 +15,23 @@ const touchOperations = parseRegistry(await readSource('shared/jsruntime/TLinkJS
 const validManifest = {name: 'Fixture', runtime: 'javascriptcore', apiVersion: 2, entry: 'main.js',
   coordinateSpace: 'native-pixels', execution: 'auto', profile: 'core',
   requiredCapabilities: ['runtime.info', 'module.require'], optionalCapabilities: ['screen.capture']};
-function create({platform = 'rootfull', execution = 'native', required, files, denied = [], manifest: selectedManifest, touch, app, battery} = {}) {
+function create({platform = 'rootfull', execution = 'native', required, files, denied = [], manifest: selectedManifest, touch, app, battery, screen} = {}) {
   const context = vm.createContext({});
   const features = Object.fromEntries(available.map(name => [name, {apiAvailable: true, backendAvailable: true,
     authorized: !denied.includes(name), qualification: 'not_run', reason: 'shared_runtime_component'}]));
   features['screen.capture'] = {apiAvailable: false, backendAvailable: false, authorized: false,
     qualification: 'not_run', reason: 'provider_not_migrated'};
   const manifest = {...(selectedManifest ?? validManifest), requiredCapabilities: required ?? selectedManifest?.requiredCapabilities ?? validManifest.requiredCapabilities};
-  const calls = {reads: [], sleep: [], logs: [], touch: [], systemInfo: [], appRunning: [], appInfo: [], appState: [], appList: [], battery: []}, state = {stopCode: null};
+  const calls = {reads: [], sleep: [], logs: [], touch: [], systemInfo: [], appRunning: [], appInfo: [], appState: [], appList: [], battery: [], screen: []}, state = {stopCode: null};
+  features['screen.size']={apiAvailable:true,backendAvailable:!!screen&&execution==='native'&&screen.available!==false,
+    authorized:!!screen&&screen.authorized!==false,qualification:'not_run',reason:'native_display_size_observer',authorizationCode:'license_required'};
   features['system.battery']={apiAvailable:true,backendAvailable:!!battery&&execution==='native'&&battery.available!==false,
     authorized:!!battery&&battery.authorized!==false,qualification:'not_run',reason:'read_only_battery_observer',authorizationCode:'license_required'};
   const host = {info: {apiVersion: 2, engine: 'JavaScriptCore', runtime: platform, execution, runId: 'fixture', manifest},
     capabilities: {contractVersion: 2, runtime: platform, execution, features},
     stopCode: () => state.stopCode,
+    screenSize:args=>{calls.screen.push(args);return {ok:true,code:'ok',value:{schema:'screen_size_v2',width:1080,height:1920,
+      coordinateSpace:'native-pixels',reference:'native-display',orientation:'unknown',capturePixels:null,uiMapping:'unsupported',deviceQualified:false}};},
     systemBattery: args=>{calls.battery.push(args);return {ok:true,code:'ok',value:{schema:'battery_v2',status:'partial',
       monitoringEnabled:!!battery?.monitoring,levelPercent:battery?.monitoring?50:null,charging:battery?.monitoring?false:null,
       levelStatus:battery?.monitoring?'available':'unknown',chargingStatus:battery?.monitoring?'available':'unknown',deviceQualified:false}};},
@@ -87,6 +91,7 @@ for (const [platform, execution] of [['rootfull', 'native'], ['rootfull', 'helpe
   assert.equal(Object.isFrozen(device.system),true);
   assert.equal(device.system.battery().code,'unsupported','Battery API presence never grants an unavailable provider');
   assert.deepEqual(fixture.calls.battery,[]);
+  assert.equal(device.screen.size().code,'unsupported');assert.deepEqual(fixture.calls.screen,[]);
   assert.equal(device.runtime.apiVersion, 2);
   for (const duration of [0, 1, 10, 20, 21, 100, 300, 1000]) assert.equal(device.sleep(duration).value.requestedMs, duration);
   const before = fixture.calls.sleep.length;
@@ -257,6 +262,31 @@ for(const battery of [{available:false},{authorized:false}]){
 }
 const helperBattery=create({execution:'helper',required:['system.battery'],files:{'main.js':''},battery:{}});
 assert.throws(()=>helperBattery.install(),/unsupported/);assert.deepEqual(helperBattery.calls.reads,[]);assert.deepEqual(helperBattery.calls.battery,[]);
+for(const platform of ['rootfull','trollstore']){
+  const f=create({platform,files:{'main.js':''},screen:{}});f.install();
+  const reply=f.context.device.screen.size();assert.equal(reply.ok,true);assert.equal(reply.value.width,1080);
+  assert.equal(reply.value.reference,'native-display');assert.equal(reply.value.orientation,'unknown');assert.equal(reply.value.capturePixels,null);
+  assert.equal(f.calls.screen.length,1);assert.equal(Object.isFrozen(f.context.device.screen),true);
+  assert.equal(f.context.device.getScreenSize,undefined);
+  for(const args of [[undefined],[null],[{}],[1],[true],['native'],[1,2]])assert.equal(f.context.device.screen.size(...args).code,'invalid_argument');
+  assert.equal(f.calls.screen.length,1);f.state.stopCode='cancelled';
+  assert.equal(f.context.device.screen.size().code,'cancelled');assert.equal(f.calls.screen.length,1);
+}
+for(const screen of [{available:false},{authorized:false}]){
+  const f=create({required:['screen.size'],files:{'main.js':''},screen});
+  assert.throws(()=>f.install(),screen.available===false?/unsupported/:/license_required/);
+  assert.deepEqual(f.calls.reads,[]);assert.deepEqual(f.calls.screen,[]);
+}
+const screenExample='Examples-JavaScript-v2/ScreenSize.tl/';
+const screenManifest=JSON.parse(await readSource(screenExample+'manifest.json'));
+const screenFiles={'main.js':await readSource(screenExample+'main.js')};
+for(const platform of ['rootfull','trollstore']){
+  const f=create({platform,files:screenFiles,manifest:screenManifest,screen:{}});
+  assert.equal(f.install().run().width,1080);assert.equal(f.calls.screen.length,1);
+  for(const key of ['touch','appRunning','appInfo','appState','appList','battery'])assert.deepEqual(f.calls[key],[]);
+}
+const helperScreen=create({execution:'helper',required:['screen.size'],files:screenFiles,screen:{}});
+assert.throws(()=>helperScreen.install(),/unsupported/);assert.deepEqual(helperScreen.calls.reads,[]);assert.deepEqual(helperScreen.calls.screen,[]);
 const batteryExample='Examples-JavaScript-v2/Battery.tl/';
 const batteryManifest=JSON.parse(await readSource(batteryExample+'manifest.json'));
 const batteryFiles={'main.js':await readSource(batteryExample+'main.js')};

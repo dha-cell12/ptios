@@ -56,6 +56,15 @@
             };
         });
     }
+    if (typeof host.screenSize === 'function') {
+        device.screen = {
+            size: function () {
+                if (arguments.length) return fail('invalid_argument', 'screen.size takes no arguments');
+                var admission = requireCapabilities(['screen.size']);
+                return admission.ok ? host.screenSize([]) : admission;
+            }
+        };
+    }
     if (typeof host.systemInfo === 'function') {
         device.system = {
             info: function () {

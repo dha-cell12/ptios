@@ -2,6 +2,7 @@
 #import <JavaScriptCore/JavaScriptCore.h>
 #include "../shared/jsruntime/TLinkJSDeviceDarwin.h"
 #include "../shared/jsruntime/TLinkJSDeviceBindings.h"
+#include "../shared/jsruntime/TLinkJSScreenBindings.h"
 #include "../shared/jsruntime/TLinkJSAppDarwin.h"
 #include "../shared/jsruntime/TLinkJSSDKBootstrap.h"
 #include "../shared/TLinkRootfullLicensePolicy.h"
@@ -32,14 +33,41 @@ BOOL TLinkLicenseFeatureAllowed(NSString *feature,NSString **error){(void)error;
 - (NSInteger)batteryState{++stateReads;return state;}
 - (void)setBatteryMonitoringEnabled:(BOOL)value{++writes;monitoring=value;}
 @end
+static unsigned screenFactories=0,screenReads=0;
+static bool nilScreen=false,badScreen=false,changingScreen=false,throwScreen=false,stopOnScreen=false;
+@interface UIScreen:NSObject
++ (id)mainScreen;
+- (CGRect)bounds;
+- (CGRect)nativeBounds;
+- (id)fixedCoordinateSpace;
+- (CGFloat)scale;
+- (CGFloat)nativeScale;
+@end
+@implementation UIScreen
++ (id)mainScreen{++screenFactories;return nilScreen?nil:[UIScreen new];}
+- (CGRect)bounds{return CGRectMake(0,0,360,640);}
+- (id)fixedCoordinateSpace{return self;}
+- (CGFloat)scale{return 3;}
+- (CGFloat)nativeScale{return 3;}
+- (CGRect)nativeBounds{++screenReads;if(stopOnScreen)stopped=D::Code::Cancelled;
+    if(throwScreen)@throw [NSException exceptionWithName:@"fixture" reason:@"screen" userInfo:nil];
+    return CGRectMake(badScreen?1:0,0,changingScreen?1080+screenReads:1080,1920);}
+@end
 // Current production registration blocks; metadata/device callbacks are real.
 #include "SDKAppRootRegistration.inc"
 #include "SDKAppTrollRegistration.inc"
 static NSDictionary *query(const D::ProviderPtr &provider){return D::invokeBattery(@[],provider,[]{return stopped;});}
+static NSDictionary *screenQuery(const D::ProviderPtr &provider){return D::invokeScreen(@[],provider,[]{return stopped;});}
 int main(){@autoreleasepool{
     assert(!factoryCalls&&!monitorReads&&!levelReads&&!stateReads&&!writes&&!licenseCalls);
+    assert(!screenFactories&&!screenReads);
+    assert(D::Darwin::screenSupport()==D::Code::OK&&!screenFactories&&!screenReads);
+    assert(D::Darwin::screenSupportWithClass(Nil)==D::Code::Unsupported);
+    assert(D::Darwin::screenSupportWithClass(NSObject.class)==D::Code::Unsupported);
     assert(D::Darwin::supported(UIDevice.class)&&!factoryCalls); // Metadata discovery never samples.
     TLinkRegisterSDKAppRunningRoot();auto provider=D::nativeProvider("rootfull","native");assert(provider);
+    NSDictionary *caps=TLinkJSSDKCapabilities(@"rootfull",@"native");
+    assert([caps[@"features"][@"screen.size"][@"backendAvailable"] boolValue]&&!screenFactories&&!screenReads&&!factoryCalls);
     NSDictionary *reply=query(provider);
     assert([reply[@"ok"] boolValue]&&![reply[@"value"][@"monitoringEnabled"] boolValue]);
     assert(reply[@"value"][@"levelPercent"]==NSNull.null&&reply[@"value"][@"charging"]==NSNull.null);
@@ -69,23 +97,46 @@ int main(){@autoreleasepool{
     const D::Darwin::Deliver cancelBeforeDelivery=[&](dispatch_block_t read){cancelled=true;read();};
     assert(D::Darwin::readBatteryWithClass(UIDevice.class,sample,[&]{return cancelled;},cancelBeforeDelivery)==D::Code::Cancelled&&factoryCalls==queued);
     assert(D::Darwin::readBatteryWithClass(Nil,sample,[]{return false;})==D::Code::Unsupported);
+    reply=screenQuery(provider);assert([reply[@"ok"] boolValue]&&[reply[@"value"][@"width"] doubleValue]==1080);
+    assert([reply[@"value"][@"orientation"] isEqual:@"unknown"]&&reply[@"value"][@"capturePixels"]==NSNull.null);
+    assert(screenFactories==2&&screenReads==2);
+    const unsigned screenBefore=screenFactories;
+    for(id args in @[@[@1],@{},NSNull.null])assert([D::invokeScreen(args,provider,[]{return stopped;})[@"code"] isEqual:@"invalid_argument"]);
+    assert(screenFactories==screenBefore);
+    {S::Admission a,b,c,d;assert(a&&b&&c&&d);
+        assert([screenQuery(provider)[@"code"] isEqual:@"busy"]&&screenFactories==screenBefore);}
+    nilScreen=true;assert([screenQuery(provider)[@"code"] isEqual:@"backend_unavailable"]);nilScreen=false;
+    badScreen=true;assert([screenQuery(provider)[@"code"] isEqual:@"backend_unavailable"]);badScreen=false;
+    changingScreen=true;assert([screenQuery(provider)[@"code"] isEqual:@"context_changed"]);changingScreen=false;
+    throwScreen=true;assert([screenQuery(provider)[@"code"] isEqual:@"backend_unavailable"]);throwScreen=false;
+    stopOnScreen=true;assert([screenQuery(provider)[@"code"] isEqual:@"cancelled"]);stopOnScreen=false;stopped=D::Code::OK;
+    licensed=false;const unsigned screenDenied=screenFactories;
+    assert([screenQuery(provider)[@"code"] isEqual:@"license_required"]&&screenFactories==screenDenied);licensed=true;
+    {auto parent=std::make_shared<TLinkNativeBudget>(nullptr,1,2048);TLinkNativeBudgetScope scope(parent);
+        assert([screenQuery(provider)[@"code"] isEqual:@"timeout"]&&screenFactories==screenDenied);}
+    {auto parent=std::make_shared<TLinkNativeBudget>(nullptr,TLinkNativeDeadline(5),16);TLinkNativeBudgetScope scope(parent);
+        assert([screenQuery(provider)[@"code"] isEqual:@"output_limit"]&&TLinkCurrentNativeBudget()==parent);}
     NSString *root=[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
     @try{
         assert([[NSFileManager defaultManager] createDirectoryAtPath:root withIntermediateDirectories:YES attributes:nil error:nil]);
         NSDictionary *manifest=@{@"name":@"Battery fixture",@"runtime":@"javascriptcore",@"apiVersion":@2,@"entry":@"main.js",
-            @"coordinateSpace":@"native-pixels",@"execution":@"auto",@"profile":@"core",@"requiredCapabilities":@[@"system.battery"],@"optionalCapabilities":@[]};
+            @"coordinateSpace":@"native-pixels",@"execution":@"auto",@"profile":@"core",@"requiredCapabilities":@[@"system.battery",@"screen.size"],@"optionalCapabilities":@[]};
         assert([[NSJSONSerialization dataWithJSONObject:manifest options:0 error:nil] writeToFile:[root stringByAppendingPathComponent:@"manifest.json"] atomically:YES]);
-        assert([@"this.battery=device.system.battery(); this.invalid=device.system.battery({});" writeToFile:[root stringByAppendingPathComponent:@"main.js"] atomically:YES encoding:NSUTF8StringEncoding error:nil]);
+        assert([@"this.battery=device.system.battery(); this.invalid=device.system.battery({}); this.screen=device.screen.size(); this.invalidScreen=device.screen.size(undefined);" writeToFile:[root stringByAppendingPathComponent:@"main.js"] atomically:YES encoding:NSUTF8StringEncoding error:nil]);
         NSError *error=nil;TLinkJSManifest *bundle=[TLinkJSManifest openBundle:root error:&error];assert(bundle);
         for(NSString *platform in @[@"rootfull",@"trollstore"]){
             if([platform isEqual:@"rootfull"])TLinkRegisterSDKAppRunningRoot();else TLinkRegisterSDKAppRunningTroll();
-            monitoring=false;const unsigned initial=factoryCalls;JSContext *context=[JSContext new];
+            monitoring=false;const unsigned initial=factoryCalls,initialScreen=screenFactories;JSContext *context=[JSContext new];
             assert(TLinkJSSDKRun(context,bundle,platform,@"native",@"battery",^NSString *{return nil;},
                 ^(NSString *l,NSString *m){(void)l;(void)m;},^BOOL{return YES;}));
             assert([context[@"battery"][@"ok"] toBool]&&[context[@"battery"][@"value"][@"levelPercent"] isNull]&&factoryCalls==initial+1);
             assert([[context[@"invalid"][@"code"] toString] isEqual:@"invalid_argument"]);
+            assert([context[@"screen"][@"ok"] toBool]&&[context[@"screen"][@"value"][@"width"] toDouble]==1080&&screenFactories==initialScreen+2);
+            assert([[context[@"invalidScreen"][@"code"] toString] isEqual:@"invalid_argument"]);
             JSValue *late=[context[@"device"][@"system"] invokeMethod:@"battery" withArguments:@[]];
             assert([[late[@"code"] toString] isEqual:@"cancelled"]&&factoryCalls==initial+1);
+            JSValue *lateScreen=[context[@"device"][@"screen"] invokeMethod:@"size" withArguments:@[]];
+            assert([[lateScreen[@"code"] toString] isEqual:@"cancelled"]&&screenFactories==initialScreen+2);
             licensed=false;JSContext *deniedContext=[JSContext new];
             assert(!TLinkJSSDKRun(deniedContext,bundle,platform,@"native",@"denied",^NSString *{return nil;},
                 ^(NSString *l,NSString *m){(void)l;(void)m;},^BOOL{return YES;}));
@@ -103,5 +154,5 @@ int main(){@autoreleasepool{
         assert(missing.exception&&[missing[@"battery"] isUndefined]&&factoryCalls==initial);
     }@finally{[[NSFileManager defaultManager] removeItemAtPath:root error:nil];}
     assert(!writes&&!S::pending()&&!TLinkCurrentNativeBudget());
-    puts("SDK v2 battery Foundation/JSCore/current registration and read-only UIDevice-double checks PASS; iOS/device unqualified.");
+    puts("SDK v2 battery/screen Foundation/JSCore/current registration, UIDevice double and actual G1 sampler checks PASS; iOS/device unqualified.");
 }return 0;}

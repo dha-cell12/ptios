@@ -1,5 +1,11 @@
 # SDK v2 staged runtime example
 
+`ScreenSize.tl` performs one S2k `device.screen.size()` query on Rootfull/
+TrollStore native execution. Width/height describe native-display pixels from
+`UIScreen.nativeBounds`; orientation and frame mapping remain unverified.
+The example captures nothing and performs no touch or app effects. Helper
+fails required preflight. Apple/device execution is not qualified.
+
 `Battery.tl` performs one S2j `device.system.battery()` query with identical
 native bundle bytes on Rootfull and TrollStore. It never enables monitoring;
 disabled monitoring returns explicit null/unknown fields. Levels use percent

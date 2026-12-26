@@ -5,9 +5,9 @@
 
 namespace TLinkJSSDK { namespace Device {
 inline NSDictionary *failure(Code code){return @{@"ok":@NO,@"code":[NSString stringWithUTF8String:App::name(code)],
-    @"error":@"Battery observation unavailable",@"retryable":@NO};}
-inline Code availability(const ProviderPtr &provider){
-    @try{try{return provider?provider->availability():Code::Unsupported;}catch(...){return Code::BackendUnavailable;}}
+    @"error":@"Device observation unavailable",@"retryable":@NO};}
+inline Code availability(const ProviderPtr &provider,Operation operation=Operation::SystemBattery){
+    @try{try{return provider?provider->availability(operation):Code::Unsupported;}catch(...){return Code::BackendUnavailable;}}
     @catch(__unused NSException *exception){return Code::BackendUnavailable;}
 }
 inline NSDictionary *invokeBattery(id arguments,const ProviderPtr &provider,const Stop &stop){

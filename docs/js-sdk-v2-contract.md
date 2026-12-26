@@ -170,6 +170,24 @@ budget but synchronous queue residence/getters cannot be forcibly interrupted.
 Stop, revoke, replaced endpoints and terminal closure refuse publication or
 later reads. No retries or monitoring writes are performed.
 
+S2k adds native Root/TrollStore `device.screen.size()` with no arguments.
+Root task-25/TrollStore automation apply; helper is unsupported. The actual G1
+sampler is reused for two live observations with valid fields and equal
+generation/fields. Changed observations fail `context_changed`; invalid/missing
+data fails `backend_unavailable`. The native pixel validator rejects fractional,
+nonfinite, nonpositive, over-32768-edge or over-16Mi-pixel dimensions.
+`screen_size_v2` returns `width`, `height`, `scale`, `nativeScale`,
+`source:'UIScreen.nativeBounds'`, `coordinateSpace:'native-pixels'`,
+`reference:'native-display'`, `status:'partial'`, `atomic:false`, `cache:'none'`,
+`consistency:'endpoint_samples_equal'`, `startedMonoMs` and `completedMonoMs`.
+`orientation:'unknown'`, `rotationTracked:false`, `capturePixels:null`,
+`uiMapping:'unsupported'`, `verified:false` and `deviceQualified:false` are
+explicit. Native-display size is not verified frame size or a coordinate
+transform. Metadata-only capability discovery never invokes screen getters.
+Battery and screen have independent support checks on the same run-bound
+Device endpoint, shared S1 admission and 2000ms/2KiB/inherited limits. No capture,
+retry, orientation inference or automatic app/input effect occurs.
+
 Stable failure codes: `invalid_argument`, `unsupported`, `permission_denied`,
 `license_required`, `busy`, `cancelled`, `timeout`, `outcome_uncertain`,
 `not_found`, `expired`, `owner_mismatch`, `context_changed`, `output_limit`,

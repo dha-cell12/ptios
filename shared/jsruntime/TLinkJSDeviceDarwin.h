@@ -1,6 +1,7 @@
 #pragma once
 #include "TLinkJSDeviceCore.h"
 #include "../TLinkNativeDispatch.h"
+#include "TLinkJSScreenDarwin.h"
 #import <Foundation/Foundation.h>
 
 @protocol TLinkSDKBatteryDevice <NSObject>
@@ -52,6 +53,7 @@ inline Code readBattery(Battery &out,const std::function<bool()> &stop){
 namespace TLinkJSSDK { namespace Device {
 inline void registerDarwinEndpoint(Platform platform,Stop authorize){
     Endpoint endpoint;endpoint.platform=platform;endpoint.authorize=std::move(authorize);
-    endpoint.support=Darwin::support;endpoint.battery=Darwin::readBattery;installEndpoint(std::move(endpoint));
+    endpoint.support=Darwin::support;endpoint.battery=Darwin::readBattery;
+    endpoint.screenSupport=Darwin::screenSupport;endpoint.screen=Darwin::readScreen;installEndpoint(std::move(endpoint));
 }
 }}
