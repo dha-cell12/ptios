@@ -10,6 +10,8 @@
 #import <JavaScriptCore/JavaScriptCore.h>
 #import "../shared/jsruntime/TLinkJSManifest.h"
 #include "../shared/TLinkFrameLifecycle.h"
+#include "../shared/jsruntime/TLinkJSFrameCore.h"
+#include "../shared/TLinkNativeDispatch.h"
 #include "../shared/TLinkImageRegion.h"
 #include "../shared/TLinkColorPixels.h"
 #include "../shared/TLinkVPNHelperChild.h"
@@ -148,6 +150,8 @@ static CaptureOutcome *TLinkRunCaptureOnMain(){
     return captureFixture;
 }
 #include "FramePreparationUnderTest.inc"
+static BOOL sdkFrameLicensed=YES;
+static BOOL TLinkLicenseFeatureAllowed(NSString *feature,NSString **error){(void)feature;(void)error;return sdkFrameLicensed;}
 #include "FrameCaptureUnderTest.inc"
 #include "FrameReleaseUnderTest.inc"
 static NSString *wire(NSData *data){return [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding]?:@"";}
@@ -229,6 +233,34 @@ static void initializeCapture(){
     captureFixture=[CaptureOutcome new];captureFixture.image=owner;
     captureFixture.width=2;captureFixture.height=2;captureFixture.bytesPerRow=8;
     captureFixture.rgbaData=[NSMutableData dataWithLength:16];
+}
+static void sdkFrameCases(){
+    using namespace TLinkJSSDK::Frame;
+    @autoreleasepool{
+        auto a=session(@"sdk-a"),b=session(@"sdk-b");
+        const auto unrelated=frameId(TLinkScriptRunOwnedFrameTask(b,66,@"1;;1;;5000"));assert(unrelated);
+        auto driver=TLinkSDKFrameDriver(a);assert(driver);Run run(driver);
+        Stop stop=[]{return Code::OK;};Clock clock=fixtureNowMs;
+        // Stop after worker admission but at main capture admission: no physical producer call.
+        NativeValue skipped;unsigned polls=0;const auto beforeCapture=captureCalls.load();
+        const auto refused=driver->capture(1000,skipped,[&]{return ++polls>=2?Code::Cancelled:Code::OK;});
+        assert(refused==Code::Cancelled&&!skipped.id&&captureCalls==beforeCapture&&TLinkFrameForId(unrelated));
+        successFault=1; // Typed capture must never prepare a legacy response string.
+        const auto made=run.capture(1000,stop,clock);successFault=0;
+        assert(made.code==Code::OK&&made.value.format==Format::RGBA&&made.value.width==2&&made.value.height==2);
+        assert(TLinkFrameForId(made.value.id)->owner.session=="sdk-a");
+        assert(TLinkFrameForId(made.value.id).ownerGeneration==a.frameRunGeneration);
+        sdkFrameLicensed=NO;const auto denied=run.capture(1000,stop,clock);assert(denied.code==Code::LicenseRequired);
+        assert(run.close(made.token).code==Code::OK&&!TLinkFrameForId(made.value.id)&&TLinkFrameForId(unrelated));
+        sdkFrameLicensed=YES;
+        const auto older=run.capture(1000,stop,clock);assert(older.code==Code::OK);
+        assert(TLinkOpenScriptFrameRun(a,2));assert(run.capture(1000,stop,clock).code==Code::ContextChanged);
+        assert(run.close(older.token).code==Code::OK&&TLinkFrameForId(unrelated));
+        Run next(TLinkSDKFrameDriver(a));assert(next.capture(1000,stop,clock).code==Code::OK);
+        next.closeAll();assert(sTLinkFrames.count()==1);run.closeAll();
+        TLinkReleaseScriptFrameOwner(b,YES,NO);assert(sTLinkFrames.count()==0);
+    }
+    assert(sTLinkVisionMemory.stats().frames==0);
 }
 static void lifetimeCases(){
     @autoreleasepool{
@@ -474,7 +506,7 @@ int main(int argc,char *argv[]){@autoreleasepool{
 #else
     (void)argc;(void)argv;
 #endif
-    initializeCapture();TLinkEnsureVisionStores();lifetimeCases();ownerCases();
+    initializeCapture();TLinkEnsureVisionStores();sdkFrameCases();lifetimeCases();ownerCases();
     productionCancellationCases();matchingCancellationCases();publicationCases();imageTransactionCases();faultAndTimerCases();
 #ifdef TLINK_TEST_FRAME_OCR
     ocrFrameCases();

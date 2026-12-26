@@ -1,0 +1,94 @@
+#import <Foundation/Foundation.h>
+#import <JavaScriptCore/JavaScriptCore.h>
+#import "../shared/jsruntime/TLinkJSSDKBootstrap.h"
+#include "../shared/jsruntime/TLinkJSFrameBindings.h"
+#include <cassert>
+#include <cstdio>
+#include <map>
+using namespace TLinkJSSDK::Frame;
+// Capture a fixture record, not a physical screen. Compile the actual Root adapter.
+@interface Screen:NSObject
++ (BOOL)isKeeping;
+@end
+static BOOL kept=NO;
+@implementation Screen
++ (BOOL)isKeeping{return kept;}
+@end
+static BOOL scriptLicensed=YES,automationLicensed=YES;
+static NSUInteger captureCalls=0;
+static uint32_t lastId=0;
+#include "../shared/TLinkNativeFrameCapture.h"
+#include "../shared/TLinkNativeFrameRelease.h"
+static std::map<uint32_t,TLinkNativeFrameCaptureRequest> live;
+static bool cancelAfter=false;
+static std::shared_ptr<TLinkNativeCancellation> cancelToken;
+static BOOL TLinkRootfullLicenseTaskAllowed(NSInteger task,NSString **error){(void)error;assert(task==19||task==66);return task==19?scriptLicensed:automationLicensed;}
+bool captureStoredFrame(const TLinkNativeFrameCaptureRequest &request,uint32_t &publishedId,TLinkNativeFrameCaptureValue &value,NSError **error){
+    (void)error;assert(TLinkCurrentNativeBudget()&&request.bgra&&!request.gray&&request.ttlMs>=1&&request.ttlMs<=5000);
+    assert(!request.sessionId.empty()&&request.sessionId==request.runId&&request.runtime=="sdk-v2-rootnative");
+    ++captureCalls;publishedId=++lastId;live.emplace(publishedId,request);
+    value.id=publishedId;value.width=1080;value.height=1920;value.hasBGRA=true;
+    if(cancelAfter&&cancelToken){cancelToken->cancel();}
+    return true;
+}
+size_t releaseStoredFrames(const TLinkNativeFrameReleaseRequest &request){
+    assert(request.scoped&&!request.all&&request.frameId&&TLinkCurrentNativeBudget()&&TLinkCurrentNativeBudget()->cleanup());
+    auto it=live.find(request.frameId);if(it==live.end())return 0;
+    assert(request.sessionId==it->second.sessionId&&request.runId==it->second.runId&&request.runtime==it->second.runtime);
+    live.erase(it);return 1;
+}
+#include "../pccontrol/jsruntime/TLinkSDKFrameRoot.inc"
+static NSDictionary *manifest(){return @{@"name":@"Frame fixture",@"runtime":@"javascriptcore",@"apiVersion":@2,@"entry":@"main.js",
+    @"coordinateSpace":@"native-pixels",@"execution":@"auto",@"profile":@"core",
+    @"requiredCapabilities":@[@"screen.capture",@"frame.close"],@"optionalCapabilities":@[]};}
+static TLinkJSManifest *bundle(NSString *root,NSString *source,NSDictionary *metadata=manifest()){
+    NSString *path=[root stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
+    assert([[NSFileManager defaultManager] createDirectoryAtPath:path withIntermediateDirectories:YES attributes:nil error:nil]);
+    assert([[NSJSONSerialization dataWithJSONObject:metadata options:0 error:nil] writeToFile:[path stringByAppendingPathComponent:@"manifest.json"] atomically:YES]);
+    assert([source writeToFile:[path stringByAppendingPathComponent:@"main.js"] atomically:YES encoding:NSUTF8StringEncoding error:nil]);
+    return [TLinkJSManifest openBundle:path error:nil];
+}
+static BOOL run(JSContext *ctx,TLinkJSManifest *project,NSString *platform,NSString *execution){
+    return TLinkJSSDKRun(ctx,project,platform,execution,NSUUID.UUID.UUIDString,^NSString *{return nil;},
+        ^(NSString *level,NSString *message){(void)level;(void)message;},^BOOL{return YES;});
+}
+int main(){@autoreleasepool{
+    NSString *root=[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
+    assert([[NSFileManager defaultManager] createDirectoryAtPath:root withIntermediateDirectories:YES attributes:nil error:nil]);
+    @try{
+        TLinkRegisterSDKRootFrame();
+        NSDictionary *caps=TLinkJSSDKCapabilities(@"rootfull",@"native");
+        assert([caps[@"features"][@"screen.capture"][@"authorized"] boolValue]);
+        assert(![TLinkJSSDKCapabilities(@"rootfull",@"helper")[@"features"][@"screen.capture"][@"backendAvailable"] boolValue]);
+        NSString *source=@"var a=device.screen.capture(),b=device.screen.capture({ttlMs:5000}),c=device.screen.capture();"
+        @"if(!a.ok||!b.ok||!c.ok||a.value.pixelFormat!=='BGRA'||a.value.width!==1080||a.value.token!==undefined||a.value.id!==undefined||"
+        @"a.value.coordinateSpace!=='frame-pixels'||!Object.isFrozen(a.value)||device.screen.capture().code!=='busy')throw Error('capture');"
+        @"if(a.value.close(1).code!=='invalid_argument'||!a.value.close().ok||!a.value.close().value.alreadyClosed)throw Error('close');"
+        @"this.late=b.value; this.done=true;";
+        TLinkJSManifest *project=bundle(root,source);assert(project);
+        JSContext *ctx=[JSContext new];assert(run(ctx,project,@"rootfull",@"native")&&[ctx[@"done"] toBool]&&live.empty()&&captureCalls==3);
+        JSValue *closedLate=[ctx[@"late"] invokeMethod:@"close" withArguments:@[]];assert([closedLate[@"ok"] toBool]);
+        JSContext *helper=[JSContext new];assert(!run(helper,project,@"rootfull",@"helper")&&helper.exception&&captureCalls==3);
+        TLinkJSManifest *one=bundle(root,@"this.result=device.screen.capture();");
+        NSMutableDictionary *noIntent=[manifest() mutableCopy];noIntent[@"requiredCapabilities"]=@[];
+        JSContext *undeclared=[JSContext new];assert(run(undeclared,bundle(root,@"this.result=device.screen.capture();",noIntent),@"rootfull",@"native")&&
+            [[undeclared[@"result"][@"code"] toString] isEqual:@"permission_denied"]&&captureCalls==3);
+        kept=YES;JSContext *cached=[JSContext new];assert(run(cached,one,@"rootfull",@"native")&&[[cached[@"result"][@"code"] toString] isEqual:@"context_changed"]&&captureCalls==3);kept=NO;
+        automationLicensed=NO;JSContext *denied=[JSContext new];assert(!run(denied,one,@"rootfull",@"native")&&denied.exception&&captureCalls==3);automationLicensed=YES;
+        cancelAfter=true;cancelToken=std::make_shared<TLinkNativeCancellation>();
+        {auto parent=std::make_shared<TLinkNativeBudget>(cancelToken,TLinkNativeDeadline(10),4096);TLinkNativeBudgetScope budget(parent);
+            JSContext *cancel=[JSContext new];assert(!run(cancel,one,@"rootfull",@"native")&&live.empty()&&captureCalls==4);}
+        cancelAfter=false;cancelToken.reset();
+        JSContext *exception=[JSContext new];assert(!run(exception,bundle(root,@"if(!device.screen.capture().ok)throw Error('capture');throw Error('after');"),@"rootfull",@"native")&&live.empty()&&captureCalls==5);
+        // Simulated TrollStore identity uses a bound driver, not the Root registration.
+        auto troll=std::make_shared<Driver>();troll->platform=Platform::TrollStore;troll->authorize=[]{return Code::OK;};
+        unsigned used=0;bool released=false;
+        troll->capture=[&](uint32_t,NativeValue &out,const Stop &){++used;out.id=8;out.width=10;out.height=20;out.format=Format::RGBA;return Code::OK;};
+        troll->release=[&](uint32_t id){assert(id==8&&!released);released=true;return 1;};
+        Endpoint endpoint;endpoint.platform=Platform::TrollStore;endpoint.authorize=troll->authorize;installEndpoint(std::move(endpoint));
+        JSContext *unbound=[JSContext new];assert(!run(unbound,one,@"trollstore",@"native")&&unbound.exception&&!used);
+        {DriverScope scope(troll);JSContext *t=[JSContext new];assert(run(t,one,@"trollstore",@"native")&&[[t[@"result"][@"value"][@"pixelFormat"] toString] isEqual:@"RGBA"]);}
+        assert(used==1&&released);
+    }@finally{[[NSFileManager defaultManager] removeItemAtPath:root error:nil];}
+    std::puts("SDK v2 Foundation/JSCore owned frame fixture PASS (synthetic capture, not physical qualification).");
+}}

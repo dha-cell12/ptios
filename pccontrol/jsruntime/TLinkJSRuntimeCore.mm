@@ -616,6 +616,8 @@ struct TLinkConsoleLogEntry {
     };
 
     if(sdkBundle){
+        // SDK frame/native work inherits the original task cancellation/output budget.
+        TLinkNativeBudgetScope sdkNativeScope(sdkBudget?sdkBudget:TLinkCurrentNativeBudget());
         [self installWatchdogForContext:context];
         BOOL success=TLinkJSSDKRun(context,sdkBundle,@"rootfull",@"native",_runId,^NSString *{
             TLinkJSRuntimeCore *owner=weakSelf;

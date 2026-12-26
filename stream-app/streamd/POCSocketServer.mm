@@ -31,6 +31,8 @@
 #import "H264Stream.h"
 #import "../../shared/TLinkJSFileHandle.h"
 #import "../../shared/jsruntime/TLinkJSSDKBootstrap.h"
+#include "../../shared/jsruntime/TLinkJSFrameCore.h"
+#include "../../shared/TLinkNativeDispatch.h"
 #import "../../shared/TLinkEventChannel.h"
 #import "../../shared/TLinkEventWire.h"
 #import "../../shared/TLinkAdaptiveStreaming.h"
@@ -745,6 +747,7 @@ static NSDictionary *TLinkScriptResultByAdding(NSDictionary *result, NSDictionar
 static NSString *TLinkScriptRunOwnedFrameTask(TLinkScriptSession *session,int task,NSString *body);
 static NSUInteger TLinkReleaseScriptFrameOwner(TLinkScriptSession *session,BOOL closeRun,BOOL allRuns);
 static BOOL TLinkOpenScriptFrameRun(TLinkScriptSession *session,NSInteger run);
+static TLinkJSSDK::Frame::DriverPtr TLinkSDKFrameDriver(TLinkScriptSession *session);
 static BOOL TLinkSystemStatusTask(int task,NSString *body){return task==25&&[body isEqualToString:@"status_v1"];} // S1
 static BOOL TLinkDeviceSettingsTask(int task,NSString *body){return task==25&&[body isEqualToString:@"settings_read_v1"];} // S2a
 static BOOL TLinkGeometryTask(int task,NSString *body){return task==25&&[body hasPrefix:@"geometry_v2;;"];} // G1
@@ -2583,6 +2586,7 @@ static void TLinkRunScriptSession(TLinkScriptSession *session)
             };
             @try {
                 if(session.sdkBundle){
+                    TLinkJSSDK::Frame::DriverScope sdkFrames(TLinkSDKFrameDriver(session));
                     TLinkJSSDKRun(context,session.sdkBundle,@"trollstore",@"native",
                         [NSString stringWithFormat:@"%@:%ld",session.sessionId,(long)run],^NSString *{
                             @synchronized(session){return session.licenseRevoked?@"license_required":session.stopRequested?@"cancelled":nil;}
@@ -4483,13 +4487,15 @@ static NSData *TLinkHandleTemplateMatch(NSString *body)
     return TLinkSuccess(ret);
 }
 
-static NSData *TLinkHandleFrameCapture(NSString *body)
+static NSData *TLinkHandleFrameCapture(NSString *body,TLinkJSSDK::Frame::NativeValue *sdkCapture=nullptr,
+    uint32_t sdkTTL=0,const TLinkJSSDK::Frame::Stop &sdkCheck={})
 {
-    auto describeLease=TLinkScreenDescribe::takeCapture();
-    NSArray<NSString *> *parts = TLinkSplitBody(body);
+    auto describeLease=sdkCapture?nullptr:TLinkScreenDescribe::takeCapture();
+    NSArray<NSString *> *parts = sdkCapture?nil:TLinkSplitBody(body);
     BOOL needGray = YES;
     BOOL needBGRA = YES;
     uint64_t ttlMs = kTLinkDefaultFrameTtlMs;
+    if(sdkCapture){needGray=NO;needBGRA=YES;ttlMs=sdkTTL;}
     if (parts.count >= 1 && parts[0].length > 0) needGray = [parts[0] intValue] != 0;
     if (parts.count >= 2 && parts[1].length > 0) needBGRA = [parts[1] intValue] != 0;
     if (parts.count >= 3 && parts[2].length > 0) ttlMs = (uint64_t)MAX(0, [parts[2] longLongValue]);
@@ -4508,9 +4514,21 @@ static NSData *TLinkHandleFrameCapture(NSString *body)
     CFAbsoluteTime started = TLinkImageNowSeconds();
     NSString *err = nil;
     const auto geometryBefore=TLinkGeometryObserve();
-    CaptureOutcome *capture = TLinkRunCaptureOnMain();
+    CaptureOutcome *capture=nil;
+    CGFloat sdkScale=0;
+    if(sdkCapture){
+        __block CaptureOutcome *sample=nil;__block CGFloat scale=0;
+        const auto admission=sdkCheck;
+        dispatch_block_t observe=^{
+            if(!TLinkNativeStopped()&&admission&&admission()==TLinkJSSDK::Frame::Code::OK){
+                sample=TLinkRunCaptureOnMain();scale=[UIScreen mainScreen].scale;
+            }
+        };
+        if([NSThread isMainThread])observe();else TLinkNativeDispatchSync(dispatch_get_main_queue(),observe);
+        capture=sample;sdkScale=scale;
+    }else capture=TLinkRunCaptureOnMain();
     const auto geometryAfter=TLinkGeometryObserve();
-    if(TLinkFrameStopped())return TLinkError(@"frame_cancelled");
+    if(TLinkFrameStopped()||(sdkCheck&&sdkCheck()!=TLinkJSSDK::Frame::Code::OK))return TLinkError(@"frame_cancelled");
     if (!capture || !capture.image || capture.result == CaptureResultFail) {
         return TLinkError(capture.diagnostics ?: @"capture_failed");
     }
@@ -4527,7 +4545,8 @@ static NSData *TLinkHandleFrameCapture(NSString *body)
     size_t framePixels=0;
     if(!TLinkImagePixels(size_t(frame.width),size_t(frame.height),16*1024*1024,&framePixels)||
        !image.CGImage||CGImageGetWidth(image.CGImage)!=size_t(frame.width)||CGImageGetHeight(image.CGImage)!=size_t(frame.height))return TLinkError(@"frame_payload_invalid");
-    frame.scale = [UIScreen mainScreen].scale;
+    if(sdkCapture)frame.scale=sdkScale;
+    else frame.scale = [UIScreen mainScreen].scale;
     frame.createdAtMs = TLinkNowMs();
     frame.expiresAtMs = TLinkImageExpiry(frame.createdAtMs,ttlMs);
     frame.createdMonoMs=capturedMono;frame.expiresMonoMs=TLinkImageExpiry(capturedMono,ttlMs);
@@ -4550,7 +4569,14 @@ static NSData *TLinkHandleFrameCapture(NSString *body)
     const int responseBytesPerRow=frame.bytesPerRow;
     const BOOL responseHasBGRA=frame.hasBGRA;
     NSData *response=nil;
+    if(sdkCapture&&(!sdkCheck||sdkCheck()!=TLinkJSSDK::Frame::Code::OK))return TLinkError(@"frame_cancelled");
     uint32_t frameId=TLinkStoreFrameObject(frame,[&](uint32_t candidate){
+        if(sdkCapture){
+            if(!responseHasBGRA)return false;
+            sdkCapture->id=candidate; // Exact pending id is known before commit; retire even if publication unwinds.
+            sdkCapture->width=frame.width;sdkCapture->height=frame.height;sdkCapture->format=TLinkJSSDK::Frame::Format::RGBA;
+            return true; // Prepare numeric metadata before store commit; no RAW/JSON response here.
+        }
         double totalMs=(TLinkImageNowSeconds()-started)*1000.0;
         NSString *ret=[NSString stringWithFormat:@"%u;;%d;;%d;;%d;;%.3f;;pixel;;RGBA;;%d;;%d;;%llu;;%.3f;;%.3f;;0.000;;%.3f",
             candidate,frame.width,frame.height,responseBytesPerRow,frame.scale,
@@ -4558,6 +4584,7 @@ static NSData *TLinkHandleFrameCapture(NSString *body)
         response=TLinkSuccess(ret);
         return response!=nil;
     });
+    if(sdkCapture)sdkCapture->id=frameId; // Zero is a known refused publication.
     if(describeLease&&frameId)describeLease->set(frameId);
     if(!frameId){
         if(TLinkFrameTooOld(frame,0,&err))return TLinkError(err);
@@ -4565,6 +4592,67 @@ static NSData *TLinkHandleFrameCapture(NSString *body)
     }
     return response;
 }
+
+// BEGIN SDK v2 TrollStore typed capture adapter.
+static TLinkJSSDK::Frame::Code TLinkSDKFrameAuthority(){
+    using TLinkJSSDK::Frame::Code;
+    @try{
+        NSString *denial=nil;return TLinkLicenseFeatureAllowed(@"script",&denial)&&
+            TLinkLicenseFeatureAllowed(@"automation",&denial)?Code::OK:Code::LicenseRequired;
+    }@catch(__unused NSException *exception){return Code::BackendUnavailable;}
+}
+static TLinkJSSDK::Frame::DriverPtr TLinkSDKFrameDriver(TLinkScriptSession *session){
+    using namespace TLinkJSSDK::Frame;
+    if(!session)return {};
+    TLinkFrameRequestOwner bound(session);const auto owner=bound.owner;const auto generation=bound.generation;
+    if(!owner.valid()||!generation||bound.stopped())return {};
+    auto driver=std::make_shared<Driver>();driver->platform=Platform::TrollStore;
+    const Stop authority=[session,owner,generation]{
+        @try{
+            @synchronized(session){
+                if(session.licenseRevoked)return Code::LicenseRequired;
+                if(session.stopRequested)return Code::Cancelled;
+                if(!session.frameRunOpen||session.frameRunGeneration!=generation||
+                    owner.session!=([session.sessionId UTF8String]?:"")||owner.run!=std::to_string((long long)session.currentRun))return Code::ContextChanged;
+            }
+            return TLinkSDKFrameAuthority();
+        }@catch(__unused NSException *exception){return Code::BackendUnavailable;}
+    };
+    driver->authorize=authority;
+    driver->capture=[session,owner,generation,authority](uint32_t ttl,NativeValue &out,const Stop &stop)->Code{
+        @try{try{
+            Code code=authority();if(code!=Code::OK)return code;
+            TLinkFrameRequestOwner request(session);
+            if(request.generation!=generation||!request.owner.matches(owner)||request.stopped())return Code::ContextChanged;
+            const auto previous=sTLinkFrameRequestOwner;sTLinkFrameRequestOwner=&request;
+            @try{
+                const Stop check=[&]{Code status=stop();return status==Code::OK?authority():status;};
+                code=check();if(code!=Code::OK)return code;
+                (void)TLinkHandleFrameCapture(nil,&out,ttl,check);
+                code=check();if(code!=Code::OK)return code;
+                return out.id?Code::OK:Code::BackendUnavailable;
+            }@finally{sTLinkFrameRequestOwner=previous;}
+        }catch(...){return Code::BackendUnavailable;}}
+        @catch(__unused NSException *exception){return Code::BackendUnavailable;}
+    };
+    driver->release=[owner,generation](uint32_t frameId)->int{
+        if(!frameId)return -1;
+        @try{try{
+            TLinkFrameObject *frame=TLinkFrameForId(frameId);
+            if(!frame)return 0;
+            if(frame.ownerGeneration!=generation||!frame->owner.matches(owner))return -1;
+            const auto removed=sTLinkFrames.release(frameId,false,&owner);TLinkRearmFrameExpiry();return removed?1:0;
+        }catch(...){return -1;}}
+        @catch(__unused NSException *exception){return -1;}
+    };
+    return driver;
+}
+__attribute__((constructor)) static void TLinkRegisterSDKFrame(){
+    using namespace TLinkJSSDK::Frame;
+    Endpoint endpoint;endpoint.platform=Platform::TrollStore;endpoint.authorize=TLinkSDKFrameAuthority;
+    installEndpoint(std::move(endpoint));
+}
+// END SDK v2 TrollStore typed capture adapter.
 
 static NSData *TLinkHandleFrameRelease(NSString *body)
 {

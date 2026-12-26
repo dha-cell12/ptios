@@ -12,6 +12,7 @@
 #include "TLinkJSStorageFileBindings.h"
 #include "TLinkJSStorageWriteBindings.h"
 #include "TLinkJSStorageCreatePOSIX.h"
+#include "TLinkJSFrameBindings.h"
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -63,6 +64,17 @@ NSDictionary *TLinkJSSDKCapabilitiesWithTouch(NSString *platform,NSString *execu
             [name isEqual:@"system.info"]?@"process_local_foundation_metadata":available?@"shared_runtime_component":@"provider_not_migrated";
         features[name]=@{@"apiAvailable":@(available),@"backendAvailable":@(backend),@"authorized":@(authorized),
             @"qualification":@"not_run",@"reason":reason,@"authorizationCode":touch?denial:@"permission_denied"};
+        if(contracts[i].operation==TLinkJSSDK::Operation::ScreenCapture||contracts[i].operation==TLinkJSSDK::Operation::FrameClose){
+            using FrameCode=TLinkJSSDK::Frame::Code;
+            const auto status=TLinkJSSDK::Frame::availability(platform.UTF8String?:"",execution.UTF8String?:"");
+            const BOOL available=status!=FrameCode::Unsupported&&status!=FrameCode::BackendUnavailable;
+            const BOOL cleanup=contracts[i].operation==TLinkJSSDK::Operation::FrameClose;
+            NSString *code=[NSString stringWithUTF8String:TLinkJSSDK::App::name(status)];
+            features[name]=@{@"apiAvailable":@(available),@"backendAvailable":@(available),@"authorized":@(available&&(cleanup||status==FrameCode::OK)),
+                @"authorizationCode":code,@"qualification":@"not_run",@"reason":available?@"owned_native_frame":code,
+                @"formats":@[@"native"],@"maxFramesPerRun":@(TLinkJSSDK::Frame::MaxFrames),@"defaultTTLms":@(TLinkJSSDK::Frame::DefaultTTL),
+                @"maxTTLms":@(TLinkJSSDK::Frame::MaxTTL),@"handleMethods":@[@"close"],@"requiresManifestDeclaration":@(!cleanup)};
+        }
         if(TLinkJSSDK::Storage::readOperation(contracts[i].operation))features[name]=@{@"apiAvailable":@YES,@"backendAvailable":@YES,@"authorized":@YES,
             @"qualification":@"not_run",@"reason":@"pinned_bundle_storage_read"};
         if(TLinkJSSDK::Storage::createOperation(contracts[i].operation)){
@@ -120,7 +132,7 @@ static NSDictionary *SDKCapabilitiesForManifest(NSString *platform,NSString *exe
     const TLinkJSSDK::Touch::DriverPtr &driver,NSDictionary *manifest){
     NSMutableDictionary *snapshot=[TLinkJSSDKCapabilitiesWithTouch(platform,execution,driver) mutableCopy];
     NSMutableDictionary *features=[snapshot[@"features"] mutableCopy];
-    for(NSString *name in @[@"storage.writeText",@"storage.writeJSON"]){
+    for(NSString *name in @[@"storage.writeText",@"storage.writeJSON",@"screen.capture"]){
         if([manifest[@"requiredCapabilities"] containsObject:name]||[manifest[@"optionalCapabilities"] containsObject:name])continue;
         NSMutableDictionary *feature=[features[name] mutableCopy];feature[@"authorized"]=@NO;feature[@"authorizationCode"]=@"permission_denied";
         feature[@"reason"]=@"manifest_declaration_required";features[name]=[feature copy];
@@ -190,21 +202,37 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
     if(!TLinkJSSDKPreflightWithTouch(bundle.manifest,platform,execution,driver,&error)){
         context.exception=[JSValue valueWithNewErrorFromMessage:error.localizedDescription inContext:context];return NO;
     }
+    auto frameDriver=TLinkJSSDK::Frame::nativeDriver(platform.UTF8String?:"",execution.UTF8String?:"",runId.UTF8String?:"");
+    if(!frameDriver&&([bundle.manifest[@"requiredCapabilities"] containsObject:@"screen.capture"]||[bundle.manifest[@"requiredCapabilities"] containsObject:@"frame.close"])){
+        context.exception=[JSValue valueWithNewErrorFromMessage:@"owner_mismatch: Native frame run is missing" inContext:context];return NO;
+    }
     NSString *(^stop)(void)=[stopCode copy];
     NSDictionary *info=@{@"engine":@"JavaScriptCore",@"apiVersion":@2,@"runtime":platform,
         @"execution":execution,@"runId":runId?:@"",@"manifest":bundle.manifest};
     JSValue *host=[JSValue valueWithNewObjectInContext:context];
-    host[@"info"]=info;host[@"capabilities"]=SDKCapabilitiesForManifest(platform,execution,driver,bundle.manifest);
+    host[@"info"]=info;
+    NSDictionary *snapshot=SDKCapabilitiesForManifest(platform,execution,driver,bundle.manifest);
+    if(!frameDriver){
+        NSMutableDictionary *adjusted=[snapshot mutableCopy],*features=[snapshot[@"features"] mutableCopy];
+        for(NSString *name in @[@"screen.capture",@"frame.close"]){
+            if(![features[name][@"backendAvailable"] boolValue])continue;
+            NSMutableDictionary *feature=[features[name] mutableCopy];feature[@"authorized"]=@NO;feature[@"backendAvailable"]=@NO;
+            feature[@"authorizationCode"]=@"owner_mismatch";feature[@"reason"]=@"native_frame_run_missing";features[name]=[feature copy];
+        }
+        adjusted[@"features"]=[features copy];snapshot=[adjusted copy];
+    }
+    host[@"capabilities"]=snapshot;
     auto active=std::make_shared<std::atomic<bool>>(true);
     auto appProvider=TLinkJSSDK::App::nativeProvider(platform.UTF8String?:"",execution.UTF8String?:"");
     auto deviceProvider=TLinkJSSDK::Device::nativeProvider(platform.UTF8String?:"",execution.UTF8String?:"");
     auto files=std::make_shared<TLinkJSSDK::Storage::FileRun>(bundle);
     auto createQuota=std::make_shared<TLinkJSSDK::Storage::CreateRunQuota>();
+    auto frames=std::make_shared<TLinkJSSDK::Frame::Run>(frameDriver);
     struct ActiveScope {
         std::shared_ptr<std::atomic<bool>> value;TLinkJSSDK::Touch::DriverPtr driver;TLinkJSSDK::App::ProviderPtr app;TLinkJSSDK::Device::ProviderPtr device;
-        std::shared_ptr<TLinkJSSDK::Storage::FileRun> files;
-        ~ActiveScope(){value->store(false,std::memory_order_release);files->closeAll();if(device)device->close();if(app)app->close();if(driver){try{TLinkJSSDK::Touch::SafeDriver safe(*driver);safe.close();}catch(...){}}}
-    } activeScope{active,driver,appProvider,deviceProvider,files};
+        std::shared_ptr<TLinkJSSDK::Storage::FileRun> files;std::shared_ptr<TLinkJSSDK::Frame::Run> frames;
+        ~ActiveScope(){value->store(false,std::memory_order_release);files->closeAll();frames->closeAll();if(device)device->close();if(app)app->close();if(driver){try{TLinkJSSDK::Touch::SafeDriver safe(*driver);safe.close();}catch(...){}}}
+    } activeScope{active,driver,appProvider,deviceProvider,files,frames};
     NSMutableArray *touchOperations=[NSMutableArray array];
     size_t operationCount=0;const auto contracts=TLinkJSSDK::Contracts(operationCount);
     for(size_t i=0;i<operationCount;++i)if(TLinkJSSDK::Touch::operation(contracts[i].operation)){
@@ -273,6 +301,16 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
         }return @"cancelled";
     };
     host[@"stopCode"]=pollStop;
+    host[@"screenCapture"]=^NSDictionary *(JSValue *input){
+        if(NSString *code=pollStop())return SDKFailure(code);
+        if(![bundle.manifest[@"requiredCapabilities"] containsObject:@"screen.capture"]&&![bundle.manifest[@"optionalCapabilities"] containsObject:@"screen.capture"])
+            return TLinkJSSDK::Frame::failure(TLinkJSSDK::Frame::Code::PermissionDenied);
+        return TLinkJSSDK::Frame::invokeCapture(frames,[input toObject],[pollStop]{return TLinkJSSDK::App::stopped(pollStop());});
+    };
+    host[@"frameClose"]=^NSDictionary *(JSValue *token){
+        if(![token isNumber])return TLinkJSSDK::Frame::failure(TLinkJSSDK::Frame::Code::InvalidArgument);
+        return TLinkJSSDK::Frame::invokeClose(frames,[token toObject]);
+    };
     host[@"storageRead"]=^NSDictionary *(JSValue *operation,JSValue *path){
         if(NSString *code=pollStop())return SDKFailure(code);
         const double value=[operation isNumber]?[operation toDouble]:-1;

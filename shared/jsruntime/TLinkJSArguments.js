@@ -88,6 +88,16 @@
         if (!integer(timeoutMs, 0, 300000) || !integer(intervalMs, 1, 60000)) return invalid('Invalid wait timing');
         return {ok: true, code: 'ok', value: {timeoutMs: timeoutMs, intervalMs: intervalMs}};
     }
+    function frameCapture(options) {
+        options = options === undefined ? {} : options;
+        if (!fields(options, ['format', 'ttlMs']) || (Object.getOwnPropertySymbols && Object.getOwnPropertySymbols(options).length)) return invalid('Unknown capture option');
+        var formatField = Object.getOwnPropertyDescriptor(options, 'format'), ttlField = Object.getOwnPropertyDescriptor(options, 'ttlMs');
+        if ((formatField && !own.call(formatField, 'value')) || (ttlField && !own.call(ttlField, 'value'))) return invalid('Capture options must be data');
+        var format = formatField ? formatField.value : 'native';
+        var ttl = ttlField ? ttlField.value : 1000;
+        if (format !== 'native' || !integer(ttl, 1, 5000)) return invalid('Capture requires native format and integer ttlMs from 1 to 5000');
+        return {ok: true, code: 'ok', value: {format: format, ttlMs: ttl}};
+    }
     function appOptions(options, name) {
         options = options === undefined ? {} : options;
         if (!fields(options, ['limit'])) return invalid('Unknown ' + name + ' option');
@@ -219,7 +229,7 @@
         return {ok: true, code: 'ok', value: jsonJoin(chunks, '')};
     }
     // The host captures this object privately; it is not an SDK global.
-    var api = {touch: touch, batch: batch, milliseconds: milliseconds, wait: wait, appRunning: appRunning, appList: appList, bundleId: bundleId, storagePath: storagePath, storageText: storageText, storageJSON: storageJSON};
+    var api = {touch: touch, batch: batch, milliseconds: milliseconds, wait: wait, frameCapture: frameCapture, appRunning: appRunning, appList: appList, bundleId: bundleId, storagePath: storagePath, storageText: storageText, storageJSON: storageJSON};
     if (typeof module === 'object' && module.exports) module.exports = api;
     else global.__TLinkJSArguments = api;
 }(this));

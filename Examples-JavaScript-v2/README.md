@@ -72,6 +72,8 @@ for the intended native pixel test surface and set `enabled:true` to submit one
 typed batch with explicit 20/21/20ms durations. Repackaging into both apps and
 Apple/device qualification are still pending; this is not a device PASS.
 
+`FrameCapture.tl` requests S3e licensed capture on Root/TrollStore native only, logs frame dimensions and actual storage format, and closes its opaque frame in `finally`. It does not dump pixels, save screenshots, call vision or open helper RPC. Run only on your intended device; this example is not physical qualification.
+
 `Runtime.tl` is one source bundle for Root native, Root helper (when existing
 native configuration/license permits) and TrollStore. It exercises module/JSON
 loading, Unicode console output, runtime identity, optional capability denial

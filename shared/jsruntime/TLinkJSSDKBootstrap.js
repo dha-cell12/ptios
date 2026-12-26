@@ -65,6 +65,25 @@
             }
         };
     }
+    if (typeof host.screenCapture === 'function' && typeof host.frameClose === 'function') {
+        device.screen = device.screen || {};
+        var freezeFrame = Object.freeze;
+        device.screen.capture = function (options) {
+            if (arguments.length > 1) return fail('invalid_argument', 'screen.capture takes at most one options object');
+            var prepared = prepare.frameCapture(options);
+            if (!prepared.ok) return prepared;
+            var admission = requireCapabilities(['screen.capture']);
+            if (!admission.ok) return admission;
+            var result = host.screenCapture(prepared.value);
+            if (!result.ok) return result;
+            var data = result.value, token = data.token;
+            return ok(freezeFrame({width: data.width, height: data.height, pixelFormat: data.pixelFormat,
+                coordinateSpace: data.coordinateSpace, ttlMs: data.ttlMs, deviceQualified: data.deviceQualified,
+                close: function () {
+                    return arguments.length ? fail('invalid_argument', 'close takes no arguments') : host.frameClose(token);
+                }}));
+        };
+    }
     if (typeof host.systemInfo === 'function') {
         device.system = {
             info: function () {

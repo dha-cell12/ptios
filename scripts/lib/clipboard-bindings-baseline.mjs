@@ -7,7 +7,7 @@ const hash=source=>createHash('sha256').update(source).digest('hex');
 // Exact additive C1b predecessor layer for historical guards only. Current
 // C1 fixtures compile current entry/JS source, never this restored source.
 export function restoreClipboardBindings(source,path){
- source=restoreSDKV2Adoption(source,path);
+ try{source=restoreSDKV2Adoption(source,path);}catch(error){assert.fail('complete C1b clipboard bindings: '+error.message);}
  const spec=clipboardBindingsSpecs.files[path];if(!spec)return source;
  source=source.replaceAll('\r\n','\n');if(!source.includes(spec.marker))return source;
  assert.equal(hash(source),spec.currentHash,'complete C1b clipboard bindings '+path);

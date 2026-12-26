@@ -257,10 +257,10 @@ V2 requires `manifest.json`; all fields below are explicit:
   "apiVersion": 2,
   "entry": "main.js",
   "coordinateSpace": "native-pixels",
-  "execution": "auto",
+  "execution": "native",
   "profile": "core",
-  "requiredCapabilities": ["screen.capture", "frame.pickColor"],
-  "optionalCapabilities": ["ocr.tesseract", "ui.find"]
+  "requiredCapabilities": ["screen.capture", "frame.close"],
+  "optionalCapabilities": ["frame.pickColor", "ocr.tesseract", "ui.find"]
 }
 ```
 
@@ -354,21 +354,30 @@ automatic foreground target for v2 and suppresses the empty-target switch;
 app effects are not available yet. `runtime.require(names)` returns typed preflight
 results; native gates remain authoritative at every operation and revoke.
 
-Capture accepts `{format:'bgra'|'gray'|'both',ttlMs?}`, with TTL default 1000,
-explicit TTL integer 1..5000, no silent clamp. Native capacity stays Root 3
-frames, TrollStore 4 frames, 64 images. Do not promise the larger limit as a
-portable guarantee. `screen.capture` returns a small opaque native-backed frame;
-`image.open` takes a contained bundle asset and returns an opaque image. Native
-session/run/generation and identity bind every handle; script-visible numeric
-IDs are not authority. Metadata is read-only. Stored-frame color, template and
-OCR queries retain that exact frame, enforce TTL/context/bounds and never
-recapture on failure. `crop` remains unavailable until a retained-frame crop
-provider exists; the old live `captureImage` operation is not that provider.
+S3e implements `screen.capture({format:'native',ttlMs?})` on Rootfull native
+and TrollStore native only, with explicit manifest intent and existing script +
+automation licenses. The default TTL is 1000, explicit integer 1..5000, no silent
+clamp. Other planned formats (`bgra`, `gray`, `both`) are not implemented; the
+native buffer is BGRA on Root and RGBA on TrollStore, reported as such without
+conversion. Native store capacity stays Root 3 / TrollStore 4, SDK cap 3 per run.
+The frozen returned handle exposes dimensions, actual pixelFormat, frame-pixels
+reference, requested ttlMs, deviceQualified=false and exact `close()` only.
+Native IDs, tokens, pixels, geometry/UI orientation and global cleanup are not
+exposed. Root helper capture remains unsupported. See [S3e](js-sdk-v2-s3-frame-capture.md).
 
-Every handle has owner-scoped idempotent `close()`. Close after a successful
-close is successful without another release. Foreign/expired/stale operations
-fail explicitly. Native cleanup on stop/exception/timeout/revoke must release
-only this run's resources, including pending publications; no global release.
+Native session/run/generation and identity bind every handle. Close is
+owner-scoped and idempotent for already-closed/expired native entries; cancellation
+or license revoke does not block cleanup. Foreign handles and failed cleanup are
+explicit errors. Native cleanup on stop/exception/timeout/revoke attempts only
+this run's resources, including pending publications; expiry is the backstop.
+The shared legacy store's historical eviction policy remains independent.
+
+Future `image.open` takes a contained bundle asset and returns an opaque image
+(64-image native capacity). Stored-frame color, template and OCR queries must
+retain/revalidate that exact frame, enforce TTL/context/bounds and never recapture
+on failure. Those image/vision and screenshot methods are not implemented in S3e.
+`crop` remains unavailable until a retained-frame crop provider exists; old live
+`captureImage` is not that provider.
 
 S3b installs `storage.readText(path)`, `readJSON(path)` and `exists(path)` in all
 three identities. Paths are primitive strings relative to `bundle/storage/`,

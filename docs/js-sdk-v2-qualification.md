@@ -26,10 +26,11 @@ Contract/evidence: [SDK v2 contract](js-sdk-v2-contract.md).
 | S3b read-only storage | Shared source implemented | readText/readJSON/exists reuse the pinned bundle reader, strict paths, 512KiB inputs, metadata-only existence, hard-link/symlink/type refusal, retained chain recheck and bounded depth before JSON parsing. Writes and Apple/device evidence pending. |
 | S3c FileHandle read-only | Shared source implemented | Pinned descriptor adoption in the legacy engine, frozen run-private 32-slot owner table, 512KiB read/line, seek/tell/idempotent close, identity/revoke checks and terminal cleanup. Writable modes, visual resources and Apple/device pending. |
 | S3d create-only storage | Shared source implemented | Manifest intent, managed root/owner checks, 512KiB text/JSON, 32 attempts/run, private stage + one exclusive Darwin publication, exact bytes, known existing refusal and uncertain postcommit results. Overwrite/remove/writable modes and Apple/device pending. |
+| S3e owned capture/FrameHandle | Root/TrollStore native source wired | One typed native capture, manifest intent and existing script+automation gates, actual BGRA/RGBA metadata, 3 leases/run, exact owned close/expiry/terminal cleanup. Helper, image and frame vision methods remain unsupported; Apple/device pending. |
 | S4 | Outstanding | Runtime capability snapshots/preflight and proven Rich subset still required. |
 | S5 | Outstanding | Common packaged v2 example suite and complete regression still required. |
 | Q0 components | PASS on Windows/Node | Contract, arguments, actual ES5 module/bootstrap code, same on-disk example across three simulated identities, exact inverse/source-wiring gates. |
-| Native C++ SDK fixtures | PASS on Windows MSVC | Visual Studio 2019 BuildTools x64 enabled; `check-js-sdk-runtime.mjs --require-native` executes thirteen C++ executables, including owned FileHandle and create-publication fence/attempt quota. Actual Darwin writer and iOS behavior remain pending. |
+| Native C++ SDK fixtures | PASS on Windows MSVC | Visual Studio 2019 BuildTools x64 enabled; `check-js-sdk-runtime.mjs --require-native` now executes fourteen C++ executables, including owned FileHandle, create-publication fence/attempt quota and native frame leases. Actual Darwin writer and iOS behavior remain pending. |
 | Q1 components | NOT RUN locally | Requires macOS Foundation/JavaScriptCore and Clang; CI is wired, not dispatched. Includes registered default-native endpoint, revoke/missing-client/terminal fixtures with fakes. |
 | Q1 actual three runners | NOT RUN | Production v2 branches are source-wired, but full actual runner execution has not run on Apple. |
 | Q2 Root/helper and TrollStore observe/enforced packages | NOT RUN | No exact-candidate Apple builds or artifacts produced. |
@@ -103,6 +104,8 @@ qualification remain outstanding. The [S3c FileHandle continuation](js-sdk-v2-s3
 S3c full Windows regression: 110 manifest checkers plus the diagnostic runner unit test, **111/111 exit PASS** in one pass (331s), no retries. Apple-only tests and actual iOS runs/builds remain NOT RUN. See [S3c](js-sdk-v2-s3-file-handle.md).
 
 S3d full Windows regression: **111/111 exit PASS** for the 110 independent workflow checkers and diagnostic runner unit in one pass (430s), no retries. SDK runtime executed thirteen C++ fixtures. Actual Darwin exclusive writer, Apple Foundation/JSCore and iOS build/device remain NOT RUN; see [S3d](js-sdk-v2-s3-storage-create.md).
+
+S3e Windows regression: the single full suite ran 109/111 PASS (321s), with two historical source-check failures (C1b inverse error label and G1 legacy scale assertion). Both exact checks were preserved/fixed; subsequent **12/12** focused final-tree checkers passed (100s), including both failures, SDK (14 C++ executables), TrollStore frame/OCR, D1, A2b2, native budget, touch, modern image, RAW playback and contract. No second full suite and no Apple execution are claimed. See [S3e](js-sdk-v2-s3-frame-capture.md).
 
 The baseline inventories 121 pre-existing checkers. This batch verifies their
 presence and the selected unchanged native/protocol source boundaries, not

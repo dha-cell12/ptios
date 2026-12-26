@@ -1,0 +1,90 @@
+{
+  "sourceCommit": "0df73630ef5ccd9406d89265299e06c23917dae3",
+  "phase": "S3e-owned-native-frame",
+  "files": {
+    "pccontrol/jsruntime/TLinkJSRuntimeCore.mm": {
+      "marker": "TLinkNativeBudgetScope sdkNativeScope",
+      "beforeHash": "935c87dc2fb27ebe4fe74f3149b54dfa080169a01c0413f1d455f0f26a8abe36",
+      "currentHash": "831a84f128a551b3b7d0a5b44d5aec71768928822c0592772109e26e27aaa2ba",
+      "edits": [
+        {
+          "offset": 29906,
+          "before": "",
+          "current": "        // SDK frame/native work inherits the original task cancellation/output budget.\n        TLinkNativeBudgetScope sdkNativeScope(sdkBudget?sdkBudget:TLinkCurrentNativeBudget());\n"
+        }
+      ]
+    },
+    "stream-app/streamd/POCSocketServer.mm": {
+      "marker": "// BEGIN SDK v2 TrollStore typed capture adapter.",
+      "beforeHash": "16954375a7d747c45a80d134720292b1a73b8cde0d7445a07bfc9bd87de6f448",
+      "currentHash": "11265840e2b0a2d5e99704123d18708ae41d6a880526af238ba43e6f6b030401",
+      "edits": [
+        {
+          "offset": 1532,
+          "before": "",
+          "current": "#include \"../../shared/jsruntime/TLinkJSFrameCore.h\"\n#include \"../../shared/TLinkNativeDispatch.h\"\n"
+        },
+        {
+          "offset": 30211,
+          "before": "",
+          "current": "static TLinkJSSDK::Frame::DriverPtr TLinkSDKFrameDriver(TLinkScriptSession *session);\n"
+        },
+        {
+          "offset": 134660,
+          "before": "",
+          "current": "                    TLinkJSSDK::Frame::DriverScope sdkFrames(TLinkSDKFrameDriver(session));\n"
+        },
+        {
+          "offset": 221369,
+          "before": "static NSData *TLinkHandleFrameCapture(NSString *body)\n",
+          "current": "static NSData *TLinkHandleFrameCapture(NSString *body,TLinkJSSDK::Frame::NativeValue *sdkCapture=nullptr,\n    uint32_t sdkTTL=0,const TLinkJSSDK::Frame::Stop &sdkCheck={})\n"
+        },
+        {
+          "offset": 221543,
+          "before": "    auto describeLease=TLinkScreenDescribe::takeCapture();\n    NSArray<NSString *> *parts = TLinkSplitBody(body);\n",
+          "current": "    auto describeLease=sdkCapture?nullptr:TLinkScreenDescribe::takeCapture();\n    NSArray<NSString *> *parts = sdkCapture?nil:TLinkSplitBody(body);\n"
+        },
+        {
+          "offset": 221787,
+          "before": "",
+          "current": "    if(sdkCapture){needGray=NO;needBGRA=YES;ttlMs=sdkTTL;}\n"
+        },
+        {
+          "offset": 222832,
+          "before": "    CaptureOutcome *capture = TLinkRunCaptureOnMain();\n",
+          "current": "    CaptureOutcome *capture=nil;\n    CGFloat sdkScale=0;\n    if(sdkCapture){\n        __block CaptureOutcome *sample=nil;__block CGFloat scale=0;\n        const auto admission=sdkCheck;\n        dispatch_block_t observe=^{\n            if(!TLinkNativeStopped()&&admission&&admission()==TLinkJSSDK::Frame::Code::OK){\n                sample=TLinkRunCaptureOnMain();scale=[UIScreen mainScreen].scale;\n            }\n        };\n        if([NSThread isMainThread])observe();else TLinkNativeDispatchSync(dispatch_get_main_queue(),observe);\n        capture=sample;sdkScale=scale;\n    }else capture=TLinkRunCaptureOnMain();\n"
+        },
+        {
+          "offset": 223496,
+          "before": "    if(TLinkFrameStopped())return TLinkError(@\"frame_cancelled\");\n",
+          "current": "    if(TLinkFrameStopped()||(sdkCheck&&sdkCheck()!=TLinkJSSDK::Frame::Code::OK))return TLinkError(@\"frame_cancelled\");\n"
+        },
+        {
+          "offset": 224614,
+          "before": "    frame.scale = [UIScreen mainScreen].scale;\n",
+          "current": "    if(sdkCapture)frame.scale=sdkScale;\n    else frame.scale = [UIScreen mainScreen].scale;\n"
+        },
+        {
+          "offset": 226105,
+          "before": "",
+          "current": "    if(sdkCapture&&(!sdkCheck||sdkCheck()!=TLinkJSSDK::Frame::Code::OK))return TLinkError(@\"frame_cancelled\");\n"
+        },
+        {
+          "offset": 226290,
+          "before": "",
+          "current": "        if(sdkCapture){\n            if(!responseHasBGRA)return false;\n            sdkCapture->id=candidate; // Exact pending id is known before commit; retire even if publication unwinds.\n            sdkCapture->width=frame.width;sdkCapture->height=frame.height;sdkCapture->format=TLinkJSSDK::Frame::Format::RGBA;\n            return true; // Prepare numeric metadata before store commit; no RAW/JSON response here.\n        }\n"
+        },
+        {
+          "offset": 227174,
+          "before": "",
+          "current": "    if(sdkCapture)sdkCapture->id=frameId; // Zero is a known refused publication.\n"
+        },
+        {
+          "offset": 227518,
+          "before": "",
+          "current": "// BEGIN SDK v2 TrollStore typed capture adapter.\nstatic TLinkJSSDK::Frame::Code TLinkSDKFrameAuthority(){\n    using TLinkJSSDK::Frame::Code;\n    @try{\n        NSString *denial=nil;return TLinkLicenseFeatureAllowed(@\"script\",&denial)&&\n            TLinkLicenseFeatureAllowed(@\"automation\",&denial)?Code::OK:Code::LicenseRequired;\n    }@catch(__unused NSException *exception){return Code::BackendUnavailable;}\n}\nstatic TLinkJSSDK::Frame::DriverPtr TLinkSDKFrameDriver(TLinkScriptSession *session){\n    using namespace TLinkJSSDK::Frame;\n    if(!session)return {};\n    TLinkFrameRequestOwner bound(session);const auto owner=bound.owner;const auto generation=bound.generation;\n    if(!owner.valid()||!generation||bound.stopped())return {};\n    auto driver=std::make_shared<Driver>();driver->platform=Platform::TrollStore;\n    const Stop authority=[session,owner,generation]{\n        @try{\n            @synchronized(session){\n                if(session.licenseRevoked)return Code::LicenseRequired;\n                if(session.stopRequested)return Code::Cancelled;\n                if(!session.frameRunOpen||session.frameRunGeneration!=generation||\n                    owner.session!=([session.sessionId UTF8String]?:\"\")||owner.run!=std::to_string((long long)session.currentRun))return Code::ContextChanged;\n            }\n            return TLinkSDKFrameAuthority();\n        }@catch(__unused NSException *exception){return Code::BackendUnavailable;}\n    };\n    driver->authorize=authority;\n    driver->capture=[session,owner,generation,authority](uint32_t ttl,NativeValue &out,const Stop &stop)->Code{\n        @try{try{\n            Code code=authority();if(code!=Code::OK)return code;\n            TLinkFrameRequestOwner request(session);\n            if(request.generation!=generation||!request.owner.matches(owner)||request.stopped())return Code::ContextChanged;\n            const auto previous=sTLinkFrameRequestOwner;sTLinkFrameRequestOwner=&request;\n            @try{\n                const Stop check=[&]{Code status=stop();return status==Code::OK?authority():status;};\n                code=check();if(code!=Code::OK)return code;\n                (void)TLinkHandleFrameCapture(nil,&out,ttl,check);\n                code=check();if(code!=Code::OK)return code;\n                return out.id?Code::OK:Code::BackendUnavailable;\n            }@finally{sTLinkFrameRequestOwner=previous;}\n        }catch(...){return Code::BackendUnavailable;}}\n        @catch(__unused NSException *exception){return Code::BackendUnavailable;}\n    };\n    driver->release=[owner,generation](uint32_t frameId)->int{\n        if(!frameId)return -1;\n        @try{try{\n            TLinkFrameObject *frame=TLinkFrameForId(frameId);\n            if(!frame)return 0;\n            if(frame.ownerGeneration!=generation||!frame->owner.matches(owner))return -1;\n            const auto removed=sTLinkFrames.release(frameId,false,&owner);TLinkRearmFrameExpiry();return removed?1:0;\n        }catch(...){return -1;}}\n        @catch(__unused NSException *exception){return -1;}\n    };\n    return driver;\n}\n__attribute__((constructor)) static void TLinkRegisterSDKFrame(){\n    using namespace TLinkJSSDK::Frame;\n    Endpoint endpoint;endpoint.platform=Platform::TrollStore;endpoint.authorize=TLinkSDKFrameAuthority;\n    installEndpoint(std::move(endpoint));\n}\n// END SDK v2 TrollStore typed capture adapter.\n\n"
+        }
+      ]
+    }
+  }
+}

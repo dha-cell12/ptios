@@ -15,28 +15,29 @@ const touchOperations = parseRegistry(await readSource('shared/jsruntime/TLinkJS
 const validManifest = {name: 'Fixture', runtime: 'javascriptcore', apiVersion: 2, entry: 'main.js',
   coordinateSpace: 'native-pixels', execution: 'auto', profile: 'core',
   requiredCapabilities: ['runtime.info', 'module.require'], optionalCapabilities: ['screen.capture']};
-function create({platform = 'rootfull', execution = 'native', required, files, denied = [], manifest: selectedManifest, touch, app, battery, screen} = {}) {
+function create({platform = 'rootfull', execution = 'native', required, files, denied = [], manifest: selectedManifest, touch, app, battery, screen, capture} = {}) {
   const context = vm.createContext({});
   const features = Object.fromEntries(available.map(name => [name, {apiAvailable: true, backendAvailable: true,
     authorized: !denied.includes(name), qualification: 'not_run', reason: 'shared_runtime_component'}]));
   for(const name of ['storage.writeText','storage.writeJSON'])features[name]={...features[name],mode:'createExclusive',overwrite:false,remove:false,requiresManifestDeclaration:true,requiresManagedStorageDirectory:true};
   features['storage.open']={...features['storage.open'],supportedModes:['r','rb'],writable:false,handleMethods:['readText','readBase64','readLine','seek','tell','close']};
-  features['screen.capture'] = {apiAvailable: false, backendAvailable: false, authorized: false,
-    qualification: 'not_run', reason: 'provider_not_migrated'};
+  features['screen.capture'] = {apiAvailable: !!capture&&execution==='native', backendAvailable: !!capture&&execution==='native', authorized: !!capture&&capture.authorized!==false,
+    qualification: 'not_run', reason: 'owned_native_frame', authorizationCode:'license_required'};
+  features['frame.close'] = {...features['screen.capture'],authorized:true};
   const manifest = {...(selectedManifest ?? validManifest), requiredCapabilities: required ?? selectedManifest?.requiredCapabilities ?? validManifest.requiredCapabilities};
-  for(const name of ['storage.writeText','storage.writeJSON']){
+  for(const name of ['storage.writeText','storage.writeJSON','screen.capture']){
     const declared=manifest.requiredCapabilities.includes(name)||manifest.optionalCapabilities.includes(name);
     if(!declared)features[name]={...features[name],authorized:false,authorizationCode:'permission_denied',reason:'manifest_declaration_required'};
     features[name]={...features[name],maxFileBytes:524288,maxCreateAttemptsPerRun:32};
   }
-  const calls = {reads: [], sleep: [], logs: [], touch: [], systemInfo: [], appRunning: [], appInfo: [], appState: [], appList: [], battery: [], screen: [], storage: [], file: [], create: []}, state = {stopCode: null, nowMs: 100};
+  const calls = {reads: [], sleep: [], logs: [], touch: [], systemInfo: [], appRunning: [], appInfo: [], appState: [], appList: [], battery: [], screen: [], storage: [], file: [], create: [], capture: [], frameClose: []}, state = {stopCode: null, nowMs: 100};
   features['wait.app']={apiAvailable:true,backendAvailable:!!app&&execution==='native'&&app.available!==false,
     authorized:!!app&&app.stateAuthorized!==false&&app.authorized!==false,qualification:'not_run',reason:'bounded_running_observation_wait',authorizationCode:'license_required'};
   features['screen.size']={apiAvailable:true,backendAvailable:!!screen&&execution==='native'&&screen.available!==false,
     authorized:!!screen&&screen.authorized!==false,qualification:'not_run',reason:'native_display_size_observer',authorizationCode:'license_required'};
   features['system.battery']={apiAvailable:true,backendAvailable:!!battery&&execution==='native'&&battery.available!==false,
     authorized:!!battery&&battery.authorized!==false,qualification:'not_run',reason:'read_only_battery_observer',authorizationCode:'license_required'};
-  const fileTokens=new Map();let lastFileToken=0;
+  const fileTokens=new Map(),frames=new Set();let lastFileToken=0,lastFrameToken=0;
   const host = {info: {apiVersion: 2, engine: 'JavaScriptCore', runtime: platform, execution, runId: 'fixture', manifest},
     capabilities: {contractVersion: 2, runtime: platform, execution, features},
     stopCode: () => state.stopCode,
@@ -74,6 +75,9 @@ function create({platform = 'rootfull', execution = 'native', required, files, d
       if(method==='readLine'&&file.data[file.offset]===10)++file.offset;
       return {ok:true,code:'ok',value:{[method==='readBase64'?'base64':'text']:part.toString(method==='readBase64'?'base64':'utf8'),bytes:part.length,eof:file.offset>=file.data.length,truncated:false}};
     },
+    screenCapture:input=>{calls.capture.push(input);if(frames.size>=3)return {ok:false,code:'busy',retryable:false};
+      const token=++lastFrameToken;frames.add(token);return {ok:true,code:'ok',value:{token,width:1080,height:1920,pixelFormat:platform==='rootfull'?'BGRA':'RGBA',coordinateSpace:'frame-pixels',ttlMs:input.ttlMs,deviceQualified:false}};},
+    frameClose:token=>{calls.frameClose.push(token);return {ok:true,code:'ok',value:{closed:true,alreadyClosed:!frames.delete(token)}};},
     screenSize:args=>{calls.screen.push(args);return {ok:true,code:'ok',value:{schema:'screen_size_v2',width:1080,height:1920,
       coordinateSpace:'native-pixels',reference:'native-display',orientation:'unknown',capturePixels:null,uiMapping:'unsupported',deviceQualified:false}};},
     systemBattery: args=>{calls.battery.push(args);return {ok:true,code:'ok',value:{schema:'battery_v2',status:'partial',
@@ -144,6 +148,7 @@ for (const [platform, execution] of [['rootfull', 'native'], ['rootfull', 'helpe
     assert.equal(device.sleep(duration).code, 'invalid_argument');
   assert.equal(fixture.calls.sleep.length, before, 'Invalid timings never call native sleep');
   assert.equal(device.runtime.require(['screen.capture']).code, 'unsupported');
+  assert.equal(device.screen.capture().code,'unsupported');assert.equal(fixture.calls.capture.length,0);
   for (const names of [['runtime.info', 'runtime.info'], [''], ['../raw'], [2], Array(129).fill('runtime.info')])
     assert.equal(device.runtime.require(names).code, 'invalid_argument');
   assert.equal(device.runtime.capabilities().value.features['screen.capture'].qualification, 'not_run');
@@ -582,3 +587,30 @@ assert.match(createPOSIX,/identity\(named,identity_\)[\s\S]*unlinkat\(directory_
 assert.match(createBinding,/outputAllowed\(512\)[\s\S]*invoked=true[\s\S]*createStorageAtRelativePath:/);
 assert.match(createBootstrap,/host\[@"storageCreate"\][\s\S]*invokeCreate/);
 console.log('SDK v2 create-only storage strict text/JSON, intent/no-overwrite, one-publication source wiring PASS (Apple execution not claimed).');
+
+for(const platform of ['rootfull','trollstore']){
+  const noIntent=create({platform,capture:{},manifest:{...validManifest,optionalCapabilities:[]},files:{'main.js':'module.exports=1;'}});
+  noIntent.install().run();assert.equal(noIntent.context.device.screen.capture().code,'permission_denied');assert.equal(noIntent.calls.capture.length,0);
+  const f=create({platform,capture:{},files:{'main.js':'module.exports=1;'}});f.install().run();const screen=f.context.device.screen;
+  let getter=0;const bad={get ttlMs(){++getter;return 1;}};
+  for(const value of [null,[],bad,{ttlMs:0},{ttlMs:5001},{ttlMs:1.5},{ttlMs:true},{format:'bgra'},{extra:true}])assert.equal(screen.capture(value).code,'invalid_argument');
+  assert.equal(screen.capture({},1).code,'invalid_argument');assert.equal(getter,0);assert.equal(f.calls.capture.length,0);
+  const a=screen.capture(),b=screen.capture({ttlMs:5000}),c=screen.capture();assert.equal(a.ok&&b.ok&&c.ok,true);
+  assert.equal(a.value.pixelFormat,platform==='rootfull'?'BGRA':'RGBA');assert.equal(a.value.width,1080);assert.equal(a.value.coordinateSpace,'frame-pixels');
+  assert.equal(a.value.token,undefined);assert.equal(a.value.id,undefined);assert.equal(Object.isFrozen(a.value),true);
+  assert.equal(screen.capture().code,'busy');f.state.stopCode='cancelled';
+  assert.equal(screen.capture().code,'cancelled');assert.equal(a.value.close(1).code,'invalid_argument');
+  assert.equal(a.value.close().value.alreadyClosed,false);assert.equal(a.value.close().value.alreadyClosed,true);
+  assert.deepEqual(f.calls.frameClose,[1,1]);
+}
+
+// Run identical checked-in example bytes through the two simulated native identities.
+const frameExampleManifest=JSON.parse(await readSource('Examples-JavaScript-v2/FrameCapture.tl/manifest.json'));
+const frameExampleSource=await readSource('Examples-JavaScript-v2/FrameCapture.tl/main.js');
+for(const platform of ['rootfull','trollstore']){
+  const example=create({platform,capture:{},manifest:frameExampleManifest,files:{'main.js':frameExampleSource}});
+  const result=example.install().run();
+  assert.equal(result.width,1080);assert.equal(result.height,1920);assert.equal(result.pixelFormat,platform==='rootfull'?'BGRA':'RGBA');
+  assert.equal(example.calls.capture.length,1);assert.deepEqual(example.calls.frameClose,[1]);
+}
+console.log('SDK v2 identical FrameCapture.tl example PASS in both simulated native identities (no device execution).');
