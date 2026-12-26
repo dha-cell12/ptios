@@ -6,15 +6,16 @@ Contract/evidence: [SDK v2 contract](js-sdk-v2-contract.md).
 | Tranche/gate | State at this checkpoint | Evidence |
 |---|---|---|
 | S0 | Implemented | Registry, complete 103/113/75 mapping, reasons, caller locations, independent consumer/permission retain list. |
-| S1 components | Prepared; not activated | Strict native bundle component, shared ES5 module factory, fresh caches, argument preparation, deterministic embedded source. |
-| S1 runner integration | Outstanding | Root in-process, helper and TrollStore still use current production runners. |
+| S1 components | Source implemented; Apple execution pending | Strict native bundle admission, shared bootstrap/console/module factory, fresh caches, monotonic millisecond sleep and native argument revalidation. |
+| S1 runner integration | Staged v2 routes wired; full exit pending | Root core, helper worker and TrollStore loop invoke the same bootstrap for v2. Runtime/module/sleep only; v1 paths remain for unmigrated callers. |
+| S1 project creation | Source implemented | Both UIs use one v2 template and entry truth. Existing compatibility imports remain explicitly v1; common `Runtime.tl` example added. |
 | S2 | Outstanding | Typed direct TrollStore calls, result adapters and native admission still required. |
 | S3 | Outstanding | Opaque native-backed frame/image/file objects and descriptor-bounded storage adapters still required. |
 | S4 | Outstanding | Runtime capability snapshots/preflight and proven Rich subset still required. |
 | S5 | Outstanding | Common packaged v2 example suite and complete regression still required. |
-| Q0 components | PASS on Windows/Node | `check-js-sdk-contract.mjs`, `check-js-sdk-runtime.mjs`. |
+| Q0 components | PASS on Windows/Node | Contract, arguments, actual ES5 module/bootstrap code, same on-disk example across three simulated identities, exact inverse/source-wiring gates. |
 | Q1 components | NOT RUN locally | Requires macOS Foundation/JavaScriptCore and Clang; CI is wired, not dispatched. |
-| Q1 actual three runners | NOT RUN | No actual runner cutover/qualification yet. |
+| Q1 actual three runners | NOT RUN | Production v2 branches are source-wired, but full actual runner execution has not run on Apple. |
 | Q2 Root/helper and TrollStore observe/enforced packages | NOT RUN | No exact-candidate Apple builds or artifacts produced. |
 | Q3 iPhone ground truth/performance/resource matrix | NOT RUN | No device actions taken. |
 
@@ -25,19 +26,41 @@ device performance or release readiness claim follows from Node tests.
 
 Additional existing gates executed successfully at this checkpoint:
 `check-smart-wait-v1.mjs`, `check-ui-tree-v1.mjs`,
-`check-rootfull-license-phase0.mjs`, `check-ocr-p0-baseline.mjs` and
-`check-zoom-p0-baseline.mjs`. These are the existing source/Node contract gates;
-they do not qualify Apple/device behavior. `git diff --check` is also clean.
+`check-rootfull-license-phase0.mjs` through `check-rootfull-license-phase6.mjs`, `check-ocr-p0-baseline.mjs` and
+`check-zoom-p0-baseline.mjs`, plus `check-rootless-build.mjs`,
+`check-roothide-build.mjs` and `check-run-history-v1.mjs`. These are source/Node
+and controlled artifact-fixture gates; they do not qualify Apple/device
+behavior. `git diff --check` is also clean.
+
+`check-raw-playback-safety.mjs` was attempted: source assertions completed,
+then compilation was blocked by `spawnSync cl ENOENT` on this Windows host.
+The native RAW regression is **BLOCKED before execution; no PASS** here. Its Apple player fixture
+now links the current SDK components so v2 additions do not bypass compilation.
 
 The native component fixture covers schema/version/permission-key refusal,
 entry/plist agreement, strict UTF-8/JSON, duplicate decoded keys, bounded reads,
-symlink/non-regular/FIFO rejection, pinned entry source and a real JSCore
-JS/JSON/Unicode module load. It is a component test, not a mock standing in for
-three production adapter passes. It runs automatically inside the two existing
-macOS validate jobs after checkout; Windows prints a separate Q1 SKIP.
+symlink/non-regular/FIFO rejection, descriptor walking under a trusted root,
+pinned entry source, native preflight and a real shared SDK/console/JSON/Unicode/
+sleep matrix for Root-native, Root-helper and TrollStore context identities.
+It is a component test, not a substitute for three full iOS runner passes.
+Both macOS validate jobs invoke it with `--require-apple`; Windows's default
+command prints Q1 SKIP, and the explicit flag fails rather than accepting SKIP.
 
-Before the runner cutover, resolve the recorder's native-generated v1 script,
-ensure preflight precedes Root foreground switching, and authorize/pin the
-bundle root in each caller. Keep every native task/transport/license/admin
-gate intact. Follow the full design's Q1–Q3 matrix after S1–S5; use the same
-bundle artifact/hash and actual TestHost ground truth on authorized lab devices.
+V2 preflight now precedes entry/module execution; Root's unsupported automatic
+foreground switch is refused in this runtime-only stage. Each actual runner
+admits/pins the bundle in a native scripts-root scope. Helper manifest/entry
+disagreement fails, no v2 task tunnel is installed, and lost-start-ACK fallback
+policy stays unchanged. Root/TS release the pinned descriptor before terminal
+publication; helper owns it through its worker. Native protocol/license/admin
+boundary hashes and all 103/113/75 legacy method mappings remain unchanged.
+
+The recorder's native-generated v1 script and existing v1 examples are retained
+on their existing runner paths until migration. Unversioned/plain legacy JS is
+still a staged boundary, so strict v2 admission is not a claim that every
+JavaScript loader is already a v2-only clean-break loader. S5 must retire those
+paths with caller evidence; RAW/controller/native task contracts remain separate.
+
+Remaining: Apple full runner/build gates; S2 typed direct effects/results; S3
+opaque owned resources/storage; S4 proven Rich providers; S5 example/replay
+migration and common packaging. Follow the full Q1–Q3 matrix with the same
+bundle bytes/hash and actual TestHost ground truth on authorized lab devices.

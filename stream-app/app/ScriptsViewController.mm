@@ -6,6 +6,7 @@
 #import "TLinkTheme.h"
 #import "TLinkSocketClient.h"
 #import "../../shared/TLinkLicenseVerifier.h"
+#import "../../shared/jsruntime/TLinkJSBundleTemplate.h"
 #include "../../shared/TLinkProjectDiagnosticsNative.h"
 #include <math.h>
 
@@ -44,6 +45,7 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
 @end
 
 @interface SCScriptsViewController () <UISearchResultsUpdating>
+- (BOOL)writeScriptBundleAtPath:(NSString *)scriptPath demo:(BOOL)demo legacyCompatibility:(BOOL)legacy error:(NSError **)error;
 @end
 
 @implementation SCScriptsViewController {
@@ -576,6 +578,11 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
 
 - (BOOL)writeScriptBundleAtPath:(NSString *)scriptPath demo:(BOOL)demo error:(NSError **)error
 {
+    return [self writeScriptBundleAtPath:scriptPath demo:demo legacyCompatibility:NO error:error];
+}
+
+- (BOOL)writeScriptBundleAtPath:(NSString *)scriptPath demo:(BOOL)demo legacyCompatibility:(BOOL)legacy error:(NSError **)error
+{
     NSString *permissionError = nil;
     if (![self ensureScriptsPathWritableWithError:&permissionError]) {
         if (error) {
@@ -591,21 +598,23 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
         return NO;
     }
 
-    NSDictionary *info = @{@"Entry": @"main.js", @"FrontApp": @"", @"Orientation": @"1"};
+    NSDictionary *info = @{@"Entry": TLinkJSSDKTemplateEntry(), @"FrontApp": @"", @"Orientation": @"1"};
     [info writeToFile:[scriptPath stringByAppendingPathComponent:@"info.plist"] atomically:YES];
 
-    NSDictionary *manifest = @{
+    NSDictionary *manifest = legacy ? @{
         @"runtime": @"javascriptcore",
         @"runtimeLocation": @"in-process",
         @"entry": @"main.js",
         @"apiVersion": @1,
         @"coordinateSpace": @"native-pixels"
-    };
+    } : TLinkJSSDKTemplateManifest(scriptPath.lastPathComponent.stringByDeletingPathExtension);
     NSData *manifestData = [NSJSONSerialization dataWithJSONObject:manifest options:NSJSONWritingPrettyPrinted error:nil];
     [manifestData writeToFile:[scriptPath stringByAppendingPathComponent:@"manifest.json"] atomically:YES];
 
     NSString *source = nil;
-    if (demo) {
+    if (!legacy) {
+        source = TLinkJSSDKTemplateSource();
+    } else if (demo) {
         source =
             @"console.log('TLinkauto TrollStore demo started');\n"
              "function logResult(name, value) { console.log(name + '=' + JSON.stringify(value)); return value; }\n"
@@ -638,7 +647,7 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
              "console.log('screen=' + screen.payload);\n";
     }
 
-    return [source writeToFile:[scriptPath stringByAppendingPathComponent:@"main.js"]
+    return [source writeToFile:[scriptPath stringByAppendingPathComponent:manifest[@"entry"]]
                     atomically:YES
                       encoding:NSUTF8StringEncoding
                          error:error];
@@ -648,7 +657,8 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
                                 source:(NSString *)source
                                  error:(NSError **)error
 {
-    if (![self writeScriptBundleAtPath:scriptPath demo:NO error:error]) return NO;
+    // Existing packaged v1 examples are migrated in S5, never relabeled as v2.
+    if (![self writeScriptBundleAtPath:scriptPath demo:NO legacyCompatibility:YES error:error]) return NO;
     return [source writeToFile:[scriptPath stringByAppendingPathComponent:@"main.js"]
                     atomically:YES
                       encoding:NSUTF8StringEncoding

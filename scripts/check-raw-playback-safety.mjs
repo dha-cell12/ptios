@@ -48,8 +48,9 @@ try {
     await writeFile(join(temp, "PlaybackRuntimeUnderTest.inc"), source.slice(start, end));
     const runtime = join(temp, "playback-runtime-test");
     const compiled = spawnSync(compiler, ["-std=c++14", "-Wall", "-Wextra", "-Werror", "-Wno-deprecated-declarations",
-      "-fobjc-arc", "-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-framework", "Foundation", "-I", temp,
-      join(root, "test/playback-runtime-test.mm"), join(root, "pccontrol/TLinkTaskContext.mm"), "-o", runtime],
+      "-fobjc-arc", "-fobjc-arc-exceptions", "-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-framework", "Foundation", "-framework", "JavaScriptCore", "-I", temp,
+      join(root, "test/playback-runtime-test.mm"), join(root, "pccontrol/TLinkTaskContext.mm"),
+      join(root, "shared/jsruntime/TLinkJSManifest.mm"), join(root, "shared/jsruntime/TLinkJSSDKBootstrap.mm"), "-o", runtime],
       { cwd: root, encoding: "utf8" });
     if (compiled.stdout) process.stdout.write(compiled.stdout);
     if (compiled.stderr) process.stderr.write(compiled.stderr);

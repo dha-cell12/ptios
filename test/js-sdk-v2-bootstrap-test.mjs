@@ -1,0 +1,105 @@
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {readSource} from '../scripts/lib/js-sdk-v2-contract.mjs';
+
+const [bootstrapSource, argumentSource, moduleSource, consoleHeader] = await Promise.all([
+  'shared/jsruntime/TLinkJSSDKBootstrap.js', 'shared/jsruntime/TLinkJSArguments.js',
+  'shared/jsruntime/TLinkJSModuleLoader.js', 'shared/TLinkJSConsolePrelude.h',
+].map(readSource));
+const consoleBody = consoleHeader.slice(consoleHeader.indexOf('return @'), consoleHeader.lastIndexOf(';\n}'));
+const consoleSource = [...consoleBody.matchAll(/@?"(?:\\.|[^"\\])*"/g)].map(m => JSON.parse(m[0].replace(/^@/, ''))).join('');
+const available = ['runtime.info', 'runtime.capabilities', 'runtime.require', 'runtime.shouldStop', 'sleep', 'module.require'];
+const validManifest = {name: 'Fixture', runtime: 'javascriptcore', apiVersion: 2, entry: 'main.js',
+  coordinateSpace: 'native-pixels', execution: 'auto', profile: 'core',
+  requiredCapabilities: ['runtime.info', 'module.require'], optionalCapabilities: ['screen.capture']};
+function create({platform = 'rootfull', execution = 'native', required, files, denied = [], manifest: selectedManifest} = {}) {
+  const context = vm.createContext({});
+  const features = Object.fromEntries(available.map(name => [name, {apiAvailable: true, backendAvailable: true,
+    authorized: !denied.includes(name), qualification: 'not_run', reason: 'shared_runtime_component'}]));
+  features['screen.capture'] = {apiAvailable: false, backendAvailable: false, authorized: false,
+    qualification: 'not_run', reason: 'provider_not_migrated'};
+  const manifest = {...(selectedManifest ?? validManifest), requiredCapabilities: required ?? selectedManifest?.requiredCapabilities ?? validManifest.requiredCapabilities};
+  const calls = {reads: [], sleep: [], logs: []}, state = {stopCode: null};
+  const host = {info: {apiVersion: 2, engine: 'JavaScriptCore', runtime: platform, execution, runId: 'fixture', manifest},
+    capabilities: {contractVersion: 2, runtime: platform, execution, features},
+    stopCode: () => state.stopCode,
+    sleep: ms => {calls.sleep.push(ms);return {ok: true, code: 'ok', value: {requestedMs: ms, elapsedMs: ms}};},
+    readModule: path => {
+      calls.reads.push(path);
+      return Object.hasOwn(files ?? {}, path) ? {ok: true, id: path, source: files[path]} : {ok: false, code: 'not_found'};
+    }};
+  const prepare = vm.runInContext(`(function(){var module={exports:{}};${argumentSource};return module.exports;})()`, context);
+  const consoleFactory = vm.runInContext(`(function(_tlinkautoLog,_tlinkautoLogCanAccept){${consoleSource};return this.console;})`, context);
+  const consoleObject = consoleFactory((level, message) => calls.logs.push({level, message}), () => true);
+  const bootstrap = vm.runInContext(bootstrapSource, context);
+  const moduleFactory = vm.runInContext(moduleSource, context);
+  return {context, calls, state, install: () => bootstrap(vm.runInContext('this', context), host, prepare, moduleFactory, consoleObject)};
+}
+for (const [platform, execution] of [['rootfull', 'native'], ['rootfull', 'helper'], ['trollstore', 'native']]) {
+  const fixture = create({platform, execution, files: {
+    'main.js': "var config=require('./lib/config.json'); console.log('Unicode', config.message, {count:2}); module.exports=device.runtime.info().value;",
+    'lib/config.json': '{"message":"Tiếng Việt 👩🏽‍💻"}',
+  }});
+  const loader = fixture.install();
+  const info = loader.run();
+  assert.equal(info.runtime, platform); assert.equal(info.execution, execution);
+  assert.equal(fixture.calls.logs[0].message, 'Unicode Tiếng Việt 👩🏽‍💻 {"count":2}');
+  const device = fixture.context.device;
+  assert.equal(device.runtime.apiVersion, 2);
+  for (const duration of [0, 1, 10, 20, 21, 100, 300, 1000]) assert.equal(device.sleep(duration).value.requestedMs, duration);
+  const before = fixture.calls.sleep.length;
+  for (const duration of [NaN, Infinity, -1, '20', true, null, undefined, 300001, 1.5])
+    assert.equal(device.sleep(duration).code, 'invalid_argument');
+  assert.equal(fixture.calls.sleep.length, before, 'Invalid timings never call native sleep');
+  assert.equal(device.runtime.require(['screen.capture']).code, 'unsupported');
+  for (const names of [['runtime.info', 'runtime.info'], [''], ['../raw'], [2], Array(129).fill('runtime.info')])
+    assert.equal(device.runtime.require(names).code, 'invalid_argument');
+  assert.equal(device.runtime.capabilities().value.features['screen.capture'].qualification, 'not_run');
+  assert.equal(Object.isFrozen(info.manifest.requiredCapabilities), true);
+  assert.equal(Object.isFrozen(device.runtime.capabilities().value.features), true);
+  assert.throws(() => vm.runInContext("'use strict'; device.runtime.apiVersion=1", fixture.context));
+  assert.throws(() => vm.runInContext("'use strict'; device={task:function(){}}", fixture.context));
+  for (const name of ['manifest', 'sleep', 'include', 'TLinkauto', 'vpnconf', '__TLinkJSArguments',
+    '_tlinkautoLog', '_tlinkautoLoadBundleText', 'host']) assert.equal(fixture.context[name], undefined, `No privileged/legacy global ${name}`);
+  for (const name of ['task', 'runTask', 'tap', 'releaseAllFrames', 'releaseOwnedFrames']) assert.equal(device[name], undefined);
+  fixture.state.stopCode = 'cancelled';
+  assert.equal(device.runtime.shouldStop(), true);
+  assert.equal(device.runtime.require(['runtime.info']).code, 'cancelled');
+}
+for (const capability of ['screen.capture', 'unknown.feature', 'runtime.stop.hard']) {
+  const fixture = create({required: [capability], files: {'main.js': "throw new Error('must not execute');"}});
+  assert.throws(() => fixture.install(), /unsupported/);
+  assert.deepEqual(fixture.calls.reads, [], 'Required capability failure occurs before all user-module I/O/evaluation');
+  assert.deepEqual(fixture.calls.sleep, []);
+}
+const denied = create({required: ['runtime.info'], denied: ['runtime.info']});
+assert.throws(() => denied.install(), /permission_denied/);
+assert.deepEqual(denied.calls.reads, []);
+const files = {'main.js': "var counter=require('./counter'); module.exports=counter.count;",
+  'counter.js': 'module.exports={count:1};'};
+assert.equal(create({files}).install().run(), 1);
+assert.equal(create({files}).install().run(), 1, 'Fresh bootstrap/cache per run');
+const exampleBase = 'Examples-JavaScript-v2/Runtime.tl/';
+const exampleManifest = JSON.parse(await readSource(exampleBase + 'manifest.json'));
+const exampleFiles = Object.fromEntries(await Promise.all(['main.js', 'lib/workflow.js', 'lib/unicode.json'].map(async path =>
+  [path, await readSource(exampleBase + path)])));
+for (const [platform, execution] of [['rootfull', 'native'], ['rootfull', 'helper'], ['trollstore', 'native']]) {
+  const fixture = create({platform, execution, files: exampleFiles, manifest: exampleManifest});
+  fixture.install().run();
+  assert.deepEqual(fixture.calls.sleep, [20], 'The same on-disk example requests milliseconds in every identity');
+  assert.match(fixture.calls.logs[0].message, /Tiếng Việt/);
+}
+const templateHeader = await readSource('shared/jsruntime/TLinkJSBundleTemplate.h');
+const templateBody = templateHeader.slice(templateHeader.indexOf('return @"if('));
+const templateSource = [...templateBody.matchAll(/@?"(?:\\.|[^"\\])*"/g)].map(m => JSON.parse(m[0].replace(/^@/, ''))).join('');
+const generated = create({files: {'main.js': templateSource}});
+generated.install().run();
+assert.deepEqual(generated.calls.sleep, [20], 'The actual shared UI template runs against SDK v2');
+for (const path of ['TLinkauto/TLinkauto/ScriptManagement/AdderPopOverViewController.m', 'stream-app/app/ScriptsViewController.mm']) {
+  const source = await readSource(path);
+  for (const symbol of ['TLinkJSSDKTemplateEntry', 'TLinkJSSDKTemplateManifest', 'TLinkJSSDKTemplateSource'])
+    assert.ok(source.includes(symbol), `${path} uses the same bundle generator`);
+}
+assert.match(await readSource('stream-app/app/ScriptsViewController.mm'), /demo:NO legacyCompatibility:YES error:error/,
+  'Existing v1 compatibility sources must never be relabeled apiVersion 2');
+console.log('SDK v2 bootstrap behavior PASS across three simulated host identities; actual runner/device qualification not claimed.');

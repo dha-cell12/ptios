@@ -4,6 +4,7 @@
 #import <os/lock.h>
 #import "../pccontrol/ScriptPlayer.h"
 #import "../pccontrol/TLinkTaskContext.h"
+#import "../shared/jsruntime/TLinkJSSDKBootstrap.h"
 #import "../shared/TLinkLicenseVerifier.h"
 #include "../shared/TLinkPlaybackState.h"
 #include "../shared/TLinkRawPlayback.h"

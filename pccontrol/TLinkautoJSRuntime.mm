@@ -1,5 +1,6 @@
 #import "TLinkTaskContext.h"
 #import "TLinkautoJSRuntime.h"
+#import "../shared/jsruntime/TLinkJSSDKBootstrap.h"
 #include "../shared/TLinkAppQueriesJS.h" // A2b2 local script boundary.
 #include "../shared/TLinkClipboardMetadataBindings.h" // C1b local metadata capability.
 #import "TLinkDiagnostic.h"
@@ -905,8 +906,10 @@ static NSDictionary *TLinkautoJSOCRResultByAddingDecodedError(NSDictionary *resu
     _cancelState->aborted.store(false, std::memory_order_release);
     id helperFlag = manifest[@"helperRuntimeEnabled"] ?: manifest[@"helper_runtime_enabled"];
     NSString *runtimeLocation = [manifest[@"runtimeLocation"] isKindOfClass:[NSString class]] ? [manifest[@"runtimeLocation"] lowercaseString] : @"";
-    BOOL explicitInProcess = [runtimeLocation isEqualToString:@"in-process"] || [runtimeLocation isEqualToString:@"inprocess"];
-    BOOL explicitHelper = [runtimeLocation isEqualToString:@"helper"];
+    BOOL sdkV2=TLinkJSSDKRequested(manifest);
+    if(sdkV2 && !TLinkJSValidateManifestV2(manifest,error))return NO;
+    BOOL explicitInProcess = sdkV2?[manifest[@"execution"] isEqual:@"native"]:([runtimeLocation isEqualToString:@"in-process"] || [runtimeLocation isEqualToString:@"inprocess"]);
+    BOOL explicitHelper = sdkV2?[manifest[@"execution"] isEqual:@"helper"]:[runtimeLocation isEqualToString:@"helper"];
     BOOL legacyHelperFlag = [helperFlag respondsToSelector:@selector(boolValue)] && [helperFlag boolValue];
     NSDictionary *helperConfig = TLinkautoJSHelperConfigSnapshot();
     BOOL helperExecutionAllowed = [helperConfig[@"enabled"] boolValue];

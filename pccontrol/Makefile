@@ -13,6 +13,7 @@ pccontrol_FILES = Tweak.xm SocketResponder.xm IPCMessagePort.xm Touch.xm Screen.
 # D1: preserve ARC-owned component temporaries across native exception cleanup.
 pccontrol_FILES += ../shared/TLinkSettingMutationNative.mm # S2b1 denied-by-default native candidate.
 pccontrol_FILES += ../shared/TLinkAppQueriesDarwin.mm # A2b2 local read-only provider.
+pccontrol_FILES += ../shared/jsruntime/TLinkJSManifest.mm ../shared/jsruntime/TLinkJSSDKBootstrap.mm # SDK v2 staged runtime admission.
 pccontrol_CFLAGS = -Wno-error -Wno-module-import-in-extern-c -fobjc-arc -fobjc-arc-exceptions -DENABLE_TESSERACT_OCR=1 -DTLINKAUTO_TOUCH_FILE_LOG=$(TLINKAUTO_TOUCH_FILE_LOG) -DTLINK_LICENSE_FORCE_ENFORCEMENT=$(TLINK_LICENSE_FORCE_ENFORCEMENT) -DTLINK_LICENSE_ROOTFULL_RUNTIME=1 -DTLINK_LICENSE_AUTHORITY_CLIENT=1 -DTLINK_ROOTHIDE_RUNTIME=$(TLINK_ROOTHIDE_RUNTIME) -DTLINK_ROOTLESS_RUNTIME=$(TLINK_ROOTLESS_RUNTIME)
 pccontrol_FRAMEWORKS = ImageIO UIKit AssetsLibrary AVFoundation CoreMedia CoreVideo IOSurface Photos VideoToolbox JavaScriptCore Security CoreFoundation QuartzCore
 pccontrol_ARCHS = arm64

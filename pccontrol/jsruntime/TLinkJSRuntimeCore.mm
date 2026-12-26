@@ -1,5 +1,7 @@
 #import "TLinkJSRuntimeCore.h"
 #import "TLinkautoDeviceBridge.h"
+#import "../../shared/jsruntime/TLinkJSSDKBootstrap.h"
+#import "../TLinkTaskContext.h"
 #import "../../shared/TLinkSmartWaitPrelude.h"
 #include "../../shared/TLinkTouchProfilePrelude.h"
 #import <os/lock.h>
@@ -569,7 +571,16 @@ struct TLinkConsoleLogEntry {
         return NO;
     }
 
-    NSString *script = [NSString stringWithContentsOfFile:scriptPath encoding:NSUTF8StringEncoding error:error];
+    BOOL sdkV2=TLinkJSSDKRequested(manifest);
+    TLinkJSManifest *sdkBundle=nil;
+    TLinkCancellationToken *sdkCancellation=context.cancellationToken;
+    auto sdkBudget=context?[context nativeBudget]:TLinkNativeBudgetPtr{};
+    if(sdkV2){
+        sdkBundle=context.sdkBundle?:TLinkJSSDKAdmitBundle(bundlePath,scriptPath,manifest,@"rootfull",@"native",error);
+        if(!sdkBundle || !TLinkJSSDKMatchesEntry(sdkBundle,scriptPath,manifest,error) ||
+            !TLinkJSSDKPreflight(manifest,@"rootfull",@"native",error))return NO;
+    }
+    NSString *script = sdkV2?sdkBundle.entrySource:[NSString stringWithContentsOfFile:scriptPath encoding:NSUTF8StringEncoding error:error];
     if (!script) {
         return NO;
     }
@@ -604,6 +615,26 @@ struct TLinkConsoleLogEntry {
         [strongFacade showDebugToast:[NSString stringWithFormat:@"JS error: %@", message] type:1];
     };
 
+    if(sdkBundle){
+        [self installWatchdogForContext:context];
+        BOOL success=TLinkJSSDKRun(context,sdkBundle,@"rootfull",@"native",_runId,^NSString *{
+            TLinkJSRuntimeCore *owner=weakSelf;
+            if(!owner || [owner isAborted] || [sdkCancellation isCancelled])return @"cancelled";
+            if(sdkBudget){
+                switch(sdkBudget->reason()){
+                    case TLinkNativeStop::Cancelled:return @"cancelled";
+                    case TLinkNativeStop::Deadline:return @"timeout";
+                    case TLinkNativeStop::OutputLimit:return @"output_limit";
+                    case TLinkNativeStop::None:break;
+                }
+            }
+            return nil;
+        },^(NSString *level,NSString *message){[weakSelf appendConsoleLogWithLevel:level message:message];},
+        ^BOOL{return [weakSelf canAcceptConsoleLog];});
+        if(!success && error)*error=[NSError errorWithDomain:@"com.tlinkauto.js-sdk-v2" code:2 userInfo:
+            @{NSLocalizedDescriptionKey:context.exception?[context.exception toString]:@"SDK v2 run stopped"}];
+        return success;
+    }
     deviceBridge = [[TLinkautoDeviceBridge alloc] init];
     deviceBridge.runtime = facade;
     deviceBridge.appQueryRunId = _runId; // A2b2 pins this context before any JS getters run.

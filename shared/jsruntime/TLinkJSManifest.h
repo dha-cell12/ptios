@@ -6,9 +6,12 @@
 // This component does not select a runtime or grant any native permission.
 @interface TLinkJSManifest : NSObject
 @property(nonatomic, copy, readonly) NSDictionary *manifest;
+@property(nonatomic, copy, readonly) NSDictionary *infoMetadata;
 @property(nonatomic, copy, readonly) NSString *bundlePath;
 @property(nonatomic, copy, readonly) NSString *entrySource;
 + (instancetype)openBundle:(NSString *)bundlePath error:(NSError **)error;
++ (instancetype)openBundle:(NSString *)bundlePath underRoot:(NSString *)trustedRoot error:(NSError **)error;
++ (NSDictionary *)readMetadataAtBundle:(NSString *)bundlePath error:(NSError **)error;
 - (NSDictionary *)moduleAtRelativePath:(NSString *)relativePath;
 @end
 

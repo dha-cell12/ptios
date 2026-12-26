@@ -48,4 +48,4 @@ for (const entry of baseline.protectedBoundaries ?? []) {
 await import('../test/js-sdk-v2-contract-test.mjs');
 console.log(`SDK v2 S0 PASS: ${operations.length} operations; 103/113/75 bindings mapped; ` +
   `${baseline.checkerInventory.length} existing checkers retained; ${consumers.files.length} JS consumers audited.`);
-console.log('Runtime activation, Apple builds and device qualification: NOT RUN / not claimed by this gate.');
+console.log('This gate audits the retained legacy surface and the v2 contract. Staged runner behavior, Apple builds and device qualification require separate gates.');

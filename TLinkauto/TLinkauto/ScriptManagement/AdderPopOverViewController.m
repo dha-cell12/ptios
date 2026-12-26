@@ -7,6 +7,7 @@
 
 #import "AdderPopOverViewController.h"
 #import "Util.h"
+#import "../../../shared/jsruntime/TLinkJSBundleTemplate.h"
 
 @interface AdderPopOverViewController ()
 
@@ -72,16 +73,11 @@
                                                                    }
                                                                    
                                                                     // add plist file
-                                                                    NSDictionary *scriptInfo = @{@"Entry": @"main.js", @"FrontApp": @"", @"Orientation": @"1"};
+                                                                    NSDictionary *scriptInfo = @{@"Entry": TLinkJSSDKTemplateEntry(), @"FrontApp": @"", @"Orientation": @"1"};
                                                                     NSString *plistPath = [folderToAddPath stringByAppendingPathComponent:@"info.plist"];
                                                                     [scriptInfo writeToFile:plistPath atomically:YES];
 
-                                                                    NSDictionary *manifest = @{
-                                                                        @"runtime": @"javascriptcore",
-                                                                        @"entry": @"main.js",
-                                                                        @"apiVersion": @1,
-                                                                        @"coordinateSpace": @"native-pixels"
-                                                                    };
+                                                                    NSDictionary *manifest = TLinkJSSDKTemplateManifest(textField.text);
                                                                     NSData *manifestData = [NSJSONSerialization dataWithJSONObject:manifest options:NSJSONWritingPrettyPrinted error:&err];
                                                                     if (manifestData) {
                                                                         NSString *manifestPath = [folderToAddPath stringByAppendingPathComponent:@"manifest.json"];
@@ -89,12 +85,9 @@
                                                                     }
 
                                                                     // add JavaScript file
-                                                                    NSDateFormatter *dateFormatter=[[NSDateFormatter alloc] init];
-                                                                    [dateFormatter setDateFormat:@"MM/dd/yyyy hh:mm:ss"];
-                                                                    NSString *currentDateTime = [dateFormatter stringFromDate:[NSDate date]];
-                                                                    NSString *initContent = [NSString stringWithFormat:@"// This script is created at %@\nconsole.log(\"TLinkauto script started\");\ndevice.toast(\"Hello from TLinkauto JS\", { type: 4, duration: 2 });\n", currentDateTime];
+                                                                    NSString *initContent = TLinkJSSDKTemplateSource();
 
-                                                                    [initContent writeToFile:[folderToAddPath stringByAppendingPathComponent:@"main.js"] atomically:YES encoding:NSUTF8StringEncoding error:&err];
+                                                                    [initContent writeToFile:[folderToAddPath stringByAppendingPathComponent:manifest[@"entry"]] atomically:YES encoding:NSUTF8StringEncoding error:&err];
                                                                    if (err)
                                                                    {
                                                                        [Util showAlertBoxWithOneOption:self title:NSLocalizedString(@"error", nil) message:[NSString stringWithFormat:@"%@%@", NSLocalizedString(@"createScriptFailed", nil), err] buttonString:@"OK"];

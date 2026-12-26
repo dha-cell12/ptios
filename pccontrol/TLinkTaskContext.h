@@ -2,6 +2,7 @@
 #define TLINK_TASK_CONTEXT_H
 
 #import <Foundation/Foundation.h>
+@class TLinkJSManifest;
 #include <stdint.h>
 #include <stddef.h>
 
@@ -20,6 +21,7 @@
 
 // --- Task Execution Context ---
 @interface TLinkTaskExecutionContext : NSObject
+@property(nonatomic, strong) TLinkJSManifest *sdkBundle; // Native-only pinned v2 admission, never serialized to RPC/JS.
 #ifdef __cplusplus
 - (TLinkNativeBudgetPtr)nativeBudget;
 - (void)setNativeBudget:(TLinkNativeBudgetPtr)budget;

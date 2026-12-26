@@ -10,6 +10,7 @@
 #include "RuntimeUtils.h"
 #import "TLinkautoJSRuntime.h"
 #import "TLinkTaskContext.h"
+#import "../shared/jsruntime/TLinkJSSDKBootstrap.h"
 #import "../shared/TLinkRootfullLicensePolicy.h"
 #import "../shared/TLinkLicenseVerifier.h"
 #import "../shared/TLinkRunHistory.h"
@@ -56,14 +57,8 @@ static BOOL tlinkautoJavaScriptRuntimeEnabled(void) {
     return YES;
 }
 
-static NSDictionary *tlinkautoReadManifest(NSString *bundlePath) {
-    NSString *manifestPath = [bundlePath stringByAppendingPathComponent:@"manifest.json"];
-    NSData *data = [NSData dataWithContentsOfFile:manifestPath];
-    if (!data) return nil;
-    NSError *err = nil;
-    id obj = [NSJSONSerialization JSONObjectWithData:data options:0 error:&err];
-    if (err || ![obj isKindOfClass:[NSDictionary class]]) return nil;
-    return (NSDictionary *)obj;
+static NSDictionary *tlinkautoReadManifest(NSString *bundlePath, NSError **error) {
+    return [TLinkJSManifest readMetadataAtBundle:bundlePath error:error];
 }
 
 static NSString *tlinkautoStringValue(id value) {
@@ -331,6 +326,7 @@ static NSString *tlinkautoStringValue(id value) {
     } @finally {
         [session.cancellationToken cancel]; // Retire capability copies before publishing idle.
         session.taskContext.allowsAutomationForOwner = nil;
+        session.taskContext.sdkBundle = nil;
         [self hideIndicatorForSession:session];
         os_unfair_lock_lock(&_playerLock);
         _currentRuntime = nil;
@@ -382,10 +378,15 @@ static NSString *tlinkautoStringValue(id value) {
     if (![[NSFileManager defaultManager] fileExistsAtPath:session.bundlePath isDirectory:&isDir] || !isDir)
         failure = @"Unable to run the script. Path not found or it is not a directory.";
     NSString *infoPath = [session.bundlePath stringByAppendingPathComponent:@"info.plist"];
-    if (!failure && ![[NSFileManager defaultManager] fileExistsAtPath:infoPath])
+    NSError *metadataError=nil;
+    NSDictionary *manifest = failure ? nil : tlinkautoReadManifest(session.bundlePath,&metadataError);
+    BOOL sdkV2=TLinkJSSDKRequested(manifest);
+    // V2 plist metadata is read only through the admitted bounded descriptor.
+    NSDictionary *scriptInfo = failure || sdkV2 ? nil : [NSDictionary dictionaryWithContentsOfFile:infoPath];
+    BOOL rawMetadata=[tlinkautoStringValue(scriptInfo[@"Entry"]).pathExtension isEqualToString:@"raw"];
+    if(metadataError && !rawMetadata && ![metadataError.userInfo[@"code"] isEqual:@"not_found"])failure=metadataError.localizedDescription;
+    if (!failure && !sdkV2 && ![[NSFileManager defaultManager] fileExistsAtPath:infoPath])
         failure = @"Unable to run the script. Info.plist not found.";
-    NSDictionary *scriptInfo = failure ? nil : [NSDictionary dictionaryWithContentsOfFile:infoPath];
-    NSDictionary *manifest = failure ? nil : tlinkautoReadManifest(session.bundlePath);
     NSString *entryName = tlinkautoStringValue(manifest[@"entry"]) ?: tlinkautoStringValue(scriptInfo[@"Entry"]);
     if (!failure && entryName.length == 0) failure = @"Script entry is missing.";
     if (!failure) {
@@ -394,12 +395,25 @@ static NSString *tlinkautoStringValue(id value) {
         session.manifest = manifest ?: @{};
         [self beginRunHistoryForSession:session entryPath:session.entryPath];
         session.raw = [entryName.pathExtension isEqualToString:@"raw"];
+        if(sdkV2 && session.raw)failure=@"SDK v2 entry must be JavaScript; RAW retains its independent contract.";
         NSString *runtime = [tlinkautoStringValue(manifest[@"runtime"]) lowercaseString];
         if (!session.raw) {
-            if (![runtime isEqualToString:@"javascriptcore"] && ![entryName.pathExtension isEqualToString:@"js"])
+            if(sdkV2){
+                NSError *sdkError=nil;
+                NSString *execution=[manifest[@"execution"] isEqual:@"helper"]?@"helper":@"native";
+                session.taskContext.sdkBundle=TLinkJSSDKAdmitBundle(session.bundlePath,session.entryPath,manifest,@"rootfull",execution,&sdkError);
+                if(!session.taskContext.sdkBundle)failure=sdkError.localizedDescription;
+                session.foregroundApp=tlinkautoStringValue(session.taskContext.sdkBundle.infoMetadata[@"FrontApp"]);
+                // S1 exposes runtime/module/sleep only. Do not perform an implicit
+                // foreground effect before actual runtime/policy admission.
+                if(!failure && session.switchApp && session.foregroundApp.length)
+                    failure=@"SDK v2 S1 does not support automatic foreground switching.";
+                session.switchApp=NO;
+            }
+            if (!failure && ![runtime isEqualToString:@"javascriptcore"] && ![entryName.pathExtension isEqualToString:@"js"])
                 failure = @"Unsupported script entry. Python support has been removed; use RAW or JavaScript.";
             else if (!tlinkautoJavaScriptRuntimeEnabled()) failure = @"JavaScriptCore runtime is disabled.";
-            else if ([manifest[@"apiVersion"] respondsToSelector:@selector(intValue)] && [manifest[@"apiVersion"] intValue] != 1)
+            else if (!sdkV2 && [manifest[@"apiVersion"] respondsToSelector:@selector(intValue)] && [manifest[@"apiVersion"] intValue] != 1)
                 failure = @"Unsupported JavaScript API version.";
             if (session.repeatsRemaining < 0) session.repeatsRemaining = 0; // Preserve existing JS behavior.
         } else {

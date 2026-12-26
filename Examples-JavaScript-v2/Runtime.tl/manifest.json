@@ -1,0 +1,11 @@
+{
+  "name": "SDK v2 Runtime",
+  "runtime": "javascriptcore",
+  "apiVersion": 2,
+  "entry": "main.js",
+  "coordinateSpace": "native-pixels",
+  "execution": "auto",
+  "profile": "core",
+  "requiredCapabilities": ["runtime.info", "module.require", "sleep"],
+  "optionalCapabilities": ["screen.capture"]
+}

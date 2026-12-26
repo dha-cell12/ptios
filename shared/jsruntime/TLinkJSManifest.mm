@@ -113,11 +113,31 @@ struct TLinkJSFD {
     TLinkJSFD &operator=(const TLinkJSFD &)=delete;
 };
 
+@interface TLinkJSManifest ()
++ (instancetype)openDescriptor:(int)fd bundlePath:(NSString *)bundlePath error:(NSError **)error;
+- (NSData *)readRelative:(NSString *)path limit:(NSUInteger)limit error:(NSError **)error;
+@end
+
 @implementation TLinkJSManifest {
     int _rootFD;
 }
 - (instancetype)init {self=[super init];if(self)_rootFD=-1;return self;}
 - (void)dealloc {if(_rootFD>=0)close(_rootFD);}
++ (NSDictionary *)readMetadataAtBundle:(NSString *)bundlePath error:(NSError **)error {
+    if(![bundlePath isKindOfClass:NSString.class] || ![bundlePath isAbsolutePath] ||
+        [bundlePath rangeOfCharacterFromSet:NSCharacterSet.controlCharacterSet].location!=NSNotFound){
+        TLinkJSReject(error,@"invalid_argument",@"Invalid bundle directory");return nil;
+    }
+    TLinkJSManifest *bundle=[[self alloc] init];
+    bundle->_rootFD=open(bundlePath.fileSystemRepresentation,O_RDONLY|O_CLOEXEC|O_DIRECTORY|O_NOFOLLOW);
+    if(bundle->_rootFD<0){TLinkJSReject(error,@"invalid_argument",@"Bundle directory unavailable or symlink refused");return nil;}
+    NSData *data=[bundle readRelative:@"manifest.json" limit:64*1024 error:error];
+    id metadata=data?TLinkJSStrictJSON(data,error):nil;
+    if(metadata && ![metadata isKindOfClass:NSDictionary.class]){
+        TLinkJSReject(error,@"invalid_argument",@"Manifest must be an object");return nil;
+    }
+    return metadata;
+}
 - (NSData *)readRelative:(NSString *)path limit:(NSUInteger)limit error:(NSError **)error {
     if (!TLinkJSRelativePath(path)) {TLinkJSReject(error,@"invalid_argument",@"Invalid bundle-relative path");return nil;}
     NSArray<NSString *> *parts=[path componentsSeparatedByString:@"/"];
@@ -159,11 +179,35 @@ struct TLinkJSFD {
         [bundlePath rangeOfCharacterFromSet:NSCharacterSet.controlCharacterSet].location!=NSNotFound){
         TLinkJSReject(error,@"invalid_argument",@"Absolute bundle path is required");return nil;
     }
-    TLinkJSManifest *bundle=[[self alloc] init];
     NSString *rootPath=bundlePath;
     while(rootPath.length>1 && [rootPath hasSuffix:@"/"])rootPath=[rootPath substringToIndex:rootPath.length-1];
-    bundle->_rootFD=open(rootPath.fileSystemRepresentation,O_RDONLY|O_CLOEXEC|O_DIRECTORY|O_NOFOLLOW);
-    if(bundle->_rootFD<0){TLinkJSReject(error,@"not_found",@"Bundle directory unavailable or symlink refused");return nil;}
+    int fd=open(rootPath.fileSystemRepresentation,O_RDONLY|O_CLOEXEC|O_DIRECTORY|O_NOFOLLOW);
+    if(fd<0){TLinkJSReject(error,@"not_found",@"Bundle directory unavailable or symlink refused");return nil;}
+    return [self openDescriptor:fd bundlePath:rootPath error:error];
+}
++ (instancetype)openBundle:(NSString *)bundlePath underRoot:(NSString *)trustedRoot error:(NSError **)error {
+    if(![bundlePath isKindOfClass:NSString.class] || ![trustedRoot isKindOfClass:NSString.class] ||
+        ![trustedRoot isAbsolutePath] || [trustedRoot hasSuffix:@"/"] ||
+        ![bundlePath hasPrefix:[trustedRoot stringByAppendingString:@"/"]]){
+        TLinkJSReject(error,@"permission_denied",@"Bundle must be inside the native scripts root");return nil;
+    }
+    NSString *relative=[bundlePath substringFromIndex:trustedRoot.length+1];
+    if(!TLinkJSRelativePath(relative)){TLinkJSReject(error,@"invalid_argument",@"Invalid project path");return nil;}
+    TLinkJSFD directory(open(trustedRoot.fileSystemRepresentation,O_RDONLY|O_CLOEXEC|O_DIRECTORY|O_NOFOLLOW));
+    if(directory.value<0){TLinkJSReject(error,@"not_found",@"Native scripts root unavailable");return nil;}
+    for(NSString *part in [relative componentsSeparatedByString:@"/"]){
+        int next=openat(directory.value,part.fileSystemRepresentation,O_RDONLY|O_CLOEXEC|O_DIRECTORY|O_NOFOLLOW);
+        if(next<0){TLinkJSReject(error,@"invalid_argument",@"Project directory unavailable or symlink refused");return nil;}
+        close(directory.value);directory.value=next;
+    }
+    int fd=directory.value;directory.value=-1;
+    return [self openDescriptor:fd bundlePath:bundlePath error:error];
+}
++ (instancetype)openDescriptor:(int)fd bundlePath:(NSString *)bundlePath error:(NSError **)error {
+    TLinkJSFD admitted(fd);
+    TLinkJSManifest *bundle=[[self alloc] init];
+    if(!bundle){TLinkJSReject(error,@"backend_unavailable",@"Bundle allocation failed");return nil;}
+    bundle->_rootFD=admitted.value;admitted.value=-1;
     bundle->_bundlePath=[bundlePath copy];
     NSData *data=[bundle readRelative:@"manifest.json" limit:64*1024 error:error];
     id manifest=data?TLinkJSStrictJSON(data,error):nil;
@@ -175,12 +219,14 @@ struct TLinkJSFD {
     bundle->_entrySource=record[@"source"];
     // info.plist is optional for v2. When present it must tell the same truth.
     NSError *plistError=nil;
+    bundle->_infoMetadata=@{};
     NSData *plistData=[bundle readRelative:@"info.plist" limit:64*1024 error:&plistError];
     if(plistData){
         id info=[NSPropertyListSerialization propertyListWithData:plistData options:NSPropertyListImmutable format:nil error:error];
         if(![info isKindOfClass:NSDictionary.class] || (info[@"Entry"] && ![info[@"Entry"] isEqual:manifest[@"entry"]])){
             TLinkJSReject(error,@"invalid_argument",@"info.plist Entry disagrees with manifest");return nil;
         }
+        bundle->_infoMetadata=[info copy];
     } else if(![plistError.userInfo[@"code"] isEqual:@"not_found"]){if(error)*error=plistError;return nil;}
     return bundle;
 }

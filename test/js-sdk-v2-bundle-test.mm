@@ -1,6 +1,8 @@
 #import <Foundation/Foundation.h>
 #import <JavaScriptCore/JavaScriptCore.h>
 #import "../shared/jsruntime/TLinkJSManifest.h"
+#import "../shared/jsruntime/TLinkJSSDKBootstrap.h"
+#import "../shared/jsruntime/TLinkJSBundleTemplate.h"
 #import "../shared/jsruntime/TLinkJSSources.h"
 #include "../shared/jsruntime/TLinkJSContract.h"
 #include <sys/stat.h>
@@ -24,6 +26,8 @@ int main(){@autoreleasepool{
     check(count>=61 && contracts[0].operation==TLinkJSSDK::Operation::RuntimeInfo,"native registry");
     NSError *error=nil;
     check(TLinkJSValidateManifestV2(validManifest(),&error),"valid v2 manifest");
+    check(TLinkJSValidateManifestV2(TLinkJSSDKTemplateManifest(@"Generated"),&error),"actual shared UI template schema");
+    check([TLinkJSSDKTemplateManifest(@"Generated")[@"entry"] isEqual:TLinkJSSDKTemplateEntry()] && TLinkJSSDKTemplateSource().length,"UI entry is derived from one source");
     for(id version in @[@1,@3,@YES,@"2",NSNull.null,@2.5]){
         NSMutableDictionary *manifest=[validManifest() mutableCopy];manifest[@"apiVersion"]=version;
         check(!TLinkJSValidateManifestV2(manifest,&error),"strict version type/value");
@@ -50,10 +54,46 @@ int main(){@autoreleasepool{
     NSString *root=[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
     NSString *outside=[root stringByAppendingString:@"-outside"];
     @try{
+        NSString *scoped=[root stringByAppendingPathComponent:@"projects/Demo.tl"];
+        saveManifest(scoped,validManifest());text(scoped,@"main.js",@"module.exports = 1;");
+        check([TLinkJSManifest openBundle:scoped underRoot:root error:&error]!=nil,"descriptor admission under trusted root");
+        check(![TLinkJSManifest openBundle:scoped underRoot:[root stringByAppendingString:@"-sibling"] error:&error],"scripts root prefix boundary");
+        check(![TLinkJSManifest openBundle:[root stringByAppendingPathComponent:@"projects/../projects/Demo.tl"] underRoot:root error:&error],"project traversal refused");
+        NSString *alias=[root stringByAppendingPathComponent:@"alias"];
+        check(symlink([root stringByAppendingPathComponent:@"projects"].fileSystemRepresentation,alias.fileSystemRepresentation)==0,"project symlink fixture");
+        check(![TLinkJSManifest openBundle:[alias stringByAppendingPathComponent:@"Demo.tl"] underRoot:root error:&error],"project ancestor symlink refused");
+        for(NSArray *identity in @[@[@"rootfull",@"native"],@[@"rootfull",@"helper"],@[@"trollstore",@"native"]]){
+            NSString *project=[root stringByAppendingPathComponent:[NSString stringWithFormat:@"%@-%@.tl",identity[0],identity[1]]];
+            NSMutableDictionary *manifest=[validManifest() mutableCopy];manifest[@"requiredCapabilities"]=@[@"runtime.info",@"module.require",@"sleep"];
+            saveManifest(project,manifest);
+            text(project,@"main.js",@"this.fixtureInfo=device.runtime.info().value; this.fixtureSleep=device.sleep(1); console.log('Unicode',require('./unicode.json').text,{n:2});");
+            text(project,@"unicode.json",@"{\"text\":\"Tiếng Việt 👩🏽‍💻\"}");
+            TLinkJSManifest *fixture=[TLinkJSManifest openBundle:project underRoot:root error:&error];
+            check(fixture!=nil,"matrix project admission");
+            JSContext *ctx=[[JSContext alloc] init];
+            __block NSUInteger logCount=0;
+            BOOL success=TLinkJSSDKRun(ctx,fixture,identity[0],identity[1],@"fixture",^NSString *{return nil;},
+                ^(NSString *level,NSString *message){(void)level;check([message containsString:@"Tiếng Việt"],"shared Unicode console");++logCount;},^BOOL{return YES;});
+            check(success && !ctx.exception && logCount==1,"actual Foundation/JSC shared installer matrix");
+            check([[ctx[@"fixtureInfo"][@"runtime"] toString] isEqual:identity[0]],"matrix runtime identity");
+            check([ctx[@"fixtureSleep"][@"ok"] toBool] && [ctx[@"fixtureSleep"][@"value"][@"requestedMs"] toInt32]==1,"native millisecond sleep");
+            for(NSString *name in @[@"manifest",@"sleep",@"include",@"TLinkauto",@"vpnconf",@"_tlinkautoLog",@"__TLinkJSArguments"])
+                check([ctx[name] isUndefined],"no legacy/private globals in v2 context");
+            NSDictionary *caps=TLinkJSSDKCapabilities(identity[0],identity[1]);
+            check(![caps[@"features"][@"screen.capture"][@"apiAvailable"] boolValue],"unmigrated capture not advertised");
+            check(![caps[@"features"][@"runtime.stop.hard"][@"backendAvailable"] boolValue],"hard-stop not falsely qualified");
+        }
+        NSMutableDictionary *missing=[validManifest() mutableCopy];missing[@"requiredCapabilities"]=@[@"screen.capture"];
+        check(!TLinkJSSDKPreflight(missing,@"rootfull",@"native",&error),"required capability rejected natively");
+        check([error.userInfo[@"code"] isEqual:@"unsupported"],"typed native preflight error");
+        NSMutableDictionary *helperManifest=[validManifest() mutableCopy];helperManifest[@"execution"]=@"helper";
+        check(!TLinkJSSDKPreflight(helperManifest,@"trollstore",@"native",&error),"TrollStore cannot escalate to helper");
+        check(TLinkJSSDKPreflight(helperManifest,@"rootfull",@"helper",&error),"helper execution preflight does not grant native policy");
         saveManifest(root,validManifest());text(root,@"main.js",@"module.exports = require('./lib/text.json').text;");
         text(root,@"lib/text.json",@"{\"text\":\"Tiếng Việt 👩🏽‍💻\"}");
         TLinkJSManifest *bundle=[TLinkJSManifest openBundle:root error:&error];
         check(bundle!=nil,"open descriptor-pinned bundle");
+        check(bundle.infoMetadata.count==0,"optional plist metadata snapshot");
         check([bundle.manifest[@"apiVersion"] isEqual:@2] && bundle.entrySource.length,"entry snapshot");
         NSString *entrySnapshot=bundle.entrySource;
         text(root,@"main.js",@"throw new Error('replacement must not run');");

@@ -1,4 +1,5 @@
 #import "TLinkJSHelperServer.h"
+#import "../shared/jsruntime/TLinkJSSDKBootstrap.h"
 #import "../pccontrol/jsruntime/TLinkJSHelperProtocol.h"
 #import "../shared/TLinkJSFileHandle.h"
 #include "../shared/TLinkUTF8Data.h"
@@ -815,6 +816,15 @@ static int TLinkJSHelperTouchIndicatorAction(NSString *action) {
 {
     @autoreleasepool {
         NSLog(@"tlinkauto-jsd: starting session=%@ script=%@ bundle=%@", sessionId, scriptPath, bundlePath);
+        NSError *sdkError=nil;
+        NSDictionary *sdkMetadata=[TLinkJSManifest readMetadataAtBundle:bundlePath error:&sdkError];
+        BOOL sdkV2=TLinkJSSDKRequested(manifest)||TLinkJSSDKRequested(sdkMetadata);
+        TLinkJSManifest *sdkBundle=nil;
+        if(sdkV2)sdkBundle=TLinkJSSDKAdmitBundle(bundlePath,scriptPath,manifest,@"rootfull",@"helper",&sdkError);
+        if((sdkV2 && !sdkBundle) || (sdkError && ![sdkError.userInfo[@"code"] isEqual:@"not_found"] && !sdkBundle)){
+            [self finishSessionId:sessionId state:kTLinkJSHelperStateFailed reason:@"sdk_preflight_failed"
+                errorText:sdkError.localizedDescription?:@"Invalid SDK bundle" logPath:nil latestPath:nil];return;
+        }
         [self closeActiveFileHandles];
         @synchronized (self) {self.activeFileHandles=[NSMutableDictionary dictionary];self.nextFileHandleId=1;}
         NSString *logPath = [self consoleLogPathForBundlePath:bundlePath runId:runId latest:NO];
@@ -831,7 +841,7 @@ static int TLinkJSHelperTouchIndicatorAction(NSString *action) {
         TLinkHelperConsoleAsync::CloseScope consoleClose(consoleOwner,&completedLog);
 
         NSError *readError = nil;
-        NSString *script = [NSString stringWithContentsOfFile:scriptPath encoding:NSUTF8StringEncoding error:&readError];
+        NSString *script = sdkBundle?sdkBundle.entrySource:[NSString stringWithContentsOfFile:scriptPath encoding:NSUTF8StringEncoding error:&readError];
         if (!script) {
             NSString *err = readError.localizedDescription ?: @"failed to read script";
             if(consoleOwner)consoleOwner->close();
@@ -854,6 +864,25 @@ static int TLinkJSHelperTouchIndicatorAction(NSString *action) {
             [weakSelf recordSessionId:sessionId error:text durationMs:-1];
             NSLog(@"tlinkauto-jsd: exception session=%@ error=%@", sessionId, text);
         };
+        if(sdkBundle){
+            JSContextGroupRef sdkGroup=JSContextGetGroup([ctx JSGlobalContextRef]);
+            if(_setExecutionTimeLimit)_setExecutionTimeLimit(sdkGroup,kTLinkJSHelperWatchdogInterval,TLinkJSHelperShouldTerminate,_cancelState);
+            auto sdkCancellation=_cancelState;
+            NSDate *sdkStarted=[NSDate date];
+            @try{
+                TLinkJSSDKRun(ctx,sdkBundle,@"rootfull",@"helper",runId,^NSString *{
+                    TLinkJSHelperServer *owner=weakSelf;
+                    return !owner || ![owner ownsSessionId:sessionId] || sdkCancellation->stopped.load(std::memory_order_acquire)?@"cancelled":nil;
+                },^(NSString *level,NSString *message){
+                    if(consoleOwner)consoleOwner->submit(runId,level,message);
+                    else TLinkHelperConsoleEmit((id<TLinkHelperConsoleFileSink>)weakSelf,runId,level,message,logPath,latestPath);
+                },^BOOL{return consoleOwner?consoleOwner->maySubmit():YES;});
+            }@finally{
+                [self recordSessionId:sessionId error:nil durationMs:[[NSDate date] timeIntervalSinceDate:sdkStarted]*1000.0];
+                if(_clearExecutionTimeLimit)_clearExecutionTimeLimit(sdkGroup);
+                [self stopLicenseHeartbeatForSessionId:sessionId];[self closeActiveFileHandles];
+            }
+        }else{
         ctx[@"manifest"] = manifest ?: @{};
         ctx[@"sleep"] = ^(double ms) {
             [weakSelf interruptibleSleepMs:ms context:[JSContext currentContext]];
@@ -1036,6 +1065,7 @@ static int TLinkJSHelperTouchIndicatorAction(NSString *action) {
             if (_clearExecutionTimeLimit) _clearExecutionTimeLimit(group);
             [self stopLicenseHeartbeatForSessionId:sessionId];
             [self closeActiveFileHandles];
+        }
         }
         NSString *state=ctx.exception?kTLinkJSHelperStateFailed:kTLinkJSHelperStateCompleted;
         NSString *reason=ctx.exception?@"failed":@"normal";

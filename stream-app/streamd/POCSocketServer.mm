@@ -30,6 +30,7 @@
 #import <Photos/Photos.h>
 #import "H264Stream.h"
 #import "../../shared/TLinkJSFileHandle.h"
+#import "../../shared/jsruntime/TLinkJSSDKBootstrap.h"
 #import "../../shared/TLinkEventChannel.h"
 #import "../../shared/TLinkEventWire.h"
 #import "../../shared/TLinkAdaptiveStreaming.h"
@@ -638,6 +639,7 @@ static NSDictionary *TLinkTapMacroStatusDictionary(void)
 @property(nonatomic, copy) NSString *sessionId;
 @property(nonatomic, copy) NSString *bundlePath;
 @property(nonatomic, copy) NSString *entryPath;
+@property(nonatomic, strong) TLinkJSManifest *sdkBundle;
 @property(nonatomic, copy) NSString *state;
 @property(nonatomic, copy) NSString *lastError;
 @property(nonatomic, assign) uint64_t startedAtMs;
@@ -998,6 +1000,7 @@ static void TLinkScriptMarkTerminal(TLinkScriptSession *session, NSString *state
             state = @"license_revoked";
             error = @"license_revoked_during_execution";
         }
+        session.sdkBundle = nil;
         session.state = state ?: @"finished";
         session.endedAtMs = TLinkNowMs();
         session.lastError = error ?: @"";
@@ -2566,7 +2569,7 @@ static void TLinkRunScriptSession(TLinkScriptSession *session)
             TLinkScriptAppendLog(session, [NSString stringWithFormat:@"run %ld/%ld", (long)run, (long)totalRuns]);
 
             NSError *readErr = nil;
-            NSString *source = [NSString stringWithContentsOfFile:session.entryPath encoding:NSUTF8StringEncoding error:&readErr];
+            NSString *source = session.sdkBundle?session.sdkBundle.entrySource:[NSString stringWithContentsOfFile:session.entryPath encoding:NSUTF8StringEncoding error:&readErr];
             if (!source) {
                 TLinkScriptMarkTerminal(session, @"failed", [NSString stringWithFormat:@"script_read_failed %@", readErr.localizedDescription ?: @"unknown"]);
                 return;
@@ -2576,14 +2579,25 @@ static void TLinkRunScriptSession(TLinkScriptSession *session)
             __block NSString *exceptionText = nil;
             context.exceptionHandler = ^(__unused JSContext *ctx, JSValue *exception) {
                 exceptionText = [exception toString] ?: @"javascript_exception";
+                ctx.exception=exception;
             };
             @try {
-                TLinkConfigureScriptContext(context, session);
-                [context evaluateScript:source withSourceURL:[NSURL fileURLWithPath:session.entryPath]];
+                if(session.sdkBundle){
+                    TLinkJSSDKRun(context,session.sdkBundle,@"trollstore",@"native",
+                        [NSString stringWithFormat:@"%@:%ld",session.sessionId,(long)run],^NSString *{
+                            @synchronized(session){return session.licenseRevoked?@"license_required":session.stopRequested?@"cancelled":nil;}
+                        },^(NSString *level,NSString *message){
+                            TLinkScriptAppendLog(session,[NSString stringWithFormat:@"[%@] %@",level,message]);
+                        },^BOOL{return !TLinkScriptStopRequested(session);});
+                }else{
+                    TLinkConfigureScriptContext(context, session);
+                    [context evaluateScript:source withSourceURL:[NSURL fileURLWithPath:session.entryPath]];
+                }
             } @finally {
                 @try { TLinkScriptCloseOpenFiles(session); }
                 @finally { TLinkReleaseScriptFrameOwner(session,YES,NO); }
             }
+            if(context.exception && !exceptionText.length)exceptionText=[context.exception toString];
 
             if (exceptionText.length > 0) {
                 TLinkScriptAppendLog(session, [NSString stringWithFormat:@"exception %@", exceptionText]);
@@ -2624,7 +2638,26 @@ static NSData *TLinkHandlePlayScript(NSString *body)
     NSString *bundlePath = nil;
     NSString *entryPath = nil;
     NSString *error = nil;
-    if (!TLinkResolveScriptPaths(body, &bundlePath, &entryPath, &error)) {
+    NSString *selection=TLinkCleanPayload(body);
+    if(![selection hasPrefix:@"/"])selection=[kTLinkScriptsRootPath stringByAppendingPathComponent:selection];
+    selection=[selection stringByStandardizingPath]; // Do not resolve project symlinks before descriptor admission.
+    BOOL selectionDirectory=NO;
+    [[NSFileManager defaultManager] fileExistsAtPath:selection isDirectory:&selectionDirectory];
+    NSString *selectionBundle=selectionDirectory?selection:selection.stringByDeletingLastPathComponent;
+    if(!TLinkPathIsInside(selectionBundle,kTLinkScriptsRootPath))return TLinkError(@"script_path_outside_scripts_root");
+    NSError *sdkError=nil;
+    NSDictionary *sdkMetadata=[TLinkJSManifest readMetadataAtBundle:selectionBundle error:&sdkError];
+    TLinkJSManifest *sdkBundle=nil;
+    if(TLinkJSSDKRequested(sdkMetadata)){
+        NSString *entry=[sdkMetadata[@"entry"] isKindOfClass:NSString.class]?sdkMetadata[@"entry"]:@"";
+        entryPath=[selectionBundle stringByAppendingPathComponent:entry];bundlePath=selectionBundle;
+        sdkBundle=TLinkJSSDKAdmitBundle(bundlePath,entryPath,sdkMetadata,@"trollstore",@"native",&sdkError);
+        if(!sdkBundle || (!selectionDirectory && ![selection isEqual:entryPath]))
+            return TLinkError(sdkError.localizedDescription?:@"Manifest entry disagrees with selection");
+    }else if(sdkError && ![sdkError.userInfo[@"code"] isEqual:@"not_found"]){
+        return TLinkError(sdkError.localizedDescription);
+    }
+    if (!sdkBundle && !TLinkResolveScriptPaths(body, &bundlePath, &entryPath, &error)) {
         sTLinkLastScriptError = error ?: @"script_resolve_failed";
         sTLinkLastScriptErrorTs = TLinkNowMs();
         return TLinkError(sTLinkLastScriptError);
@@ -2645,6 +2678,7 @@ static NSData *TLinkHandlePlayScript(NSString *body)
     session.sessionId = [NSString stringWithFormat:@"%llu", sTLinkNextScriptSessionId++];
     session.bundlePath = bundlePath;
     session.entryPath = entryPath;
+    session.sdkBundle = sdkBundle;
     session.state = @"starting";
     session.startedAtMs = TLinkNowMs();
     session.endedAtMs = 0;

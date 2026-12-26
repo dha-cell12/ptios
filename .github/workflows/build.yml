@@ -21,7 +21,7 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/check-js-sdk-contract.mjs
-          node scripts/check-js-sdk-runtime.mjs
+          node scripts/check-js-sdk-runtime.mjs --require-apple
           node scripts/check-rootfull-license-phase0.mjs
           node scripts/check-rootfull-license-phase1.mjs
           node scripts/check-rootfull-license-phase2.mjs

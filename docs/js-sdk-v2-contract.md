@@ -3,12 +3,14 @@
 Source audited: `697e76bf250a5a4058f78f2cc485fdcd457da0c1`.
 Design authority: [clean-break plan](PTIOS-JavaScript-SDK-v2-Rootfull-TrollStore-Clean-Break.md).
 
-**Implementation state: S0 is implemented. S1 bundle/module components are
-prepared, with Q0 tests and an Apple component test wired into CI. The three
-production runners have not been switched to v2. S1's exit criteria, S2–S5,
-Apple builds and device qualification remain outstanding.** Do not distribute
-a v2 bundle as runnable against this checkpoint. No claim of Core parity,
-new provider availability, hard-stop support or performance improvement is made.
+**Implementation state: S0 is implemented. S1 now has staged v2 routes in all
+three production runners, shared bootstrap/console/modules, native millisecond
+sleep and shared UI project templates.** Only runtime/module/sleep capabilities
+are available in this route. S1's Apple actual-runner exit gate, S2–S5, package
+builds and device qualification remain outstanding. No claim of full Core
+parity, native touch/vision/storage availability, hard-stop support or measured
+performance improvement is made. Existing v1 callers remain until their
+separate migration; this is not the final clean-break release.
 
 ## Registry and evidence
 
@@ -157,11 +159,24 @@ Entry source is snapshotted once and cannot be reopened through the module API.
 Relative paths reject traversal, absolute paths, backslashes, colons, empty/dot
 components and control characters.
 
-The adapter must obtain/authorize the bundle root in its trusted scripts-root
-scope **before** using this component. Pinning a supplied bundle descriptor does
-not by itself authorize arbitrary absolute roots or solve caller path-selection
-policy. Ancestor symlinks above the supplied root remain the caller's root
-selection responsibility. This is an explicit S1 integration requirement.
+Production v2 admission now uses `openBundle:underRoot:error:`. It pins the
+native scripts root and walks every project directory with `openat` and
+`O_NOFOLLOW` before opening metadata/modules. Native scope is the existing
+`/var/mobile/Library/TLinkauto/scripts` path and its stock `/private/var` alias;
+Root also recognizes its existing `/rootfs` data-root equivalents. These roots
+are native constants, never supplied by a manifest. The standalone
+`openBundle:error:` component factory does not grant arbitrary root authority.
+The OS-owned ancestors above the selected native scripts root remain trusted;
+project descendants and the scripts-root leaf cannot redirect through symlinks.
+
+Root pins the admitted bundle on the native task context through repeat runs
+and closes it before publishing terminal/idle. Helper independently rereads
+bounded metadata, verifies the RPC manifest/entry against the actual bundle,
+and owns its descriptor through the worker. TrollStore admits the original
+selection before resolving project symlinks, retains one bundle snapshot for
+the session and drops it on terminal. Each iteration still receives a fresh
+JSContext and module cache. Metadata parse failures do not silently fall back
+to a JavaScript entry; RAW's independent legacy behavior remains separate.
 
 The shared ES5 module factory consumes this private descriptor reader and the
 canonical device object. It loads `.js`/`.json`, supports extension candidates
@@ -176,13 +191,31 @@ most 512KiB natively; secondary JS budgets are 128 attempted modules and
 
 ## Capability and owned-resource requirements for the remaining tranches
 
+`TLinkJSSDKBootstrap` is now invoked by the actual Root core, helper worker and
+TrollStore session loop before constructing any legacy bridge in a v2 run.
+It captures native readers, log sinks and stop checks lexically; no legacy or
+private callbacks become globals. The existing shared console formatter is
+reused with each runner's existing quota/retention sink. The v2 public device
+tree is frozen and currently contains `runtime` and `sleep` only; omitted
+providers are reported as `provider_not_migrated`, not advertised as working.
+The auxiliary `module.require` capability is available. The hard-stop
+capability stays unavailable and `not_run` even where a watchdog is installed.
+
+Native v2 sleep revalidates numeric integer milliseconds, uses a steady clock,
+checks cancellation/caller stop between chunks of at most 50ms, and ignores
+playback speed. Root caller budget deadline/output/cancel reasons propagate;
+helper retains its existing caller-managed timeout and stop mechanism. This
+does not add a new manifest timeout grant or qualify a watchdog.
+
 `runtime.info()` and `runtime.capabilities()` expose immutable run snapshots.
 Capability entries separately record `apiAvailable`, `backendAvailable`,
 `authorized`, `qualification` and `reason`. Presence in the registry or method
 tree must not set the latter flags. Qualification starts `not_run`; only
 reviewed exact-runtime/device evidence can change it. Required capabilities
 must pass before entry/module evaluation and before Root's foreground-app
-switch or any other effect. `runtime.require(names)` returns typed preflight
+switch or any other effect. At this staged checkpoint Root rejects an explicit
+automatic foreground target for v2 and suppresses the empty-target switch;
+app effects are not available yet. `runtime.require(names)` returns typed preflight
 results; native gates remain authoritative at every operation and revoke.
 
 Capture accepts `{format:'bgra'|'gray'|'both',ttlMs?}`, with TTL default 1000,
@@ -234,9 +267,22 @@ actual paths and existing regression checkers.
 `TLinkRecordingReplaySource` generates `device.readText`, `device.shouldStop`,
 `device.usleep` and `device.task(10,...)`. This is not an example. Changing
 strict JS startup or removing those bindings without migrating this path would
-break recording replay. S1/S2 must preserve independent RAW semantics through
-an audited native replay path or a separately reviewed migration. Do not keep
-an arbitrary-task v2 escape hatch to work around it.
+break recording replay. This checkpoint preserves its old runner and native
+task semantics; it is never passed into the v2 bootstrap or relabeled as v2.
+Existing v1 examples/compatibility imports also retain the old route until S5.
+Modern manifest markers or a non-v1 explicit version select strict v2
+validation and cannot fall through after v2 failure. Unversioned legacy/plain
+JS remains a temporary migration boundary, not an accepted v2 startup contract.
+The final retirement still requires an audited replay migration. No arbitrary
+task escape hatch is exposed by v2.
+
+New project creation in Root and TrollStore shares
+`TLinkJSBundleTemplate.h`: apiVersion 2, explicit auto execution/core profile,
+required runtime/sleep capabilities, common source and one entry constant.
+`info.plist` and the written entry derive from the same manifest/template.
+The separate TrollStore compatibility import intentionally requests v1 until
+its source is migrated. `Examples-JavaScript-v2/Runtime.tl` adds a single common
+module/Unicode/runtime/sleep example; automatic package embedding remains S5.
 
 ## Checks and next gate
 
@@ -244,6 +290,8 @@ an arbitrary-task v2 escape hatch to work around it.
 node scripts/check-js-sdk-contract.mjs
 node scripts/check-js-sdk-runtime.mjs
 node scripts/generate-js-sdk-v2-sources.mjs --check
+# macOS only; fail instead of skipping when Apple dependencies are unavailable:
+node scripts/check-js-sdk-runtime.mjs --require-apple
 ```
 
 The first gate checks registry/mapping mutations, live declaration/caller
@@ -255,13 +303,22 @@ cycles, cache isolation, Unicode, traversal and module budgets.
 On macOS the runtime gate compiles `TLinkJSManifest.mm` with actual Foundation
 and JavaScriptCore, strict Clang warnings and ASan/UBSan, then runs the component
 fixture. On other hosts it reports **Q1 SKIP**, never Apple PASS. The Apple
-fixture compiles the shared bundle component directly; production Makefile/runner
-integration remains part of S1. Both production CI validate jobs run the new
-gates. No workflow has been dispatched here.
+fixture compiles the shared bundle/bootstrap components directly and exercises
+three context identities; it does not stand in for full iOS runner/device
+qualification. Production Makefiles now compile both shared components in
+Root, helper and streamd. Helper ARC exception cleanup is enabled for descriptor
+owners. Both macOS validate jobs require the Apple component gate explicitly.
+No workflow has been dispatched here.
 
-Next: run the Apple component gate; then wire the shared bootstrap/manifest
-into each actual runner, resolve recording replay, implement truthful
-capability preflight and safe root selection, add native deadline/owner-bound
-providers, migrate/package common examples, and execute existing regression
-plus Q1/Q2/Q3 against the exact candidate. Do not mark S1 or Core complete
-from these preparatory component checks.
+An exact reversible S1 source-delta layer keeps historical whole-source
+comparison guards intact: it checks the complete current hash, reverses only
+reviewed deltas and verifies the complete predecessor hash. It rejects unrelated
+mutations; current production components are compiled for SDK tests/builds.
+The original S0 native/protocol boundary hashes and method dispositions remain
+unchanged; only live declaration line evidence moves with inserted source.
+
+Next: run Apple component/actual-runner gates, implement S2 direct typed
+providers and result/admission semantics, then S3 owned resources/storage,
+S4 Rich providers and S5 replay/example retirement/packaging. Execute full
+regression plus Q2/Q3 against the exact candidate. Source/Node checks alone
+do not complete the S1 device-dependent exit criteria or Core.

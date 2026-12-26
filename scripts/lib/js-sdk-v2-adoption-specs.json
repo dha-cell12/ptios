@@ -1,0 +1,318 @@
+{
+  "sourceCommit": "566021ad7663603acd56cfac4aa591624ce64075",
+  "phase": "S1-staged-adoption",
+  "files": {
+    "pccontrol/ScriptPlayer.xm": {
+      "marker": "jsruntime/TLinkJSSDKBootstrap.h",
+      "beforeHash": "050c85de07c739592de19809d70dc77ce1ca34a5de351dd1741f2cb170af8d1d",
+      "currentHash": "9db0d2c5f2c6304d4eebc01113faaf7bba57158ce49e3785a7184462a63abeb1",
+      "edits": [
+        {
+          "offset": 284,
+          "before": "",
+          "current": "#import \"../shared/jsruntime/TLinkJSSDKBootstrap.h\"\n"
+        },
+        {
+          "offset": 2226,
+          "before": "static NSDictionary *tlinkautoReadManifest(NSString *bundlePath) {\n    NSString *manifestPath = [bundlePath stringByAppendingPathComponent:@\"manifest.json\"];\n    NSData *data = [NSData dataWithContentsOfFile:manifestPath];\n    if (!data) return nil;\n    NSError *err = nil;\n    id obj = [NSJSONSerialization JSONObjectWithData:data options:0 error:&err];\n    if (err || ![obj isKindOfClass:[NSDictionary class]]) return nil;\n    return (NSDictionary *)obj;\n",
+          "current": "static NSDictionary *tlinkautoReadManifest(NSString *bundlePath, NSError **error) {\n    return [TLinkJSManifest readMetadataAtBundle:bundlePath error:error];\n"
+        },
+        {
+          "offset": 14800,
+          "before": "",
+          "current": "        session.taskContext.sdkBundle = nil;\n"
+        },
+        {
+          "offset": 17437,
+          "before": "    if (!failure && ![[NSFileManager defaultManager] fileExistsAtPath:infoPath])\n",
+          "current": "    NSError *metadataError=nil;\n    NSDictionary *manifest = failure ? nil : tlinkautoReadManifest(session.bundlePath,&metadataError);\n    BOOL sdkV2=TLinkJSSDKRequested(manifest);\n    // V2 plist metadata is read only through the admitted bounded descriptor.\n    NSDictionary *scriptInfo = failure || sdkV2 ? nil : [NSDictionary dictionaryWithContentsOfFile:infoPath];\n    BOOL rawMetadata=[tlinkautoStringValue(scriptInfo[@\"Entry\"]).pathExtension isEqualToString:@\"raw\"];\n    if(metadataError && !rawMetadata && ![metadataError.userInfo[@\"code\"] isEqual:@\"not_found\"])failure=metadataError.localizedDescription;\n    if (!failure && !sdkV2 && ![[NSFileManager defaultManager] fileExistsAtPath:infoPath])\n"
+        },
+        {
+          "offset": 18212,
+          "before": "    NSDictionary *scriptInfo = failure ? nil : [NSDictionary dictionaryWithContentsOfFile:infoPath];\n    NSDictionary *manifest = failure ? nil : tlinkautoReadManifest(session.bundlePath);\n",
+          "current": ""
+        },
+        {
+          "offset": 18792,
+          "before": "",
+          "current": "        if(sdkV2 && session.raw)failure=@\"SDK v2 entry must be JavaScript; RAW retains its independent contract.\";\n"
+        },
+        {
+          "offset": 19025,
+          "before": "            if (![runtime isEqualToString:@\"javascriptcore\"] && ![entryName.pathExtension isEqualToString:@\"js\"])\n",
+          "current": "            if(sdkV2){\n                NSError *sdkError=nil;\n                NSString *execution=[manifest[@\"execution\"] isEqual:@\"helper\"]?@\"helper\":@\"native\";\n                session.taskContext.sdkBundle=TLinkJSSDKAdmitBundle(session.bundlePath,session.entryPath,manifest,@\"rootfull\",execution,&sdkError);\n                if(!session.taskContext.sdkBundle)failure=sdkError.localizedDescription;\n                session.foregroundApp=tlinkautoStringValue(session.taskContext.sdkBundle.infoMetadata[@\"FrontApp\"]);\n                // S1 exposes runtime/module/sleep only. Do not perform an implicit\n                // foreground effect before actual runtime/policy admission.\n                if(!failure && session.switchApp && session.foregroundApp.length)\n                    failure=@\"SDK v2 S1 does not support automatic foreground switching.\";\n                session.switchApp=NO;\n            }\n            if (!failure && ![runtime isEqualToString:@\"javascriptcore\"] && ![entryName.pathExtension isEqualToString:@\"js\"])\n"
+        },
+        {
+          "offset": 20274,
+          "before": "            else if ([manifest[@\"apiVersion\"] respondsToSelector:@selector(intValue)] && [manifest[@\"apiVersion\"] intValue] != 1)\n",
+          "current": "            else if (!sdkV2 && [manifest[@\"apiVersion\"] respondsToSelector:@selector(intValue)] && [manifest[@\"apiVersion\"] intValue] != 1)\n"
+        }
+      ]
+    },
+    "pccontrol/jsruntime/TLinkJSRuntimeCore.mm": {
+      "marker": "jsruntime/TLinkJSSDKBootstrap.h",
+      "beforeHash": "275e095855ee5b914535dea29d9c10d087ec4e6910624182db7611eb4b4552a5",
+      "currentHash": "935c87dc2fb27ebe4fe74f3149b54dfa080169a01c0413f1d455f0f26a8abe36",
+      "edits": [
+        {
+          "offset": 65,
+          "before": "",
+          "current": "#import \"../../shared/jsruntime/TLinkJSSDKBootstrap.h\"\n#import \"../TLinkTaskContext.h\"\n"
+        },
+        {
+          "offset": 27878,
+          "before": "    NSString *script = [NSString stringWithContentsOfFile:scriptPath encoding:NSUTF8StringEncoding error:error];\n",
+          "current": "    BOOL sdkV2=TLinkJSSDKRequested(manifest);\n    TLinkJSManifest *sdkBundle=nil;\n    TLinkCancellationToken *sdkCancellation=context.cancellationToken;\n    auto sdkBudget=context?[context nativeBudget]:TLinkNativeBudgetPtr{};\n    if(sdkV2){\n        sdkBundle=context.sdkBundle?:TLinkJSSDKAdmitBundle(bundlePath,scriptPath,manifest,@\"rootfull\",@\"native\",error);\n        if(!sdkBundle || !TLinkJSSDKMatchesEntry(sdkBundle,scriptPath,manifest,error) ||\n            !TLinkJSSDKPreflight(manifest,@\"rootfull\",@\"native\",error))return NO;\n    }\n    NSString *script = sdkV2?sdkBundle.entrySource:[NSString stringWithContentsOfFile:scriptPath encoding:NSUTF8StringEncoding error:error];\n"
+        },
+        {
+          "offset": 29887,
+          "before": "",
+          "current": "    if(sdkBundle){\n        [self installWatchdogForContext:context];\n        BOOL success=TLinkJSSDKRun(context,sdkBundle,@\"rootfull\",@\"native\",_runId,^NSString *{\n            TLinkJSRuntimeCore *owner=weakSelf;\n            if(!owner || [owner isAborted] || [sdkCancellation isCancelled])return @\"cancelled\";\n            if(sdkBudget){\n                switch(sdkBudget->reason()){\n                    case TLinkNativeStop::Cancelled:return @\"cancelled\";\n                    case TLinkNativeStop::Deadline:return @\"timeout\";\n                    case TLinkNativeStop::OutputLimit:return @\"output_limit\";\n                    case TLinkNativeStop::None:break;\n                }\n            }\n            return nil;\n        },^(NSString *level,NSString *message){[weakSelf appendConsoleLogWithLevel:level message:message];},\n        ^BOOL{return [weakSelf canAcceptConsoleLog];});\n        if(!success && error)*error=[NSError errorWithDomain:@\"com.tlinkauto.js-sdk-v2\" code:2 userInfo:\n            @{NSLocalizedDescriptionKey:context.exception?[context.exception toString]:@\"SDK v2 run stopped\"}];\n        return success;\n    }\n"
+        }
+      ]
+    },
+    "pccontrol/TLinkautoJSRuntime.mm": {
+      "marker": "jsruntime/TLinkJSSDKBootstrap.h",
+      "beforeHash": "ec768b1f1bf146f2c52b91e26d9e294af57ac0cf5cc1e078135bc209128146e0",
+      "currentHash": "e507fca0fd7fa2c2b2a0f9d8d6b9881dd1647ffa3fdea94c1565138e665132e0",
+      "edits": [
+        {
+          "offset": 60,
+          "before": "",
+          "current": "#import \"../shared/jsruntime/TLinkJSSDKBootstrap.h\"\n"
+        },
+        {
+          "offset": 35402,
+          "before": "    BOOL explicitInProcess = [runtimeLocation isEqualToString:@\"in-process\"] || [runtimeLocation isEqualToString:@\"inprocess\"];\n    BOOL explicitHelper = [runtimeLocation isEqualToString:@\"helper\"];\n",
+          "current": "    BOOL sdkV2=TLinkJSSDKRequested(manifest);\n    if(sdkV2 && !TLinkJSValidateManifestV2(manifest,error))return NO;\n    BOOL explicitInProcess = sdkV2?[manifest[@\"execution\"] isEqual:@\"native\"]:([runtimeLocation isEqualToString:@\"in-process\"] || [runtimeLocation isEqualToString:@\"inprocess\"]);\n    BOOL explicitHelper = sdkV2?[manifest[@\"execution\"] isEqual:@\"helper\"]:[runtimeLocation isEqualToString:@\"helper\"];\n"
+        }
+      ]
+    },
+    "pccontrol/TLinkTaskContext.h": {
+      "marker": "TLinkJSManifest *sdkBundle",
+      "beforeHash": "e56e55fad9b990f792d39da81943614833b9f8361ff3c8987413261e51812737",
+      "currentHash": "47d459c64333e39bb0b72d3b0e732c04c2e792b71adea38057b0cd406b88f953",
+      "edits": [
+        {
+          "offset": 93,
+          "before": "",
+          "current": "@class TLinkJSManifest;\n"
+        },
+        {
+          "offset": 516,
+          "before": "",
+          "current": "@property(nonatomic, strong) TLinkJSManifest *sdkBundle; // Native-only pinned v2 admission, never serialized to RPC/JS.\n"
+        }
+      ]
+    },
+    "stream-app/streamd/POCSocketServer.mm": {
+      "marker": "jsruntime/TLinkJSSDKBootstrap.h",
+      "beforeHash": "364add203b215e4134d025bb404cb4076abc6ee26824fc31f9de8dd38905b52b",
+      "currentHash": "16954375a7d747c45a80d134720292b1a73b8cde0d7445a07bfc9bd87de6f448",
+      "edits": [
+        {
+          "offset": 1477,
+          "before": "",
+          "current": "#import \"../../shared/jsruntime/TLinkJSSDKBootstrap.h\"\n"
+        },
+        {
+          "offset": 25293,
+          "before": "",
+          "current": "@property(nonatomic, strong) TLinkJSManifest *sdkBundle;\n"
+        },
+        {
+          "offset": 41423,
+          "before": "",
+          "current": "        session.sdkBundle = nil;\n"
+        },
+        {
+          "offset": 133678,
+          "before": "            NSString *source = [NSString stringWithContentsOfFile:session.entryPath encoding:NSUTF8StringEncoding error:&readErr];\n",
+          "current": "            NSString *source = session.sdkBundle?session.sdkBundle.entrySource:[NSString stringWithContentsOfFile:session.entryPath encoding:NSUTF8StringEncoding error:&readErr];\n"
+        },
+        {
+          "offset": 134361,
+          "before": "",
+          "current": "                ctx.exception=exception;\n"
+        },
+        {
+          "offset": 134436,
+          "before": "                TLinkConfigureScriptContext(context, session);\n                [context evaluateScript:source withSourceURL:[NSURL fileURLWithPath:session.entryPath]];\n",
+          "current": "                if(session.sdkBundle){\n                    TLinkJSSDKRun(context,session.sdkBundle,@\"trollstore\",@\"native\",\n                        [NSString stringWithFormat:@\"%@:%ld\",session.sessionId,(long)run],^NSString *{\n                            @synchronized(session){return session.licenseRevoked?@\"license_required\":session.stopRequested?@\"cancelled\":nil;}\n                        },^(NSString *level,NSString *message){\n                            TLinkScriptAppendLog(session,[NSString stringWithFormat:@\"[%@] %@\",level,message]);\n                        },^BOOL{return !TLinkScriptStopRequested(session);});\n                }else{\n                    TLinkConfigureScriptContext(context, session);\n                    [context evaluateScript:source withSourceURL:[NSURL fileURLWithPath:session.entryPath]];\n                }\n"
+        },
+        {
+          "offset": 135451,
+          "before": "",
+          "current": "            if(context.exception && !exceptionText.length)exceptionText=[context.exception toString];\n"
+        },
+        {
+          "offset": 137374,
+          "before": "    if (!TLinkResolveScriptPaths(body, &bundlePath, &entryPath, &error)) {\n",
+          "current": "    NSString *selection=TLinkCleanPayload(body);\n    if(![selection hasPrefix:@\"/\"])selection=[kTLinkScriptsRootPath stringByAppendingPathComponent:selection];\n    selection=[selection stringByStandardizingPath]; // Do not resolve project symlinks before descriptor admission.\n    BOOL selectionDirectory=NO;\n    [[NSFileManager defaultManager] fileExistsAtPath:selection isDirectory:&selectionDirectory];\n    NSString *selectionBundle=selectionDirectory?selection:selection.stringByDeletingLastPathComponent;\n    if(!TLinkPathIsInside(selectionBundle,kTLinkScriptsRootPath))return TLinkError(@\"script_path_outside_scripts_root\");\n    NSError *sdkError=nil;\n    NSDictionary *sdkMetadata=[TLinkJSManifest readMetadataAtBundle:selectionBundle error:&sdkError];\n    TLinkJSManifest *sdkBundle=nil;\n    if(TLinkJSSDKRequested(sdkMetadata)){\n        NSString *entry=[sdkMetadata[@\"entry\"] isKindOfClass:NSString.class]?sdkMetadata[@\"entry\"]:@\"\";\n        entryPath=[selectionBundle stringByAppendingPathComponent:entry];bundlePath=selectionBundle;\n        sdkBundle=TLinkJSSDKAdmitBundle(bundlePath,entryPath,sdkMetadata,@\"trollstore\",@\"native\",&sdkError);\n        if(!sdkBundle || (!selectionDirectory && ![selection isEqual:entryPath]))\n            return TLinkError(sdkError.localizedDescription?:@\"Manifest entry disagrees with selection\");\n    }else if(sdkError && ![sdkError.userInfo[@\"code\"] isEqual:@\"not_found\"]){\n        return TLinkError(sdkError.localizedDescription);\n    }\n    if (!sdkBundle && !TLinkResolveScriptPaths(body, &bundlePath, &entryPath, &error)) {\n"
+        },
+        {
+          "offset": 140003,
+          "before": "",
+          "current": "    session.sdkBundle = sdkBundle;\n"
+        }
+      ]
+    },
+    "tlinkauto-jsd/TLinkJSHelperServer.mm": {
+      "marker": "jsruntime/TLinkJSSDKBootstrap.h",
+      "beforeHash": "631a897a730431fc398d0a23544f98fe5826010bd4fbd5d62d35e5da3dee77f9",
+      "currentHash": "b71b6b41236068dc1b7627c12ff28f15befac573b36aa5d17c3669517a87c6d4",
+      "edits": [
+        {
+          "offset": 32,
+          "before": "",
+          "current": "#import \"../shared/jsruntime/TLinkJSSDKBootstrap.h\"\n"
+        },
+        {
+          "offset": 43260,
+          "before": "",
+          "current": "        NSError *sdkError=nil;\n        NSDictionary *sdkMetadata=[TLinkJSManifest readMetadataAtBundle:bundlePath error:&sdkError];\n        BOOL sdkV2=TLinkJSSDKRequested(manifest)||TLinkJSSDKRequested(sdkMetadata);\n        TLinkJSManifest *sdkBundle=nil;\n        if(sdkV2)sdkBundle=TLinkJSSDKAdmitBundle(bundlePath,scriptPath,manifest,@\"rootfull\",@\"helper\",&sdkError);\n        if((sdkV2 && !sdkBundle) || (sdkError && ![sdkError.userInfo[@\"code\"] isEqual:@\"not_found\"] && !sdkBundle)){\n            [self finishSessionId:sessionId state:kTLinkJSHelperStateFailed reason:@\"sdk_preflight_failed\"\n                errorText:sdkError.localizedDescription?:@\"Invalid SDK bundle\" logPath:nil latestPath:nil];return;\n        }\n"
+        },
+        {
+          "offset": 45163,
+          "before": "        NSString *script = [NSString stringWithContentsOfFile:scriptPath encoding:NSUTF8StringEncoding error:&readError];\n",
+          "current": "        NSString *script = sdkBundle?sdkBundle.entrySource:[NSString stringWithContentsOfFile:scriptPath encoding:NSUTF8StringEncoding error:&readError];\n"
+        },
+        {
+          "offset": 46663,
+          "before": "",
+          "current": "        if(sdkBundle){\n            JSContextGroupRef sdkGroup=JSContextGetGroup([ctx JSGlobalContextRef]);\n            if(_setExecutionTimeLimit)_setExecutionTimeLimit(sdkGroup,kTLinkJSHelperWatchdogInterval,TLinkJSHelperShouldTerminate,_cancelState);\n            auto sdkCancellation=_cancelState;\n            NSDate *sdkStarted=[NSDate date];\n            @try{\n                TLinkJSSDKRun(ctx,sdkBundle,@\"rootfull\",@\"helper\",runId,^NSString *{\n                    TLinkJSHelperServer *owner=weakSelf;\n                    return !owner || ![owner ownsSessionId:sessionId] || sdkCancellation->stopped.load(std::memory_order_acquire)?@\"cancelled\":nil;\n                },^(NSString *level,NSString *message){\n                    if(consoleOwner)consoleOwner->submit(runId,level,message);\n                    else TLinkHelperConsoleEmit((id<TLinkHelperConsoleFileSink>)weakSelf,runId,level,message,logPath,latestPath);\n                },^BOOL{return consoleOwner?consoleOwner->maySubmit():YES;});\n            }@finally{\n                [self recordSessionId:sessionId error:nil durationMs:[[NSDate date] timeIntervalSinceDate:sdkStarted]*1000.0];\n                if(_clearExecutionTimeLimit)_clearExecutionTimeLimit(sdkGroup);\n                [self stopLicenseHeartbeatForSessionId:sessionId];[self closeActiveFileHandles];\n            }\n        }else{\n"
+        },
+        {
+          "offset": 67910,
+          "before": "",
+          "current": "        }\n"
+        }
+      ]
+    },
+    "pccontrol/Makefile": {
+      "marker": "TLinkJSSDKBootstrap.mm",
+      "beforeHash": "8e4e00fefed0a9be190d0e72968d2d0c408b0f228e60de2c37f85756148ab605",
+      "currentHash": "39b5b745e4218ec32b20aac22de3752aebdca444d1975a74390aae613abd675a",
+      "edits": [
+        {
+          "offset": 2274,
+          "before": "",
+          "current": "pccontrol_FILES += ../shared/jsruntime/TLinkJSManifest.mm ../shared/jsruntime/TLinkJSSDKBootstrap.mm # SDK v2 staged runtime admission.\n"
+        }
+      ]
+    },
+    "stream-app/streamd/Makefile": {
+      "marker": "TLinkJSSDKBootstrap.mm",
+      "beforeHash": "571885053cd8d02b58f9e5a6f9bdf3c456d9de6223461a52d9f342a66ca0a64e",
+      "currentHash": "ba22a57fc91010f70d3d6c061da90d60a31ce09ea6743741e5e7bd4f6c3d2e1c",
+      "edits": [
+        {
+          "offset": 1229,
+          "before": "",
+          "current": "streamd_FILES += ../../shared/jsruntime/TLinkJSManifest.mm ../../shared/jsruntime/TLinkJSSDKBootstrap.mm # SDK v2 staged runtime admission.\n"
+        }
+      ]
+    },
+    "tlinkauto-jsd/Makefile": {
+      "marker": "TLinkJSSDKBootstrap.mm",
+      "beforeHash": "c337679081c38af22803f9e4e9a186144942168603d035444070d16ae6b861c3",
+      "currentHash": "900f253b04038e7e4a83c952e87c993ac6b9e5522a7c86649fdbd209e29d27e9",
+      "edits": [
+        {
+          "offset": 475,
+          "before": "",
+          "current": "tlinkauto-jsd_FILES += ../shared/jsruntime/TLinkJSManifest.mm ../shared/jsruntime/TLinkJSSDKBootstrap.mm # SDK v2 staged runtime admission.\n"
+        },
+        {
+          "offset": 917,
+          "before": "",
+          "current": "tlinkauto-jsd_CFLAGS += -fobjc-arc-exceptions # SDK v2 descriptor owners retire on native exceptions.\n"
+        }
+      ]
+    },
+    "TLinkauto/TLinkauto/ScriptManagement/AdderPopOverViewController.m": {
+      "marker": "jsruntime/TLinkJSBundleTemplate.h",
+      "beforeHash": "9c330cc65f95e74ccafb5a615c5611e34d0612eeeccd7a1102216f5a7a167c65",
+      "currentHash": "0e6c1c863af7c99b4d06b0450e8c3715dcd24da36beea0ca08e549e19ec1bbe7",
+      "edits": [
+        {
+          "offset": 148,
+          "before": "",
+          "current": "#import \"../../../shared/jsruntime/TLinkJSBundleTemplate.h\"\n"
+        },
+        {
+          "offset": 4023,
+          "before": "                                                                    NSDictionary *scriptInfo = @{@\"Entry\": @\"main.js\", @\"FrontApp\": @\"\", @\"Orientation\": @\"1\"};\n",
+          "current": "                                                                    NSDictionary *scriptInfo = @{@\"Entry\": TLinkJSSDKTemplateEntry(), @\"FrontApp\": @\"\", @\"Orientation\": @\"1\"};\n"
+        },
+        {
+          "offset": 4472,
+          "before": "                                                                    NSDictionary *manifest = @{\n                                                                        @\"runtime\": @\"javascriptcore\",\n                                                                        @\"entry\": @\"main.js\",\n                                                                        @\"apiVersion\": @1,\n                                                                        @\"coordinateSpace\": @\"native-pixels\"\n                                                                    };\n",
+          "current": "                                                                    NSDictionary *manifest = TLinkJSSDKTemplateManifest(textField.text);\n"
+        },
+        {
+          "offset": 5339,
+          "before": "                                                                    NSDateFormatter *dateFormatter=[[NSDateFormatter alloc] init];\n                                                                    [dateFormatter setDateFormat:@\"MM/dd/yyyy hh:mm:ss\"];\n                                                                    NSString *currentDateTime = [dateFormatter stringFromDate:[NSDate date]];\n                                                                    NSString *initContent = [NSString stringWithFormat:@\"// This script is created at %@\\nconsole.log(\\\"TLinkauto script started\\\");\\ndevice.toast(\\\"Hello from TLinkauto JS\\\", { type: 4, duration: 2 });\\n\", currentDateTime];\n",
+          "current": "                                                                    NSString *initContent = TLinkJSSDKTemplateSource();\n"
+        },
+        {
+          "offset": 5460,
+          "before": "                                                                    [initContent writeToFile:[folderToAddPath stringByAppendingPathComponent:@\"main.js\"] atomically:YES encoding:NSUTF8StringEncoding error:&err];\n",
+          "current": "                                                                    [initContent writeToFile:[folderToAddPath stringByAppendingPathComponent:manifest[@\"entry\"]] atomically:YES encoding:NSUTF8StringEncoding error:&err];\n"
+        }
+      ]
+    },
+    "stream-app/app/ScriptsViewController.mm": {
+      "marker": "jsruntime/TLinkJSBundleTemplate.h",
+      "beforeHash": "c3506948ef737fb5f61a7d8ce413d78f7ce2b36f94de20afb581ef8fe38b020e",
+      "currentHash": "4861e04fecfeffba19fc0bdce7d438c13b87a0bb417cbaed52e3569061f79894",
+      "edits": [
+        {
+          "offset": 285,
+          "before": "",
+          "current": "#import \"../../shared/jsruntime/TLinkJSBundleTemplate.h\"\n"
+        },
+        {
+          "offset": 1527,
+          "before": "",
+          "current": "- (BOOL)writeScriptBundleAtPath:(NSString *)scriptPath demo:(BOOL)demo legacyCompatibility:(BOOL)legacy error:(NSError **)error;\n"
+        },
+        {
+          "offset": 28532,
+          "before": "",
+          "current": "    return [self writeScriptBundleAtPath:scriptPath demo:demo legacyCompatibility:NO error:error];\n}\n\n- (BOOL)writeScriptBundleAtPath:(NSString *)scriptPath demo:(BOOL)demo legacyCompatibility:(BOOL)legacy error:(NSError **)error\n{\n"
+        },
+        {
+          "offset": 29364,
+          "before": "    NSDictionary *info = @{@\"Entry\": @\"main.js\", @\"FrontApp\": @\"\", @\"Orientation\": @\"1\"};\n",
+          "current": "    NSDictionary *info = @{@\"Entry\": TLinkJSSDKTemplateEntry(), @\"FrontApp\": @\"\", @\"Orientation\": @\"1\"};\n"
+        },
+        {
+          "offset": 29567,
+          "before": "    NSDictionary *manifest = @{\n",
+          "current": "    NSDictionary *manifest = legacy ? @{\n"
+        },
+        {
+          "offset": 29792,
+          "before": "    };\n",
+          "current": "    } : TLinkJSSDKTemplateManifest(scriptPath.lastPathComponent.stringByDeletingPathExtension);\n"
+        },
+        {
+          "offset": 30148,
+          "before": "    if (demo) {\n",
+          "current": "    if (!legacy) {\n        source = TLinkJSSDKTemplateSource();\n    } else if (demo) {\n"
+        },
+        {
+          "offset": 32430,
+          "before": "    return [source writeToFile:[scriptPath stringByAppendingPathComponent:@\"main.js\"]\n",
+          "current": "    return [source writeToFile:[scriptPath stringByAppendingPathComponent:manifest[@\"entry\"]]\n"
+        },
+        {
+          "offset": 32832,
+          "before": "    if (![self writeScriptBundleAtPath:scriptPath demo:NO error:error]) return NO;\n",
+          "current": "    // Existing packaged v1 examples are migrated in S5, never relabeled as v2.\n    if (![self writeScriptBundleAtPath:scriptPath demo:NO legacyCompatibility:YES error:error]) return NO;\n"
+        }
+      ]
+    }
+  }
+}
