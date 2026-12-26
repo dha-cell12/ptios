@@ -77,8 +77,20 @@
             var result = host.screenCapture(prepared.value);
             if (!result.ok) return result;
             var data = result.value, token = data.token;
+            function pick(input, many, count) {
+                if (count !== 1) return fail('invalid_argument', 'Frame pick requires exactly one point or points array');
+                var plan = prepare.framePick(input, many);
+                if (!plan.ok) return plan;
+                var capability = many ? 'frame.pickColors' : 'frame.pickColor';
+                var query = requireCapabilities([capability]);
+                if (!query.ok) return query;
+                if (typeof host.framePick !== 'function') return fail('unsupported', 'Owned frame color provider unavailable');
+                return host.framePick(token, many ? 32 : 31, plan.value);
+            }
             return ok(freezeFrame({width: data.width, height: data.height, pixelFormat: data.pixelFormat,
                 coordinateSpace: data.coordinateSpace, ttlMs: data.ttlMs, deviceQualified: data.deviceQualified,
+                pickColor: function (point) { return pick(point, false, arguments.length); },
+                pickColors: function (points) { return pick(points, true, arguments.length); },
                 close: function () {
                     return arguments.length ? fail('invalid_argument', 'close takes no arguments') : host.frameClose(token);
                 }}));

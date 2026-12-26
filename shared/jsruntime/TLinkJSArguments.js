@@ -98,6 +98,42 @@
         if (format !== 'native' || !integer(ttl, 1, 5000)) return invalid('Capture requires native format and integer ttlMs from 1 to 5000');
         return {ok: true, code: 'ok', value: {format: format, ttlMs: ttl}};
     }
+    function framePoint(value) {
+        if (value === null || typeof value !== 'object' || jsonArray(value) || (jsonSymbols && jsonSymbols(value).length)) return null;
+        var keys = jsonNames(value), x, y, space = 'frame-pixels';
+        if (keys.length < 2 || keys.length > 3) return null;
+        for (var i = 0; i < keys.length; ++i) {
+            var key = keys[i], field = jsonDescriptor(value, key);
+            if (!field || !jsonOwn(field, 'value') || !field.enumerable) return null;
+            if (key === 'x') x = field.value;
+            else if (key === 'y') y = field.value;
+            else if (key === 'space') space = field.value;
+            else return null;
+        }
+        if (space !== 'frame-pixels' || typeof x !== 'number' || typeof y !== 'number' ||
+            !jsonFinite(x) || !jsonFinite(y) || frameFloor(x) !== x || frameFloor(y) !== y ||
+            x < 0 || y < 0 || x > 2147483647 || y > 2147483647) return null;
+        return {x: x, y: y};
+    }
+    function framePick(value, many) {
+        if (!many) {
+            var one = framePoint(value);
+            return one ? {ok: true, code: 'ok', value: [one]} : invalid('Expected an integer frame-pixel point');
+        }
+        if (!jsonArray(value) || (jsonSymbols && jsonSymbols(value).length)) return invalid('Expected dense frame point array');
+        var length = jsonDescriptor(value, 'length');
+        if (!length || !jsonOwn(length, 'value') || length.value < 1 || length.value > 512 || jsonNames(value).length !== length.value + 1)
+            return invalid('Expected 1..512 dense frame points');
+        var prepared = [];
+        for (var i = 0; i < length.value; ++i) {
+            var descriptor = jsonDescriptor(value, jsonIndexString(i));
+            if (!descriptor || !jsonOwn(descriptor, 'value') || !descriptor.enumerable) return invalid('Expected own data frame points');
+            var point = framePoint(descriptor.value);
+            if (!point) return invalid('Expected integer frame-pixel points');
+            frameDefine(prepared, jsonIndexString(i), {value: point, enumerable: true, writable: true, configurable: true});
+        }
+        return {ok: true, code: 'ok', value: prepared};
+    }
     function appOptions(options, name) {
         options = options === undefined ? {} : options;
         if (!fields(options, ['limit'])) return invalid('Unknown ' + name + ' option');
@@ -140,6 +176,7 @@
     var jsonIndex = Function.prototype.call.bind(Array.prototype.indexOf);
     var jsonJoin = Function.prototype.call.bind(Array.prototype.join);
     var jsonFinite = isFinite, jsonIndexString = String;
+    var frameFloor = Math.floor, frameDefine = Object.defineProperty;
     var storageMax = 524288, jsonMaxNodes = 65536;
     function outputLimit(message) {
         return {ok: false, code: 'output_limit', error: message, retryable: false};
@@ -229,7 +266,7 @@
         return {ok: true, code: 'ok', value: jsonJoin(chunks, '')};
     }
     // The host captures this object privately; it is not an SDK global.
-    var api = {touch: touch, batch: batch, milliseconds: milliseconds, wait: wait, frameCapture: frameCapture, appRunning: appRunning, appList: appList, bundleId: bundleId, storagePath: storagePath, storageText: storageText, storageJSON: storageJSON};
+    var api = {touch: touch, batch: batch, milliseconds: milliseconds, wait: wait, frameCapture: frameCapture, framePick: framePick, appRunning: appRunning, appList: appList, bundleId: bundleId, storagePath: storagePath, storageText: storageText, storageJSON: storageJSON};
     if (typeof module === 'object' && module.exports) module.exports = api;
     else global.__TLinkJSArguments = api;
 }(this));

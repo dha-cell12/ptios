@@ -32,6 +32,7 @@
 #import "../../shared/TLinkJSFileHandle.h"
 #import "../../shared/jsruntime/TLinkJSSDKBootstrap.h"
 #include "../../shared/jsruntime/TLinkJSFrameCore.h"
+#include "../../shared/jsruntime/TLinkJSFramePixels.h"
 #include "../../shared/TLinkNativeDispatch.h"
 #import "../../shared/TLinkEventChannel.h"
 #import "../../shared/TLinkEventWire.h"
@@ -4601,6 +4602,43 @@ static TLinkJSSDK::Frame::Code TLinkSDKFrameAuthority(){
             TLinkLicenseFeatureAllowed(@"automation",&denial)?Code::OK:Code::LicenseRequired;
     }@catch(__unused NSException *exception){return Code::BackendUnavailable;}
 }
+static TLinkJSSDK::Frame::Code TLinkSDKFramePixelSnapshot(const TLinkFrameLifecycle::Owner &owner,uint64_t generation,
+    const TLinkJSSDK::Frame::NativeValue &expected,TLinkFrameObject *__strong &frame,NSData *__strong &pixels,int &row,
+    const TLinkJSSDK::Frame::Stop &stop){
+    using namespace TLinkJSSDK::Frame;
+    if(!stop)return Code::Cancelled;
+    Code code=stop();if(code!=Code::OK)return code;
+    if(!owner.valid()||!generation||!valid(expected)||expected.format!=Format::RGBA)return Code::OwnerMismatch;
+    TLinkFrameObject *snapshot=TLinkFrameForId(expected.id);
+    code=stop();if(code!=Code::OK)return code;
+    if(!snapshot)return Code::Expired;
+    if(snapshot.frameId!=expected.id||snapshot.ownerGeneration!=generation||!snapshot->owner.matches(owner))return Code::OwnerMismatch;
+    if(snapshot.width!=expected.width||snapshot.height!=expected.height)return Code::ContextChanged;
+    if(!TLinkFrameLifecycle::fresh(snapshot.createdMonoMs,snapshot.expiresMonoMs,TLinkFrameNowMs(),0))return Code::Expired;
+    @synchronized(snapshot){
+        NSData *data=snapshot.rgbaData;const int stride=snapshot.bytesPerRow;
+        if(!snapshot.hasBGRA||!data||!colorGeometry(expected,stride,data.length))return Code::BackendUnavailable;
+        frame=snapshot;pixels=data;row=stride;
+    }
+    return Code::OK;
+}
+static TLinkJSSDK::Frame::Code TLinkSDKFramePixelFinal(TLinkScriptSession *session,const TLinkFrameLifecycle::Owner &owner,uint64_t generation,
+    const TLinkJSSDK::Frame::NativeValue &expected,TLinkFrameObject *frame,NSData *pixels,int row){
+    using namespace TLinkJSSDK::Frame;
+    // Avoid frame->session lock inversion with legacy materialization.
+    @synchronized(frame){if(frame.rgbaData!=pixels||frame.bytesPerRow!=row)return Code::ContextChanged;}
+    @synchronized(session){
+        if(session.licenseRevoked)return Code::LicenseRequired;
+        if(session.stopRequested)return Code::Cancelled;
+        if(!session.frameRunOpen||session.frameRunGeneration!=generation||owner.session!=([session.sessionId UTF8String]?:"")||
+            owner.run!=std::to_string((long long)session.currentRun))return Code::ContextChanged;
+        TLinkFrameObject *live=TLinkFrameForId(expected.id);
+        const auto budgetCode=nativeBudgetStop();if(budgetCode!=Code::OK)return budgetCode;
+        if(!live)return Code::Expired;
+        if(live!=frame)return Code::ContextChanged;
+        return TLinkFrameLifecycle::fresh(live.createdMonoMs,live.expiresMonoMs,TLinkFrameNowMs(),0)?Code::OK:Code::Expired;
+    }
+}
 static TLinkJSSDK::Frame::DriverPtr TLinkSDKFrameDriver(TLinkScriptSession *session){
     using namespace TLinkJSSDK::Frame;
     if(!session)return {};
@@ -4645,11 +4683,50 @@ static TLinkJSSDK::Frame::DriverPtr TLinkSDKFrameDriver(TLinkScriptSession *sess
         }catch(...){return -1;}}
         @catch(__unused NSException *exception){return -1;}
     };
+    driver->authorizePick=authority;
+    driver->pick=[session,owner,generation,authority](const NativeValue &expected,const std::vector<Point> &points,
+        std::vector<Color> &out,const Stop &stop)->Code{
+        @try{try{
+            Code code=authority();if(code!=Code::OK)return code;
+            TLinkFrameRequestOwner request(session);
+            if(request.generation!=generation||!request.owner.matches(owner)||request.stopped())return Code::ContextChanged;
+            const auto previous=sTLinkFrameRequestOwner;sTLinkFrameRequestOwner=&request;
+            @try{
+                if(!validPoints(expected,points))return Code::InvalidArgument;
+                TLinkImageWork work(sTLinkVisionCompute);if(!work)return Code::Busy;
+                TLinkFrameObject *frame=nil;NSData *pixels=nil;int row=0;
+                code=TLinkSDKFramePixelSnapshot(owner,generation,expected,frame,pixels,row,stop);if(code!=Code::OK)return code;
+                TLinkFrameReadScope read(frame,0);
+                std::vector<Color> pending;code=readPixels(expected,static_cast<const uint8_t *>(pixels.bytes),row,pixels.length,points,pending,stop);
+                if(code!=Code::OK)return code;
+                TLinkFrameObject *current=nil;NSData *currentPixels=nil;int currentRow=0;
+                code=TLinkSDKFramePixelSnapshot(owner,generation,expected,current,currentPixels,currentRow,stop);if(code!=Code::OK)return code;
+                if(current!=frame||currentPixels!=pixels||currentRow!=row)return Code::ContextChanged;
+                code=authority();if(code!=Code::OK)return code;
+                code=stop();if(code!=Code::OK)return code;
+                if(TLinkFrameStopped())return read.expired?Code::Expired:Code::Cancelled;
+                code=TLinkSDKFramePixelFinal(session,owner,generation,expected,frame,pixels,row);if(code!=Code::OK)return code;
+                out.swap(pending);return Code::OK;
+            }@finally{sTLinkFrameRequestOwner=previous;}
+        }catch(...){return Code::BackendUnavailable;}}
+        @catch(__unused NSException *exception){return Code::BackendUnavailable;}
+    };
+    driver->validatePick=[session,owner,generation,authority](const NativeValue &expected,const Stop &stop)->Code{
+        @try{try{
+            Code code=authority();if(code!=Code::OK)return code;
+            TLinkFrameObject *frame=nil;NSData *pixels=nil;int row=0;
+            code=TLinkSDKFramePixelSnapshot(owner,generation,expected,frame,pixels,row,stop);if(code!=Code::OK)return code;
+            code=authority();if(code!=Code::OK)return code;
+            code=stop();if(code!=Code::OK)return code;
+            return TLinkSDKFramePixelFinal(session,owner,generation,expected,frame,pixels,row);
+        }catch(...){return Code::BackendUnavailable;}}
+        @catch(__unused NSException *exception){return Code::BackendUnavailable;}
+    };
     return driver;
 }
 __attribute__((constructor)) static void TLinkRegisterSDKFrame(){
     using namespace TLinkJSSDK::Frame;
-    Endpoint endpoint;endpoint.platform=Platform::TrollStore;endpoint.authorize=TLinkSDKFrameAuthority;
+    Endpoint endpoint;endpoint.platform=Platform::TrollStore;endpoint.authorize=TLinkSDKFrameAuthority;endpoint.authorizePick=TLinkSDKFrameAuthority;
     installEndpoint(std::move(endpoint));
 }
 // END SDK v2 TrollStore typed capture adapter.

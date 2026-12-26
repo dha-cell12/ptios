@@ -40,6 +40,37 @@ inline NSDictionary *invokeCapture(const std::shared_ptr<Run> &run,id options,co
     }catch(...){return failure(Code::BackendUnavailable);}}
     @catch(__unused NSException *exception){return failure(Code::BackendUnavailable);}
 }
+inline NSDictionary *invokePick(const std::shared_ptr<Run> &run,Operation op,id tokenValue,id arguments,const Stop &stop){
+    @try{try{
+        double token=0;if(!run||!pickOperation(op)||!Storage::integerNumber(tokenValue,1,double(MaxToken),token)||
+            ![arguments isKindOfClass:NSArray.class])return failure(Code::InvalidArgument);
+        const NSUInteger count=[arguments count];if(!count||count>MaxPickPoints||(op==Operation::FramePickColor&&count!=1))return failure(Code::InvalidArgument);
+        auto parent=TLinkCurrentNativeBudget();
+        // Existing task69 C01 ceiling, bounded output, and caller deadline/cancel.
+        auto budget=parent?std::make_shared<TLinkNativeBudget>(TLinkNativeDeadline(3),parent):
+            std::make_shared<TLinkNativeBudget>(nullptr,TLinkNativeDeadline(3),MaxColorReplyBytes);
+        TLinkNativeBudgetScope scope(budget);const Stop check=[&]{return budgetCode(stop,budget);};
+        Code code=check();if(code!=Code::OK)return failure(code);
+        std::vector<Point> points;points.reserve(count);
+        for(id entry in (NSArray *)arguments){
+            double x=0,y=0;if(![entry isKindOfClass:NSDictionary.class]||[entry count]!=2||
+                !Storage::integerNumber(entry[@"x"],0,2147483647.0,x)||!Storage::integerNumber(entry[@"y"],0,2147483647.0,y))return failure(Code::InvalidArgument);
+            points.push_back(Point{int(x),int(y)});
+        }
+        if(!budget->outputAllowed(128+64*points.size()))return failure(Code::OutputLimit);
+        const auto found=run->pick(uint64_t(token),points,check);if(found.code!=Code::OK)return failure(found.code);
+        NSMutableArray *colors=[NSMutableArray arrayWithCapacity:found.colors.size()];
+        for(const auto &pixel:found.colors){
+            code=check();if(code!=Code::OK)return failure(code);
+            [colors addObject:@{@"x":@(pixel.x),@"y":@(pixel.y),@"red":@(pixel.red),@"green":@(pixel.green),@"blue":@(pixel.blue)}];
+        }
+        NSDictionary *reply=@{@"ok":@YES,@"code":@"ok",@"value":op==Operation::FramePickColor?colors[0]:[colors copy]};
+        NSData *encoded=[NSJSONSerialization dataWithJSONObject:reply options:0 error:nil];
+        if(!encoded||encoded.length>MaxColorReplyBytes||!budget->outputAllowed(encoded.length))return failure(Code::OutputLimit);
+        code=run->admitPickPublication(uint64_t(token),check);return code==Code::OK?reply:failure(code);
+    }catch(...){return failure(Code::BackendUnavailable);}}
+    @catch(__unused NSException *exception){return failure(Code::BackendUnavailable);}
+}
 inline NSDictionary *invokeClose(const std::shared_ptr<Run> &run,id value){
     @try{try{
         double token=0;if(!run||!Storage::integerNumber(value,1,double(MaxToken),token))return failure(Code::InvalidArgument);

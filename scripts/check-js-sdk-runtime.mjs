@@ -23,6 +23,7 @@ run(process.execPath, ['test/js-sdk-v2-input-broker-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-native-touch-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-touch-rpc-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-frame-test.mjs']);
+run(process.execPath, ['test/js-sdk-v2-frame-color-test.mjs']);
 const requireApple=process.argv.includes('--require-apple');
 const requireNative=process.argv.includes('--require-native');
 if(process.argv.slice(2).some(arg=>!['--require-apple','--require-native'].includes(arg)))throw new Error('Usage: check-js-sdk-runtime.mjs [--require-apple] [--require-native]');
@@ -72,6 +73,8 @@ try {
     compileCore('test/js-sdk-v2-storage-create-core-test.cpp',createCore,false);run(createCore,[]);
     const frameCore=join(temp,windows?'frame-core.exe':'frame-core');
     compileCore('test/js-sdk-v2-frame-core-test.cpp',frameCore,false);run(frameCore,[]);
+    const colorCore=join(temp,windows?'frame-color-core.exe':'frame-color-core');
+    compileCore('test/js-sdk-v2-frame-color-core-test.cpp',colorCore,false);run(colorCore,[]);
   }else console.log(`SDK v2 native C++ touch/system/app fixtures SKIP: ${compiler} not found. Use CXX or --require-native to require compilation; no native PASS claimed.`);
   if(!apple){
     console.log('SDK v2 JavaScript/source Q0 PASS. Q1 Foundation/JSCore fixtures SKIP: require macOS/Xcode.');
@@ -148,4 +151,4 @@ try {
     run(deviceRuntime,[]);
   }
 } finally { await rm(temp, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}); }
-console.log('S2 typed providers, S3a-d waits/storage and S3e native owned capture/close are source-wired. Apple/device evidence, image/vision methods, helper capture, overwrite/remove/writable handles, remaining providers and S4-S5 remain outstanding; no physical qualification is claimed.');
+console.log('S2 typed providers, S3a-d waits/storage and S3e-f native owned capture/close and stored frame RGB picks are source-wired. Apple/device evidence, image/remaining vision methods, helper capture, overwrite/remove/writable handles, remaining providers and S4-S5 remain outstanding; no physical qualification is claimed.');

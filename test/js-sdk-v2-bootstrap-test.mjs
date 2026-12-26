@@ -24,20 +24,23 @@ function create({platform = 'rootfull', execution = 'native', required, files, d
   features['screen.capture'] = {apiAvailable: !!capture&&execution==='native', backendAvailable: !!capture&&execution==='native', authorized: !!capture&&capture.authorized!==false,
     qualification: 'not_run', reason: 'owned_native_frame', authorizationCode:'license_required'};
   features['frame.close'] = {...features['screen.capture'],authorized:true};
+  for(const name of ['frame.pickColor','frame.pickColors'])features[name]={...features['screen.capture'],
+    apiAvailable:!!capture?.pick&&execution==='native',backendAvailable:!!capture?.pick&&execution==='native',authorized:capture?.pickAuthorized!==false};
   const manifest = {...(selectedManifest ?? validManifest), requiredCapabilities: required ?? selectedManifest?.requiredCapabilities ?? validManifest.requiredCapabilities};
-  for(const name of ['storage.writeText','storage.writeJSON','screen.capture']){
-    const declared=manifest.requiredCapabilities.includes(name)||manifest.optionalCapabilities.includes(name);
+  for(const name of ['storage.writeText','storage.writeJSON','screen.capture','frame.pickColor','frame.pickColors']){
+    const declared=(manifest.requiredCapabilities.includes(name)||manifest.optionalCapabilities.includes(name))&&
+      (!name.startsWith('frame.pick')||manifest.requiredCapabilities.includes('screen.capture')||manifest.optionalCapabilities.includes('screen.capture'));
     if(!declared)features[name]={...features[name],authorized:false,authorizationCode:'permission_denied',reason:'manifest_declaration_required'};
     features[name]={...features[name],maxFileBytes:524288,maxCreateAttemptsPerRun:32};
   }
-  const calls = {reads: [], sleep: [], logs: [], touch: [], systemInfo: [], appRunning: [], appInfo: [], appState: [], appList: [], battery: [], screen: [], storage: [], file: [], create: [], capture: [], frameClose: []}, state = {stopCode: null, nowMs: 100};
+  const calls = {reads: [], sleep: [], logs: [], touch: [], systemInfo: [], appRunning: [], appInfo: [], appState: [], appList: [], battery: [], screen: [], storage: [], file: [], create: [], capture: [], frameClose: [], framePick: []}, state = {stopCode: null, nowMs: 100};
   features['wait.app']={apiAvailable:true,backendAvailable:!!app&&execution==='native'&&app.available!==false,
     authorized:!!app&&app.stateAuthorized!==false&&app.authorized!==false,qualification:'not_run',reason:'bounded_running_observation_wait',authorizationCode:'license_required'};
   features['screen.size']={apiAvailable:true,backendAvailable:!!screen&&execution==='native'&&screen.available!==false,
     authorized:!!screen&&screen.authorized!==false,qualification:'not_run',reason:'native_display_size_observer',authorizationCode:'license_required'};
   features['system.battery']={apiAvailable:true,backendAvailable:!!battery&&execution==='native'&&battery.available!==false,
     authorized:!!battery&&battery.authorized!==false,qualification:'not_run',reason:'read_only_battery_observer',authorizationCode:'license_required'};
-  const fileTokens=new Map(),frames=new Set();let lastFileToken=0,lastFrameToken=0;
+  const fileTokens=new Map(),frames=new Map();let lastFileToken=0,lastFrameToken=0;
   const host = {info: {apiVersion: 2, engine: 'JavaScriptCore', runtime: platform, execution, runId: 'fixture', manifest},
     capabilities: {contractVersion: 2, runtime: platform, execution, features},
     stopCode: () => state.stopCode,
@@ -76,7 +79,10 @@ function create({platform = 'rootfull', execution = 'native', required, files, d
       return {ok:true,code:'ok',value:{[method==='readBase64'?'base64':'text']:part.toString(method==='readBase64'?'base64':'utf8'),bytes:part.length,eof:file.offset>=file.data.length,truncated:false}};
     },
     screenCapture:input=>{calls.capture.push(input);if(frames.size>=3)return {ok:false,code:'busy',retryable:false};
-      const token=++lastFrameToken;frames.add(token);return {ok:true,code:'ok',value:{token,width:1080,height:1920,pixelFormat:platform==='rootfull'?'BGRA':'RGBA',coordinateSpace:'frame-pixels',ttlMs:input.ttlMs,deviceQualified:false}};},
+      const token=++lastFrameToken;frames.set(token,state.nowMs+input.ttlMs);return {ok:true,code:'ok',value:{token,width:1080,height:1920,pixelFormat:platform==='rootfull'?'BGRA':'RGBA',coordinateSpace:'frame-pixels',ttlMs:input.ttlMs,deviceQualified:false}};},
+    framePick:(token,op,points)=>{calls.framePick.push({token,op,points});if(!frames.has(token)||state.nowMs>=frames.get(token))return {ok:false,code:'expired'};
+      if(points.some(p=>p.x<0||p.x>=1080||p.y<0||p.y>=1920))return {ok:false,code:'invalid_argument'};
+      const colors=Array.from(points,({x,y})=>({x,y,red:(x+y)%256,green:y%256,blue:x%256}));return {ok:true,code:'ok',value:op===31?colors[0]:colors};},
     frameClose:token=>{calls.frameClose.push(token);return {ok:true,code:'ok',value:{closed:true,alreadyClosed:!frames.delete(token)}};},
     screenSize:args=>{calls.screen.push(args);return {ok:true,code:'ok',value:{schema:'screen_size_v2',width:1080,height:1920,
       coordinateSpace:'native-pixels',reference:'native-display',orientation:'unknown',capturePixels:null,uiMapping:'unsupported',deviceQualified:false}};},
@@ -614,3 +620,31 @@ for(const platform of ['rootfull','trollstore']){
   assert.equal(example.calls.capture.length,1);assert.deepEqual(example.calls.frameClose,[1]);
 }
 console.log('SDK v2 identical FrameCapture.tl example PASS in both simulated native identities (no device execution).');
+
+for(const platform of ['rootfull','trollstore']){
+  const manifest={...validManifest,optionalCapabilities:['screen.capture','frame.pickColor','frame.pickColors']};
+  const fixture=create({platform,capture:{pick:true},manifest,files:{'main.js':'module.exports=1;'}});fixture.install().run();
+  const frame=fixture.context.device.screen.capture({ttlMs:1000}).value;
+  let getters=0;const bad={get x(){++getters;return 1;},y:0};const arrayGetter=[{x:0,y:0}];Object.defineProperty(arrayGetter,'0',{get(){++getters;return {x:0,y:0};},enumerable:true});
+  for(const p of [null,[],bad,{x:1.5,y:0},{x:-1,y:0},{x:NaN,y:0},{x:Infinity,y:0},{x:true,y:0},{x:'1',y:0},{x:1,y:0,space:'native-pixels'},{x:1,y:0,extra:true}])assert.equal(frame.pickColor(p).code,'invalid_argument');
+  const extra=[{x:0,y:0}];extra.junk=1;
+  for(const pts of [null,[],Array(1),arrayGetter,extra,Array(513).fill({x:0,y:0}),[{x:0,y:0},bad]])assert.equal(frame.pickColors(pts).code,'invalid_argument');
+  assert.equal(getters,0);assert.equal(fixture.calls.framePick.length,0);
+  const single=frame.pickColor({x:2,y:3,space:'frame-pixels'});assert.deepEqual(single.value,{x:2,y:3,red:5,green:3,blue:2});
+  const batch=frame.pickColors([{x:2,y:3},{x:1,y:1},{x:2,y:3}]);assert.equal(batch.value.length,3);assert.deepEqual(batch.value[0],batch.value[2]);
+  assert.equal(fixture.calls.framePick[1].op,32);assert.equal(fixture.calls.capture.length,1,'Never recapture on pick');
+  assert.equal(frame.pickColors(Array(512).fill({x:0,y:0})).value.length,512);
+  assert.equal(frame.pickColor({x:1080,y:0}).code,'invalid_argument');
+  fixture.state.nowMs+=1000;assert.equal(frame.pickColor({x:0,y:0}).code,'expired');assert.equal(fixture.calls.capture.length,1);
+  assert.equal(frame.close().ok,true);assert.equal(frame.pickColors([{x:0,y:0}]).code,'expired');
+  const undeclared=create({platform,capture:{pick:true},files:{'main.js':'module.exports=1;'}});undeclared.install().run();const denied=undeclared.context.device.screen.capture().value;
+  assert.equal(denied.pickColor({x:0,y:0}).code,'permission_denied');assert.equal(undeclared.calls.framePick.length,0);
+}
+const colorsManifest=JSON.parse(await readSource('Examples-JavaScript-v2/FrameColors.tl/manifest.json'));
+const colorsSource=await readSource('Examples-JavaScript-v2/FrameColors.tl/main.js');
+for(const platform of ['rootfull','trollstore']){
+  const example=create({platform,capture:{pick:true},manifest:colorsManifest,files:{'main.js':colorsSource}});
+  const result=example.install().run();assert.equal(result.batch.length,3);assert.deepEqual(result.first,result.batch[0]);assert.deepEqual(result.first,result.batch[2]);
+  assert.equal(example.calls.capture.length,1);assert.equal(example.calls.framePick.length,2);assert.deepEqual(example.calls.frameClose,[1]);
+}
+console.log('SDK v2 same stored-frame RGB example, strict own integer points, ordered batch, cap/expiry and declaration PASS (simulated hosts).');

@@ -6,11 +6,23 @@
 // Image.h undefines Objective-C YES/NO for OpenCV; keep this seam typed.
 extern bool captureStoredFrame(const TLinkNativeFrameCaptureRequest &,uint32_t &,TLinkNativeFrameCaptureValue &,NSError **);
 extern size_t releaseStoredFrames(const TLinkNativeFrameReleaseRequest &);
+extern TLinkJSSDK::Frame::Code validateSDKOwnedRootFrame(const TLinkNativeFrameCaptureRequest &,
+    const TLinkJSSDK::Frame::NativeValue &,const TLinkJSSDK::Frame::Stop &);
+extern TLinkJSSDK::Frame::Code readSDKOwnedRootFramePixels(const TLinkNativeFrameCaptureRequest &,
+    const TLinkJSSDK::Frame::NativeValue &,const std::vector<TLinkJSSDK::Frame::Point> &,
+    std::vector<TLinkJSSDK::Frame::Color> &,const TLinkJSSDK::Frame::Stop &);
 static TLinkJSSDK::Frame::Code TLinkSDKRootFrameAuthority(){
     using TLinkJSSDK::Frame::Code;
     @try{
         NSString *denial=nil;
         return TLinkRootfullLicenseTaskAllowed(19,&denial)&&TLinkRootfullLicenseTaskAllowed(66,&denial)?Code::OK:Code::LicenseRequired;
+    }@catch(__unused NSException *exception){return Code::BackendUnavailable;}
+}
+static TLinkJSSDK::Frame::Code TLinkSDKRootFramePickAuthority(){
+    using TLinkJSSDK::Frame::Code;
+    @try{
+        NSString *denial=nil;const auto code=TLinkSDKRootFrameAuthority();if(code!=Code::OK)return code;
+        return TLinkRootfullLicenseTaskAllowed(69,&denial)?Code::OK:Code::LicenseRequired;
     }@catch(__unused NSException *exception){return Code::BackendUnavailable;}
 }
 static TLinkJSSDK::Frame::DriverPtr TLinkSDKRootFrameDriver(const std::string &run){
@@ -47,10 +59,29 @@ static TLinkJSSDK::Frame::DriverPtr TLinkSDKRootFrameDriver(const std::string &r
         }catch(...){return -1;}}
         @catch(__unused NSException *exception){return -1;}
     };
+    driver->authorizePick=TLinkSDKRootFramePickAuthority;
+    driver->pick=[owner](const NativeValue &expected,const std::vector<Point> &points,std::vector<Color> &out,const Stop &stop)->Code{
+        @try{try{
+            Code code=stop();if(code!=Code::OK)return code;
+            code=TLinkSDKRootFramePickAuthority();if(code!=Code::OK)return code;
+            std::vector<Color> pending;code=readSDKOwnedRootFramePixels(owner,expected,points,pending,stop);if(code!=Code::OK)return code;
+            code=TLinkSDKRootFramePickAuthority();if(code==Code::OK)code=stop();
+            if(code==Code::OK){out.swap(pending);}
+            return code;
+        }catch(...){return Code::BackendUnavailable;}}
+        @catch(__unused NSException *exception){return Code::BackendUnavailable;}
+    };
+    driver->validatePick=[owner](const NativeValue &expected,const Stop &stop)->Code{
+        @try{try{
+            Code code=TLinkSDKRootFramePickAuthority();if(code!=Code::OK)return code;
+            return validateSDKOwnedRootFrame(owner,expected,stop);
+        }catch(...){return Code::BackendUnavailable;}}
+        @catch(__unused NSException *exception){return Code::BackendUnavailable;}
+    };
     return driver;
 }
 __attribute__((constructor)) static void TLinkRegisterSDKRootFrame(){
     using namespace TLinkJSSDK::Frame;
     Endpoint endpoint;endpoint.platform=Platform::Rootfull;endpoint.authorize=TLinkSDKRootFrameAuthority;
-    endpoint.makeRun=TLinkSDKRootFrameDriver;installEndpoint(std::move(endpoint));
+    endpoint.makeRun=TLinkSDKRootFrameDriver;endpoint.authorizePick=TLinkSDKRootFramePickAuthority;installEndpoint(std::move(endpoint));
 }

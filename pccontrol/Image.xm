@@ -1711,3 +1711,5 @@ NSString* handleFindImageTaskFromRawData(UInt8 *eventData, NSError **error)
 #include "TLinkScreenGeometryRoot.inc" // G1 task-25 adapter.
 
 #include "TLinkScreenDescribeCleanup.inc" // D1 allocation-safe rollback.
+
+#include "TLinkSDKFrameReadRoot.inc" // S3f owner-scoped stored pixel reads.

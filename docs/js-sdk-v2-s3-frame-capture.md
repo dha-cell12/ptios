@@ -37,4 +37,6 @@ node scripts/check-trollstore-frame-safety.mjs
 
 Windows evidence: SDK native 14 C++ executables and shared JavaScript/source PASS, TrollStore frame portable native C++ PASS, retained legacy contract 61 operations and 103/113/75 bindings PASS. Single full workflow-discovered suite + diagnostic runner gave 109/111 in 321s; historical C1b label/G1 legacy scale failures were fixed with exact hashes and assertion retained. Final targeted rerun 12/12 in 100s; no second full regression or real Apple execution claimed. Manifest remains 110 checks, zero unsupported.
 
+S3f continues this handle with [typed retained pixel queries](js-sdk-v2-s3-frame-colors.md); the original S3e test evidence above describes the close-only tranche.
+
 No package build, install or device action performed. Q2/Q3 outstanding.

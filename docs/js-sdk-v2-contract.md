@@ -259,8 +259,8 @@ V2 requires `manifest.json`; all fields below are explicit:
   "coordinateSpace": "native-pixels",
   "execution": "native",
   "profile": "core",
-  "requiredCapabilities": ["screen.capture", "frame.close"],
-  "optionalCapabilities": ["frame.pickColor", "ocr.tesseract", "ui.find"]
+  "requiredCapabilities": ["screen.capture", "frame.pickColor", "frame.pickColors", "frame.close"],
+  "optionalCapabilities": ["ocr.tesseract", "ui.find"]
 }
 ```
 
@@ -361,8 +361,9 @@ clamp. Other planned formats (`bgra`, `gray`, `both`) are not implemented; the
 native buffer is BGRA on Root and RGBA on TrollStore, reported as such without
 conversion. Native store capacity stays Root 3 / TrollStore 4, SDK cap 3 per run.
 The frozen returned handle exposes dimensions, actual pixelFormat, frame-pixels
-reference, requested ttlMs, deviceQualified=false and exact `close()` only.
-Native IDs, tokens, pixels, geometry/UI orientation and global cleanup are not
+reference, requested ttlMs, deviceQualified=false and exact `close()`. S3f also
+adds the retained color reads described below. Native IDs, tokens, pixel buffers,
+geometry/UI orientation and global cleanup are not
 exposed. Root helper capture remains unsupported. See [S3e](js-sdk-v2-s3-frame-capture.md).
 
 Native session/run/generation and identity bind every handle. Close is
@@ -372,12 +373,25 @@ explicit errors. Native cleanup on stop/exception/timeout/revoke attempts only
 this run's resources, including pending publications; expiry is the backstop.
 The shared legacy store's historical eviction policy remains independent.
 
+S3f implements `frame.pickColor(point)` and `frame.pickColors(points)` on Rootfull
+and TrollStore native, with manifest intent for capture and each pick. Points have
+own integer x/y and optional `space:'frame-pixels'` (omitted means the same frame).
+No rounding, native-display mapping or fractional/UI coordinate conversion.
+Batch is a dense 1..512 point array, all points checked before pixel read. Single
+value `{x,y,red,green,blue}`; multiple value is an ordered array of these records,
+including duplicate points. Native channels 0..255, no alpha/color calibration,
+8M-pixel read ceiling, 3s cooperative C01/parent budget, 64KiB reply ceiling.
+Both reuse the retained original BGRA/RGBA buffer and verify exact owner/live store
+and TTL before/after sampling and at reply. No recapture or prefix result on
+failure. Expired/evicted/closed handles are refused; helper remains unsupported.
+See [S3f](js-sdk-v2-s3-frame-colors.md).
+
 Future `image.open` takes a contained bundle asset and returns an opaque image
-(64-image native capacity). Stored-frame color, template and OCR queries must
+(64-image native capacity). Stored-frame search, template and OCR queries must
 retain/revalidate that exact frame, enforce TTL/context/bounds and never recapture
-on failure. Those image/vision and screenshot methods are not implemented in S3e.
-`crop` remains unavailable until a retained-frame crop provider exists; old live
-`captureImage` is not that provider.
+on failure. Those image/remaining vision and screenshot methods are not implemented
+in S3f. `crop` remains unavailable until a retained-frame crop provider exists;
+old live `captureImage` is not that provider.
 
 S3b installs `storage.readText(path)`, `readJSON(path)` and `exists(path)` in all
 three identities. Paths are primitive strings relative to `bundle/storage/`,

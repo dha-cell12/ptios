@@ -1,0 +1,16 @@
+{
+  "name": "SDK v2 owned frame colors",
+  "runtime": "javascriptcore",
+  "apiVersion": 2,
+  "entry": "main.js",
+  "coordinateSpace": "native-pixels",
+  "execution": "native",
+  "profile": "core",
+  "requiredCapabilities": [
+    "screen.capture",
+    "frame.pickColor",
+    "frame.pickColors",
+    "frame.close"
+  ],
+  "optionalCapabilities": []
+}

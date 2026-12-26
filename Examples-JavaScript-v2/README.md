@@ -74,6 +74,8 @@ Apple/device qualification are still pending; this is not a device PASS.
 
 `FrameCapture.tl` requests S3e licensed capture on Root/TrollStore native only, logs frame dimensions and actual storage format, and closes its opaque frame in `finally`. It does not dump pixels, save screenshots, call vision or open helper RPC. Run only on your intended device; this example is not physical qualification.
 
+`FrameColors.tl` extends the native owned frame example with S3f `pickColor` and `pickColors`: one capture, one single RGB sample, one ordered batch with a duplicate point, then exact close in `finally`. It uses frame-pixel coordinates and the same bytes on Root/TrollStore native; helper and physical qualification remain unsupported/pending respectively.
+
 `Runtime.tl` is one source bundle for Root native, Root helper (when existing
 native configuration/license permits) and TrollStore. It exercises module/JSON
 loading, Unicode console output, runtime identity, optional capability denial

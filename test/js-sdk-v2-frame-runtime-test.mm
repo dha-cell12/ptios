@@ -14,15 +14,15 @@ static BOOL kept=NO;
 @implementation Screen
 + (BOOL)isKeeping{return kept;}
 @end
-static BOOL scriptLicensed=YES,automationLicensed=YES;
-static NSUInteger captureCalls=0;
+static BOOL scriptLicensed=YES,automationLicensed=YES,colorLicensed=YES;
+static NSUInteger captureCalls=0,pickCalls=0;
 static uint32_t lastId=0;
 #include "../shared/TLinkNativeFrameCapture.h"
 #include "../shared/TLinkNativeFrameRelease.h"
 static std::map<uint32_t,TLinkNativeFrameCaptureRequest> live;
 static bool cancelAfter=false;
 static std::shared_ptr<TLinkNativeCancellation> cancelToken;
-static BOOL TLinkRootfullLicenseTaskAllowed(NSInteger task,NSString **error){(void)error;assert(task==19||task==66);return task==19?scriptLicensed:automationLicensed;}
+static BOOL TLinkRootfullLicenseTaskAllowed(NSInteger task,NSString **error){(void)error;assert(task==19||task==66||task==69);return task==19?scriptLicensed:task==66?automationLicensed:colorLicensed;}
 bool captureStoredFrame(const TLinkNativeFrameCaptureRequest &request,uint32_t &publishedId,TLinkNativeFrameCaptureValue &value,NSError **error){
     (void)error;assert(TLinkCurrentNativeBudget()&&request.bgra&&!request.gray&&request.ttlMs>=1&&request.ttlMs<=5000);
     assert(!request.sessionId.empty()&&request.sessionId==request.runId&&request.runtime=="sdk-v2-rootnative");
@@ -36,6 +36,19 @@ size_t releaseStoredFrames(const TLinkNativeFrameReleaseRequest &request){
     auto it=live.find(request.frameId);if(it==live.end())return 0;
     assert(request.sessionId==it->second.sessionId&&request.runId==it->second.runId&&request.runtime==it->second.runtime);
     live.erase(it);return 1;
+}
+Code validateSDKOwnedRootFrame(const TLinkNativeFrameCaptureRequest &owner,const NativeValue &expected,const Stop &stop){
+    Code code=stop();if(code!=Code::OK)return code;
+    assert(TLinkCurrentNativeBudget()&&expected.width==1080&&expected.height==1920&&expected.format==Format::BGRA);
+    auto it=live.find(expected.id);if(it==live.end())return Code::Expired;
+    return it->second.sessionId==owner.sessionId&&it->second.runId==owner.runId&&it->second.runtime==owner.runtime?Code::OK:Code::OwnerMismatch;
+}
+Code readSDKOwnedRootFramePixels(const TLinkNativeFrameCaptureRequest &owner,const NativeValue &expected,
+    const std::vector<Point> &points,std::vector<Color> &out,const Stop &stop){
+    const Code code=validateSDKOwnedRootFrame(owner,expected,stop);if(code!=Code::OK)return code;
+    ++pickCalls;std::vector<Color> pixels;
+    for(const auto &p:points)pixels.push_back(Color{p.x,p.y,(p.x+p.y)%256,p.y%256,p.x%256});
+    out.swap(pixels);return Code::OK;
 }
 #include "../pccontrol/jsruntime/TLinkSDKFrameRoot.inc"
 static NSDictionary *manifest(){return @{@"name":@"Frame fixture",@"runtime":@"javascriptcore",@"apiVersion":@2,@"entry":@"main.js",
@@ -80,6 +93,17 @@ int main(){@autoreleasepool{
             JSContext *cancel=[JSContext new];assert(!run(cancel,one,@"rootfull",@"native")&&live.empty()&&captureCalls==4);}
         cancelAfter=false;cancelToken.reset();
         JSContext *exception=[JSContext new];assert(!run(exception,bundle(root,@"if(!device.screen.capture().ok)throw Error('capture');throw Error('after');"),@"rootfull",@"native")&&live.empty()&&captureCalls==5);
+        // The real JSC wrapper uses the actual Root license/owner driver, controlled numeric pixel store.
+        NSMutableDictionary *colorManifest=[manifest() mutableCopy];colorManifest[@"requiredCapabilities"]=@[@"screen.capture",@"frame.close",@"frame.pickColor",@"frame.pickColors"];
+        NSString *colorSource=@"var f=device.screen.capture().value; var p={x:2,y:3,space:'frame-pixels'};"
+        @"var a=f.pickColor(p),b=f.pickColors([p,{x:1,y:1},p]);if(!a.ok||!b.ok||a.value.red!==5||b.value.length!==3||b.value[2].blue!==2)throw Error('pick');"
+        @"if(f.pickColor({x:1.5,y:0}).code!=='invalid_argument'||f.pickColor({x:1080,y:0}).code!=='invalid_argument')throw Error('bounds');"
+        @"if(!f.close().ok||f.pickColor(p).code!=='expired')throw Error('expiry');this.done=true;";
+        TLinkJSManifest *colored=bundle(root,colorSource,colorManifest);assert(colored);
+        JSContext *rgb=[JSContext new];assert(run(rgb,colored,@"rootfull",@"native")&&[rgb[@"done"] toBool]&&live.empty()&&captureCalls==6&&pickCalls==2);
+        colorLicensed=NO;JSContext *noLicense=[JSContext new];assert(!run(noLicense,colored,@"rootfull",@"native")&&noLicense.exception&&captureCalls==6&&pickCalls==2);colorLicensed=YES;
+        JSContext *noReadIntent=[JSContext new];assert(run(noReadIntent,bundle(root,@"var f=device.screen.capture().value;this.result=f.pickColor({x:0,y:0});"),@"rootfull",@"native")&&
+            [[noReadIntent[@"result"][@"code"] toString] isEqual:@"permission_denied"]&&pickCalls==2&&live.empty());
         // Simulated TrollStore identity uses a bound driver, not the Root registration.
         auto troll=std::make_shared<Driver>();troll->platform=Platform::TrollStore;troll->authorize=[]{return Code::OK;};
         unsigned used=0;bool released=false;

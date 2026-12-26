@@ -53,6 +53,8 @@ NSDictionary *TLinkJSSDKCapabilitiesWithTouch(NSString *platform,NSString *execu
     if(driver){try{SafeDriver safe(*driver);authorization=safe.availability();if(authorization==Code::OK&&!safe.owner().valid())authorization=Code::OwnerMismatch;}catch(...){authorization=Code::BackendUnavailable;}}
     const auto appProvider=TLinkJSSDK::App::nativeProvider(platform.UTF8String?:"",execution.UTF8String?:"");
     const auto deviceProvider=TLinkJSSDK::Device::nativeProvider(platform.UTF8String?:"",execution.UTF8String?:"");
+    const auto frameCaptureAuth=TLinkJSSDK::Frame::availability(platform.UTF8String?:"",execution.UTF8String?:"");
+    const auto framePickAuth=TLinkJSSDK::Frame::availability(platform.UTF8String?:"",execution.UTF8String?:"",TLinkJSSDK::Operation::FramePickColor);
     for(size_t i=0;i<count;++i){
         NSString *name=[NSString stringWithUTF8String:contracts[i].capability];
         BOOL touch=operation(contracts[i].operation);
@@ -64,16 +66,19 @@ NSDictionary *TLinkJSSDKCapabilitiesWithTouch(NSString *platform,NSString *execu
             [name isEqual:@"system.info"]?@"process_local_foundation_metadata":available?@"shared_runtime_component":@"provider_not_migrated";
         features[name]=@{@"apiAvailable":@(available),@"backendAvailable":@(backend),@"authorized":@(authorized),
             @"qualification":@"not_run",@"reason":reason,@"authorizationCode":touch?denial:@"permission_denied"};
-        if(contracts[i].operation==TLinkJSSDK::Operation::ScreenCapture||contracts[i].operation==TLinkJSSDK::Operation::FrameClose){
+        if(contracts[i].operation==TLinkJSSDK::Operation::ScreenCapture||contracts[i].operation==TLinkJSSDK::Operation::FrameClose||TLinkJSSDK::Frame::pickOperation(contracts[i].operation)){
             using FrameCode=TLinkJSSDK::Frame::Code;
-            const auto status=TLinkJSSDK::Frame::availability(platform.UTF8String?:"",execution.UTF8String?:"");
+            const BOOL color=TLinkJSSDK::Frame::pickOperation(contracts[i].operation);
+            const auto status=color?framePickAuth:frameCaptureAuth;
             const BOOL available=status!=FrameCode::Unsupported&&status!=FrameCode::BackendUnavailable;
             const BOOL cleanup=contracts[i].operation==TLinkJSSDK::Operation::FrameClose;
             NSString *code=[NSString stringWithUTF8String:TLinkJSSDK::App::name(status)];
+            const BOOL pickAvailable=framePickAuth!=FrameCode::Unsupported&&framePickAuth!=FrameCode::BackendUnavailable;
             features[name]=@{@"apiAvailable":@(available),@"backendAvailable":@(available),@"authorized":@(available&&(cleanup||status==FrameCode::OK)),
                 @"authorizationCode":code,@"qualification":@"not_run",@"reason":available?@"owned_native_frame":code,
                 @"formats":@[@"native"],@"maxFramesPerRun":@(TLinkJSSDK::Frame::MaxFrames),@"defaultTTLms":@(TLinkJSSDK::Frame::DefaultTTL),
-                @"maxTTLms":@(TLinkJSSDK::Frame::MaxTTL),@"handleMethods":@[@"close"],@"requiresManifestDeclaration":@(!cleanup)};
+                @"maxTTLms":@(TLinkJSSDK::Frame::MaxTTL),@"handleMethods":pickAvailable?@[@"pickColor",@"pickColors",@"close"]:@[@"close"],
+                @"requiresManifestDeclaration":@(!cleanup),@"maxPoints":@(contracts[i].operation==TLinkJSSDK::Operation::FramePickColor?1:color?TLinkJSSDK::Frame::MaxPickPoints:0)};
         }
         if(TLinkJSSDK::Storage::readOperation(contracts[i].operation))features[name]=@{@"apiAvailable":@YES,@"backendAvailable":@YES,@"authorized":@YES,
             @"qualification":@"not_run",@"reason":@"pinned_bundle_storage_read"};
@@ -132,8 +137,10 @@ static NSDictionary *SDKCapabilitiesForManifest(NSString *platform,NSString *exe
     const TLinkJSSDK::Touch::DriverPtr &driver,NSDictionary *manifest){
     NSMutableDictionary *snapshot=[TLinkJSSDKCapabilitiesWithTouch(platform,execution,driver) mutableCopy];
     NSMutableDictionary *features=[snapshot[@"features"] mutableCopy];
-    for(NSString *name in @[@"storage.writeText",@"storage.writeJSON",@"screen.capture"]){
-        if([manifest[@"requiredCapabilities"] containsObject:name]||[manifest[@"optionalCapabilities"] containsObject:name])continue;
+    const BOOL captureDeclared=[manifest[@"requiredCapabilities"] containsObject:@"screen.capture"]||[manifest[@"optionalCapabilities"] containsObject:@"screen.capture"];
+    for(NSString *name in @[@"storage.writeText",@"storage.writeJSON",@"screen.capture",@"frame.pickColor",@"frame.pickColors"]){
+        const BOOL pick=[name hasPrefix:@"frame.pick"];
+        if((!pick||captureDeclared)&&([manifest[@"requiredCapabilities"] containsObject:name]||[manifest[@"optionalCapabilities"] containsObject:name]))continue;
         NSMutableDictionary *feature=[features[name] mutableCopy];feature[@"authorized"]=@NO;feature[@"authorizationCode"]=@"permission_denied";
         feature[@"reason"]=@"manifest_declaration_required";features[name]=[feature copy];
     }
@@ -203,7 +210,9 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
         context.exception=[JSValue valueWithNewErrorFromMessage:error.localizedDescription inContext:context];return NO;
     }
     auto frameDriver=TLinkJSSDK::Frame::nativeDriver(platform.UTF8String?:"",execution.UTF8String?:"",runId.UTF8String?:"");
-    if(!frameDriver&&([bundle.manifest[@"requiredCapabilities"] containsObject:@"screen.capture"]||[bundle.manifest[@"requiredCapabilities"] containsObject:@"frame.close"])){
+    const BOOL requiresPick=[bundle.manifest[@"requiredCapabilities"] containsObject:@"frame.pickColor"]||[bundle.manifest[@"requiredCapabilities"] containsObject:@"frame.pickColors"];
+    if((!frameDriver&&([bundle.manifest[@"requiredCapabilities"] containsObject:@"screen.capture"]||[bundle.manifest[@"requiredCapabilities"] containsObject:@"frame.close"]))||
+        (requiresPick&&(!frameDriver||!frameDriver->authorizePick||!frameDriver->pick||!frameDriver->validatePick))){
         context.exception=[JSValue valueWithNewErrorFromMessage:@"owner_mismatch: Native frame run is missing" inContext:context];return NO;
     }
     NSString *(^stop)(void)=[stopCode copy];
@@ -212,9 +221,10 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
     JSValue *host=[JSValue valueWithNewObjectInContext:context];
     host[@"info"]=info;
     NSDictionary *snapshot=SDKCapabilitiesForManifest(platform,execution,driver,bundle.manifest);
-    if(!frameDriver){
+    if(!frameDriver||!frameDriver->authorizePick||!frameDriver->pick||!frameDriver->validatePick){
         NSMutableDictionary *adjusted=[snapshot mutableCopy],*features=[snapshot[@"features"] mutableCopy];
-        for(NSString *name in @[@"screen.capture",@"frame.close"]){
+        NSArray *unbound=frameDriver?@[@"frame.pickColor",@"frame.pickColors"]:@[@"screen.capture",@"frame.close",@"frame.pickColor",@"frame.pickColors"];
+        for(NSString *name in unbound){
             if(![features[name][@"backendAvailable"] boolValue])continue;
             NSMutableDictionary *feature=[features[name] mutableCopy];feature[@"authorized"]=@NO;feature[@"backendAvailable"]=@NO;
             feature[@"authorizationCode"]=@"owner_mismatch";feature[@"reason"]=@"native_frame_run_missing";features[name]=[feature copy];
@@ -306,6 +316,18 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
         if(![bundle.manifest[@"requiredCapabilities"] containsObject:@"screen.capture"]&&![bundle.manifest[@"optionalCapabilities"] containsObject:@"screen.capture"])
             return TLinkJSSDK::Frame::failure(TLinkJSSDK::Frame::Code::PermissionDenied);
         return TLinkJSSDK::Frame::invokeCapture(frames,[input toObject],[pollStop]{return TLinkJSSDK::App::stopped(pollStop());});
+    };
+    host[@"framePick"]=^NSDictionary *(JSValue *token,JSValue *operation,JSValue *points){
+        if(NSString *code=pollStop())return SDKFailure(code);
+        if(![token isNumber]||![operation isNumber]||![points isArray])return TLinkJSSDK::Frame::failure(TLinkJSSDK::Frame::Code::InvalidArgument);
+        const double value=[operation toDouble];if(value!=31&&value!=32)return TLinkJSSDK::Frame::failure(TLinkJSSDK::Frame::Code::InvalidArgument);
+        NSString *name=value==31?@"frame.pickColor":@"frame.pickColors";
+        NSDictionary *manifest=bundle.manifest;
+        if((![manifest[@"requiredCapabilities"] containsObject:@"screen.capture"]&&![manifest[@"optionalCapabilities"] containsObject:@"screen.capture"])||
+            (![manifest[@"requiredCapabilities"] containsObject:name]&&![manifest[@"optionalCapabilities"] containsObject:name]))
+            return TLinkJSSDK::Frame::failure(TLinkJSSDK::Frame::Code::PermissionDenied);
+        const auto op=static_cast<TLinkJSSDK::Operation>(static_cast<uint16_t>(value));
+        return TLinkJSSDK::Frame::invokePick(frames,op,[token toObject],[points toObject],[pollStop]{return TLinkJSSDK::App::stopped(pollStop());});
     };
     host[@"frameClose"]=^NSDictionary *(JSValue *token){
         if(![token isNumber])return TLinkJSSDK::Frame::failure(TLinkJSSDK::Frame::Code::InvalidArgument);

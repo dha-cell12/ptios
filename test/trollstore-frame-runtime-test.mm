@@ -11,6 +11,7 @@
 #import "../shared/jsruntime/TLinkJSManifest.h"
 #include "../shared/TLinkFrameLifecycle.h"
 #include "../shared/jsruntime/TLinkJSFrameCore.h"
+#include "../shared/jsruntime/TLinkJSFramePixels.h"
 #include "../shared/TLinkNativeDispatch.h"
 #include "../shared/TLinkImageRegion.h"
 #include "../shared/TLinkColorPixels.h"
@@ -245,18 +246,44 @@ static void sdkFrameCases(){
         NativeValue skipped;unsigned polls=0;const auto beforeCapture=captureCalls.load();
         const auto refused=driver->capture(1000,skipped,[&]{return ++polls>=2?Code::Cancelled:Code::OK;});
         assert(refused==Code::Cancelled&&!skipped.id&&captureCalls==beforeCapture&&TLinkFrameForId(unrelated));
+        NSData *oldPixels=captureFixture.rgbaData;
+        const uint8_t pattern[]={11,22,33,255,44,55,66,255,77,88,99,255,100,111,122,255};
+        captureFixture.rgbaData=[NSData dataWithBytes:pattern length:sizeof(pattern)];
         successFault=1; // Typed capture must never prepare a legacy response string.
         const auto made=run.capture(1000,stop,clock);successFault=0;
         assert(made.code==Code::OK&&made.value.format==Format::RGBA&&made.value.width==2&&made.value.height==2);
         assert(TLinkFrameForId(made.value.id)->owner.session=="sdk-a");
         assert(TLinkFrameForId(made.value.id).ownerGeneration==a.frameRunGeneration);
+        captureFixture.rgbaData=oldPixels;
+        const auto beforeReads=captureCalls.load(),beforeRender=renderCalls.load();
+        const std::vector<Point> points={{1,1},{0,0},{1,1}};
+        auto colors=run.pick(made.token,points,stop,clock);assert(colors.code==Code::OK&&colors.colors.size()==3);
+        assert(colors.colors[0].red==100&&colors.colors[0].green==111&&colors.colors[0].blue==122&&colors.colors[1].red==11&&colors.colors[2].red==100);
+        assert(run.pick(made.token,{{0,0},{2,0}},stop,clock).code==Code::InvalidArgument);
+        NativeValue foreign=made.value;foreign.id=unrelated;std::vector<Color> withheld;
+        assert(driver->pick(foreign,points,withheld,stop)==Code::OwnerMismatch&&withheld.empty());
+        assert(captureCalls==beforeReads&&renderCalls==beforeRender);
         sdkFrameLicensed=NO;const auto denied=run.capture(1000,stop,clock);assert(denied.code==Code::LicenseRequired);
+        assert(run.pick(made.token,points,stop,clock).code==Code::LicenseRequired);
         assert(run.close(made.token).code==Code::OK&&!TLinkFrameForId(made.value.id)&&TLinkFrameForId(unrelated));
         sdkFrameLicensed=YES;
         const auto older=run.capture(1000,stop,clock);assert(older.code==Code::OK);
         assert(TLinkOpenScriptFrameRun(a,2));assert(run.capture(1000,stop,clock).code==Code::ContextChanged);
+        assert(run.pick(older.token,points,stop,clock).code==Code::ContextChanged);
         assert(run.close(older.token).code==Code::OK&&TLinkFrameForId(unrelated));
-        Run next(TLinkSDKFrameDriver(a));assert(next.capture(1000,stop,clock).code==Code::OK);
+        auto nextDriver=TLinkSDKFrameDriver(a);Run next(nextDriver);const auto nextFrame=next.capture(1000,stop,clock);assert(nextFrame.code==Code::OK);
+        unsigned readPolls=0;std::vector<Color> noPrefix;
+        const auto evicted=nextDriver->pick(nextFrame.value,points,noPrefix,[&]{
+            if(++readPolls==4){sTLinkFrames.release(nextFrame.value.id,false);}
+            return Code::OK;
+        });
+        assert(evicted==Code::Expired&&noPrefix.empty()&&TLinkFrameForId(unrelated));
+        const auto finalFrame=next.capture(1000,stop,clock);assert(finalFrame.code==Code::OK);
+        unsigned finalPolls=0;const auto finalStatus=nextDriver->validatePick(finalFrame.value,[&]{
+            if(++finalPolls==3){sTLinkFrames.release(finalFrame.value.id,false);}
+            return Code::OK;
+        });
+        assert(finalStatus==Code::Expired&&TLinkFrameForId(unrelated));
         next.closeAll();assert(sTLinkFrames.count()==1);run.closeAll();
         TLinkReleaseScriptFrameOwner(b,YES,NO);assert(sTLinkFrames.count()==0);
     }

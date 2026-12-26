@@ -55,12 +55,36 @@ static double FixtureFrameColorSeconds(){return freezeColorClock?1.0:TLinkImageN
 #define zx_nowMs FixtureFrameColorNow
 #define TLinkImageNowSeconds FixtureFrameColorSeconds
 #include "FrameColorUnderTest.inc"
+#include "../pccontrol/TLinkSDKFrameReadRoot.inc"
 #undef TLinkImageNowSeconds
 #undef zx_nowMs
 static NSString *color(NSString *wire,NSError **error){return handleColorInFrameTaskFromRawData((UInt8 *)wire.UTF8String,error);}
 static NSString *batch(NSString *wire,NSError **error){return handleFrameBatchTaskFromRawData((UInt8 *)wire.UTF8String,error);}
 static NSString *find(NSString *wire,NSError **error){return handleFindImageTaskFromRawData((UInt8 *)wire.UTF8String,error);}
 static NSString *findFrame(NSString *wire,NSError **error){return handleFindImageInFrameTaskFromRawData((UInt8 *)wire.UTF8String,error);}
+static void sdkFramePickCases(const shared_ptr<ZXFrameObject> &frame){
+    using namespace TLinkJSSDK::Frame;
+    const auto created=frame->createdAtMs,expires=frame->expiresAtMs;freezeColorClock=true;
+    frame->createdAtMs=colorClock-10;frame->expiresAtMs=colorClock+5000;frame->frameId=1;
+    TLinkNativeFrameCaptureRequest owner;owner.sessionId="sdk-test";owner.runId="run-1";owner.runtime="sdk-v2-rootnative";
+    frame->ownerSessionId=owner.sessionId;frame->ownerRunId=owner.runId;frame->ownerRuntime=owner.runtime;
+    NativeValue expected;expected.id=1;expected.width=8;expected.height=8;expected.format=Format::BGRA;
+    const unsigned before=captures;const Stop stop=[]{return Code::OK;};
+    std::vector<Point> points={{2,3},{1,1},{2,3}};std::vector<Color> result;
+    assert(readSDKOwnedRootFramePixels(owner,expected,points,result,stop)==Code::OK&&result.size()==3);
+    assert(result[0].red==5&&result[0].green==3&&result[0].blue==2&&result[1].red==2&&result[2].red==5);
+    assert(validateSDKOwnedRootFrame(owner,expected,stop)==Code::OK);
+    eraseOnSnapshot=true;assert(validateSDKOwnedRootFrame(owner,expected,stop)==Code::Expired);eraseOnSnapshot=false;gFrameStore[1]=frame;
+    auto foreign=owner;foreign.runId="other";std::vector<Color> withheld;
+    assert(readSDKOwnedRootFramePixels(foreign,expected,points,withheld,stop)==Code::OwnerMismatch&&withheld.empty());
+    assert(readSDKOwnedRootFramePixels(owner,expected,{{0,0},{8,0}},withheld,stop)==Code::InvalidArgument&&withheld.empty());
+    frame->expiresAtMs=colorClock;assert(validateSDKOwnedRootFrame(owner,expected,stop)==Code::Expired);frame->expiresAtMs=colorClock+5000;
+    frame->bgra.resize(319);assert(readSDKOwnedRootFramePixels(owner,expected,points,withheld,stop)==Code::BackendUnavailable);frame->bgra.resize(320);
+    {TLinkImageWork a(gImageCompute),b(gImageCompute);assert(readSDKOwnedRootFramePixels(owner,expected,points,withheld,stop)==Code::Busy);}
+    eraseOnSnapshot=true;assert(readSDKOwnedRootFramePixels(owner,expected,points,withheld,stop)==Code::Expired&&withheld.empty());eraseOnSnapshot=false;gFrameStore[1]=frame;
+    assert(captures==before);frame->createdAtMs=created;frame->expiresAtMs=expires;freezeColorClock=false;
+    puts("S3f Root actual retained BGRA runtime adapter: owner, stride, TTL, eviction and no recapture PASS.");
+}
 static void numericFramePickCases(const shared_ptr<ZXFrameObject> &frame){
     const auto created=frame->createdAtMs,expires=frame->expiresAtMs;freezeColorClock=true;
     frame->createdAtMs=colorClock-10;frame->expiresAtMs=colorClock+5000;
@@ -308,6 +332,7 @@ int main(){@autoreleasepool{
      error=nil;assert(!batch(@"1;;pick_many,0:0;;pixel;;5000;;1",&error)&&error&&gFrameStore.count(1)==1);}
     assert(TLinkModernImageMemory().stats().total==0);
     numericFrameImageCases(frame);
+    sdkFramePickCases(frame);
     numericFramePickCases(frame);
     numericFramePickManyCases(frame);
     numericFrameSearchCases(frame);

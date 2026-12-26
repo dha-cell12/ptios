@@ -1,0 +1,45 @@
+{
+  "sourceCommit": "da7e941e844e3821beef82f8ad61ade25a8f7986",
+  "phase": "S3f-owned-frame-color",
+  "files": {
+    "pccontrol/Image.xm": {
+      "marker": "TLinkSDKFrameReadRoot.inc",
+      "beforeHash": "4560a002548d32f71cf4b052e554d5858ba4a720995665db71358fb5df9230ee",
+      "currentHash": "fbb9cd380f5c4b0f568161b3c547d253e0ba90deb24ec8314aad01ead59b180d",
+      "edits": [
+        {
+          "offset": 91415,
+          "before": "",
+          "current": "\n#include \"TLinkSDKFrameReadRoot.inc\" // S3f owner-scoped stored pixel reads.\n"
+        }
+      ]
+    },
+    "stream-app/streamd/POCSocketServer.mm": {
+      "marker": "TLinkSDKFramePixelSnapshot",
+      "beforeHash": "11265840e2b0a2d5e99704123d18708ae41d6a880526af238ba43e6f6b030401",
+      "currentHash": "98d7befa275d01b3108d8d74b9743c92d34b5f4bf21ed70769f6f8abb65188b5",
+      "edits": [
+        {
+          "offset": 1585,
+          "before": "",
+          "current": "#include \"../../shared/jsruntime/TLinkJSFramePixels.h\"\n"
+        },
+        {
+          "offset": 227984,
+          "before": "",
+          "current": "static TLinkJSSDK::Frame::Code TLinkSDKFramePixelSnapshot(const TLinkFrameLifecycle::Owner &owner,uint64_t generation,\n    const TLinkJSSDK::Frame::NativeValue &expected,TLinkFrameObject *__strong &frame,NSData *__strong &pixels,int &row,\n    const TLinkJSSDK::Frame::Stop &stop){\n    using namespace TLinkJSSDK::Frame;\n    if(!stop)return Code::Cancelled;\n    Code code=stop();if(code!=Code::OK)return code;\n    if(!owner.valid()||!generation||!valid(expected)||expected.format!=Format::RGBA)return Code::OwnerMismatch;\n    TLinkFrameObject *snapshot=TLinkFrameForId(expected.id);\n    code=stop();if(code!=Code::OK)return code;\n    if(!snapshot)return Code::Expired;\n    if(snapshot.frameId!=expected.id||snapshot.ownerGeneration!=generation||!snapshot->owner.matches(owner))return Code::OwnerMismatch;\n    if(snapshot.width!=expected.width||snapshot.height!=expected.height)return Code::ContextChanged;\n    if(!TLinkFrameLifecycle::fresh(snapshot.createdMonoMs,snapshot.expiresMonoMs,TLinkFrameNowMs(),0))return Code::Expired;\n    @synchronized(snapshot){\n        NSData *data=snapshot.rgbaData;const int stride=snapshot.bytesPerRow;\n        if(!snapshot.hasBGRA||!data||!colorGeometry(expected,stride,data.length))return Code::BackendUnavailable;\n        frame=snapshot;pixels=data;row=stride;\n    }\n    return Code::OK;\n}\nstatic TLinkJSSDK::Frame::Code TLinkSDKFramePixelFinal(TLinkScriptSession *session,const TLinkFrameLifecycle::Owner &owner,uint64_t generation,\n    const TLinkJSSDK::Frame::NativeValue &expected,TLinkFrameObject *frame,NSData *pixels,int row){\n    using namespace TLinkJSSDK::Frame;\n    // Avoid frame->session lock inversion with legacy materialization.\n    @synchronized(frame){if(frame.rgbaData!=pixels||frame.bytesPerRow!=row)return Code::ContextChanged;}\n    @synchronized(session){\n        if(session.licenseRevoked)return Code::LicenseRequired;\n        if(session.stopRequested)return Code::Cancelled;\n        if(!session.frameRunOpen||session.frameRunGeneration!=generation||owner.session!=([session.sessionId UTF8String]?:\"\")||\n            owner.run!=std::to_string((long long)session.currentRun))return Code::ContextChanged;\n        TLinkFrameObject *live=TLinkFrameForId(expected.id);\n        const auto budgetCode=nativeBudgetStop();if(budgetCode!=Code::OK)return budgetCode;\n        if(!live)return Code::Expired;\n        if(live!=frame)return Code::ContextChanged;\n        return TLinkFrameLifecycle::fresh(live.createdMonoMs,live.expiresMonoMs,TLinkFrameNowMs(),0)?Code::OK:Code::Expired;\n    }\n}\n"
+        },
+        {
+          "offset": 233144,
+          "before": "",
+          "current": "    driver->authorizePick=authority;\n    driver->pick=[session,owner,generation,authority](const NativeValue &expected,const std::vector<Point> &points,\n        std::vector<Color> &out,const Stop &stop)->Code{\n        @try{try{\n            Code code=authority();if(code!=Code::OK)return code;\n            TLinkFrameRequestOwner request(session);\n            if(request.generation!=generation||!request.owner.matches(owner)||request.stopped())return Code::ContextChanged;\n            const auto previous=sTLinkFrameRequestOwner;sTLinkFrameRequestOwner=&request;\n            @try{\n                if(!validPoints(expected,points))return Code::InvalidArgument;\n                TLinkImageWork work(sTLinkVisionCompute);if(!work)return Code::Busy;\n                TLinkFrameObject *frame=nil;NSData *pixels=nil;int row=0;\n                code=TLinkSDKFramePixelSnapshot(owner,generation,expected,frame,pixels,row,stop);if(code!=Code::OK)return code;\n                TLinkFrameReadScope read(frame,0);\n                std::vector<Color> pending;code=readPixels(expected,static_cast<const uint8_t *>(pixels.bytes),row,pixels.length,points,pending,stop);\n                if(code!=Code::OK)return code;\n                TLinkFrameObject *current=nil;NSData *currentPixels=nil;int currentRow=0;\n                code=TLinkSDKFramePixelSnapshot(owner,generation,expected,current,currentPixels,currentRow,stop);if(code!=Code::OK)return code;\n                if(current!=frame||currentPixels!=pixels||currentRow!=row)return Code::ContextChanged;\n                code=authority();if(code!=Code::OK)return code;\n                code=stop();if(code!=Code::OK)return code;\n                if(TLinkFrameStopped())return read.expired?Code::Expired:Code::Cancelled;\n                code=TLinkSDKFramePixelFinal(session,owner,generation,expected,frame,pixels,row);if(code!=Code::OK)return code;\n                out.swap(pending);return Code::OK;\n            }@finally{sTLinkFrameRequestOwner=previous;}\n        }catch(...){return Code::BackendUnavailable;}}\n        @catch(__unused NSException *exception){return Code::BackendUnavailable;}\n    };\n    driver->validatePick=[session,owner,generation,authority](const NativeValue &expected,const Stop &stop)->Code{\n        @try{try{\n            Code code=authority();if(code!=Code::OK)return code;\n            TLinkFrameObject *frame=nil;NSData *pixels=nil;int row=0;\n            code=TLinkSDKFramePixelSnapshot(owner,generation,expected,frame,pixels,row,stop);if(code!=Code::OK)return code;\n            code=authority();if(code!=Code::OK)return code;\n            code=stop();if(code!=Code::OK)return code;\n            return TLinkSDKFramePixelFinal(session,owner,generation,expected,frame,pixels,row);\n        }catch(...){return Code::BackendUnavailable;}}\n        @catch(__unused NSException *exception){return Code::BackendUnavailable;}\n    };\n"
+        },
+        {
+          "offset": 236141,
+          "before": "    Endpoint endpoint;endpoint.platform=Platform::TrollStore;endpoint.authorize=TLinkSDKFrameAuthority;\n",
+          "current": "    Endpoint endpoint;endpoint.platform=Platform::TrollStore;endpoint.authorize=TLinkSDKFrameAuthority;endpoint.authorizePick=TLinkSDKFrameAuthority;\n"
+        }
+      ]
+    }
+  }
+}

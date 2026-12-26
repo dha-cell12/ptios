@@ -13,7 +13,7 @@
 namespace TLinkJSSDK { namespace App {
 enum class Platform {None,Rootfull,TrollStore};
 enum class Code {OK,InvalidArgument,Unsupported,LicenseRequired,PermissionDenied,Busy,Cancelled,Timeout,
-    OutputLimit,OwnerMismatch,ContextChanged,BackendUnavailable};
+    OutputLimit,OwnerMismatch,ContextChanged,BackendUnavailable,Expired};
 inline const char *name(Code code){
     switch(code){
         case Code::OK:return "ok";case Code::InvalidArgument:return "invalid_argument";
@@ -22,7 +22,7 @@ inline const char *name(Code code){
         case Code::Cancelled:return "cancelled";case Code::Timeout:return "timeout";
         case Code::OutputLimit:return "output_limit";case Code::ContextChanged:return "context_changed";
         case Code::OwnerMismatch:return "owner_mismatch";
-        case Code::BackendUnavailable:return "backend_unavailable";
+        case Code::BackendUnavailable:return "backend_unavailable";case Code::Expired:return "expired";
     }return "backend_unavailable";
 }
 using Stop=std::function<Code()>;
