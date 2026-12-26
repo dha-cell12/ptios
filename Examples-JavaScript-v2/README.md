@@ -1,5 +1,10 @@
 # SDK v2 staged runtime example
 
+`StorageCreate.tl` exclusively creates `storage/result.txt` and `storage/result.json`
+in its own managed storage directory. Its manifest explicitly declares writes.
+On re-run it reports `destination_exists` without replacing either file. No remove,
+overwrite or writable FileHandle mode exists; Apple/device execution is pending.
+
 `StorageHandle.tl` uses the same auto-execution v2 bundle with a read-only
 owned FileHandle: readLine, seek, readBase64 and close. It reads only its own
 fixture `storage/data.txt`; writes remain unavailable. Apple/device execution is pending.

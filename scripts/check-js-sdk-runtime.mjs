@@ -67,6 +67,8 @@ try {
     compileCore('test/js-sdk-v2-screen-test.cpp',screen,false);run(screen,[]);
     const fileSlots=join(temp,windows?'file-slots.exe':'file-slots');
     compileCore('test/js-sdk-v2-file-slots-test.cpp',fileSlots,false);run(fileSlots,[]);
+    const createCore=join(temp,windows?'storage-create-core.exe':'storage-create-core');
+    compileCore('test/js-sdk-v2-storage-create-core-test.cpp',createCore,false);run(createCore,[]);
   }else console.log(`SDK v2 native C++ touch/system/app fixtures SKIP: ${compiler} not found. Use CXX or --require-native to require compilation; no native PASS claimed.`);
   if(!apple){
     console.log('SDK v2 JavaScript/source Q0 PASS. Q1 Foundation/JSCore fixtures SKIP: require macOS/Xcode.');
@@ -92,6 +94,13 @@ try {
       resolve(root,'shared/jsruntime/TLinkJSManifest.mm'),resolve(root,'shared/jsruntime/TLinkJSSDKBootstrap.mm'),resolve(root,'shared/TLinkJSFileHandle.mm'),
       resolve(root,'test/js-sdk-v2-file-runtime-test.mm'),'-o',fileRuntime]);
     run(fileRuntime,[]);
+    const createRuntime=join(temp,'storage-create-runtime');
+    run('xcrun',['clang++','-std=c++14','-fobjc-arc','-fobjc-arc-exceptions','-Wall','-Wextra','-Werror',
+      '-Wno-nullability-completeness','-fsanitize=address,undefined','-fno-omit-frame-pointer',
+      '-framework','Foundation','-framework','CoreFoundation','-framework','JavaScriptCore',
+      resolve(root,'shared/jsruntime/TLinkJSManifest.mm'),resolve(root,'shared/jsruntime/TLinkJSSDKBootstrap.mm'),resolve(root,'shared/TLinkJSFileHandle.mm'),
+      resolve(root,'test/js-sdk-v2-storage-create-runtime-test.mm'),'-o',createRuntime]);
+    run(createRuntime,[]);
     const touchRuntime=join(temp,'touch-runtime');
     run('xcrun',['clang++','-std=c++14','-fobjc-arc','-fobjc-arc-exceptions','-Wall','-Wextra','-Werror',
       '-Wno-nullability-completeness','-fsanitize=address,undefined','-fno-omit-frame-pointer',
@@ -129,4 +138,4 @@ try {
     run(deviceRuntime,[]);
   }
 } finally { await rm(temp, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}); }
-console.log('S2 typed providers, S3a waits and S3b/c scoped storage reads/owned read-only FileHandle are source-wired. Apple/device evidence, frame/image resources, writable storage, remaining providers and S4-S5 remain outstanding; no physical qualification is claimed.');
+console.log('S2 typed providers and S3a-d scoped waits/storage reads/owned files/create-only writes are source-wired. Apple/device evidence, overwrite/remove/writable handles, visual owned resources, remaining providers and S4-S5 remain outstanding; no physical qualification is claimed.');

@@ -1,5 +1,8 @@
 #import "TLinkJSManifest.h"
 #include "TLinkJSContract.h"
+#include "TLinkJSStorageCreatePOSIX.h"
+#include "TLinkJSStorageCore.h"
+#include <cstring>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -7,6 +10,7 @@
 #include <cmath>
 #include <algorithm>
 #include <vector>
+#include <string>
 
 static NSError *TLinkJSBundleError(NSString *code, NSString *message) {
     return [NSError errorWithDomain:@"com.tlinkauto.js-sdk-v2" code:2
@@ -135,7 +139,8 @@ static BOOL TLinkJSStoragePath(NSString *path){
     if(!TLinkJSRelativePath(path)||path.length>1016||![path dataUsingEncoding:NSUTF8StringEncoding])return NO;
     NSArray<NSString *> *parts=[path componentsSeparatedByString:@"/"];
     if(parts.count>64)return NO; // Bound retained directory descriptors.
-    for(NSString *part in parts)if([part lengthOfBytesUsingEncoding:NSUTF8StringEncoding]>255)return NO;
+    for(NSString *part in parts)if([part lengthOfBytesUsingEncoding:NSUTF8StringEncoding]>255||
+        [part.lowercaseString hasPrefix:@".ptios-sdk-stage-"])return NO;
     return YES;
 }
 static bool TLinkJSIdentity(const struct stat &a,const struct stat &b){return a.st_dev==b.st_dev&&a.st_ino==b.st_ino;}
@@ -207,6 +212,63 @@ static NSString *TLinkJSExactUTF8(NSData *data){
     return [leading stringByAppendingString:text];
 }
 
+
+class TLinkJSStorageWriteWalk{
+    std::vector<int> directories_;
+    NSArray<NSString *> *parts_;
+    uid_t owner_=0;
+    dev_t device_=0;
+public:
+    ~TLinkJSStorageWriteWalk(){for(int fd:directories_)close(fd);}
+    int parent()const{return directories_.back();}
+    uid_t owner()const{return owner_;}
+    dev_t device()const{return device_;}
+    const char *leaf()const{return parts_.lastObject.fileSystemRepresentation;}
+    bool recheck(NSError **error)const{
+        using namespace TLinkJSStorageCreatePOSIX;
+        struct stat opened{},named{};
+        if(fstat(directories_[0],&opened)!=0||!directory(opened,device_,owner_))
+            return TLinkJSReject(error,@"context_changed",@"Scripts root changed");
+        for(size_t i=1;i<directories_.size();++i){
+            if(fstat(directories_[i],&opened)!=0||fstatat(directories_[i-1],[parts_[i-1] fileSystemRepresentation],&named,AT_SYMLINK_NOFOLLOW)!=0||
+                !directory(opened,device_,owner_)||!directory(named,device_,owner_)||!identity(opened,named))
+                return TLinkJSReject(error,@"context_changed",@"Storage parent changed");
+        }
+        return true;
+    }
+    bool open(int scripts,int bundle,NSString *bundleRelative,NSString *relative,NSString *(^stop)(void),NSError **error){
+        using namespace TLinkJSStorageCreatePOSIX;
+        if(!eligibleOwner(owner_))return TLinkJSReject(error,@"permission_denied",@"Invalid storage owner");
+        if(scripts<0||bundle<0||!TLinkJSRelativePath(bundleRelative))return TLinkJSReject(error,@"permission_denied",@"No native write admission");
+        if(!TLinkJSStoragePath(relative))return TLinkJSReject(error,@"invalid_argument",@"Invalid storage-relative path");
+        if(TLinkJSStorageStop(stop,error))return false;
+        NSArray<NSString *> *bundleParts=[bundleRelative componentsSeparatedByString:@"/"];
+        if(bundleParts.count>64)return TLinkJSReject(error,@"invalid_argument",@"Bundle path too deep");
+        parts_=[[[bundleRelative stringByAppendingString:@"/storage/"] stringByAppendingString:relative] componentsSeparatedByString:@"/"];
+        directories_.reserve(parts_.count);
+        TLinkJSFD root(fcntl(scripts,F_DUPFD_CLOEXEC,0));
+        struct stat rootStat{},bundleStat{};
+        if(root.value<0||fstat(root.value,&rootStat)!=0||fstat(bundle,&bundleStat)!=0)
+            return TLinkJSReject(error,@"context_changed",@"Native scripts descriptor unavailable");
+        device_=rootStat.st_dev;
+        if(!directory(rootStat,device_,owner_)||!directory(bundleStat,device_,owner_))
+            return TLinkJSReject(error,@"permission_denied",@"Unsafe scripts or project owner/mode");
+        directories_.push_back(root.value);root.value=-1;
+        for(NSUInteger i=0;i+1<parts_.count;++i){
+            if(TLinkJSStorageStop(stop,error))return false;
+            const char *part=[parts_[i] fileSystemRepresentation];
+            TLinkJSFD next(openat(directories_.back(),part,O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC));
+            if(next.value<0)return TLinkJSReject(error,i<bundleParts.count?@"context_changed":TLinkJSStorageOpenCode(errno),@"Storage parent unavailable");
+            struct stat opened{};
+            if(fstat(next.value,&opened)!=0||!directory(opened,device_,owner_))
+                return TLinkJSReject(error,@"permission_denied",@"Unsafe storage directory owner/mode");
+            if(i+1==bundleParts.count&&!identity(opened,bundleStat))return TLinkJSReject(error,@"context_changed",@"Project identity changed");
+            directories_.push_back(next.value);next.value=-1;
+        }
+        return !TLinkJSStorageStop(stop,error)&&recheck(error);
+    }
+};
+
 @interface TLinkJSManifest ()
 + (instancetype)openDescriptor:(int)fd bundlePath:(NSString *)bundlePath error:(NSError **)error;
 - (NSData *)readRelative:(NSString *)path limit:(NSUInteger)limit error:(NSError **)error;
@@ -215,9 +277,11 @@ static NSString *TLinkJSExactUTF8(NSData *data){
 
 @implementation TLinkJSManifest {
     int _rootFD;
+    int _scriptsFD;
+    NSString *_originalBundleRelative;
 }
-- (instancetype)init {self=[super init];if(self)_rootFD=-1;return self;}
-- (void)dealloc {if(_rootFD>=0)close(_rootFD);}
+- (instancetype)init {self=[super init];if(self){_rootFD=-1;_scriptsFD=-1;}return self;}
+- (void)dealloc {if(_rootFD>=0)close(_rootFD);if(_scriptsFD>=0)close(_scriptsFD); }
 + (NSDictionary *)readMetadataAtBundle:(NSString *)bundlePath error:(NSError **)error {
     if(![bundlePath isKindOfClass:NSString.class] || ![bundlePath isAbsolutePath] ||
         [bundlePath rangeOfCharacterFromSet:NSCharacterSet.controlCharacterSet].location!=NSNotFound){
@@ -329,13 +393,17 @@ static NSString *TLinkJSExactUTF8(NSData *data){
     if(!TLinkJSRelativePath(relative)){TLinkJSReject(error,@"invalid_argument",@"Invalid project path");return nil;}
     TLinkJSFD directory(open(trustedRoot.fileSystemRepresentation,O_RDONLY|O_CLOEXEC|O_DIRECTORY|O_NOFOLLOW));
     if(directory.value<0){TLinkJSReject(error,@"not_found",@"Native scripts root unavailable");return nil;}
+    TLinkJSFD scripts(fcntl(directory.value,F_DUPFD_CLOEXEC,0));
+    if(scripts.value<0){TLinkJSReject(error,@"backend_unavailable",@"Native scripts descriptor unavailable");return nil;}
     for(NSString *part in [relative componentsSeparatedByString:@"/"]){
         int next=openat(directory.value,part.fileSystemRepresentation,O_RDONLY|O_CLOEXEC|O_DIRECTORY|O_NOFOLLOW);
         if(next<0){TLinkJSReject(error,@"invalid_argument",@"Project directory unavailable or symlink refused");return nil;}
         close(directory.value);directory.value=next;
     }
     int fd=directory.value;directory.value=-1;
-    return [self openDescriptor:fd bundlePath:bundlePath error:error];
+    TLinkJSManifest *bundle=[self openDescriptor:fd bundlePath:bundlePath error:error];
+    if(bundle){bundle->_originalBundleRelative=[relative copy];bundle->_scriptsFD=scripts.value;scripts.value=-1;}
+    return bundle;
 }
 + (instancetype)openDescriptor:(int)fd bundlePath:(NSString *)bundlePath error:(NSError **)error {
     TLinkJSFD admitted(fd);
@@ -408,6 +476,95 @@ static NSString *TLinkJSExactUTF8(NSData *data){
     TLinkJSStorageWalk walk;if(!walk.open(_rootFD,relativePath,stop,error))return NO;
     if(!TLinkJSIdentity(*identity,walk.initial))return TLinkJSReject(error,@"context_changed",@"Storage file identity changed");
     return YES;
+}
+
+- (NSDictionary *)createStorageAtRelativePath:(NSString *)relativePath data:(NSData *)data requireJSON:(BOOL)requireJSON stop:(NSString *(^)(void))stop {
+    using namespace TLinkJSStorageCreatePOSIX;
+    const auto fail=[](NSString *code,NSString *reason,BOOL cleanup,BOOL uncertain){
+        NSMutableDictionary *reply=[@{@"ok":@NO,@"code":code,@"error":@"Storage create unavailable",@"retryable":@NO,@"cleanupComplete":@(cleanup)} mutableCopy];
+        if(reason)reply[@"reason"]=reason;
+        if(uncertain)reply[@"effect"]=@"maybe_created";
+        return [reply copy];
+    };
+    if(!TLinkJSStoragePath(relativePath)||![data isKindOfClass:NSData.class])return fail(@"invalid_argument",nil,YES,NO);
+    if(data.length>TLinkJSSDK::MaxTransferBytes)return fail(@"output_limit",nil,YES,NO);
+    if(_scriptsFD<0)return fail(@"permission_denied",nil,YES,NO);
+    NSString *capability=requireJSON?@"storage.writeJSON":@"storage.writeText";
+    if(![_manifest[@"requiredCapabilities"] containsObject:capability]&&![_manifest[@"optionalCapabilities"] containsObject:capability])return fail(@"permission_denied",nil,YES,NO);
+    if(!supported())return fail(@"unsupported",nil,YES,NO);
+    NSError *error=nil;if(TLinkJSStorageStop(stop,&error))return fail(error.userInfo[@"code"],nil,YES,NO);
+    NSData *snapshot=[data copy];
+    if(!snapshot||snapshot.length>TLinkJSSDK::MaxTransferBytes)return fail(@"output_limit",nil,YES,NO);
+    if(requireJSON){NSError *jsonError=nil;if(!TLinkJSStrictJSON(snapshot,&jsonError))return fail(jsonError.userInfo[@"code"]?:@"invalid_argument",nil,YES,NO);}
+    else if(!TLinkJSExactUTF8(snapshot))return fail(@"invalid_argument",nil,YES,NO);
+    if(TLinkJSStorageStop(stop,&error))return fail(error.userInfo[@"code"],nil,YES,NO);
+    TLinkJSStorageWriteWalk walk;
+    if(!walk.open(_scriptsFD,_rootFD,_originalBundleRelative,relativePath,stop,&error))return fail(error.userInfo[@"code"]?:@"backend_unavailable",nil,YES,NO);
+    const std::string destinationPath(walk.leaf());const char *destinationBytes=destinationPath.c_str();
+    struct stat destination{};
+    if(fstatat(walk.parent(),destinationBytes,&destination,AT_SYMLINK_NOFOLLOW)==0)return fail(@"context_changed",@"destination_exists",YES,NO);
+    if(errno!=ENOENT)return fail(TLinkJSStorageOpenCode(errno),nil,YES,NO);
+    NSString *stageName=[@".ptios-sdk-stage-" stringByAppendingString:NSUUID.UUID.UUIDString];
+    const std::string stagePath(stageName.fileSystemRepresentation);
+    const char *stageBytes=stagePath.c_str();
+    Stage stageFile(walk.parent(),stageBytes);
+    TLinkJSSDK::Storage::CreatePublicationFence publication;
+    const auto failure=[&](NSString *code,NSString *reason,BOOL uncertain){return fail(code,reason,stageFile.cleanup(),uncertain);};
+    @try{try{
+        if(TLinkJSStorageStop(stop,&error)||!walk.recheck(&error))return failure(error.userInfo[@"code"],nil,NO);
+        if(!stageFile.open())return failure(@"backend_unavailable",nil,NO);
+        const uid_t writer=geteuid(); // A privileged helper keeps staging private until the bytes are complete.
+        if(fchmod(stageFile.fd(),0600)!=0||!stageFile.verified(stageBytes,walk.device(),writer,0))return failure(@"context_changed",nil,NO);
+        NSUInteger offset=0;
+        while(offset<snapshot.length){
+            if(TLinkJSStorageStop(stop,&error)||!walk.recheck(&error)||!stageFile.verified(stageBytes,walk.device(),writer,offset))
+                return failure(error.userInfo[@"code"]?:@"context_changed",nil,NO);
+            const ssize_t amount=write(stageFile.fd(),static_cast<const uint8_t *>(snapshot.bytes)+offset,
+                std::min(NSUInteger(8192),snapshot.length-offset));
+            if(amount<0&&errno==EINTR)continue;
+            if(amount<=0)return failure(@"backend_unavailable",nil,NO);
+            offset+=static_cast<NSUInteger>(amount);
+        }
+        if(TLinkJSStorageStop(stop,&error)||!walk.recheck(&error)||!stageFile.verified(stageBytes,walk.device(),writer,snapshot.length))
+            return failure(error.userInfo[@"code"]?:@"context_changed",nil,NO);
+        if(writer!=walk.owner()&&fchown(stageFile.fd(),walk.owner(),static_cast<gid_t>(-1))!=0)return failure(@"permission_denied",nil,NO);
+        const auto exactBytes=[&]{
+            uint8_t buffer[8192];NSUInteger checked=0;
+            while(checked<snapshot.length){
+                if(TLinkJSStorageStop(stop,&error))return false;
+                const ssize_t amount=pread(stageFile.fd(),buffer,std::min(sizeof(buffer),snapshot.length-checked),static_cast<off_t>(checked));
+                if(amount<0&&errno==EINTR)continue;
+                if(amount<=0||std::memcmp(buffer,static_cast<const uint8_t *>(snapshot.bytes)+checked,static_cast<size_t>(amount))!=0)return false;
+                checked+=static_cast<NSUInteger>(amount);
+            }
+            return true;
+        };
+        const auto verifyExact=[&](const char *name){
+            struct stat before{},after{};
+            if(TLinkJSStorageStop(stop,&error)||!walk.recheck(&error)||
+                !stageFile.verified(name,walk.device(),walk.owner(),snapshot.length,&before)||!exactBytes())return false;
+            // Last stop callback precedes the final named identity/content-stamp check.
+            if(TLinkJSStorageStop(stop,&error)||!walk.recheck(&error)||
+                !stageFile.verified(name,walk.device(),walk.owner(),snapshot.length,&after))return false;
+            return contentStamp(before,after);
+        };
+        int syncResult;do{if(TLinkJSStorageStop(stop,&error))return failure(error.userInfo[@"code"],nil,NO);syncResult=fsync(stageFile.fd());}while(syncResult<0&&errno==EINTR);
+        if(syncResult!=0)return failure(@"backend_unavailable",nil,NO);
+        if(!verifyExact(stageBytes))return failure(error.userInfo[@"code"]?:@"context_changed",nil,NO);
+        if(!publication.begin())return failure(@"backend_unavailable",nil,NO);
+        if(publish(walk.parent(),stageBytes,destinationBytes)!=0){
+            const int saved=errno;
+            if(saved==EEXIST){publication.provedNoPublication();return failure(@"context_changed",@"destination_exists",NO);}
+            if(unsupported(saved)){publication.provedNoPublication();return failure(@"unsupported",nil,NO);}
+            return failure(@"outcome_uncertain",nil,YES);
+        }
+        publication.committed();
+        stageFile.committed(); // Retire stage-name cleanup immediately after success, before any postcheck/exception.
+        const bool ownedDestination=verifyExact(destinationBytes);
+        if(!ownedDestination)return fail(@"outcome_uncertain",nil,YES,YES);
+        return @{@"ok":@YES,@"code":@"ok",@"value":@{@"bytesWritten":@(snapshot.length),@"created":@YES,@"mode":@"createExclusive",@"atomic":@YES,@"crashDurable":@NO}};
+    }catch(...){const BOOL uncertain=publication.mayHavePublished();return failure(uncertain?@"outcome_uncertain":@"backend_unavailable",nil,uncertain);}}
+    @catch(__unused NSException *exception){const BOOL uncertain=publication.mayHavePublished();return failure(uncertain?@"outcome_uncertain":@"backend_unavailable",nil,uncertain);}
 }
 
 @end

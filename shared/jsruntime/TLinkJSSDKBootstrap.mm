@@ -10,6 +10,8 @@
 #include "TLinkJSScreenBindings.h"
 #include "TLinkJSStorageBindings.h"
 #include "TLinkJSStorageFileBindings.h"
+#include "TLinkJSStorageWriteBindings.h"
+#include "TLinkJSStorageCreatePOSIX.h"
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -63,6 +65,13 @@ NSDictionary *TLinkJSSDKCapabilitiesWithTouch(NSString *platform,NSString *execu
             @"qualification":@"not_run",@"reason":reason,@"authorizationCode":touch?denial:@"permission_denied"};
         if(TLinkJSSDK::Storage::readOperation(contracts[i].operation))features[name]=@{@"apiAvailable":@YES,@"backendAvailable":@YES,@"authorized":@YES,
             @"qualification":@"not_run",@"reason":@"pinned_bundle_storage_read"};
+        if(TLinkJSSDK::Storage::createOperation(contracts[i].operation)){
+            const BOOL available=TLinkJSStorageCreatePOSIX::supported();
+            features[name]=@{@"apiAvailable":@YES,@"backendAvailable":@(available),@"authorized":@(available),@"qualification":@"not_run",
+                @"reason":available?@"managed_storage_create_only":@"exclusive_publication_unavailable",@"mode":@"createExclusive",
+                @"overwrite":@NO,@"remove":@NO,@"requiresManifestDeclaration":@YES,@"requiresManagedStorageDirectory":@YES,
+                @"maxFileBytes":@(TLinkJSSDK::MaxTransferBytes),@"maxCreateAttemptsPerRun":@(TLinkJSSDK::Storage::MaxCreateAttempts)};
+        }
         if(contracts[i].operation==TLinkJSSDK::Operation::StorageOpen)
             features[name]=@{@"apiAvailable":@YES,@"backendAvailable":@YES,@"authorized":@YES,@"qualification":@"not_run",
                 @"reason":@"owned_pinned_bundle_read_only_file",@"supportedModes":@[@"r",@"rb"],@"writable":@NO,
@@ -107,6 +116,17 @@ NSDictionary *TLinkJSSDKCapabilitiesWithTouch(NSString *platform,NSString *execu
         @"qualification":@"not_run",@"reason":@"actual_runner_watchdog_not_qualified"};
     return @{@"contractVersion":@2,@"runtime":platform,@"execution":execution,@"features":[features copy]};
 }
+static NSDictionary *SDKCapabilitiesForManifest(NSString *platform,NSString *execution,
+    const TLinkJSSDK::Touch::DriverPtr &driver,NSDictionary *manifest){
+    NSMutableDictionary *snapshot=[TLinkJSSDKCapabilitiesWithTouch(platform,execution,driver) mutableCopy];
+    NSMutableDictionary *features=[snapshot[@"features"] mutableCopy];
+    for(NSString *name in @[@"storage.writeText",@"storage.writeJSON"]){
+        if([manifest[@"requiredCapabilities"] containsObject:name]||[manifest[@"optionalCapabilities"] containsObject:name])continue;
+        NSMutableDictionary *feature=[features[name] mutableCopy];feature[@"authorized"]=@NO;feature[@"authorizationCode"]=@"permission_denied";
+        feature[@"reason"]=@"manifest_declaration_required";features[name]=[feature copy];
+    }
+    snapshot[@"features"]=[features copy];return [snapshot copy];
+}
 BOOL TLinkJSSDKPreflight(NSDictionary *manifest,NSString *platform,NSString *execution,NSError **error){
     auto driver=SDKNativeTouch(platform,execution,nil);
     // Owner-side startup admission; helper still negotiates before evaluating user modules.
@@ -120,7 +140,7 @@ BOOL TLinkJSSDKPreflightWithTouch(NSDictionary *manifest,NSString *platform,NSSt
     if((![requested isEqual:@"auto"] && ![requested isEqual:execution]) ||
         ([platform isEqual:@"trollstore"] && [requested isEqual:@"helper"]))
         return SDKReject(error,@"unsupported",@"Requested execution is unavailable in this runner");
-    NSDictionary *features=TLinkJSSDKCapabilitiesWithTouch(platform,execution,driver)[@"features"];
+    NSDictionary *features=SDKCapabilitiesForManifest(platform,execution,driver,manifest)[@"features"];
     for(NSString *name in manifest[@"requiredCapabilities"]){
         NSDictionary *feature=features[name];
         if(![feature[@"apiAvailable"] boolValue] || ![feature[@"backendAvailable"] boolValue])
@@ -174,11 +194,12 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
     NSDictionary *info=@{@"engine":@"JavaScriptCore",@"apiVersion":@2,@"runtime":platform,
         @"execution":execution,@"runId":runId?:@"",@"manifest":bundle.manifest};
     JSValue *host=[JSValue valueWithNewObjectInContext:context];
-    host[@"info"]=info;host[@"capabilities"]=TLinkJSSDKCapabilitiesWithTouch(platform,execution,driver);
+    host[@"info"]=info;host[@"capabilities"]=SDKCapabilitiesForManifest(platform,execution,driver,bundle.manifest);
     auto active=std::make_shared<std::atomic<bool>>(true);
     auto appProvider=TLinkJSSDK::App::nativeProvider(platform.UTF8String?:"",execution.UTF8String?:"");
     auto deviceProvider=TLinkJSSDK::Device::nativeProvider(platform.UTF8String?:"",execution.UTF8String?:"");
     auto files=std::make_shared<TLinkJSSDK::Storage::FileRun>(bundle);
+    auto createQuota=std::make_shared<TLinkJSSDK::Storage::CreateRunQuota>();
     struct ActiveScope {
         std::shared_ptr<std::atomic<bool>> value;TLinkJSSDK::Touch::DriverPtr driver;TLinkJSSDK::App::ProviderPtr app;TLinkJSSDK::Device::ProviderPtr device;
         std::shared_ptr<TLinkJSSDK::Storage::FileRun> files;
@@ -258,6 +279,14 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
         if(!std::isfinite(value)||value<0||value>65535||std::floor(value)!=value)return TLinkJSSDK::Storage::failure(@"invalid_argument");
         const auto op=static_cast<TLinkJSSDK::Operation>(static_cast<uint16_t>(value));
         return TLinkJSSDK::Storage::invoke(op,[path toObject],bundle,[pollStop]{return pollStop();});
+    };
+    host[@"storageCreate"]=^NSDictionary *(JSValue *operation,JSValue *path,JSValue *text){
+        if(NSString *code=pollStop())return SDKFailure(code);
+        const double value=[operation isNumber]?[operation toDouble]:-1;
+        if(!std::isfinite(value)||value<0||value>65535||std::floor(value)!=value||![path isString]||![text isString])
+            return TLinkJSSDK::Storage::failure(@"invalid_argument");
+        const auto op=static_cast<TLinkJSSDK::Operation>(static_cast<uint16_t>(value));
+        return TLinkJSSDK::Storage::invokeCreate(op,[path toObject],[text toObject],bundle,createQuota,[pollStop]{return pollStop();});
     };
     host[@"storageOpen"]=^NSDictionary *(JSValue *path,JSValue *mode){
         if(NSString *code=pollStop())return SDKFailure(code);

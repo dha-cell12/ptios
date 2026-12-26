@@ -107,7 +107,8 @@
         if (parts.length > 64) return invalid('Storage path exceeds 64 components');
         for (var p = 0; p < parts.length; ++p) {
             var part = parts[p], bytes = 0;
-            if (!part.length || part === '.' || part === '..') return invalid('Invalid storage path component');
+            if (!part.length || part === '.' || part === '..' || part.toLowerCase().indexOf('.ptios-sdk-stage-') === 0)
+                return invalid('Invalid or reserved storage path component');
             for (var i = 0; i < part.length; ++i) {
                 var c = part.charCodeAt(i);
                 if (c >= 0xd800 && c <= 0xdbff) {
@@ -121,8 +122,104 @@
         }
         return {ok: true, code: 'ok', value: value};
     }
+    // Capture primitive/descriptor operations before running user modules.
+    var jsonNames = Object.getOwnPropertyNames, jsonDescriptor = Object.getOwnPropertyDescriptor;
+    var jsonPrototype = Object.getPrototypeOf, jsonPlain = Object.prototype, jsonArray = Array.isArray;
+    var jsonSymbols = Object.getOwnPropertySymbols, jsonStringify = JSON.stringify;
+    var jsonOwn = Function.prototype.call.bind(Object.prototype.hasOwnProperty);
+    var jsonIndex = Function.prototype.call.bind(Array.prototype.indexOf);
+    var jsonJoin = Function.prototype.call.bind(Array.prototype.join);
+    var jsonFinite = isFinite, jsonIndexString = String;
+    var storageMax = 524288, jsonMaxNodes = 65536;
+    function outputLimit(message) {
+        return {ok: false, code: 'output_limit', error: message, retryable: false};
+    }
+    // UTF-8 size without coercion/lossy encoding or unbounded intermediate arrays.
+    function utf8Size(value, limit) {
+        if (typeof value !== 'string') return -1;
+        if (value.length > limit) return -2;
+        var bytes = 0;
+        for (var i = 0; i < value.length; ++i) {
+            var c = value.charCodeAt(i);
+            if (c >= 0xd800 && c <= 0xdbff) {
+                var low = value.charCodeAt(++i);
+                if (!(low >= 0xdc00 && low <= 0xdfff)) return -1;
+                bytes += 4;
+            } else if (c >= 0xdc00 && c <= 0xdfff) return -1;
+            else bytes += c < 0x80 ? 1 : c < 0x800 ? 2 : 3;
+            if (bytes > limit) return -2;
+        }
+        return bytes;
+    }
+    function storageText(value) {
+        var bytes = utf8Size(value, storageMax);
+        if (bytes === -2) return outputLimit('UTF-8 storage text exceeds 512KiB');
+        if (bytes < 0) return invalid('Expected a primitive valid Unicode string');
+        return {ok: true, code: 'ok', value: value};
+    }
+    function storageJSON(value) {
+        // Serialize only primitive values and own enumerable data descriptors.
+        // Never pass caller objects to JSON.stringify (getters/toJSON/coercions).
+        var chunks = [], ancestors = [], bytes = 0, nodes = 0, failure = null;
+        function reject(message, limit) {
+            if (!failure) failure = limit ? outputLimit(message) : invalid(message);
+            return false;
+        }
+        function emit(text) {
+            var size = utf8Size(text, storageMax - bytes);
+            if (size < 0) return reject('Encoded storage JSON exceeds 512KiB', size === -2);
+            bytes += size; chunks[chunks.length] = text;
+            return true;
+        }
+        function string(value) {
+            var size = utf8Size(value, storageMax);
+            if (size < 0) return reject('Invalid or oversized JSON string', size === -2);
+            return emit(jsonStringify(value));
+        }
+        function write(value, depth) {
+            if (++nodes > jsonMaxNodes) return reject('Storage JSON exceeds node limit', true);
+            if (value === null) return emit('null');
+            var type = typeof value;
+            if (type === 'boolean') return emit(value ? 'true' : 'false');
+            if (type === 'string') return string(value);
+            if (type === 'number') return jsonFinite(value) ? emit(jsonStringify(value)) : reject('JSON number must be finite');
+            if (type !== 'object') return reject('Unsupported JSON value');
+            if (depth >= 64) return reject('Storage JSON exceeds nesting limit 64', true);
+            if (jsonIndex(ancestors, value) >= 0) return reject('Cyclic storage JSON');
+            if (jsonSymbols && jsonSymbols(value).length) return reject('JSON symbols are unsupported');
+            var array = jsonArray(value), prototype = jsonPrototype(value);
+            if (!array && prototype !== null && prototype !== jsonPlain) return reject('JSON object must be plain data');
+            ancestors[ancestors.length] = value;
+            try {
+                var length = 0, keys;
+                if (array) {
+                    var size = jsonDescriptor(value, 'length');
+                    if (!size || !jsonOwn(size, 'value') || size.value > jsonMaxNodes) return reject('JSON array exceeds node limit', true);
+                    length = size.value;
+                    keys = jsonNames(value);
+                    if (keys.length !== length + 1) return reject('JSON array must be dense without extra fields');
+                } else {
+                    keys = jsonNames(value);
+                    length = keys.length;
+                    if (length > jsonMaxNodes) return reject('JSON object exceeds node limit', true);
+                }
+                if (!emit(array ? '[' : '{')) return false;
+                for (var i = 0; i < length; ++i) {
+                    var key = array ? jsonIndexString(i) : keys[i], property = jsonDescriptor(value, key);
+                    if (!property || !jsonOwn(property, 'value') || !property.enumerable)
+                        return reject('JSON requires own enumerable data fields');
+                    if (i && !emit(',')) return false;
+                    if (!array && (!string(key) || !emit(':'))) return false;
+                    if (!write(property.value, depth + 1)) return false;
+                }
+                return emit(array ? ']' : '}');
+            } finally { --ancestors.length; }
+        }
+        if (!write(value, 0)) return failure;
+        return {ok: true, code: 'ok', value: jsonJoin(chunks, '')};
+    }
     // The host captures this object privately; it is not an SDK global.
-    var api = {touch: touch, batch: batch, milliseconds: milliseconds, wait: wait, appRunning: appRunning, appList: appList, bundleId: bundleId, storagePath: storagePath};
+    var api = {touch: touch, batch: batch, milliseconds: milliseconds, wait: wait, appRunning: appRunning, appList: appList, bundleId: bundleId, storagePath: storagePath, storageText: storageText, storageJSON: storageJSON};
     if (typeof module === 'object' && module.exports) module.exports = api;
     else global.__TLinkJSArguments = api;
 }(this));

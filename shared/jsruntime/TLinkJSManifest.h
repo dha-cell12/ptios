@@ -20,6 +20,8 @@
 // Native-only: caller owns a successfully returned read-only descriptor.
 - (int)openStorageReadOnlyDescriptor:(NSString *)relativePath stop:(NSString *(^)(void))stop identity:(struct stat *)identity error:(NSError **)error;
 - (BOOL)storageReadOnlyPath:(NSString *)relativePath matchesIdentity:(const struct stat *)identity stop:(NSString *(^)(void))stop error:(NSError **)error;
+// Native-only, underRoot-admitted bundles; never overwrites or removes.
+- (NSDictionary *)createStorageAtRelativePath:(NSString *)relativePath data:(NSData *)data requireJSON:(BOOL)requireJSON stop:(NSString *(^)(void))stop;
 @end
 
 // Used both by the bundle reader and the helper's untrusted RPC manifest check.

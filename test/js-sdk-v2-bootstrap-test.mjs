@@ -8,7 +8,7 @@ const [bootstrapSource, argumentSource, moduleSource, consoleHeader, waitSource]
 ].map(readSource));
 const consoleBody = consoleHeader.slice(consoleHeader.indexOf('return @'), consoleHeader.lastIndexOf(';\n}'));
 const consoleSource = [...consoleBody.matchAll(/@?"(?:\\.|[^"\\])*"/g)].map(m => JSON.parse(m[0].replace(/^@/, ''))).join('');
-const available = ['runtime.info', 'runtime.capabilities', 'runtime.require', 'runtime.shouldStop', 'sleep', 'module.require', 'system.info', 'wait.until', 'storage.readText', 'storage.readJSON', 'storage.exists', 'storage.open', 'file.close'];
+const available = ['runtime.info', 'runtime.capabilities', 'runtime.require', 'runtime.shouldStop', 'sleep', 'module.require', 'system.info', 'wait.until', 'storage.readText', 'storage.readJSON', 'storage.exists', 'storage.open', 'file.close', 'storage.writeText', 'storage.writeJSON'];
 const touchOperations = parseRegistry(await readSource('shared/jsruntime/TLinkJSContract.def'))
   .filter(op => ['touch.tap','touch.swipe','touch.longPress','touch.gesture','touch.batch'].includes(op.name))
   .map(op => ({id:op.id,name:op.name.slice(6),capability:op.capability}));
@@ -19,11 +19,17 @@ function create({platform = 'rootfull', execution = 'native', required, files, d
   const context = vm.createContext({});
   const features = Object.fromEntries(available.map(name => [name, {apiAvailable: true, backendAvailable: true,
     authorized: !denied.includes(name), qualification: 'not_run', reason: 'shared_runtime_component'}]));
+  for(const name of ['storage.writeText','storage.writeJSON'])features[name]={...features[name],mode:'createExclusive',overwrite:false,remove:false,requiresManifestDeclaration:true,requiresManagedStorageDirectory:true};
   features['storage.open']={...features['storage.open'],supportedModes:['r','rb'],writable:false,handleMethods:['readText','readBase64','readLine','seek','tell','close']};
   features['screen.capture'] = {apiAvailable: false, backendAvailable: false, authorized: false,
     qualification: 'not_run', reason: 'provider_not_migrated'};
   const manifest = {...(selectedManifest ?? validManifest), requiredCapabilities: required ?? selectedManifest?.requiredCapabilities ?? validManifest.requiredCapabilities};
-  const calls = {reads: [], sleep: [], logs: [], touch: [], systemInfo: [], appRunning: [], appInfo: [], appState: [], appList: [], battery: [], screen: [], storage: [], file: []}, state = {stopCode: null, nowMs: 100};
+  for(const name of ['storage.writeText','storage.writeJSON']){
+    const declared=manifest.requiredCapabilities.includes(name)||manifest.optionalCapabilities.includes(name);
+    if(!declared)features[name]={...features[name],authorized:false,authorizationCode:'permission_denied',reason:'manifest_declaration_required'};
+    features[name]={...features[name],maxFileBytes:524288,maxCreateAttemptsPerRun:32};
+  }
+  const calls = {reads: [], sleep: [], logs: [], touch: [], systemInfo: [], appRunning: [], appInfo: [], appState: [], appList: [], battery: [], screen: [], storage: [], file: [], create: []}, state = {stopCode: null, nowMs: 100};
   features['wait.app']={apiAvailable:true,backendAvailable:!!app&&execution==='native'&&app.available!==false,
     authorized:!!app&&app.stateAuthorized!==false&&app.authorized!==false,qualification:'not_run',reason:'bounded_running_observation_wait',authorizationCode:'license_required'};
   features['screen.size']={apiAvailable:true,backendAvailable:!!screen&&execution==='native'&&screen.available!==false,
@@ -40,6 +46,15 @@ function create({platform = 'rootfull', execution = 'native', required, files, d
       if(id===85)return {ok:true,code:'ok',value:source!==undefined};
       if(source===undefined)return {ok:false,code:'not_found',error:'Missing fixture file',retryable:false};
       return {ok:true,code:'ok',value:id===82?JSON.parse(source):source};},
+    storageCreate:(id,path,text)=>{
+      if(calls.create.length>=32)return {ok:false,code:'output_limit',retryable:false};
+      calls.create.push({id,path,text});
+      const key='storage/'+path;
+      if(state.createOutcome)return state.createOutcome;
+      if(Object.hasOwn(files??{},key))return {ok:false,code:'context_changed',reason:'destination_exists',cleanupComplete:true,retryable:false};
+      if(files)files[key]=text;
+      return {ok:true,code:'ok',value:{bytesWritten:Buffer.byteLength(text),created:true,mode:'createExclusive',atomic:true,crashDurable:false}};
+    },
     storageOpen:(path,mode)=>{
       calls.file.push({method:'open',path,mode});const source=files?.['storage/'+path];
       if(source===undefined)return {ok:false,code:'not_found',retryable:false};
@@ -448,7 +463,7 @@ for(const [platform,execution] of [['rootfull','native'],['rootfull','helper'],[
     for(const args of [[],[null],['../manifest.json'],['x\\y'],['x',{}]])assert.equal(f.context.device.storage[name](...args).code,'invalid_argument');
   }
   assert.equal(f.calls.storage.length,4);assert.equal(Object.isFrozen(f.context.device.storage),true);
-  for(const name of ['writeText','writeJSON','remove'])assert.equal(f.context.device.storage[name],undefined);
+  assert.equal(f.context.device.storage.remove,undefined);
   assert.equal(f.context.device.readText,undefined);f.state.stopCode='cancelled';
   assert.equal(f.context.device.storage.readText('message.txt').code,'cancelled');assert.equal(f.calls.storage.length,4);
 }
@@ -507,3 +522,63 @@ assert.match(fileBootstrapSource,/~ActiveScope\(\)\{value->store\(false,std::mem
 assert.match(fileManifestSource,/fstatat\(directories_\.back\(\),leaf,&named,AT_SYMLINK_NOFOLLOW\)[\s\S]*openat\(directories_\.back\(\),leaf/);
 assert.match(fileEngineSource,/adoptReadOnlyDescriptor:[\s\S]*\(flags&O_ACCMODE\)!=O_RDONLY[\s\S]*_writable=NO/);
 console.log('SDK v2 read-only storage FileHandle source/opaque owner and protected engine wiring PASS (Apple execution not claimed).');
+
+// S3d create-only write methods, explicit bundle intent and no legacy mutations.
+for(const [platform,execution] of [['rootfull','native'],['rootfull','helper'],['trollstore','native']]){
+ const data={'main.js':'','storage/existing.txt':'keep'};
+ const f=create({platform,execution,required:['storage.writeText','storage.writeJSON'],files:data});f.install();
+ const storage=f.context.device.storage;
+ const features=f.context.device.runtime.capabilities().value.features;
+ assert.equal(features['storage.writeText'].mode,'createExclusive');assert.equal(features['storage.writeText'].overwrite,false);
+ assert.equal(features['storage.writeJSON'].remove,false);assert.equal(storage.remove,undefined);
+ assert.equal(storage.open('existing.txt','w').code,'unsupported');
+ assert.equal(storage.writeText('../main.js','x').code,'invalid_argument');
+ assert.equal(storage.writeText('.PTIOS-SDK-STAGE-x','x').code,'invalid_argument');
+ assert.equal(storage.writeText('text',{}).code,'invalid_argument');assert.equal(f.calls.create.length,0);
+ const text=storage.writeText('text','Tiếng Việt\0😀');assert(text.ok&&text.value.atomic&&!text.value.crashDurable);
+ assert.equal(data['storage/text'],'Tiếng Việt\0😀');assert.equal(text.value.bytesWritten,Buffer.byteLength(data['storage/text']));
+ const result=vm.runInContext("device.storage.writeJSON('json',{x:[1,true,null,'Tiếng Việt']})",f.context);assert(result.ok);
+ assert.deepEqual(JSON.parse(data['storage/json']),{x:[1,true,null,'Tiếng Việt']});
+ assert.equal(storage.writeText('existing.txt','replace').reason,'destination_exists');assert.equal(data['storage/existing.txt'],'keep');
+ assert.equal(storage.writeJSON('json',null).code,'context_changed');
+ assert.equal(f.calls.create.length,4);
+ assert.equal(vm.runInContext("device.storage.writeJSON('getter',{get x(){throw new Error('no getter')}})",f.context).code,'invalid_argument');
+ assert.equal(storage.writeText('tooLarge','x'.repeat(524289)).code,'output_limit');assert.equal(f.calls.create.length,4);
+ f.state.createOutcome={ok:false,code:'outcome_uncertain',effect:'maybe_created',retryable:false};
+ const uncertain=storage.writeText('maybe','x');assert.equal(uncertain.code,'outcome_uncertain');assert.equal(f.calls.create.length,5);
+ f.state.stopCode='cancelled';assert.equal(storage.writeText('stopped','x').code,'cancelled');assert.equal(f.calls.create.length,5);
+}
+const undeclaredWrite=create({files:{'main.js':''}});undeclaredWrite.install();
+assert.equal(undeclaredWrite.context.device.runtime.capabilities().value.features['storage.writeText'].authorized,false);
+assert.equal(undeclaredWrite.context.device.runtime.require(['storage.writeText']).code,'permission_denied');
+assert.equal(undeclaredWrite.context.device.storage.writeText('x','hello').code,'permission_denied');
+assert.equal(undeclaredWrite.context.device.storage.writeJSON('x',null).code,'permission_denied');assert.deepEqual(undeclaredWrite.calls.create,[]);
+const quotaWrite=create({required:['storage.writeText'],files:{'main.js':''}});quotaWrite.install();
+for(let i=0;i<32;++i)assert(quotaWrite.context.device.storage.writeText('entry-'+i,'x').ok);
+assert.equal(quotaWrite.context.device.storage.writeText('overflow','x').code,'output_limit');assert.equal(quotaWrite.calls.create.length,32);
+const writeDenied=create({required:['storage.writeText'],denied:['storage.writeText'],files:{'main.js':'throw new Error("not entered")'}});
+assert.throws(()=>writeDenied.install(),/permission_denied/);assert.deepEqual(writeDenied.calls.create,[]);
+const createExample='Examples-JavaScript-v2/StorageCreate.tl/';
+const createManifest=JSON.parse(await readSource(createExample+'manifest.json'));
+const createFiles=Object.fromEntries(await Promise.all(['main.js','storage/README.txt'].map(async path=>[path,await readSource(createExample+path)])));
+for(const [platform,execution] of [['rootfull','native'],['rootfull','helper'],['trollstore','native']]){
+ const files={...createFiles};const f=create({platform,execution,manifest:createManifest,files});
+ const result=f.install().run();assert.equal(result.text,'created');assert.equal(result.json,'created');
+ assert.equal(files['storage/result.txt'],'PTIOS SDK v2\n');
+ assert.deepEqual(JSON.parse(files['storage/result.json']),{message:'PTIOS SDK v2',mode:'createExclusive'});
+ const again=create({platform,execution,manifest:createManifest,files});
+ assert.equal(again.install().run().text,'destination_exists');
+ assert.equal(files['storage/result.txt'],'PTIOS SDK v2\n');
+}
+const [nativeCreate,createPOSIX,createBinding,createBootstrap]=await Promise.all([
+ 'shared/jsruntime/TLinkJSManifest.mm','shared/jsruntime/TLinkJSStorageCreatePOSIX.h','shared/jsruntime/TLinkJSStorageWriteBindings.h','shared/jsruntime/TLinkJSSDKBootstrap.mm'].map(readSource));
+assert.match(nativeCreate,/if\(_scriptsFD<0\)return fail\(@"permission_denied"/);
+assert.match(nativeCreate,/TLinkJSStrictJSON\(snapshot[\s\S]*Stage stageFile[\s\S]*publication.begin\(\)[\s\S]*publish\(walk.parent\(\),stageBytes,destinationBytes\)/);
+assert.match(nativeCreate,/publication.committed\(\)[\s\S]*ownedDestination[\s\S]*outcome_uncertain/);
+assert.match(createPOSIX,/O_RDWR\|O_CREAT\|O_EXCL\|O_NOFOLLOW/);
+assert.match(createPOSIX,/renameatx_np\(directoryFD,source,directoryFD,destination,RENAME_EXCL\)/);
+assert.doesNotMatch(createPOSIX,/\b(?:renameat|rename|linkat|link|mkdirat|mkdir)\s*\(/);
+assert.match(createPOSIX,/identity\(named,identity_\)[\s\S]*unlinkat\(directory_,name_,0\)/);
+assert.match(createBinding,/outputAllowed\(512\)[\s\S]*invoked=true[\s\S]*createStorageAtRelativePath:/);
+assert.match(createBootstrap,/host\[@"storageCreate"\][\s\S]*invokeCreate/);
+console.log('SDK v2 create-only storage strict text/JSON, intent/no-overwrite, one-publication source wiring PASS (Apple execution not claimed).');

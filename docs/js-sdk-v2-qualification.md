@@ -25,10 +25,11 @@ Contract/evidence: [SDK v2 contract](js-sdk-v2-contract.md).
 | S3a predicate/app waits | Shared source implemented | One ES5 factory, strict timing, private monotonic clock, clipped sleeps, error/exception propagation and nested deadlines. wait.app retains app.state gates; helper app wait unsupported. Owned visual resources and Apple/device evidence pending. |
 | S3b read-only storage | Shared source implemented | readText/readJSON/exists reuse the pinned bundle reader, strict paths, 512KiB inputs, metadata-only existence, hard-link/symlink/type refusal, retained chain recheck and bounded depth before JSON parsing. Writes and Apple/device evidence pending. |
 | S3c FileHandle read-only | Shared source implemented | Pinned descriptor adoption in the legacy engine, frozen run-private 32-slot owner table, 512KiB read/line, seek/tell/idempotent close, identity/revoke checks and terminal cleanup. Writable modes, visual resources and Apple/device pending. |
+| S3d create-only storage | Shared source implemented | Manifest intent, managed root/owner checks, 512KiB text/JSON, 32 attempts/run, private stage + one exclusive Darwin publication, exact bytes, known existing refusal and uncertain postcommit results. Overwrite/remove/writable modes and Apple/device pending. |
 | S4 | Outstanding | Runtime capability snapshots/preflight and proven Rich subset still required. |
 | S5 | Outstanding | Common packaged v2 example suite and complete regression still required. |
 | Q0 components | PASS on Windows/Node | Contract, arguments, actual ES5 module/bootstrap code, same on-disk example across three simulated identities, exact inverse/source-wiring gates. |
-| Native C++ SDK fixtures | PASS on Windows MSVC | Visual Studio 2019 BuildTools x64 enabled; `check-js-sdk-runtime.mjs --require-native` executed twelve C++ executables, including owned FileHandle slots/cap/nonreuse/admission. Apple Clang/sanitizer counterpart and actual iOS behavior remain pending. |
+| Native C++ SDK fixtures | PASS on Windows MSVC | Visual Studio 2019 BuildTools x64 enabled; `check-js-sdk-runtime.mjs --require-native` executes thirteen C++ executables, including owned FileHandle and create-publication fence/attempt quota. Actual Darwin writer and iOS behavior remain pending. |
 | Q1 components | NOT RUN locally | Requires macOS Foundation/JavaScriptCore and Clang; CI is wired, not dispatched. Includes registered default-native endpoint, revoke/missing-client/terminal fixtures with fakes. |
 | Q1 actual three runners | NOT RUN | Production v2 branches are source-wired, but full actual runner execution has not run on Apple. |
 | Q2 Root/helper and TrollStore observe/enforced packages | NOT RUN | No exact-candidate Apple builds or artifacts produced. |
@@ -100,6 +101,8 @@ RUN locally. Writable storage, visual owned handles, full runners/builds and dev
 qualification remain outstanding. The [S3c FileHandle continuation](js-sdk-v2-s3-file-handle.md) passes shared ES5 and all twelve C++ executables on Windows MSVC plus the retained FileHandle checker. Actual Foundation/POSIX/JSCore FileRun tests are wired and NOT RUN locally.
 
 S3c full Windows regression: 110 manifest checkers plus the diagnostic runner unit test, **111/111 exit PASS** in one pass (331s), no retries. Apple-only tests and actual iOS runs/builds remain NOT RUN. See [S3c](js-sdk-v2-s3-file-handle.md).
+
+S3d full Windows regression: **111/111 exit PASS** for the 110 independent workflow checkers and diagnostic runner unit in one pass (430s), no retries. SDK runtime executed thirteen C++ fixtures. Actual Darwin exclusive writer, Apple Foundation/JSCore and iOS build/device remain NOT RUN; see [S3d](js-sdk-v2-s3-storage-create.md).
 
 The baseline inventories 121 pre-existing checkers. This batch verifies their
 presence and the selected unchanged native/protocol source boundaries, not

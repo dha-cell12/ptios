@@ -90,3 +90,30 @@ console.log('SDK v2 contract mutation and argument preparation tests PASS.');
 
 assert.equal(args.storagePath(Array(65).fill('x').join('/')).code,'invalid_argument');
 assert.equal(args.storagePath(Array(64).fill('x').join('/')).ok,true);
+
+// Strict create-only payload preparation uses valid Unicode and data descriptors.
+assert.equal(args.storageText('a\0\ufeffé😀').value,'a\0\ufeffé😀');
+assert.equal(args.storageText('x'.repeat(524288)).ok,true);
+assert.equal(args.storageText('😀'.repeat(131072)).ok,true);
+assert.equal(args.storageText('😀'.repeat(131073)).code,'output_limit');
+for(const bad of [null,undefined,1,true,{},new String('x'),'x\ud800','x\udc00'])assert.equal(args.storageText(bad).code,'invalid_argument');
+for(const bad of ['.ptios-sdk-stage-a','nested/.PTIOS-SDK-STAGE-ab'])assert.equal(args.storagePath(bad).code,'invalid_argument');
+for(const value of [null,true,false,42,-0,'Tiếng Việt\0😀'])assert.deepEqual(JSON.parse(args.storageJSON(value).value),value===0?0:value);
+const prepared=vm.runInContext('this.__TLinkJSArguments.storageJSON({a:[1,null,"x"],b:{yes:true}})',context);
+assert.deepEqual(JSON.parse(prepared.value),{a:[1,null,'x'],b:{yes:true}});
+for(const expression of [
+ '({get x(){throw new Error("getter must not run")}})',
+ '({toJSON:function(){throw new Error("toJSON must not run")}})',
+ 'Object.create({inherited:1})',
+ 'Object.defineProperty({},"hidden",{value:1})',
+ 'Object.defineProperty([],"0",{get:function(){throw new Error("getter must not run")},enumerable:true})',
+ 'new Array(2)', 'Object.assign([1],{extra:1})',
+ '(function(){var a={};a.self=a;return a;}())', 'new Date()', '({bad:undefined})', '(function(){})',
+ '({n:Infinity})', '({s:"\\ud800"})'
+])assert.equal(vm.runInContext('this.__TLinkJSArguments.storageJSON('+expression+')',context).code,'invalid_argument',expression);
+assert.equal(vm.runInContext('this.__TLinkJSArguments.storageJSON(Array(65537).fill(0))',context).code,'output_limit');
+assert.equal(vm.runInContext('this.__TLinkJSArguments.storageJSON(Array(64).fill(0).reduce(function(a){return [a]},0))',context).ok,true);
+assert.equal(vm.runInContext('this.__TLinkJSArguments.storageJSON(Array(65).fill(0).reduce(function(a){return [a]},0))',context).code,'output_limit');
+assert.equal(args.storageJSON('\0'.repeat(100000)).code,'output_limit','Escaped bytes, not only raw bytes, are bounded');
+assert.equal(args.storageJSON('x'.repeat(524286)).ok,true);
+assert.equal(args.storageJSON('x'.repeat(524287)).code,'output_limit');

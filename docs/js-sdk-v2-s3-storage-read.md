@@ -50,7 +50,7 @@ all temporary descriptors retire on every normal/error/exception path.
 No storage directory is automatically created. This S3b checkpoint read-only
 simple storage is followed by [S3c](js-sdk-v2-s3-file-handle.md), which adds
 scoped read-only `storage.open` using the existing shared FileHandle engine.
-No writer/remove/writable handle is advertised; S3 remains incomplete.
+The later [S3d](js-sdk-v2-s3-storage-create.md) adds exclusive-create text/JSON only; overwrite/remove/writable handle remain closed. S3 remains incomplete.
 
 `StorageRead.tl` provides identical auto-execution bytes for all three identities
 and reads its own `storage/message.txt` and `storage/config.json`. The actual

@@ -4,6 +4,26 @@
 #include <array>
 namespace TLinkJSSDK { namespace Storage {
 inline bool readOperation(Operation operation){return operation==Operation::StorageReadText||operation==Operation::StorageReadJSON||operation==Operation::StorageExists;}
+inline bool createOperation(Operation operation){return operation==Operation::StorageWriteText||operation==Operation::StorageWriteJSON;}
+constexpr unsigned MaxCreateAttempts=32;
+class CreateRunQuota {
+    std::atomic<unsigned> attempts_{0};
+public:
+    bool reserve(){unsigned count=attempts_.load();while(count<MaxCreateAttempts){if(attempts_.compare_exchange_weak(count,count+1))return true;}return false;}
+    unsigned attempts()const{return attempts_.load();}
+};
+// Once publication is possible, later cancellation/output loss is never a safe retry.
+inline bool uncertainAfterInvocation(bool invoked,bool knownNoPublication){return invoked&&!knownNoPublication;}
+// One publication reservation only. Unknown failures never reopen this fence.
+class CreatePublicationFence {
+    enum class Phase {Idle,Attempted,NotCreated,Created};Phase phase_=Phase::Idle;
+public:
+    bool begin(){if(phase_!=Phase::Idle)return false;phase_=Phase::Attempted;return true;}
+    void provedNoPublication(){if(phase_==Phase::Attempted)phase_=Phase::NotCreated;}
+    void committed(){if(phase_==Phase::Attempted)phase_=Phase::Created;}
+    bool mayHavePublished()const{return phase_==Phase::Attempted||phase_==Phase::Created;}
+    bool created()const{return phase_==Phase::Created;}
+};
 inline std::atomic<unsigned> &pending(){static std::atomic<unsigned> value{0};return value;}
 class Admission {
     bool held_=false;

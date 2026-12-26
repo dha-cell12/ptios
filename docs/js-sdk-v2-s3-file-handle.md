@@ -70,8 +70,9 @@ showing the same auto-execution bundle for all three identities.
   runtime gate. Actual Foundation/POSIX/JSCore checks, packages and devices
   are NOT RUN on Windows.
 
-Next: descriptor-safe writer/remove and writable FileHandle mode design,
-owned frame/image/capture/vision providers, visual waits, S4/S5 and Q1-Q3.
+[S3d](js-sdk-v2-s3-storage-create.md) follows this historical checkpoint with
+exclusive-create text/JSON only. Remaining: safe overwrite/remove and writable
+FileHandle modes, owned visual providers/waits, S4/S5 and Q1-Q3.
 
 ## Final Windows regression
 

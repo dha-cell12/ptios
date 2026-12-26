@@ -135,6 +135,27 @@
             };
         });
     }
+    if (typeof host.storageCreate === 'function') {
+        device.storage = device.storage || {};
+        [{name: 'writeText', id: 81, prepareValue: prepare.storageText},
+         {name: 'writeJSON', id: 83, prepareValue: prepare.storageJSON}].forEach(function (operation) {
+            device.storage[operation.name] = function (path, value) {
+                if (arguments.length !== 2) return fail('invalid_argument', 'storage write requires a path and value');
+                var validated = prepare.storagePath(path);
+                if (!validated.ok) return validated;
+                var capability = 'storage.' + operation.name;
+                // Manifest declaration is a required intent, not a privilege grant.
+                if (info.manifest.requiredCapabilities.indexOf(capability) < 0 &&
+                    info.manifest.optionalCapabilities.indexOf(capability) < 0)
+                    return fail('permission_denied', 'Storage write capability must be declared');
+                var admission = requireCapabilities([capability]);
+                if (!admission.ok) return admission;
+                var payload = operation.prepareValue(value);
+                if (!payload.ok) return payload;
+                return host.storageCreate(operation.id, validated.value, payload.value);
+            };
+        });
+    }
     // Only these lexical closures can present a run-local native token.
     if (typeof host.storageOpen === 'function' && typeof host.storageFileCall === 'function') {
         device.storage = device.storage || {};

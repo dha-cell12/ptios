@@ -374,7 +374,7 @@ S3b installs `storage.readText(path)`, `readJSON(path)` and `exists(path)` in al
 three identities. Paths are primitive strings relative to `bundle/storage/`,
 1..1016 UTF-16 code units, at most 64 components with each at most 255 UTF-8 bytes. JS and native
 validation reject absolute/traversal/dot/empty components, controls, colons,
-backslashes and malformed Unicode. The pinned descriptor walker and reader are
+backslashes, malformed Unicode and the reserved `.ptios-sdk-stage-` prefix. The pinned descriptor walker and reader are
 reused with `openat`/`O_NOFOLLOW`, a nonblocking regular-file check and hard-link
 refusal. No storage directory is created and no absolute path is published.
 
@@ -393,9 +393,15 @@ Result contains a frozen run-owned FileHandle exposing readText/readBase64/
 readLine/seek/tell/close, no native identifier or path. It reuses the existing
 shared engine with pinned descriptor adoption, 32 handles per run, 512KiB/transfer,
 identity checks and terminal cleanup. Seek/tell return a decimal offset string.
-Writes, removes, flush and writable modes remain unavailable and require their
-own descriptor-contained implementation. See [S3c](js-sdk-v2-s3-file-handle.md).
-S3 remains incomplete until writable storage and visual owned resources are done.
+S3d adds `storage.writeText(path,text)` and `storage.writeJSON(path,value)`
+for **exclusive creation only** in an already managed storage directory with
+explicit manifest intent. Native owner/device/descriptor checks, private stage,
+512KiB UTF-8/JSON input, 32 actual attempts/run and Darwin `RENAME_EXCL` one-time
+publication are mandatory. Existing destinations return `context_changed` with
+`reason:'destination_exists'`; uncertain postcommit returns `outcome_uncertain`
+without retry or deletion. Overwrite, remove, flush and writable FileHandle modes
+remain unavailable. See [S3c](js-sdk-v2-s3-file-handle.md) and [S3d](js-sdk-v2-s3-storage-create.md).
+S3 remains incomplete until remaining writable storage and visual resources are done.
 
 S3a installs `device.wait.until(predicate, options?)` in all three identities
 from one shared ES5 factory. Timing uses the existing Wait timing row and a
