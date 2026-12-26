@@ -26,7 +26,9 @@ inline bool validIdentity(NSDictionary *value){
 inline NSDictionary *request(NSDictionary *owner,Window window){
     return @{@"contract":contract(),@"owner":owner,@"requestDeadline":@{@"clock":@"mach_continuous_ms_v1",@"issuedMs":@(window.issued),@"expiresMs":@(window.expires)}};
 }
-inline bool readRequest(NSString *methodName,NSArray *arguments,NSDictionary *owner,NSDictionary *&body,Window &window){
+// C++ references do not perform ARC's autoreleasing out-parameter writeback.
+// All callers retain the validated body in a strong local for the operation.
+inline bool readRequest(NSString *methodName,NSArray *arguments,NSDictionary *owner,NSDictionary *__strong &body,Window &window){
     if(!method(methodName)||![arguments isKindOfClass:NSArray.class]||arguments.count!=1||!validIdentity(owner))return false;
     body=arguments[0];const bool effect=[methodName isEqual:effectMethod()];
     if(!fields(body,effect?@[@"contract",@"owner",@"requestDeadline",@"operation",@"value",@"geometry"]:@[@"contract",@"owner",@"requestDeadline"])||

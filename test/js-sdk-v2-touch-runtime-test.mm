@@ -40,6 +40,15 @@ static void remoteCases(){
             [](double &w,double &h){w=200;h=300;return true;},fixtureNumericFrame));
         NSDictionary *owner=RPC::identity(@"helper",@"session",@"run");
         uint64_t now=TLinkHelperIO::nowMs();RPC::Window window{now,TLinkSaturatedTimeAdd(now,RPC::WindowMs)};
+        // Exercise the strong C++ out-reference used by the Root/helper callers
+        // under ARC, retaining the validated body after its input scope ends.
+        NSDictionary *__strong parsedBody=nil;RPC::Window parsedWindow;
+        @autoreleasepool {
+            NSDictionary *request=RPC::request(owner,window);
+            assert(RPC::readRequest(RPC::snapshotMethod(),@[request],owner,parsedBody,parsedWindow));
+            assert(parsedBody==request);
+        }
+        assert([parsedBody[@"owner"] isEqual:owner]&&parsedWindow.issued==window.issued&&parsedWindow.expires==window.expires);
         NSDictionary *snapshot=RPC::serve(RPC::snapshotMethod(),@[RPC::request(owner,window)],owner,[]{return Code::OK;});
         assert([snapshot[@"value"][@"status"] isEqual:@"ok"]&&nativeDowns==0&&nativeUps==0);
         unsigned effects=0,mode=0;Code stopped=Code::OK;

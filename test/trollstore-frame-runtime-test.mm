@@ -8,6 +8,7 @@
 #import <Accelerate/Accelerate.h>
 #import <ImageIO/ImageIO.h>
 #import <JavaScriptCore/JavaScriptCore.h>
+#import "../shared/jsruntime/TLinkJSManifest.h"
 #include "../shared/TLinkFrameLifecycle.h"
 #include "../shared/TLinkImageRegion.h"
 #include "../shared/TLinkColorPixels.h"
