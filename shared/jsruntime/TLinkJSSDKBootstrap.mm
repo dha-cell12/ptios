@@ -115,5 +115,5 @@ BOOL TLinkJSSDKRun(JSContext *context,TLinkJSManifest *bundle,NSString *platform
     JSValue *loader=[bootstrap callWithArguments:@[context.globalObject,host,arguments,moduleFactory,consoleObject]];
     if(context.exception)return NO;
     [loader invokeMethod:@"run" withArguments:@[]];
-    return !context.exception && !(stop?stop():@"cancelled");
+    return context.exception == nil && stop() == nil;
 }

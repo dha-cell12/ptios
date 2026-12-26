@@ -82,6 +82,12 @@ int main(){@autoreleasepool{
             NSDictionary *caps=TLinkJSSDKCapabilities(identity[0],identity[1]);
             check(![caps[@"features"][@"screen.capture"][@"apiAvailable"] boolValue],"unmigrated capture not advertised");
             check(![caps[@"features"][@"runtime.stop.hard"][@"backendAvailable"] boolValue],"hard-stop not falsely qualified");
+            JSContext *cancelContext=[[JSContext alloc] init];
+            __block BOOL entryCompleted=NO;
+            BOOL cancelled=TLinkJSSDKRun(cancelContext,fixture,identity[0],identity[1],@"late-cancel",^NSString *{
+                return entryCompleted?@"cancelled":nil;
+            },^(NSString *level,NSString *message){(void)level;(void)message;entryCompleted=YES;},^BOOL{return YES;});
+            check(!cancelled && entryCompleted && !cancelContext.exception,"stop after entry is failure without a JS exception");
         }
         NSMutableDictionary *missing=[validManifest() mutableCopy];missing[@"requiredCapabilities"]=@[@"screen.capture"];
         check(!TLinkJSSDKPreflight(missing,@"rootfull",@"native",&error),"required capability rejected natively");
