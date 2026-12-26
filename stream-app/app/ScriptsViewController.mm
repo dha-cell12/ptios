@@ -6,6 +6,7 @@
 #import "TLinkTheme.h"
 #import "TLinkSocketClient.h"
 #import "../../shared/TLinkLicenseVerifier.h"
+#include "../../shared/TLinkProjectDiagnosticsNative.h"
 #include <math.h>
 
 static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scripts";
@@ -1340,6 +1341,48 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
     }
     [self reloadScripts];
     if (completion) completion(YES);
+}
+
+- (void)showProjectDiagnosticsForSelection:(NSString *)selectedPath
+{
+    __weak SCScriptsViewController *weakSelf = self;
+    const bool accepted=SCProjectDiagnosticSubmit(selectedPath,^(NSDictionary *reply){
+        SCScriptsViewController *owner=weakSelf;
+        if(!owner||!owner.viewIfLoaded.window||owner.navigationController.topViewController!=owner)return;
+        NSString *message=@"Project diagnostics unavailable or timed out. No project was changed.";
+        if([reply[@"status"] isEqual:@"unavailable"]){
+            message=[NSString stringWithFormat:@"Project diagnostics unavailable (%@). No project was changed.",reply[@"error"]];
+        }else if(reply){
+            NSDictionary *m=reply[@"metadata"],*p=reply[@"plist"];
+            id code=p[@"orientationCode"];
+            message=[NSString stringWithFormat:@"Status: %@ (bounded, non-atomic)\nFiles / directories: %@ / %@\nLogical bytes: %@%@\nEntries visited: %@\nUnsafe / hidden skipped: %@ / %@\nNested projects / deeper folders skipped: %@ / %@\nEntry limit reached: %@\ninfo.plist: %@\nEntry: %@ (%@)\nOrientation: %@ (%@)\nNo paths or file contents are returned.",
+                reply[@"status"],m[@"files"],m[@"directories"],m[@"logicalBytes"],[m[@"byteLimitReached"] boolValue]?@" (capped)":@"",
+                m[@"visited"],m[@"unsafeSkipped"],m[@"hiddenSkipped"],m[@"nestedProjectsSkipped"],m[@"depthSkipped"],
+                [m[@"entryLimitReached"] boolValue]?@"yes":@"no",p[@"status"],p[@"entryStatus"],p[@"entryKind"],
+                p[@"orientationStatus"],code==[NSNull null]?@"unknown":code];
+        }
+        [owner showMessageWithTitle:@"Read-only project diagnostics" message:message];
+    });
+    if(!accepted)[self showMessageWithTitle:@"Read-only project diagnostics" message:@"Only a managed .tl project can be inspected. It may be unavailable or diagnostics are busy. No project was changed."];
+}
+
+- (UISwipeActionsConfiguration *)tableView:(UITableView *)tableView leadingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath *)indexPath
+{
+    (void)tableView;
+    if(indexPath.row<0||(NSUInteger)indexPath.row>=[self visibleEntries].count)return nil;
+    SCScriptEntry *entry=[self visibleEntries][(NSUInteger)indexPath.row];
+    TLinkProjectDiagnostics::Selection selection;
+    if(!entry.directory||!entry.scriptBundle||!SCProjectDiagnosticSelection(entry.path,selection))return nil;
+    NSString *selectedPath=[entry.path copy];
+    UIContextualAction *diagnostics=[UIContextualAction contextualActionWithStyle:UIContextualActionStyleNormal
+        title:@"Diagnostics" handler:^(__unused UIContextualAction *action,__unused UIView *sourceView,void (^completionHandler)(BOOL)){
+            completionHandler(YES);
+            [self showProjectDiagnosticsForSelection:selectedPath];
+        }];
+    diagnostics.backgroundColor=[UIColor systemTealColor];
+    UISwipeActionsConfiguration *configuration=[UISwipeActionsConfiguration configurationWithActions:@[diagnostics]];
+    configuration.performsFirstActionWithFullSwipe=NO;
+    return configuration;
 }
 
 - (UISwipeActionsConfiguration *)tableView:(UITableView *)tableView trailingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath *)indexPath

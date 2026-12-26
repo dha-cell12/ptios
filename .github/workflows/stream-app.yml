@@ -407,6 +407,7 @@ jobs:
           node scripts/check-supervisor-child-safety.mjs
           node scripts/check-supervisor-ensure-admission-safety.mjs
           node scripts/check-managed-service-diagnostics-safety.mjs
+          node scripts/check-project-diagnostics-safety.mjs
             node scripts/check-background-task-safety.mjs
             node scripts/check-license-lifecycle-safety.mjs
           node scripts/check-license-reload-safety.mjs
