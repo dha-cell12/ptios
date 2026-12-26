@@ -1,5 +1,6 @@
 #pragma once
 #import <Foundation/Foundation.h>
+#include <sys/stat.h>
 
 // A per-run bundle descriptor. Callers must keep this object alive while loading
 // modules and evaluate entrySource, never reopen entryPath by its string path.
@@ -13,6 +14,12 @@
 + (instancetype)openBundle:(NSString *)bundlePath underRoot:(NSString *)trustedRoot error:(NSError **)error;
 + (NSDictionary *)readMetadataAtBundle:(NSString *)bundlePath error:(NSError **)error;
 - (NSDictionary *)moduleAtRelativePath:(NSString *)relativePath;
+// Read-only storage paths are relative to bundle/storage/. No directory creation.
+// operation: readText, readJSON, exists. The synchronous stop callback is required.
+- (NSDictionary *)storageAtRelativePath:(NSString *)relativePath operation:(NSString *)operation stop:(NSString *(^)(void))stop;
+// Native-only: caller owns a successfully returned read-only descriptor.
+- (int)openStorageReadOnlyDescriptor:(NSString *)relativePath stop:(NSString *(^)(void))stop identity:(struct stat *)identity error:(NSError **)error;
+- (BOOL)storageReadOnlyPath:(NSString *)relativePath matchesIdentity:(const struct stat *)identity stop:(NSString *(^)(void))stop error:(NSError **)error;
 @end
 
 // Used both by the bundle reader and the helper's untrusted RPC manifest check.

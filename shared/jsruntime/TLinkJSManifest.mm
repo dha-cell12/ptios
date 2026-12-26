@@ -5,6 +5,8 @@
 #include <unistd.h>
 #include <cerrno>
 #include <cmath>
+#include <algorithm>
+#include <vector>
 
 static NSError *TLinkJSBundleError(NSString *code, NSString *message) {
     return [NSError errorWithDomain:@"com.tlinkauto.js-sdk-v2" code:2
@@ -66,9 +68,19 @@ BOOL TLinkJSValidateManifestV2(NSDictionary *manifest, NSError **error) {
 // Foundation checks the grammar. This pass additionally rejects duplicate
 // decoded object keys (including escaped aliases) and excessive nesting.
 static id TLinkJSStrictJSON(NSData *data, NSError **error) {
+    const uint8_t *bytes=static_cast<const uint8_t *>(data.bytes);
+    if(data.length>=3&&bytes[0]==0xef&&bytes[1]==0xbb&&bytes[2]==0xbf){TLinkJSReject(error,@"invalid_argument",@"JSON must be strict UTF-8 without BOM");return nil;}
     NSString *source = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
     if (!source || (source.length && [source characterAtIndex:0] == 0xfeff)) {
         TLinkJSReject(error,@"invalid_argument",@"JSON must be strict UTF-8 without BOM"); return nil;
+    }
+    NSUInteger depth=0;bool quoted=false,escaped=false;
+    for(NSUInteger i=0;i<source.length;++i){
+        const unichar c=[source characterAtIndex:i];
+        if(quoted){if(escaped)escaped=false;else if(c==92)escaped=true;else if(c==34)quoted=false;continue;}
+        if(c==34){quoted=true;continue;}
+        if(c==123||c==91){if(++depth>64){TLinkJSReject(error,@"output_limit",@"JSON nesting exceeds 64");return nil;}}
+        else if(c==125||c==93){if(!depth){TLinkJSReject(error,@"invalid_argument",@"Invalid JSON nesting");return nil;}--depth;}
     }
     id value = [NSJSONSerialization JSONObjectWithData:data options:NSJSONReadingFragmentsAllowed error:error];
     if (!value) return nil;
@@ -113,9 +125,92 @@ struct TLinkJSFD {
     TLinkJSFD &operator=(const TLinkJSFD &)=delete;
 };
 
+
+static bool TLinkJSStorageStop(NSString *(^stop)(void),NSError **error){
+    NSString *code=stop?stop():@"cancelled";
+    if(!code)return false;
+    TLinkJSReject(error,code,@"Storage read stopped");return true;
+}
+static BOOL TLinkJSStoragePath(NSString *path){
+    if(!TLinkJSRelativePath(path)||path.length>1016||![path dataUsingEncoding:NSUTF8StringEncoding])return NO;
+    NSArray<NSString *> *parts=[path componentsSeparatedByString:@"/"];
+    if(parts.count>64)return NO; // Bound retained directory descriptors.
+    for(NSString *part in parts)if([part lengthOfBytesUsingEncoding:NSUTF8StringEncoding]>255)return NO;
+    return YES;
+}
+static bool TLinkJSIdentity(const struct stat &a,const struct stat &b){return a.st_dev==b.st_dev&&a.st_ino==b.st_ino;}
+static NSString *TLinkJSStorageOpenCode(int code){
+    return code==ENOENT?@"not_found":(code==EACCES||code==EPERM)?@"permission_denied":
+        (code==ELOOP||code==ENOTDIR)?@"invalid_argument":@"backend_unavailable";
+}
+class TLinkJSStorageWalk{
+    std::vector<int> directories_;
+    NSArray<NSString *> *parts_;
+    TLinkJSFD file_;
+public:
+    struct stat initial{};
+    ~TLinkJSStorageWalk(){for(int fd:directories_)close(fd);}
+    int fd()const{return file_.value;}
+    int release(){int fd=file_.value;file_.value=-1;return fd;}
+    bool recheck(NSError **error)const{
+        struct stat opened{},named{};
+        for(size_t i=1;i<directories_.size();++i){
+            if(fstat(directories_[i],&opened)!=0||fstatat(directories_[i-1],[parts_[i-1] fileSystemRepresentation],&named,AT_SYMLINK_NOFOLLOW)!=0||
+                !S_ISDIR(opened.st_mode)||!S_ISDIR(named.st_mode)||!TLinkJSIdentity(opened,named)){
+                TLinkJSReject(error,@"context_changed",@"Storage directory changed");return false;
+            }
+        }
+        if(fstat(file_.value,&opened)!=0||fstatat(directories_.back(),parts_.lastObject.fileSystemRepresentation,&named,AT_SYMLINK_NOFOLLOW)!=0||
+            !S_ISREG(opened.st_mode)||!S_ISREG(named.st_mode)||!TLinkJSIdentity(initial,opened)||!TLinkJSIdentity(opened,named)||
+            opened.st_nlink!=1||named.st_nlink!=1){
+            TLinkJSReject(error,@"context_changed",@"Storage file identity changed");return false;
+        }
+        return true;
+    }
+    bool open(int root,NSString *relative,NSString *(^stop)(void),NSError **error){
+        if(!TLinkJSStoragePath(relative)){TLinkJSReject(error,@"invalid_argument",@"Invalid storage-relative path");return false;}
+        if(TLinkJSStorageStop(stop,error))return false;
+        parts_=[[@"storage/" stringByAppendingString:relative] componentsSeparatedByString:@"/"];
+        directories_.reserve(parts_.count);
+        TLinkJSFD rootCopy(fcntl(root,F_DUPFD_CLOEXEC,0));
+        if(rootCopy.value<0){TLinkJSReject(error,@"backend_unavailable",@"Bundle descriptor unavailable");return false;}
+        directories_.push_back(rootCopy.value);rootCopy.value=-1;
+        for(NSUInteger i=0;i+1<parts_.count;++i){
+            if(TLinkJSStorageStop(stop,error))return false;
+            TLinkJSFD child(openat(directories_.back(),[parts_[i] fileSystemRepresentation],O_RDONLY|O_CLOEXEC|O_DIRECTORY|O_NOFOLLOW));
+            if(child.value<0){TLinkJSReject(error,TLinkJSStorageOpenCode(errno),@"Storage directory open failed");return false;}
+            directories_.push_back(child.value);child.value=-1;
+        }
+        if(TLinkJSStorageStop(stop,error))return false;
+        // Refuse known special files before even opening them; compare the actual descriptor after open.
+        const char *leaf=parts_.lastObject.fileSystemRepresentation;struct stat named{};
+        if(fstatat(directories_.back(),leaf,&named,AT_SYMLINK_NOFOLLOW)!=0){TLinkJSReject(error,TLinkJSStorageOpenCode(errno),@"Storage leaf unavailable");return false;}
+        if(!S_ISREG(named.st_mode)){TLinkJSReject(error,@"invalid_argument",@"Storage file must be regular");return false;}
+        if(named.st_nlink!=1){TLinkJSReject(error,@"permission_denied",@"Hard-linked storage file refused");return false;}
+        file_.value=openat(directories_.back(),leaf,O_RDONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK);
+        if(file_.value<0){TLinkJSReject(error,TLinkJSStorageOpenCode(errno),@"Storage leaf open failed");return false;}
+        if(fstat(file_.value,&initial)!=0||!S_ISREG(initial.st_mode)||!TLinkJSIdentity(initial,named)){
+            TLinkJSReject(error,@"context_changed",@"Storage leaf changed during open");return false;
+        }
+        if(initial.st_nlink!=1){TLinkJSReject(error,@"permission_denied",@"Hard-linked storage file refused");return false;}
+        return !TLinkJSStorageStop(stop,error)&&recheck(error);
+    }
+};
+static NSString *TLinkJSExactUTF8(NSData *data){
+    if(!data.length)return @"";
+    const UInt8 *bytes=static_cast<const UInt8 *>(data.bytes);NSUInteger prefix=0;
+    while(data.length-prefix>=3&&bytes[prefix]==0xef&&bytes[prefix+1]==0xbb&&bytes[prefix+2]==0xbf)prefix+=3;
+    CFStringRef value=CFStringCreateWithBytes(kCFAllocatorDefault,bytes+prefix,
+        static_cast<CFIndex>(data.length-prefix),kCFStringEncodingUTF8,false);
+    NSString *text=CFBridgingRelease(value);if(!text||!prefix)return text;
+    NSString *leading=[@"" stringByPaddingToLength:prefix/3 withString:@"\ufeff" startingAtIndex:0];
+    return [leading stringByAppendingString:text];
+}
+
 @interface TLinkJSManifest ()
 + (instancetype)openDescriptor:(int)fd bundlePath:(NSString *)bundlePath error:(NSError **)error;
 - (NSData *)readRelative:(NSString *)path limit:(NSUInteger)limit error:(NSError **)error;
+- (NSData *)readRelative:(NSString *)path limit:(NSUInteger)limit stop:(NSString *(^)(void))stop metadataOnly:(BOOL)metadataOnly storageOnly:(BOOL)storageOnly error:(NSError **)error;
 @end
 
 @implementation TLinkJSManifest {
@@ -139,40 +234,79 @@ struct TLinkJSFD {
     return metadata;
 }
 - (NSData *)readRelative:(NSString *)path limit:(NSUInteger)limit error:(NSError **)error {
+    return [self readRelative:path limit:limit stop:nil metadataOnly:NO storageOnly:NO error:error];
+}
+- (NSData *)readRelative:(NSString *)path limit:(NSUInteger)limit stop:(NSString *(^)(void))stop metadataOnly:(BOOL)metadataOnly storageOnly:(BOOL)storageOnly error:(NSError **)error {
     if (!TLinkJSRelativePath(path)) {TLinkJSReject(error,@"invalid_argument",@"Invalid bundle-relative path");return nil;}
+    if(storageOnly){
+        TLinkJSStorageWalk walk;
+        if(![path hasPrefix:@"storage/"]||!walk.open(_rootFD,[path substringFromIndex:8],stop,error))return nil;
+        if(metadataOnly)return [NSData data];
+        const struct stat &attributes=walk.initial;
+        if(attributes.st_size<0||(uint64_t)attributes.st_size>limit){TLinkJSReject(error,@"output_limit",@"Storage file exceeds byte limit");return nil;}
+        NSMutableData *data=[NSMutableData dataWithLength:(NSUInteger)attributes.st_size];
+        NSUInteger offset=0;
+        while(offset<data.length){
+            if(TLinkJSStorageStop(stop,error)||!walk.recheck(error))return nil;
+            const ssize_t amount=read(walk.fd(),(uint8_t *)data.mutableBytes+offset,std::min(NSUInteger(8192),data.length-offset));
+            if(amount<0&&errno==EINTR)continue;
+            if(amount<=0){TLinkJSReject(error,@"context_changed",@"Storage file changed while reading");return nil;}
+            offset+=(NSUInteger)amount;
+        }
+        uint8_t extra;ssize_t amount;
+        do{if(TLinkJSStorageStop(stop,error))return nil;amount=read(walk.fd(),&extra,1);}while(amount<0&&errno==EINTR);
+        struct stat after;
+        if(TLinkJSStorageStop(stop,error)||!walk.recheck(error))return nil;
+        if(amount!=0||fstat(walk.fd(),&after)!=0||attributes.st_size!=after.st_size||
+            attributes.st_mtimespec.tv_sec!=after.st_mtimespec.tv_sec||attributes.st_mtimespec.tv_nsec!=after.st_mtimespec.tv_nsec||
+            attributes.st_ctimespec.tv_sec!=after.st_ctimespec.tv_sec||attributes.st_ctimespec.tv_nsec!=after.st_ctimespec.tv_nsec){
+            TLinkJSReject(error,@"context_changed",@"Storage file changed while reading");return nil;
+        }
+        return data;
+    }
+    const auto stopped=[&]{NSString *code=stop?stop():nil;
+        if(code)TLinkJSReject(error,code,@"Bundle read stopped");return code!=nil;};
+    const auto openFailure=[&]{return errno==ENOENT?@"not_found":storageOnly&&(errno==EACCES||errno==EPERM)?@"permission_denied":@"invalid_argument";};
+    if(stopped())return nil;
     NSArray<NSString *> *parts=[path componentsSeparatedByString:@"/"];
     TLinkJSFD directory(fcntl(_rootFD,F_DUPFD_CLOEXEC,0));
     if(directory.value<0){TLinkJSReject(error,@"backend_unavailable",@"Bundle descriptor unavailable");return nil;}
     for(NSUInteger i=0;i+1<parts.count;++i){
+        if(stopped())return nil;
         int child=openat(directory.value,parts[i].fileSystemRepresentation,O_RDONLY|O_CLOEXEC|O_DIRECTORY|O_NOFOLLOW);
-        if(child<0){TLinkJSReject(error,errno==ENOENT?@"not_found":@"invalid_argument",@"Bundle directory unavailable or symlink refused");return nil;}
+        if(child<0){TLinkJSReject(error,openFailure(),@"Bundle directory unavailable or symlink refused");return nil;}
         close(directory.value);directory.value=child;
     }
     // O_NONBLOCK avoids blocking on a FIFO before the regular-file check.
+    if(stopped())return nil;
     TLinkJSFD file(openat(directory.value,parts.lastObject.fileSystemRepresentation,O_RDONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK));
     struct stat attributes;
-    if(file.value<0){TLinkJSReject(error,errno==ENOENT?@"not_found":@"invalid_argument",@"Bundle file unavailable or symlink refused");return nil;}
+    if(file.value<0){TLinkJSReject(error,openFailure(),@"Bundle file unavailable or symlink refused");return nil;}
     if(fstat(file.value,&attributes)!=0 || !S_ISREG(attributes.st_mode)){
         TLinkJSReject(error,@"invalid_argument",@"Bundle resource must be a regular file");return nil;
     }
+    if(stopped())return nil;
+    if(metadataOnly)return [NSData data];
     if(attributes.st_size<0 || (uint64_t)attributes.st_size>limit){TLinkJSReject(error,@"output_limit",@"Bundle resource exceeds byte limit");return nil;}
     NSMutableData *data=[NSMutableData dataWithLength:(NSUInteger)attributes.st_size];
     NSUInteger offset=0;
     while(offset<data.length){
-        ssize_t amount=read(file.value,(uint8_t *)data.mutableBytes+offset,data.length-offset);
+        if(stopped())return nil;
+        const NSUInteger remaining=data.length-offset;
+        ssize_t amount=read(file.value,(uint8_t *)data.mutableBytes+offset,remaining);
         if(amount<0 && errno==EINTR)continue;
         if(amount<=0){TLinkJSReject(error,@"context_changed",@"Bundle file changed while reading");return nil;}
         offset+=(NSUInteger)amount;
     }
     uint8_t extra;ssize_t amount;
-    do {amount=read(file.value,&extra,1);}while(amount<0&&errno==EINTR);
+    do {if(stopped())return nil;amount=read(file.value,&extra,1);}while(amount<0&&errno==EINTR);
     struct stat after;
     if(amount!=0 || fstat(file.value,&after)!=0 || attributes.st_size!=after.st_size ||
         attributes.st_mtimespec.tv_sec!=after.st_mtimespec.tv_sec || attributes.st_mtimespec.tv_nsec!=after.st_mtimespec.tv_nsec ||
         attributes.st_ctimespec.tv_sec!=after.st_ctimespec.tv_sec || attributes.st_ctimespec.tv_nsec!=after.st_ctimespec.tv_nsec){
         TLinkJSReject(error,@"context_changed",@"Bundle file changed while reading");return nil;
     }
-    return data;
+    return stopped()?nil:data;
 }
 + (instancetype)openBundle:(NSString *)bundlePath error:(NSError **)error {
     if(![bundlePath isKindOfClass:NSString.class] || ![bundlePath isAbsolutePath] ||
@@ -244,4 +378,36 @@ struct TLinkJSFD {
     if(!source || error)return @{@"ok":@NO,@"code":error.userInfo[@"code"]?:@"invalid_argument",@"error":error.localizedDescription?:@"Invalid UTF-8 module"};
     return @{@"ok":@YES,@"code":@"ok",@"id":relativePath,@"source":source};
 }
+- (NSDictionary *)storageAtRelativePath:(NSString *)relativePath operation:(NSString *)operation stop:(NSString *(^)(void))stop {
+    const auto failed=[](NSString *code){return @{@"ok":@NO,@"code":code,@"error":@"Storage observation unavailable",@"retryable":@NO};};
+    if(!TLinkJSStoragePath(relativePath)||![@[@"readText",@"readJSON",@"exists"] containsObject:operation])return failed(@"invalid_argument");
+    if(!stop)return failed(@"cancelled");
+    if(NSString *code=stop())return failed(code);
+    NSError *error=nil;const BOOL exists=[operation isEqual:@"exists"];
+    NSData *data=[self readRelative:[@"storage/" stringByAppendingString:relativePath] limit:TLinkJSSDK::MaxTransferBytes
+        stop:stop metadataOnly:exists storageOnly:YES error:&error];
+    if(NSString *code=stop())return failed(code);
+    if(!data){
+        if(exists&&[error.userInfo[@"code"] isEqual:@"not_found"])return @{@"ok":@YES,@"code":@"ok",@"value":@NO};
+        return failed(error.userInfo[@"code"]?:@"backend_unavailable");
+    }
+    if(exists)return @{@"ok":@YES,@"code":@"ok",@"value":@YES};
+    id value=nil;
+    if([operation isEqual:@"readJSON"]){value=TLinkJSStrictJSON(data,&error);if(!value||error)return failed(error.userInfo[@"code"]?:@"invalid_argument");}
+    else {value=TLinkJSExactUTF8(data);if(!value)return failed(@"invalid_argument");}
+    if(NSString *code=stop())return failed(code);
+    return @{@"ok":@YES,@"code":@"ok",@"value":value};
+}
+- (int)openStorageReadOnlyDescriptor:(NSString *)relativePath stop:(NSString *(^)(void))stop identity:(struct stat *)identity error:(NSError **)error {
+    if(!identity){TLinkJSReject(error,@"invalid_argument",@"Storage descriptor identity required");return -1;}
+    TLinkJSStorageWalk walk;if(!walk.open(_rootFD,relativePath,stop,error))return -1;
+    *identity=walk.initial;return walk.release();
+}
+- (BOOL)storageReadOnlyPath:(NSString *)relativePath matchesIdentity:(const struct stat *)identity stop:(NSString *(^)(void))stop error:(NSError **)error {
+    if(!identity||!S_ISREG(identity->st_mode)||identity->st_nlink!=1)return TLinkJSReject(error,@"invalid_argument",@"Storage descriptor identity required");
+    TLinkJSStorageWalk walk;if(!walk.open(_rootFD,relativePath,stop,error))return NO;
+    if(!TLinkJSIdentity(*identity,walk.initial))return TLinkJSReject(error,@"context_changed",@"Storage file identity changed");
+    return YES;
+}
+
 @end

@@ -5,6 +5,7 @@ import {restoreStorageJSONWrites,storageJSONWriteSpecs,storageJSONWriteBefore,ch
 import {restoreFilePlan,restoreFilePlanHeader,restoreFilePlanFrontend,checkFileModePlan,filePlanSpecs} from './lib/file-plan-baseline.mjs';
 import {restoreStorageOperations,storageOperationSpecs,storageOperationPart,storageOperationBefore} from './lib/storage-operations-baseline.mjs';
 import assert from 'node:assert/strict';
+import {restoreSDKV2FileAdoption} from './lib/sdk-v2-file-adoption-baseline.mjs';
 import {access,readFile,writeFile,mkdtemp,rm} from 'node:fs/promises';
 import {dirname,basename,join,resolve} from 'node:path';
 import {tmpdir} from 'node:os';
@@ -17,6 +18,10 @@ import {restoreFilePayload,checkFileIOHeader} from './lib/file-handle-payload-ba
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const read=async path=>(await readFile(join(root,path),'utf8')).replaceAll('\r\n','\n');
 const [actualFileSource,currentHeader,frozen]=await Promise.all(['shared/TLinkJSFileHandle.mm','shared/TLinkJSFileHandle.h','test/fixtures/js-file-handle-legacy-v1.inc'].map(read));
+const previousHeader=restoreSDKV2FileAdoption(currentHeader,'header');
+assert.notEqual(previousHeader,currentHeader);
+assert.throws(()=>restoreSDKV2FileAdoption(actualFileSource+'\n// unrelated','implementation'),/complete SDK v2 descriptor adoption/);
+assert.throws(()=>restoreSDKV2FileAdoption(currentHeader+'\n// unrelated','header'),/complete SDK v2 descriptor adoption/);
 const beforeReadStorage=restoreFileReadStorage(actualFileSource);
 checkFileReadStorageCore(await read('shared/TLinkJSFileReadStorage.h'));
 const beforeRepresentation=restoreFileRepresentation(actualFileSource);
@@ -174,7 +179,7 @@ try{
     const previousClass=previousRename((beforeLineFill.slice(0,prepareStart)+beforeLineFill.slice(prepareEnd)).replace('#import "TLinkJSFileHandle.h"','#import "PreviousFileHandle.h"'));
     assert.equal((previousClass.match(/@implementation PreviousTLinkJSFileHandle/g)||[]).length,1);
     assert.doesNotMatch(previousClass,/TLinkJSFilePrepareMode\(NSString \*mode\)/,'reuse the unchanged shared mode factory instead of redefining its private friend');
-    await writeFile(join(temp,'PreviousFileHandle.h'),previousRename(currentHeader));
+    await writeFile(join(temp,'PreviousFileHandle.h'),previousRename(previousHeader));
     await writeFile(join(temp,'PreviousLineFileHandle.inc'),previousClass);
     const storageNames=[...previousNames,'TLinkJSFileLineDataResult'];
     const storageRename=text=>text.replace(new RegExp(`\\b(${storageNames.join('|')})\\b`,'g'),name=>'BeforeReadStorage'+name);
@@ -182,7 +187,7 @@ try{
         .replace('#import "TLinkJSFileHandle.h"','#import "BeforeReadStorageFileHandle.h"'));
     assert.equal((oldStorageClass.match(/@implementation BeforeReadStorageTLinkJSFileHandle/g)||[]).length,1);
     assert.doesNotMatch(oldStorageClass,/TLinkJSFilePrepareMode\(NSString \*mode\)/);
-    await writeFile(join(temp,'BeforeReadStorageFileHandle.h'),storageRename(currentHeader));
+    await writeFile(join(temp,'BeforeReadStorageFileHandle.h'),storageRename(previousHeader));
     await writeFile(join(temp,'BeforeReadStorageFileHandle.inc'),oldStorageClass);
     await Promise.all(storageChunks.map(([name,chunk])=>writeFile(join(temp,name),chunk)));
     await writeFile(join(temp,'FileHandleLifecycleUnderTest.inc'),constructed);

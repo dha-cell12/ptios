@@ -370,14 +370,32 @@ close is successful without another release. Foreign/expired/stale operations
 fail explicitly. Native cleanup on stop/exception/timeout/revoke must release
 only this run's resources, including pending publications; no global release.
 
-Simple storage is bundle-local under `storage/`, bounded to 512KiB per
-transfer, with strict UTF-8/JSON. The future storage adapter must use descriptor
-containment for reads **and** writes/removes, with no metadata/source mutation
-or symlink/race escape. Reuse the current FileHandle implementation: 32 handles,
-512KiB/transfer, existing modes, text/base64/line/seek/tell/flush/close. Do not
-write a second native filesystem engine. Storage/FileHandle adapters and
-native handle/generation bindings are S3 work, not supplied by the module
-reader in this checkpoint.
+S3b installs `storage.readText(path)`, `readJSON(path)` and `exists(path)` in all
+three identities. Paths are primitive strings relative to `bundle/storage/`,
+1..1016 UTF-16 code units, at most 64 components with each at most 255 UTF-8 bytes. JS and native
+validation reject absolute/traversal/dot/empty components, controls, colons,
+backslashes and malformed Unicode. The pinned descriptor walker and reader are
+reused with `openat`/`O_NOFOLLOW`, a nonblocking regular-file check and hard-link
+refusal. No storage directory is created and no absolute path is published.
+
+Read success is `{ok:true,code:'ok',value:textOrParsedJSON}`. Text preserves exact
+UTF-8 content (including BOM/newlines); JSON rejects BOM, duplicate decoded keys
+and nesting above 64. Inputs are limited to 512KiB; concurrent shrink/growth and
+observed size/mtime/ctime changes fail without a prefix. `exists` is metadata-only,
+returns true for an admissible regular file regardless of its size and false only
+for a missing path. Refused links/types and permission failures remain errors.
+Four process-wide operations are admitted through serialization, with a 5s
+cooperative/inherited deadline and caller output limits. The reply ceiling is
+`6*512KiB+2048` encoded bytes, accounting for worst-case text escaping.
+
+S3c adds `storage.open(path, mode?)` with read-only `r`/`rb`. The returned
+Result contains a frozen run-owned FileHandle exposing readText/readBase64/
+readLine/seek/tell/close, no native identifier or path. It reuses the existing
+shared engine with pinned descriptor adoption, 32 handles per run, 512KiB/transfer,
+identity checks and terminal cleanup. Seek/tell return a decimal offset string.
+Writes, removes, flush and writable modes remain unavailable and require their
+own descriptor-contained implementation. See [S3c](js-sdk-v2-s3-file-handle.md).
+S3 remains incomplete until writable storage and visual owned resources are done.
 
 S3a installs `device.wait.until(predicate, options?)` in all three identities
 from one shared ES5 factory. Timing uses the existing Wait timing row and a

@@ -28,6 +28,15 @@ NS_ASSUME_NONNULL_BEGIN
                             error:(NSString * _Nullable * _Nullable)error;
 #endif
 
+// BEGIN SDK v2 adopted read-only descriptor.
+// Consumes fd on all outcomes. This entry point never opens a pathname.
++ (nullable instancetype)adoptReadOnlyDescriptor:(int)fd
+                                        handleId:(NSUInteger)handleId
+                                maxTransferBytes:(NSUInteger)maxTransferBytes
+                                           error:(NSString * _Nullable * _Nullable)error;
+- (BOOL)sdkReadOnlyDescriptorStillEligible;
+// END SDK v2 adopted read-only descriptor.
+
 - (NSDictionary *)readRequest:(nullable id)request;
 // Explicit representations retain the read(request) byte/line/limit semantics.
 - (NSDictionary *)readTextRequest:(nullable id)request;

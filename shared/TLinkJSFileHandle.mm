@@ -290,6 +290,54 @@ static NSMutableDictionary *TLinkJSFileLineDataResult(NSData *data, BOOL eof, BO
     return self;
 }
 
+// BEGIN SDK v2 adopted read-only descriptor.
++ (instancetype)adoptReadOnlyDescriptor:(int)fd
+                               handleId:(NSUInteger)handleId
+                       maxTransferBytes:(NSUInteger)maxTransferBytes
+                                  error:(NSString **)error
+{
+    TLinkJSFileOpenOwner pending(fd);
+    @try {
+        struct stat attributes;
+        const int flags=fd>=0?fcntl(fd,F_GETFL):-1;
+        if(flags<0||(flags&O_ACCMODE)!=O_RDONLY||fstat(fd,&attributes)!=0||
+            !S_ISREG(attributes.st_mode)||attributes.st_nlink!=1){
+            if(error)*error=@"invalid_file_descriptor";
+            return nil;
+        }
+        if(maxTransferBytes==0||maxTransferBytes>512*1024){
+            if(error)*error=@"invalid_transfer_limit";
+            return nil;
+        }
+        TLinkJSFileHandle *handle=[[self alloc] init];
+        if(!handle){if(error)*error=@"file_open_failed";return nil;}
+        handle->_readable=YES;
+        handle->_writable=NO;
+        handle->_maxTransferBytes=maxTransferBytes;
+        handle->_lineReadChunked=lseek(fd,0,SEEK_CUR)>=0;
+        handle.handleId=handleId;
+        handle.path=@"";
+        handle.mode=@"r";
+        handle.closed=NO;
+        handle->_fd=pending.release();
+        return handle;
+    } @finally {
+        pending.retire([](int descriptor){::close(descriptor);});
+    }
+}
+
+- (BOOL)sdkReadOnlyDescriptorStillEligible
+{
+    @synchronized(self){
+        if(self.closed||_fd<0||!_readable||_writable)return NO;
+        struct stat attributes;
+        const int flags=fcntl(_fd,F_GETFL);
+        return flags>=0&&(flags&O_ACCMODE)==O_RDONLY&&fstat(_fd,&attributes)==0&&
+            S_ISREG(attributes.st_mode)&&attributes.st_nlink==1;
+    }
+}
+// END SDK v2 adopted read-only descriptor.
+
 - (void)dealloc
 {
     if (_fd >= 0) close(_fd);

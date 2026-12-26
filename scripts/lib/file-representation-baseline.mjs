@@ -1,11 +1,13 @@
 import {restoreFileLineFill} from './file-line-fill-baseline.mjs';
 import assert from 'node:assert/strict';
+import {restoreSDKV2FileAdoption} from './sdk-v2-file-adoption-baseline.mjs';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 const hash=text=>createHash('sha256').update(text).digest('hex');
 export const fileRepresentationSpecs=JSON.parse(readFileSync(new URL('./file-representation-specs.json',import.meta.url),'utf8'));
 const frozen=name=>readFileSync(new URL('../../test/fixtures/file-representation-'+name+'-before-c03am.inc',import.meta.url),'utf8').replaceAll('\r\n','\n');
 export function restoreFileRepresentationHeader(source){
+    source=restoreSDKV2FileAdoption(source,'header');
     if(!source.includes('readTextRequest:'))return source;
     assert.equal(hash(source),fileRepresentationSpecs.header.currentHash,'complete explicit-read header');
     const previous=frozen('header');assert.equal(hash(previous),fileRepresentationSpecs.header.beforeHash);return previous;

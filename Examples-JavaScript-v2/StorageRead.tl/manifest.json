@@ -1,0 +1,11 @@
+{
+  "name": "SDK v2 scoped storage reads",
+  "runtime": "javascriptcore",
+  "apiVersion": 2,
+  "entry": "main.js",
+  "coordinateSpace": "native-pixels",
+  "execution": "auto",
+  "profile": "core",
+  "requiredCapabilities": ["storage.readText", "storage.readJSON", "storage.exists"],
+  "optionalCapabilities": []
+}

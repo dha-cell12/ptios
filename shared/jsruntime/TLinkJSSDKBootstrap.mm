@@ -8,6 +8,8 @@
 #include "TLinkJSAppBindings.h"
 #include "TLinkJSDeviceBindings.h"
 #include "TLinkJSScreenBindings.h"
+#include "TLinkJSStorageBindings.h"
+#include "TLinkJSStorageFileBindings.h"
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -39,7 +41,8 @@ NSDictionary *TLinkJSSDKCapabilities(NSString *platform, NSString *execution) {
     return TLinkJSSDKCapabilitiesWithTouch(platform,execution,SDKNativeTouch(platform,execution,nil));
 }
 NSDictionary *TLinkJSSDKCapabilitiesWithTouch(NSString *platform,NSString *execution,const TLinkJSSDK::Touch::DriverPtr &driver){
-    NSSet *supported=[NSSet setWithArray:@[@"runtime.info",@"runtime.capabilities",@"runtime.require",@"runtime.shouldStop",@"sleep",@"module.require",@"system.info",@"wait.until"]];
+    NSSet *supported=[NSSet setWithArray:@[@"runtime.info",@"runtime.capabilities",@"runtime.require",@"runtime.shouldStop",@"sleep",@"module.require",@"system.info",@"wait.until",
+        @"storage.readText",@"storage.readJSON",@"storage.exists"]];
     NSMutableDictionary *features=[NSMutableDictionary dictionary];
     size_t count=0;const auto contracts=TLinkJSSDK::Contracts(count);
     using namespace TLinkJSSDK::Touch;
@@ -58,6 +61,15 @@ NSDictionary *TLinkJSSDKCapabilitiesWithTouch(NSString *platform,NSString *execu
             [name isEqual:@"system.info"]?@"process_local_foundation_metadata":available?@"shared_runtime_component":@"provider_not_migrated";
         features[name]=@{@"apiAvailable":@(available),@"backendAvailable":@(backend),@"authorized":@(authorized),
             @"qualification":@"not_run",@"reason":reason,@"authorizationCode":touch?denial:@"permission_denied"};
+        if(TLinkJSSDK::Storage::readOperation(contracts[i].operation))features[name]=@{@"apiAvailable":@YES,@"backendAvailable":@YES,@"authorized":@YES,
+            @"qualification":@"not_run",@"reason":@"pinned_bundle_storage_read"};
+        if(contracts[i].operation==TLinkJSSDK::Operation::StorageOpen)
+            features[name]=@{@"apiAvailable":@YES,@"backendAvailable":@YES,@"authorized":@YES,@"qualification":@"not_run",
+                @"reason":@"owned_pinned_bundle_read_only_file",@"supportedModes":@[@"r",@"rb"],@"writable":@NO,
+                @"handleMethods":@[@"readText",@"readBase64",@"readLine",@"seek",@"tell",@"close"]};
+        if(contracts[i].operation==TLinkJSSDK::Operation::FileClose)
+            features[name]=@{@"apiAvailable":@YES,@"backendAvailable":@YES,@"authorized":@YES,
+                @"qualification":@"not_run",@"reason":@"owned_pinned_bundle_read_only_file"};
         if(contracts[i].operation==TLinkJSSDK::Operation::AppRunning||contracts[i].operation==TLinkJSSDK::Operation::AppInfo||
             contracts[i].operation==TLinkJSSDK::Operation::AppState||contracts[i].operation==TLinkJSSDK::Operation::AppList){
             using AppCode=TLinkJSSDK::App::Code;
@@ -166,10 +178,12 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
     auto active=std::make_shared<std::atomic<bool>>(true);
     auto appProvider=TLinkJSSDK::App::nativeProvider(platform.UTF8String?:"",execution.UTF8String?:"");
     auto deviceProvider=TLinkJSSDK::Device::nativeProvider(platform.UTF8String?:"",execution.UTF8String?:"");
+    auto files=std::make_shared<TLinkJSSDK::Storage::FileRun>(bundle);
     struct ActiveScope {
         std::shared_ptr<std::atomic<bool>> value;TLinkJSSDK::Touch::DriverPtr driver;TLinkJSSDK::App::ProviderPtr app;TLinkJSSDK::Device::ProviderPtr device;
-        ~ActiveScope(){value->store(false,std::memory_order_release);if(device)device->close();if(app)app->close();if(driver){try{TLinkJSSDK::Touch::SafeDriver safe(*driver);safe.close();}catch(...){}}}
-    } activeScope{active,driver,appProvider,deviceProvider};
+        std::shared_ptr<TLinkJSSDK::Storage::FileRun> files;
+        ~ActiveScope(){value->store(false,std::memory_order_release);files->closeAll();if(device)device->close();if(app)app->close();if(driver){try{TLinkJSSDK::Touch::SafeDriver safe(*driver);safe.close();}catch(...){}}}
+    } activeScope{active,driver,appProvider,deviceProvider,files};
     NSMutableArray *touchOperations=[NSMutableArray array];
     size_t operationCount=0;const auto contracts=TLinkJSSDK::Contracts(operationCount);
     for(size_t i=0;i<operationCount;++i)if(TLinkJSSDK::Touch::operation(contracts[i].operation)){
@@ -238,6 +252,22 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
         }return @"cancelled";
     };
     host[@"stopCode"]=pollStop;
+    host[@"storageRead"]=^NSDictionary *(JSValue *operation,JSValue *path){
+        if(NSString *code=pollStop())return SDKFailure(code);
+        const double value=[operation isNumber]?[operation toDouble]:-1;
+        if(!std::isfinite(value)||value<0||value>65535||std::floor(value)!=value)return TLinkJSSDK::Storage::failure(@"invalid_argument");
+        const auto op=static_cast<TLinkJSSDK::Operation>(static_cast<uint16_t>(value));
+        return TLinkJSSDK::Storage::invoke(op,[path toObject],bundle,[pollStop]{return pollStop();});
+    };
+    host[@"storageOpen"]=^NSDictionary *(JSValue *path,JSValue *mode){
+        if(NSString *code=pollStop())return SDKFailure(code);
+        if(![path isString]||![mode isString])return TLinkJSSDK::Storage::failure(@"invalid_argument");
+        return files->open([path toObject],[mode toObject],[pollStop]{return pollStop();});
+    };
+    host[@"storageFileCall"]=^NSDictionary *(JSValue *token,JSValue *method,JSValue *arguments){
+        if(![token isNumber]||![method isString]||![arguments isArray])return TLinkJSSDK::Storage::failure(@"invalid_argument");
+        return files->call([token toObject],[method toObject],[arguments toObject],[pollStop]{return pollStop();});
+    };
     host[@"waitClock"]=^NSDictionary *{
         NSString *code=pollStop();if(code)return SDKFailure(code);
         return @{@"ok":@YES,@"code":@"ok",@"value":@(SDKNowMs())};

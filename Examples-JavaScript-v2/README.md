@@ -1,5 +1,15 @@
 # SDK v2 staged runtime example
 
+`StorageHandle.tl` uses the same auto-execution v2 bundle with a read-only
+owned FileHandle: readLine, seek, readBase64 and close. It reads only its own
+fixture `storage/data.txt`; writes remain unavailable. Apple/device execution is pending.
+
+`StorageRead.tl` reads text/JSON and checks existence under its own `storage/`
+directory using the same bundle on Root native/helper and TrollStore. It
+preserves the message's newline and Unicode content. No files/directories are
+created and no write/remove/FileHandle API is required. Actual Foundation/POSIX
+storage and device execution remain separate Apple qualification gates.
+
 `Wait.tl` uses shared S3a `device.wait.until()` with three probes and two 1ms
 sleeps on Root native/helper and TrollStore. `WaitApp.tl` performs one native
 `device.wait.app()` probe for Settings; unknown/timeout does not prove absence

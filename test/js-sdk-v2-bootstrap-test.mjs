@@ -8,7 +8,7 @@ const [bootstrapSource, argumentSource, moduleSource, consoleHeader, waitSource]
 ].map(readSource));
 const consoleBody = consoleHeader.slice(consoleHeader.indexOf('return @'), consoleHeader.lastIndexOf(';\n}'));
 const consoleSource = [...consoleBody.matchAll(/@?"(?:\\.|[^"\\])*"/g)].map(m => JSON.parse(m[0].replace(/^@/, ''))).join('');
-const available = ['runtime.info', 'runtime.capabilities', 'runtime.require', 'runtime.shouldStop', 'sleep', 'module.require', 'system.info', 'wait.until'];
+const available = ['runtime.info', 'runtime.capabilities', 'runtime.require', 'runtime.shouldStop', 'sleep', 'module.require', 'system.info', 'wait.until', 'storage.readText', 'storage.readJSON', 'storage.exists', 'storage.open', 'file.close'];
 const touchOperations = parseRegistry(await readSource('shared/jsruntime/TLinkJSContract.def'))
   .filter(op => ['touch.tap','touch.swipe','touch.longPress','touch.gesture','touch.batch'].includes(op.name))
   .map(op => ({id:op.id,name:op.name.slice(6),capability:op.capability}));
@@ -19,20 +19,46 @@ function create({platform = 'rootfull', execution = 'native', required, files, d
   const context = vm.createContext({});
   const features = Object.fromEntries(available.map(name => [name, {apiAvailable: true, backendAvailable: true,
     authorized: !denied.includes(name), qualification: 'not_run', reason: 'shared_runtime_component'}]));
+  features['storage.open']={...features['storage.open'],supportedModes:['r','rb'],writable:false,handleMethods:['readText','readBase64','readLine','seek','tell','close']};
   features['screen.capture'] = {apiAvailable: false, backendAvailable: false, authorized: false,
     qualification: 'not_run', reason: 'provider_not_migrated'};
   const manifest = {...(selectedManifest ?? validManifest), requiredCapabilities: required ?? selectedManifest?.requiredCapabilities ?? validManifest.requiredCapabilities};
-  const calls = {reads: [], sleep: [], logs: [], touch: [], systemInfo: [], appRunning: [], appInfo: [], appState: [], appList: [], battery: [], screen: []}, state = {stopCode: null, nowMs: 100};
+  const calls = {reads: [], sleep: [], logs: [], touch: [], systemInfo: [], appRunning: [], appInfo: [], appState: [], appList: [], battery: [], screen: [], storage: [], file: []}, state = {stopCode: null, nowMs: 100};
   features['wait.app']={apiAvailable:true,backendAvailable:!!app&&execution==='native'&&app.available!==false,
     authorized:!!app&&app.stateAuthorized!==false&&app.authorized!==false,qualification:'not_run',reason:'bounded_running_observation_wait',authorizationCode:'license_required'};
   features['screen.size']={apiAvailable:true,backendAvailable:!!screen&&execution==='native'&&screen.available!==false,
     authorized:!!screen&&screen.authorized!==false,qualification:'not_run',reason:'native_display_size_observer',authorizationCode:'license_required'};
   features['system.battery']={apiAvailable:true,backendAvailable:!!battery&&execution==='native'&&battery.available!==false,
     authorized:!!battery&&battery.authorized!==false,qualification:'not_run',reason:'read_only_battery_observer',authorizationCode:'license_required'};
+  const fileTokens=new Map();let lastFileToken=0;
   const host = {info: {apiVersion: 2, engine: 'JavaScriptCore', runtime: platform, execution, runId: 'fixture', manifest},
     capabilities: {contractVersion: 2, runtime: platform, execution, features},
     stopCode: () => state.stopCode,
     waitClock:()=>({ok:true,code:'ok',value:state.nowMs}),
+    storageRead:(id,path)=>{calls.storage.push({id,path});
+      const source=files?.['storage/'+path];
+      if(id===85)return {ok:true,code:'ok',value:source!==undefined};
+      if(source===undefined)return {ok:false,code:'not_found',error:'Missing fixture file',retryable:false};
+      return {ok:true,code:'ok',value:id===82?JSON.parse(source):source};},
+    storageOpen:(path,mode)=>{
+      calls.file.push({method:'open',path,mode});const source=files?.['storage/'+path];
+      if(source===undefined)return {ok:false,code:'not_found',retryable:false};
+      if(fileTokens.size>=32)return {ok:false,code:'busy',retryable:false};
+      const token=++lastFileToken;fileTokens.set(token,{data:Buffer.from(source),offset:0});return {ok:true,code:'ok',value:{token}};
+    },
+    storageFileCall:(token,method,args)=>{
+      calls.file.push({method,token,args});const file=fileTokens.get(token);
+      if(method==='close'){fileTokens.delete(token);return {ok:true,code:'ok',value:{closed:true,alreadyClosed:!file}};}
+      if(state.stopCode)return {ok:false,code:state.stopCode,retryable:false};
+      if(!file)return {ok:false,code:'expired',retryable:false};
+      if(method==='seek'){const n=(args[0]==='set'?0:args[0]==='cur'?file.offset:file.data.length)+args[1];if(n<0)return {ok:false,code:'backend_unavailable'};file.offset=n;}
+      if(method==='seek'||method==='tell')return {ok:true,code:'ok',value:{offset:String(file.offset)}};
+      const start=file.offset;let end=start+(args[0]??524288);
+      if(method==='readLine'){const newline=file.data.indexOf(10,start);if(newline>=0)end=Math.min(end,newline);}
+      const part=file.data.subarray(start,end);file.offset=start+part.length;
+      if(method==='readLine'&&file.data[file.offset]===10)++file.offset;
+      return {ok:true,code:'ok',value:{[method==='readBase64'?'base64':'text']:part.toString(method==='readBase64'?'base64':'utf8'),bytes:part.length,eof:file.offset>=file.data.length,truncated:false}};
+    },
     screenSize:args=>{calls.screen.push(args);return {ok:true,code:'ok',value:{schema:'screen_size_v2',width:1080,height:1920,
       coordinateSpace:'native-pixels',reference:'native-display',orientation:'unknown',capturePixels:null,uiMapping:'unsupported',deviceQualified:false}};},
     systemBattery: args=>{calls.battery.push(args);return {ok:true,code:'ok',value:{schema:'battery_v2',status:'partial',
@@ -411,4 +437,73 @@ for(const app of [{available:false},{stateAuthorized:false}]){
 }
 const helperWaitApp=create({execution:'helper',required:['wait.app'],files:waitAppFiles,app:{}});
 assert.throws(()=>helperWaitApp.install(),/unsupported/);assert.deepEqual(helperWaitApp.calls.reads,[]);assert.deepEqual(helperWaitApp.calls.appState,[]);
+for(const [platform,execution] of [['rootfull','native'],['rootfull','helper'],['trollstore','native']]){
+  const f=create({platform,execution,files:{'main.js':'','storage/message.txt':'Tiếng Việt','storage/scalar.json':'null'}});f.install();
+  assert.equal(f.context.device.storage.readText('message.txt').value,'Tiếng Việt');
+  assert.equal(f.context.device.storage.readJSON('scalar.json').value,null);
+  assert.equal(f.context.device.storage.exists('absent').value,false);
+  assert.equal(f.context.device.storage.readText('absent').code,'not_found');
+  assert.deepEqual(f.calls.storage.map(call=>call.id),[80,82,85,80]);
+  for(const name of ['readText','readJSON','exists']){
+    for(const args of [[],[null],['../manifest.json'],['x\\y'],['x',{}]])assert.equal(f.context.device.storage[name](...args).code,'invalid_argument');
+  }
+  assert.equal(f.calls.storage.length,4);assert.equal(Object.isFrozen(f.context.device.storage),true);
+  for(const name of ['writeText','writeJSON','remove'])assert.equal(f.context.device.storage[name],undefined);
+  assert.equal(f.context.device.readText,undefined);f.state.stopCode='cancelled';
+  assert.equal(f.context.device.storage.readText('message.txt').code,'cancelled');assert.equal(f.calls.storage.length,4);
+}
+const storageDenied=create({required:['storage.readText'],denied:['storage.readText'],files:{'main.js':'throw new Error("must not run")'}});
+assert.throws(()=>storageDenied.install(),/permission_denied/);assert.deepEqual(storageDenied.calls.reads,[]);assert.deepEqual(storageDenied.calls.storage,[]);
+const storageExample='Examples-JavaScript-v2/StorageRead.tl/';
+const storageManifest=JSON.parse(await readSource(storageExample+'manifest.json'));
+const storageFiles=Object.fromEntries(await Promise.all(['main.js','storage/message.txt','storage/config.json'].map(async path=>[path,await readSource(storageExample+path)])));
+for(const [platform,execution] of [['rootfull','native'],['rootfull','helper'],['trollstore','native']]){
+  const f=create({platform,execution,manifest:storageManifest,files:storageFiles});
+  assert.equal(f.install().run().message,storageFiles['storage/message.txt']);assert.equal(f.calls.storage.length,3);
+  for(const key of ['touch','appRunning','appInfo','appState','appList','battery','screen','sleep'])assert.deepEqual(f.calls[key],[]);
+}
 console.log('SDK v2 bootstrap behavior PASS across three simulated host identities; actual runner/device qualification not claimed.');
+
+// Owned read-only FileHandle: no native token or legacy mutable/path surface.
+for(const [platform,execution] of [['rootfull','native'],['rootfull','helper'],['trollstore','native']]){
+ const f=create({platform,execution,files:{'main.js':'','storage/data':'one\ntwo\n'}});f.install();
+ const open=f.context.device.storage.open;const caps=f.context.device.runtime.capabilities().value.features['storage.open'];
+ assert.equal(caps.writable,false);assert.equal(caps.supportedModes.join(','),'r,rb');
+ assert.equal(open('../main.js').code,'invalid_argument');assert.equal(open('data','w+').code,'unsupported');
+ assert.equal(open('data','r',1).code,'invalid_argument');assert.equal(open('data',{}).code,'invalid_argument');assert.equal(f.calls.file.length,0);
+ const handle=open('data').value;assert(Object.isFrozen(handle));assert.equal(handle.mode,'r');
+ for(const name of ['id','token','path','write','writeText','writeBase64','flush'])assert.equal(handle[name],undefined);
+ assert.equal(handle.readText(3).value.text,'one');assert.equal(handle.tell().value.offset,'3');
+ assert.equal(handle.seek('set',0).value.offset,'0');assert.equal(handle.readLine().value.text,'one');
+ const before=f.calls.file.length;
+ for(const count of [null,NaN,-1,1.5,524289,'3',{},true])assert.equal(handle.readText(count).code,'invalid_argument');
+ for(const args of [[],['set'],['set',NaN],['bad',1],['end',1.5],['set',9007199254740992]])assert.equal(handle.seek(...args).code,'invalid_argument');
+ assert.equal(f.calls.file.length,before);
+ assert(handle.close().ok);assert(handle.close().value.alreadyClosed);assert.equal(handle.tell().code,'expired');
+ const live=open('data','rb').value;
+ const others=[];for(let i=0;i<31;i++)others.push(open('data').value);
+ assert.equal(open('data').code,'busy');assert(others[0].close().ok);assert(open('data').ok);
+ f.state.stopCode='cancelled';assert.equal(live.readText(1).code,'cancelled');assert(live.close().ok);
+}
+const fileDenied=create({required:['storage.open'],denied:['storage.open'],files:{'main.js':'throw new Error("must not run")'}});
+assert.throws(()=>fileDenied.install(),/permission_denied/);assert.deepEqual(fileDenied.calls.file,[]);
+const handleExample='Examples-JavaScript-v2/StorageHandle.tl/';
+const handleManifest=JSON.parse(await readSource(handleExample+'manifest.json'));
+const handleFiles=Object.fromEntries(await Promise.all(['main.js','storage/data.txt'].map(async name=>[name,await readSource(handleExample+name)])));
+for(const [platform,execution] of [['rootfull','native'],['rootfull','helper'],['trollstore','native']]){
+ const f=create({platform,execution,manifest:handleManifest,files:handleFiles});
+ const result=f.install().run();assert.equal(result.first,'one');assert.equal(result.base64,'b25l');
+ assert.deepEqual(f.calls.file.map(call=>call.method),['open','readLine','seek','readBase64','close']);
+}
+
+const [fileBindingSource,fileBootstrapSource,fileManifestSource,fileEngineSource]=await Promise.all([
+ 'shared/jsruntime/TLinkJSStorageFileBindings.h','shared/jsruntime/TLinkJSSDKBootstrap.mm',
+ 'shared/jsruntime/TLinkJSManifest.mm','shared/TLinkJSFileHandle.mm'].map(readSource));
+assert.match(fileBindingSource,/openStorageReadOnlyDescriptor:[\s\S]*adoptReadOnlyDescriptor:fd/);
+assert.match(fileBindingSource,/storageReadOnlyPath:entry.path matchesIdentity:&entry.identity/);
+assert.match(fileBindingSource,/sdkReadOnlyDescriptorStillEligible/);
+assert.doesNotMatch(fileBindingSource,/openPath:|writeText:|writeBase64:|globalRelease|releaseAllFrames/);
+assert.match(fileBootstrapSource,/~ActiveScope\(\)\{value->store\(false,std::memory_order_release\);files->closeAll\(\)/);
+assert.match(fileManifestSource,/fstatat\(directories_\.back\(\),leaf,&named,AT_SYMLINK_NOFOLLOW\)[\s\S]*openat\(directories_\.back\(\),leaf/);
+assert.match(fileEngineSource,/adoptReadOnlyDescriptor:[\s\S]*\(flags&O_ACCMODE\)!=O_RDONLY[\s\S]*_writable=NO/);
+console.log('SDK v2 read-only storage FileHandle source/opaque owner and protected engine wiring PASS (Apple execution not claimed).');

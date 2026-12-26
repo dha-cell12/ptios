@@ -246,6 +246,35 @@ static FileTrace filePipe(bool legacy){
 #include "file-representation-runtime-fixture.inc"
 #include "file-line-fill-runtime-fixture.inc"
 #include "file-read-storage-runtime-fixture.inc"
+static void sdkReadOnlyAdoptionCases(NSString *root,NSString *path){
+    fileReset();
+    assert([[@"line\nnext" dataUsingEncoding:NSUTF8StringEncoding] writeToFile:path atomically:YES]);
+    const char *nativePath=path.fileSystemRepresentation;
+    NSString *error=nil;
+    int fd=fileTestOpen(nativePath,O_RDONLY|O_CLOEXEC,0);assert(fd>=0);
+    TLinkJSFileHandle *handle=[TLinkJSFileHandle adoptReadOnlyDescriptor:fd handleId:1 maxTransferBytes:32 error:&error];
+    assert(handle&&!error&&handle.handleId==1&&[handle.path isEqual:@""]&&[handle.mode isEqual:@"r"]);
+    assert([handle sdkReadOnlyDescriptorStillEligible]&&[[handle readLine][@"line"] isEqual:@"line"]);
+    assert(![[handle writeText:@"refused"][@"ok"] boolValue]);
+    NSString *alias=[root stringByAppendingPathComponent:@"sdk-adoption-hardlink.bin"];
+    assert(::link(nativePath,alias.fileSystemRepresentation)==0);
+    assert(![handle sdkReadOnlyDescriptorStillEligible]);
+    assert(::unlink(alias.fileSystemRepresentation)==0);
+    assert([handle sdkReadOnlyDescriptorStillEligible]);
+    assert([[handle close][@"ok"] boolValue]&&[[handle close][@"alreadyClosed"] boolValue]);
+    assert(![handle sdkReadOnlyDescriptorStillEligible]&&fcntl(fd,F_GETFD)==-1&&fileFDs.empty());
+    for(int flags:{O_WRONLY,O_RDWR}){
+        fd=fileTestOpen(nativePath,flags|O_CLOEXEC,0);assert(fd>=0);error=nil;
+        assert(![TLinkJSFileHandle adoptReadOnlyDescriptor:fd handleId:2 maxTransferBytes:32 error:&error]);
+        assert([error isEqual:@"invalid_file_descriptor"]&&fcntl(fd,F_GETFD)==-1&&fileFDs.empty());
+    }
+    fd=fileTestOpen(nativePath,O_RDONLY|O_CLOEXEC,0);assert(fd>=0);error=nil;
+    assert(![TLinkJSFileHandle adoptReadOnlyDescriptor:fd handleId:3 maxTransferBytes:0 error:&error]);
+    assert([error isEqual:@"invalid_transfer_limit"]&&fcntl(fd,F_GETFD)==-1&&fileFDs.empty());
+    error=nil;assert(![TLinkJSFileHandle adoptReadOnlyDescriptor:-1 handleId:4 maxTransferBytes:32 error:&error]);
+    assert([error isEqual:@"invalid_file_descriptor"]&&fileFDs.empty());
+    puts("SDK v2 descriptor adoption: consumes fd, read-only, hard-link drift, repeated close and refusal passed.");
+}
 int main(int argc,char **argv){@autoreleasepool{
     assert(argc==2);NSString *root=[NSString stringWithUTF8String:argv[1]],*path=[root stringByAppendingPathComponent:@"handle.bin"];
     puts("FileHandle Foundation: actual/frozen complete classes, POSIX descriptors and JSCore");fflush(stdout);
@@ -279,6 +308,7 @@ int main(int argc,char **argv){@autoreleasepool{
     fileRepresentationRuntimeCases(path);
     fileLineFillRuntimeCases(path);
     fileReadStorageRuntimeCases(path);
+    sdkReadOnlyAdoptionCases(root,path);
     assert(fileFDs.empty());assert([[NSFileManager defaultManager] removeItemAtPath:path error:nil]);
     puts("FileHandle Foundation passed: frozen full replies/mixed read-write-seek/tell/append/limits/CR/EOF, real UTF8/binary files, short/EINTR/EIO, stat fallback, real pipe, fresh external edits, rewind failure/recovery, JS bindings and 128 balanced lifecycles.");
 }}

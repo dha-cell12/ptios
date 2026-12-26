@@ -65,6 +65,8 @@ try {
     compileCore('test/js-sdk-v2-device-test.cpp',device,false);run(device,[]);
     const screen=join(temp,windows?'screen.exe':'screen');
     compileCore('test/js-sdk-v2-screen-test.cpp',screen,false);run(screen,[]);
+    const fileSlots=join(temp,windows?'file-slots.exe':'file-slots');
+    compileCore('test/js-sdk-v2-file-slots-test.cpp',fileSlots,false);run(fileSlots,[]);
   }else console.log(`SDK v2 native C++ touch/system/app fixtures SKIP: ${compiler} not found. Use CXX or --require-native to require compilation; no native PASS claimed.`);
   if(!apple){
     console.log('SDK v2 JavaScript/source Q0 PASS. Q1 Foundation/JSCore fixtures SKIP: require macOS/Xcode.');
@@ -73,14 +75,28 @@ try {
     run('xcrun', ['clang++', '-std=c++14', '-fobjc-arc', '-fobjc-arc-exceptions', '-Wall', '-Wextra', '-Werror',
       '-Wno-nullability-completeness', '-fsanitize=address,undefined', '-fno-omit-frame-pointer',
       '-framework', 'Foundation', '-framework', 'CoreFoundation', '-framework', 'JavaScriptCore',
-      resolve(root, 'shared/jsruntime/TLinkJSManifest.mm'), resolve(root, 'shared/jsruntime/TLinkJSSDKBootstrap.mm'),
+      resolve(root, 'shared/jsruntime/TLinkJSManifest.mm'), resolve(root, 'shared/jsruntime/TLinkJSSDKBootstrap.mm'),resolve(root,'shared/TLinkJSFileHandle.mm'),
       resolve(root, 'test/js-sdk-v2-bundle-test.mm'), '-o', binary]);
     run(binary, []);
+    const storageRuntime=join(temp,'storage-runtime');
+    run('xcrun',['clang++','-std=c++14','-fobjc-arc','-fobjc-arc-exceptions','-Wall','-Wextra','-Werror',
+      '-Wno-nullability-completeness','-fsanitize=address,undefined','-fno-omit-frame-pointer',
+      '-framework','Foundation','-framework','CoreFoundation','-framework','JavaScriptCore',
+      resolve(root,'shared/jsruntime/TLinkJSManifest.mm'),resolve(root,'shared/jsruntime/TLinkJSSDKBootstrap.mm'),resolve(root,'shared/TLinkJSFileHandle.mm'),
+      resolve(root,'test/js-sdk-v2-storage-runtime-test.mm'),'-o',storageRuntime]);
+    run(storageRuntime,[]);
+    const fileRuntime=join(temp,'file-runtime');
+    run('xcrun',['clang++','-std=c++14','-fobjc-arc','-fobjc-arc-exceptions','-Wall','-Wextra','-Werror',
+      '-Wno-nullability-completeness','-fsanitize=address,undefined','-fno-omit-frame-pointer',
+      '-framework','Foundation','-framework','CoreFoundation','-framework','JavaScriptCore',
+      resolve(root,'shared/jsruntime/TLinkJSManifest.mm'),resolve(root,'shared/jsruntime/TLinkJSSDKBootstrap.mm'),resolve(root,'shared/TLinkJSFileHandle.mm'),
+      resolve(root,'test/js-sdk-v2-file-runtime-test.mm'),'-o',fileRuntime]);
+    run(fileRuntime,[]);
     const touchRuntime=join(temp,'touch-runtime');
     run('xcrun',['clang++','-std=c++14','-fobjc-arc','-fobjc-arc-exceptions','-Wall','-Wextra','-Werror',
       '-Wno-nullability-completeness','-fsanitize=address,undefined','-fno-omit-frame-pointer',
       '-framework','Foundation','-framework','CoreFoundation','-framework','JavaScriptCore',
-      resolve(root,'shared/jsruntime/TLinkJSManifest.mm'),resolve(root,'shared/jsruntime/TLinkJSSDKBootstrap.mm'),
+      resolve(root,'shared/jsruntime/TLinkJSManifest.mm'),resolve(root,'shared/jsruntime/TLinkJSSDKBootstrap.mm'),resolve(root,'shared/TLinkJSFileHandle.mm'),
       resolve(root,'test/js-sdk-v2-touch-runtime-test.mm'),'-o',touchRuntime]);
     run(touchRuntime,[]);
     for(const [path,label,target] of [
@@ -96,7 +112,7 @@ try {
     run('xcrun',['clang++','-std=c++14','-fobjc-arc','-fobjc-arc-exceptions','-Wall','-Wextra','-Werror',
       '-Wno-nullability-completeness','-fsanitize=address,undefined','-fno-omit-frame-pointer',
       '-framework','Foundation','-framework','CoreFoundation','-framework','JavaScriptCore','-framework','CoreGraphics','-I',temp,
-      resolve(root,'shared/jsruntime/TLinkJSManifest.mm'),resolve(root,'shared/jsruntime/TLinkJSSDKBootstrap.mm'),
+      resolve(root,'shared/jsruntime/TLinkJSManifest.mm'),resolve(root,'shared/jsruntime/TLinkJSSDKBootstrap.mm'),resolve(root,'shared/TLinkJSFileHandle.mm'),
       resolve(root,'test/js-sdk-v2-app-runtime-test.mm'),'-o',appRuntime]);
     run(appRuntime,[]);
     const appInfoDarwin=join(temp,'app-info-darwin');
@@ -108,9 +124,9 @@ try {
     run('xcrun',['clang++','-std=c++14','-fobjc-arc','-fobjc-arc-exceptions','-Wall','-Wextra','-Werror',
       '-Wno-nullability-completeness','-fsanitize=address,undefined','-fno-omit-frame-pointer',
       '-framework','Foundation','-framework','CoreFoundation','-framework','JavaScriptCore','-framework','CoreGraphics','-I',temp,
-      resolve(root,'shared/jsruntime/TLinkJSManifest.mm'),resolve(root,'shared/jsruntime/TLinkJSSDKBootstrap.mm'),
+      resolve(root,'shared/jsruntime/TLinkJSManifest.mm'),resolve(root,'shared/jsruntime/TLinkJSSDKBootstrap.mm'),resolve(root,'shared/TLinkJSFileHandle.mm'),
       resolve(root,'shared/TLinkAppQueriesDarwin.mm'),resolve(root,'test/js-sdk-v2-device-runtime-test.mm'),'-o',deviceRuntime]);
     run(deviceRuntime,[]);
   }
 } finally { await rm(temp, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}); }
-console.log('S2 typed providers and S3a shared predicate/app waits are source-wired. Apple/device evidence, owned resources/storage, remaining providers and S4-S5 remain outstanding; no physical qualification is claimed.');
+console.log('S2 typed providers, S3a waits and S3b/c scoped storage reads/owned read-only FileHandle are source-wired. Apple/device evidence, frame/image resources, writable storage, remaining providers and S4-S5 remain outstanding; no physical qualification is claimed.');

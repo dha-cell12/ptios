@@ -100,8 +100,29 @@
         return typeof value === 'string' && value.length >= 1 && value.length <= 255 &&
             /^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$/.test(value) ? {ok: true, code: 'ok', value: value} : invalid('Invalid bundle identifier');
     }
+    function storagePath(value) {
+        if (typeof value !== 'string' || value.length < 1 || value.length > 1016 || value.charAt(0) === '/' ||
+            /[\\:\u0000-\u001f\u007f-\u009f]/.test(value)) return invalid('Invalid storage-relative path');
+        var parts = value.split('/');
+        if (parts.length > 64) return invalid('Storage path exceeds 64 components');
+        for (var p = 0; p < parts.length; ++p) {
+            var part = parts[p], bytes = 0;
+            if (!part.length || part === '.' || part === '..') return invalid('Invalid storage path component');
+            for (var i = 0; i < part.length; ++i) {
+                var c = part.charCodeAt(i);
+                if (c >= 0xd800 && c <= 0xdbff) {
+                    var low = part.charCodeAt(++i);
+                    if (!(low >= 0xdc00 && low <= 0xdfff)) return invalid('Invalid storage path Unicode');
+                    bytes += 4;
+                } else if (c >= 0xdc00 && c <= 0xdfff) return invalid('Invalid storage path Unicode');
+                else bytes += c < 0x80 ? 1 : c < 0x800 ? 2 : 3;
+            }
+            if (bytes > 255) return invalid('Storage path component exceeds 255 UTF-8 bytes');
+        }
+        return {ok: true, code: 'ok', value: value};
+    }
     // The host captures this object privately; it is not an SDK global.
-    var api = {touch: touch, batch: batch, milliseconds: milliseconds, wait: wait, appRunning: appRunning, appList: appList, bundleId: bundleId};
+    var api = {touch: touch, batch: batch, milliseconds: milliseconds, wait: wait, appRunning: appRunning, appList: appList, bundleId: bundleId, storagePath: storagePath};
     if (typeof module === 'object' && module.exports) module.exports = api;
     else global.__TLinkJSArguments = api;
 }(this));

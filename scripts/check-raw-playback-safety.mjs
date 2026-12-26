@@ -50,7 +50,7 @@ try {
     const compiled = spawnSync(compiler, ["-std=c++14", "-Wall", "-Wextra", "-Werror", "-Wno-deprecated-declarations",
       "-fobjc-arc", "-fobjc-arc-exceptions", "-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-framework", "Foundation", "-framework", "JavaScriptCore", "-I", temp,
       join(root, "test/playback-runtime-test.mm"), join(root, "pccontrol/TLinkTaskContext.mm"),
-      join(root, "shared/jsruntime/TLinkJSManifest.mm"), join(root, "shared/jsruntime/TLinkJSSDKBootstrap.mm"), "-o", runtime],
+      join(root, "shared/jsruntime/TLinkJSManifest.mm"), join(root, "shared/jsruntime/TLinkJSSDKBootstrap.mm"), join(root, "shared/TLinkJSFileHandle.mm"), "-o", runtime],
       { cwd: root, encoding: "utf8" });
     if (compiled.stdout) process.stdout.write(compiled.stdout);
     if (compiled.stderr) process.stderr.write(compiled.stderr);

@@ -82,4 +82,11 @@ for (const value of [-1, NaN, Infinity, '1000', 300001, 0.5]) assert.equal(args.
 assert.equal(args.wait({timeoutMs: 0, intervalMs: 1}).ok, true);
 for (const value of [null, {timeout: 1}, {timeoutMs: NaN}, {intervalMs: 0}, {timeoutMs: 300001}])
   assert.equal(args.wait(value).ok, false);
+for(const path of ['file.txt','nested/hello.json','tệp.txt','👩🏽‍💻.txt','%2e%2e.txt','a'.repeat(255)])assert.equal(args.storagePath(path).value,path);
+for(const path of [undefined,null,0,true,{},[],new String('file.txt'),'','/file.txt','../file.txt','a/../b','a/./b',
+  'a//b','a/','a\\b','a:b','a\0b','a\nb','a\u007fb','a\ud800b','a\udc00b','a'.repeat(256),'é'.repeat(128),'a/'.repeat(509)+'x'])
+  assert.equal(args.storagePath(path).code,'invalid_argument');
 console.log('SDK v2 contract mutation and argument preparation tests PASS.');
+
+assert.equal(args.storagePath(Array(65).fill('x').join('/')).code,'invalid_argument');
+assert.equal(args.storagePath(Array(64).fill('x').join('/')).ok,true);

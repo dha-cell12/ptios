@@ -123,6 +123,76 @@
             return admission.ok ? host.appList(prepared.value) : admission;
         };
     }
+    if (typeof host.storageRead === 'function') {
+        device.storage = {};
+        [{name: 'readText', id: 80}, {name: 'readJSON', id: 82}, {name: 'exists', id: 85}].forEach(function (operation) {
+            device.storage[operation.name] = function (path) {
+                if (arguments.length !== 1) return fail('invalid_argument', 'storage requires exactly one relative path');
+                var prepared = prepare.storagePath(path);
+                if (!prepared.ok) return prepared;
+                var admission = requireCapabilities(['storage.' + operation.name]);
+                return admission.ok ? host.storageRead(operation.id, prepared.value) : admission;
+            };
+        });
+    }
+    // Only these lexical closures can present a run-local native token.
+    if (typeof host.storageOpen === 'function' && typeof host.storageFileCall === 'function') {
+        device.storage = device.storage || {};
+        var freezeHandle = Object.freeze;
+        function fileHandle(token, mode) {
+            function invoke(name, args, cleanup) {
+                if (!cleanup) {
+                    var admission = requireCapabilities(['storage.open']);
+                    if (!admission.ok) return admission;
+                }
+                return host.storageFileCall(token, name, args);
+            }
+            function read(name, count, provided) {
+                if (!provided) count = 524288;
+                if (typeof count !== 'number' || !isFinite(count) || Math.floor(count) !== count || count < 0 || count > 524288)
+                    return fail('invalid_argument', 'File byte count must be an integer from 0 to 524288');
+                return invoke(name, [count], false);
+            }
+            return freezeHandle({
+                mode: mode,
+                readText: function (bytes) {
+                    return arguments.length <= 1 ? read('readText', bytes, arguments.length) : fail('invalid_argument', 'Too many arguments');
+                },
+                readBase64: function (bytes) {
+                    return arguments.length <= 1 ? read('readBase64', bytes, arguments.length) : fail('invalid_argument', 'Too many arguments');
+                },
+                readLine: function () {
+                    return arguments.length ? fail('invalid_argument', 'readLine takes no arguments') : invoke('readLine', [], false);
+                },
+                seek: function (whence, offset) {
+                    if (arguments.length !== 2 || (whence !== 'set' && whence !== 'cur' && whence !== 'end') ||
+                        typeof offset !== 'number' || !isFinite(offset) || Math.floor(offset) !== offset || Math.abs(offset) > 9007199254740991)
+                        return fail('invalid_argument', 'seek requires set/cur/end and a safe integer offset');
+                    return invoke('seek', [whence, offset], false);
+                },
+                tell: function () {
+                    return arguments.length ? fail('invalid_argument', 'tell takes no arguments') : invoke('tell', [], false);
+                },
+                close: function () {
+                    return arguments.length ? fail('invalid_argument', 'close takes no arguments') : invoke('close', [], true);
+                }
+            });
+        }
+        device.storage.open = function (path, mode) {
+            if (arguments.length < 1 || arguments.length > 2)
+                return fail('invalid_argument', 'storage.open requires a path and optional read-only mode');
+            var prepared = prepare.storagePath(path);
+            if (!prepared.ok) return prepared;
+            if (arguments.length === 1) mode = 'r';
+            if (typeof mode !== 'string') return fail('invalid_argument', 'Expected a primitive file mode');
+            if (mode !== 'r' && mode !== 'rb')
+                return fail('unsupported', 'Only read-only r/rb mode is implemented');
+            var admission = requireCapabilities(['storage.open']);
+            if (!admission.ok) return admission;
+            var result = host.storageOpen(prepared.value, mode);
+            return result.ok ? ok(fileHandle(result.value.token, mode)) : result;
+        };
+    }
     if (typeof waitFactory === 'function' && typeof host.waitClock === 'function' && typeof host.sleep === 'function') {
         device.wait = waitFactory(host, prepare, requireCapabilities);
     }
