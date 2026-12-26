@@ -43,10 +43,13 @@ template<class Query,class Box>inline NSDictionary *invokePrepared(Operation ope
     }catch(...){return failure(Code::BackendUnavailable);}}
     @catch(__unused NSException *exception){return failure(Code::BackendUnavailable);}
 }
+inline bool readLimit(id input,size_t &limit){
+    return [input isKindOfClass:NSDictionary.class]&&[input count]==1&&TLinkAppQueryLimit(input[@"limit"],limit);
+}
 inline NSDictionary *invoke(id input,const ProviderPtr &provider,const Stop &stop){
     @try{try{
         size_t limit=0;
-        if(![input isKindOfClass:NSDictionary.class]||[input count]!=1||!TLinkAppQueryLimit(input[@"limit"],limit))return failure(Code::InvalidArgument);
+        if(!readLimit(input,limit))return failure(Code::InvalidArgument);
         return invokePrepared(Operation::AppRunning,provider,stop,[&](const Stop &check,const TLinkAppQueries::BindingAdmission &binding){
             return provider->runningUnderBinding(limit,check,nowMs,binding);
         },[](const Result &result)->NSDictionary *{
@@ -100,6 +103,23 @@ inline NSDictionary *invokeState(id input,const ProviderPtr &provider,const Stop
                 @"state":state.runningObserved?@"running_observed":@"unknown",@"running":state.runningObserved?(id)@YES:NSNull.null,
                 @"pid":state.runningObserved?(id)@(state.pid):NSNull.null,@"startedMonoMs":@(result.startedMs),@"completedMonoMs":@(result.completedMs),
                 @"warnings":@[@"unobserved_is_not_stopped",@"device_qualification_pending"]};
+        });
+    }catch(...){return failure(Code::BackendUnavailable);}}
+    @catch(__unused NSException *exception){return failure(Code::BackendUnavailable);}
+}
+inline NSDictionary *invokeList(id input,const ProviderPtr &provider,const Stop &stop){
+    @try{try{
+        size_t limit=0;if(!readLimit(input,limit))return failure(Code::InvalidArgument);
+        return invokePrepared(Operation::AppList,provider,stop,[&](const Stop &check,const TLinkAppQueries::BindingAdmission &binding){
+            return provider->listUnderBinding(limit,check,nowMs,binding);
+        },[](const Result &result)->NSDictionary *{
+            NSMutableArray *items=[NSMutableArray arrayWithCapacity:result.catalog.bundles.size()];
+            for(const auto &bid:result.catalog.bundles)[items addObject:@{@"bundleId":[NSString stringWithUTF8String:bid.c_str()]}];
+            return @{@"schema":@"app_list_v2",@"status":@"partial",@"complete":@NO,@"verified":@NO,@"deviceQualified":@NO,
+                @"atomic":@NO,@"cache":@"none",@"scope":@"registered_primary_apps",@"source":@"corroborated_primary_registration_inventory",
+                @"items":items,@"rejectedCount":@(result.catalog.rejected),@"ambiguousCount":@(result.catalog.ambiguous),
+                @"truncated":@(result.catalog.truncated),@"startedMonoMs":@(result.startedMs),@"completedMonoMs":@(result.completedMs),
+                @"warnings":@[@"incomplete_observation_not_absence",@"device_qualification_pending"]};
         });
     }catch(...){return failure(Code::BackendUnavailable);}}
     @catch(__unused NSException *exception){return failure(Code::BackendUnavailable);}

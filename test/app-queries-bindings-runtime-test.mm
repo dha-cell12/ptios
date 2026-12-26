@@ -24,6 +24,7 @@ TLinkAppQueryProvider TLinkDarwinAppQueryProvider(void){TLinkAppQueryProvider p;
 namespace TLinkJSSDK { namespace App { namespace Darwin {
 Code readInfo(const std::string &,Info &,const std::function<bool()> &){return Code::Unsupported;}
 Code readState(const std::string &,State &,const std::function<bool()> &){return Code::Unsupported;}
+Code readList(size_t,Catalog &,const std::function<bool()> &){return Code::Unsupported;}
 Code support(Operation){return Code::OK;}
 }}}
 #include "../pccontrol/jsruntime/TLinkAppQueriesRoot.inc"

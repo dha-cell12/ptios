@@ -88,18 +88,20 @@
         if (!integer(timeoutMs, 0, 300000) || !integer(intervalMs, 1, 60000)) return invalid('Invalid wait timing');
         return {ok: true, code: 'ok', value: {timeoutMs: timeoutMs, intervalMs: intervalMs}};
     }
-    function appRunning(options) {
+    function appOptions(options, name) {
         options = options === undefined ? {} : options;
-        if (!fields(options, ['limit'])) return invalid('Unknown app.running option');
+        if (!fields(options, ['limit'])) return invalid('Unknown ' + name + ' option');
         var limit = own.call(options, 'limit') ? options.limit : 64;
         return integer(limit, 1, 64) ? {ok: true, code: 'ok', value: {limit: limit}} : invalid('limit must be an integer from 1 to 64');
     }
+    function appRunning(options) { return appOptions(options, 'app.running'); }
+    function appList(options) { return appOptions(options, 'app.list'); }
     function bundleId(value) {
         return typeof value === 'string' && value.length >= 1 && value.length <= 255 &&
             /^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$/.test(value) ? {ok: true, code: 'ok', value: value} : invalid('Invalid bundle identifier');
     }
     // The host captures this object privately; it is not an SDK global.
-    var api = {touch: touch, batch: batch, milliseconds: milliseconds, wait: wait, appRunning: appRunning, bundleId: bundleId};
+    var api = {touch: touch, batch: batch, milliseconds: milliseconds, wait: wait, appRunning: appRunning, appList: appList, bundleId: bundleId};
     if (typeof module === 'object' && module.exports) module.exports = api;
     else global.__TLinkJSArguments = api;
 }(this));

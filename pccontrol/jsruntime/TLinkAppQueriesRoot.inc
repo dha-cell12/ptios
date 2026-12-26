@@ -10,6 +10,8 @@ __attribute__((constructor)) static void TLinkRegisterSDKAppRunningRoot(){
         NSString *denial=nil;return TLinkRootfullLicenseTaskAllowed(33,&denial)?Code::OK:Code::LicenseRequired;
     },[]{
         NSString *denial=nil;return TLinkRootfullLicenseTaskAllowed(32,&denial)?Code::OK:Code::LicenseRequired;
+    },[]{
+        NSString *denial=nil;return TLinkRootfullLicenseTaskAllowed(53,&denial)?Code::OK:Code::LicenseRequired;
     });
 }
 // END SDK v2 Root app observation registration.

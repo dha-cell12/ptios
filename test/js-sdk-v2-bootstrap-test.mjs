@@ -22,7 +22,7 @@ function create({platform = 'rootfull', execution = 'native', required, files, d
   features['screen.capture'] = {apiAvailable: false, backendAvailable: false, authorized: false,
     qualification: 'not_run', reason: 'provider_not_migrated'};
   const manifest = {...(selectedManifest ?? validManifest), requiredCapabilities: required ?? selectedManifest?.requiredCapabilities ?? validManifest.requiredCapabilities};
-  const calls = {reads: [], sleep: [], logs: [], touch: [], systemInfo: [], appRunning: [], appInfo: [], appState: []}, state = {stopCode: null};
+  const calls = {reads: [], sleep: [], logs: [], touch: [], systemInfo: [], appRunning: [], appInfo: [], appState: [], appList: []}, state = {stopCode: null};
   const host = {info: {apiVersion: 2, engine: 'JavaScriptCore', runtime: platform, execution, runId: 'fixture', manifest},
     capabilities: {contractVersion: 2, runtime: platform, execution, features},
     stopCode: () => state.stopCode,
@@ -53,6 +53,9 @@ function create({platform = 'rootfull', execution = 'native', required, files, d
     host.appState=bundleId=>{calls.appState.push(bundleId);return {ok:true,code:'ok',value:{schema:'app_state_v2',bundleId,
       running:app.observed===false?null:true,pid:app.observed===false?null:12,state:app.observed===false?'unknown':'running_observed',
       status:'partial',complete:false,verified:false,deviceQualified:false}};};
+    features['app.list']={...features['app.running'],authorized:app.listAuthorized!==false&&app.authorized!==false};
+    host.appList=options=>{calls.appList.push(options);return {ok:true,code:'ok',value:{schema:'app_list_v2',items:[],
+      status:'partial',complete:false,verified:false,deviceQualified:false,truncated:false}};};
   }
   const prepare = vm.runInContext(`(function(){var module={exports:{}};${argumentSource};return module.exports;})()`, context);
   const consoleFactory = vm.runInContext(`(function(_tlinkautoLog,_tlinkautoLogCanAccept){${consoleSource};return this.console;})`, context);
@@ -128,7 +131,7 @@ for(const platform of ['rootfull','trollstore']){
   assert.equal(f.context.device.app.running({},{}).code,'invalid_argument');
   assert.equal(getters,0);assert.equal(f.calls.appRunning.length,before,'Invalid options never query the native app backend');
   assert.equal(Object.isFrozen(f.context.device.app),true);
-  for(const name of ['frontmost','list','open','canHandleURL'])assert.equal(f.context.device.app[name],undefined);
+  for(const name of ['frontmost','open','canHandleURL'])assert.equal(f.context.device.app[name],undefined);
   f.state.stopCode='cancelled';assert.equal(f.context.device.app.running().code,'cancelled');assert.equal(f.calls.appRunning.length,before);
 }
 for(const app of [{available:false},{authorized:false}]){
@@ -204,6 +207,34 @@ for(const platform of ['rootfull','trollstore'])for(const observed of [true,fals
   assert.equal(f.install().run().running,observed?true:null);assert.equal(f.calls.appState.length,1);
   assert.deepEqual(f.calls.appInfo,[]);assert.deepEqual(f.calls.appRunning,[]);assert.deepEqual(f.calls.touch,[]);
   if(!observed)assert.match(f.calls.logs[0].message,/unknown/);
+}
+for(const platform of ['rootfull','trollstore']){
+  const f=create({platform,files:{'main.js':''},app:{}});f.install();
+  assert.equal(f.context.device.app.list().value.complete,false);assert.equal(f.calls.appList[0].limit,64);
+  assert.equal(f.context.device.app.list({limit:1}).ok,true);assert.equal(f.calls.appList[1].limit,1);
+  const before=f.calls.appList.length;let getters=0;
+  for(const options of [null,[],true,1,'all',{raw:53},{limit:0},{limit:65},{limit:'1'},{limit:true},{limit:1.5},
+    {limit:NaN},{limit:Infinity},{get limit(){++getters;return 1;}}])assert.equal(f.context.device.app.list(options).code,'invalid_argument');
+  assert.equal(f.context.device.app.list({},{}).code,'invalid_argument');
+  assert.equal(getters,0);assert.equal(f.calls.appList.length,before);assert.deepEqual(f.calls.appRunning,[]);
+  assert.deepEqual(f.calls.appInfo,[]);assert.deepEqual(f.calls.appState,[]);assert.equal(f.context.device.listBundles,undefined);
+  f.state.stopCode='cancelled';assert.equal(f.context.device.app.list().code,'cancelled');assert.equal(f.calls.appList.length,before);
+}
+for(const app of [{listAuthorized:false},{available:false}]){
+  const f=create({required:['app.list'],files:{'main.js':''},app});
+  assert.throws(()=>f.install(),app.available===false?/unsupported/:/license_required/);
+  assert.deepEqual(f.calls.reads,[]);assert.deepEqual(f.calls.appList,[]);
+}
+const helperList=create({execution:'helper',required:['app.list'],files:{'main.js':''},app:{}});
+assert.throws(()=>helperList.install(),/unsupported/);assert.deepEqual(helperList.calls.reads,[]);assert.deepEqual(helperList.calls.appList,[]);
+assert.equal(optionalHelperApp.context.device.app.list().code,'unsupported');assert.deepEqual(optionalHelperApp.calls.appList,[]);
+const listExample='Examples-JavaScript-v2/AppList.tl/';
+const listManifest=JSON.parse(await readSource(listExample+'manifest.json'));
+const listFiles={'main.js':await readSource(listExample+'main.js')};
+for(const platform of ['rootfull','trollstore']){
+  const f=create({platform,manifest:listManifest,files:listFiles,app:{}});
+  assert.equal(f.install().run().complete,false);assert.equal(f.calls.appList.length,1);assert.equal(f.calls.appList[0].limit,16);
+  assert.deepEqual(f.calls.appRunning,[]);assert.deepEqual(f.calls.appState,[]);assert.deepEqual(f.calls.appInfo,[]);assert.deepEqual(f.calls.touch,[]);
 }
 for (const capability of ['screen.capture', 'unknown.feature', 'runtime.stop.hard']) {
   const fixture = create({required: [capability], files: {'main.js': "throw new Error('must not execute');"}});

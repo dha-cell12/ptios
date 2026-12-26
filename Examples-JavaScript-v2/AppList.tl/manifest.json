@@ -1,0 +1,11 @@
+{
+  "name": "SDK v2 observed app registrations",
+  "runtime": "javascriptcore",
+  "apiVersion": 2,
+  "entry": "main.js",
+  "coordinateSpace": "native-pixels",
+  "execution": "native",
+  "profile": "core",
+  "requiredCapabilities": ["app.list"],
+  "optionalCapabilities": []
+}

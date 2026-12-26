@@ -96,6 +96,16 @@
             return admission.ok ? host.appState(prepared.value) : admission;
         };
     }
+    if (typeof host.appList === 'function') {
+        device.app = device.app || {};
+        device.app.list = function (options) {
+            if (arguments.length > 1) return fail('invalid_argument', 'app.list takes at most one options object');
+            var prepared = prepare.appList(options);
+            if (!prepared.ok) return prepared;
+            var admission = requireCapabilities(['app.list']);
+            return admission.ok ? host.appList(prepared.value) : admission;
+        };
+    }
     freeze(device);
     // Run preflight before creating/evaluating any user module, including main.
     var admission = requireCapabilities(info.manifest.requiredCapabilities);

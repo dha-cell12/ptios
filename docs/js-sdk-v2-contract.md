@@ -133,6 +133,22 @@ shared admission and output limits apply. Helper remains unsupported.
 Known missing native class/selector/process-path support is checked through
 read-only metadata at app capability preflight, without app/process queries.
 
+S2i adds `device.app.list(options?)` for native Root/TrollStore execution.
+Only own enumerable data field `limit` is accepted (integer `1..64`, default
+`64`); unknown options, accessors, coercions and extra arguments are rejected
+before querying. Native code independently validates the normalized request.
+`app_list_v2` returns sorted unique `items:[{bundleId}]`, rejected/ambiguous
+normalization counts, truncation and observation times. Each selected primary
+registration is rechecked; changes fail `context_changed`. Conflicting bundle/
+directory observations are omitted, with ambiguity counts. Output is always
+partial, non-atomic, uncached and unverified; an empty list never proves absence.
+Counts describe the returned backend rows, not registry entries filtered before
+normalization. No private paths, app state or metadata fields are inferred.
+Listing uses registry observations without enumerating processes or requiring
+the process-path provider. Root task-53/TrollStore automation gates, shared
+admission, 500ms cooperative ceiling and 32KiB output limit remain enforced.
+Known missing classes/selectors fail required preflight. Helper is unsupported.
+
 Stable failure codes: `invalid_argument`, `unsupported`, `permission_denied`,
 `license_required`, `busy`, `cancelled`, `timeout`, `outcome_uncertain`,
 `not_found`, `expired`, `owner_mismatch`, `context_changed`, `output_limit`,

@@ -1,5 +1,10 @@
 # SDK v2 staged runtime example
 
+`AppList.tl` performs one S2i `device.app.list({limit:16})` query on Root/
+TrollStore native execution. The sorted primary registration list is partial;
+omission does not establish absence. It queries no process state, launches
+nothing and supplies no private paths. Helper fails required preflight.
+
 `AppState.tl` performs one S2h `device.app.state(bundleId)` query on Root/
 TrollStore native execution. `bundle.json` initially selects Settings.
 `running:true` reports a corroborated registered process; `running:null`

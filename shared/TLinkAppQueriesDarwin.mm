@@ -1,6 +1,7 @@
 #include "TLinkAppQueriesDarwin.h"
 #include "jsruntime/TLinkJSAppInfoDarwin.h"
 #include "jsruntime/TLinkJSAppStateDarwin.h"
+#include "jsruntime/TLinkJSAppListDarwin.h"
 #import <objc/message.h>
 #include <sys/sysctl.h>
 #include <sys/proc.h>
@@ -117,13 +118,15 @@ bool ReadProxyRegistration(id value,B::Registration &out,const Stop &stop){
 }
 class Backend {
     __strong id workspace_=nil;Class workspaceClass_=Nil,proxy_=Nil;
+    bool requireProcesses_=true;
 public:
-    Backend(Class workspace,Class proxy):workspaceClass_(workspace),proxy_(proxy){}
+    Backend(Class workspace,Class proxy,bool requireProcesses=true):workspaceClass_(workspace),proxy_(proxy),requireProcesses_(requireProcesses){}
     A::Support registry(std::vector<B::Registration> &out,const Stop &stop){
         if(stop())return A::Support::Unavailable;
         // Existing app backend selectors only. Do not load a new framework,
         // query global URL registrations, or infer support from an empty list.
-        if(!objectMethod(proxy_,NSSelectorFromString(@"applicationProxyForIdentifier:"),true)||!dlsym(RTLD_DEFAULT,"proc_pidpath"))return A::Support::Unsupported;
+        if(!objectMethod(proxy_,NSSelectorFromString(@"applicationProxyForIdentifier:"),true)||
+            (requireProcesses_&&!dlsym(RTLD_DEFAULT,"proc_pidpath")))return A::Support::Unsupported;
         if(!objectMethod(workspaceClass_,NSSelectorFromString(@"defaultWorkspace"),false))return A::Support::Unsupported;
         workspace_=object(workspaceClass_,@"defaultWorkspace");
         if(stop()||!workspace_)return A::Support::Unavailable;
@@ -228,7 +231,7 @@ Code supportWithClasses(Operation operation,Class proxy,Class workspace,bool pro
         ![proxy instancesRespondToSelector:NSSelectorFromString(@"bundleURL")])return Code::Unsupported;
     if(operation==Operation::AppInfo)return Code::OK;
     if(operation==Operation::AppState)return processPathAvailable?Code::OK:Code::Unsupported;
-    if(operation!=Operation::AppRunning||!processPathAvailable||
+    if((operation!=Operation::AppRunning&&operation!=Operation::AppList)||(operation==Operation::AppRunning&&!processPathAvailable)||
         !TLinkAppQueriesDarwin::objectMethod(workspace,NSSelectorFromString(@"defaultWorkspace"),false))return Code::Unsupported;
     return [workspace instancesRespondToSelector:NSSelectorFromString(@"allApplications")]||
         [workspace instancesRespondToSelector:NSSelectorFromString(@"allInstalledApplications")]?Code::OK:Code::Unsupported;
@@ -255,5 +258,20 @@ Code readStateWithProxyClass(Class proxy,const std::string &bundleId,State &out,
 Code readState(const std::string &bundleId,State &out,const std::function<bool()> &stop){
     return readStateWithProxyClass(NSClassFromString(@"LSApplicationProxy"),bundleId,out,stop,
         TLinkAppQueriesDarwin::ReadPIDs,TLinkAppQueriesDarwin::ReadProcess);
+}
+Code readListWithClasses(Class workspace,Class proxy,size_t limit,Catalog &out,const std::function<bool()> &stop){
+    @autoreleasepool {
+        out={};if(limit<1||limit>TLinkAppQueries::MaxItems)return Code::InvalidArgument;
+        if(!stop||stop())return Code::Cancelled;
+        TLinkAppQueriesDarwin::Backend backend(workspace,proxy,false);
+        switch(observeCatalog(backend,limit,out,stop)){
+            case CatalogOutcome::Reported:return Code::OK;case CatalogOutcome::Invalid:return Code::InvalidArgument;
+            case CatalogOutcome::Unsupported:return Code::Unsupported;case CatalogOutcome::Unavailable:return Code::BackendUnavailable;
+            case CatalogOutcome::Changed:return Code::ContextChanged;case CatalogOutcome::Stopped:return Code::Cancelled;
+        }return Code::BackendUnavailable;
+    }
+}
+Code readList(size_t limit,Catalog &out,const std::function<bool()> &stop){
+    return readListWithClasses(NSClassFromString(@"LSApplicationWorkspace"),NSClassFromString(@"LSApplicationProxy"),limit,out,stop);
 }
 }}}

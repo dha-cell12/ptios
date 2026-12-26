@@ -2,6 +2,7 @@
 #include "TLinkJSContract.h"
 #include "TLinkJSAppInfo.h"
 #include "TLinkJSAppState.h"
+#include "TLinkJSAppList.h"
 #include "../TLinkAppQueries.h"
 #include <chrono>
 #include <functional>
@@ -33,10 +34,12 @@ struct Endpoint {
     Stop authorize;
     Stop authorizeInfo;
     Stop authorizeState;
+    Stop authorizeList;
     std::function<Code(Operation)> support;
     std::function<void(TLinkAppQueries::RunningObservation &,const std::function<bool()> &)> running;
     std::function<Code(const std::string &,Info &,const std::function<bool()> &)> info;
     std::function<Code(const std::string &,State &,const std::function<bool()> &)> state;
+    std::function<Code(size_t,Catalog &,const std::function<bool()> &)> list;
 };
 using EndpointPtr=std::shared_ptr<const Endpoint>;
 inline std::mutex &endpointMutex(){static std::mutex mutex;return mutex;}
@@ -51,6 +54,7 @@ struct Result {
     TLinkAppQueries::Inventory inventory;
     Info info;
     State state;
+    Catalog catalog;
     uint64_t startedMs=0,completedMs=0;
 };
 class Provider {
@@ -66,6 +70,7 @@ public:
         if(operation==Operation::AppRunning&&endpoint_->running)authorize=&endpoint_->authorize;
         else if(operation==Operation::AppInfo&&endpoint_->info)authorize=&endpoint_->authorizeInfo;
         else if(operation==Operation::AppState&&endpoint_->state)authorize=&endpoint_->authorizeState;
+        else if(operation==Operation::AppList&&endpoint_->list)authorize=&endpoint_->authorizeList;
         if(!authorize||!*authorize)return Code::Unsupported;
         if(endpointSnapshot()!=endpoint_)return Code::ContextChanged;
         if(endpoint_->support){const Code support=endpoint_->support(operation);if(support!=Code::OK)return support;}
@@ -111,6 +116,17 @@ public:
             if(value.bundleId!=bundleId)return Code::ContextChanged;
             if(!valid(value))return Code::BackendUnavailable;
             result.state=std::move(value);return Code::OK;
+        });
+    }
+    Result list(size_t limit,const Stop &stop,const Clock &clock=nowMs){
+        TLinkAppQueries::BindingAdmission binding;return listUnderBinding(limit,stop,clock,binding);
+    }
+    Result listUnderBinding(size_t limit,const Stop &stop,const Clock &clock,const TLinkAppQueries::BindingAdmission &binding){
+        if(limit<1||limit>TLinkAppQueries::MaxItems){Result result;result.code=Code::InvalidArgument;return result;}
+        return observeUnderBinding(Operation::AppList,stop,clock,binding,[&](Result &result,const std::function<bool()> &stopped){
+            Catalog value;const Code code=endpoint_->list(limit,value,stopped);if(code!=Code::OK)return code;
+            if(!valid(value,limit))return Code::BackendUnavailable;
+            result.catalog=std::move(value);return Code::OK;
         });
     }
 private:
