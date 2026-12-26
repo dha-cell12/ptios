@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict';
+import {access} from 'node:fs/promises';
+import {resolve} from 'node:path';
+import {createHash} from 'node:crypto';
+import {root, readSource, parseRegistry, bindingSources, extractBindings,
+  validateMapping, checkerInventory, collectJavaScriptConsumers, between} from './lib/js-sdk-v2-contract.mjs';
+
+const baseline = JSON.parse(await readSource('test/js-sdk-v2-baseline.json'));
+const operations = parseRegistry(await readSource('shared/jsruntime/TLinkJSContract.def'));
+const sources = Object.fromEntries(await Promise.all(Object.entries(bindingSources).map(async ([runtime, path]) =>
+  [runtime, await readSource(path)])));
+const bindings = Object.fromEntries(Object.entries(sources).map(([runtime, source]) => [runtime, extractBindings(runtime, source)]));
+validateMapping(baseline, operations, bindings);
+assert.deepEqual(bindings, baseline.nativeMethods, 'Binding inventory changed: review migration and caller evidence explicitly');
+for (const [runtime, names] of Object.entries(bindings)) assert.equal(names.length, baseline.nativeMethodCounts[runtime]);
+
+// Evidence must still point at the actual native declaration, not an arbitrary
+// file that happens to contain the same text in an example or comment.
+for (const method of baseline.methods) for (const evidence of method.bindingEvidence) {
+  const line = sources[evidence.runtime].split('\n')[evidence.line - 1];
+  assert.ok(line?.includes(evidence.runtime === 'rootfull' ? method.name : `device[@"${method.name}"]`),
+    `Stale binding location for ${method.name} (${evidence.runtime})`);
+}
+const inventory = await checkerInventory();
+for (const checker of baseline.checkerInventory) assert.ok(inventory.includes(checker), `Removed baseline checker: ${checker}`);
+for (const entry of baseline.retainedInterfaces) {
+  for (const path of entry.paths) await access(resolve(root, path));
+  for (const checker of entry.checkers) assert.ok(baseline.checkerInventory.includes(checker), `Unknown retain-list check: ${checker}`);
+}
+const consumers = await collectJavaScriptConsumers();
+assert.equal(consumers.files.length, baseline.consumerScan.files, 'JavaScript suite changed: update the explicit consumer audit');
+for (const method of baseline.methods) {
+  assert.deepEqual(consumers.calls.get(method.name) ?? [], method.directJavaScriptCalls, `Consumer audit drift: ${method.name}`);
+  assert.equal(method.directJavaScriptCallCount, method.directJavaScriptCalls.length);
+}
+for (const internal of baseline.internalJavaScriptConsumers) {
+  const source = await readSource(internal.path);
+  const section = between(source, `static NSString *${internal.symbol}(`, '\nstatic ');
+  for (const name of internal.calls) assert.match(section, new RegExp(`device\\.${name}\\(`), `Missing recorded consumer: ${name}`);
+}
+for (const entry of baseline.protectedBoundaries ?? []) {
+  const source = await readSource(entry.path);
+  const section = entry.begin ? between(source, entry.begin, entry.end) : source;
+  assert.equal(createHash('sha256').update(section).digest('hex'), entry.sha256,
+    `Independent contract changed: ${entry.name}. Review and update evidence; never auto-refresh.`);
+}
+
+await import('../test/js-sdk-v2-contract-test.mjs');
+console.log(`SDK v2 S0 PASS: ${operations.length} operations; 103/113/75 bindings mapped; ` +
+  `${baseline.checkerInventory.length} existing checkers retained; ${consumers.files.length} JS consumers audited.`);
+console.log('Runtime activation, Apple builds and device qualification: NOT RUN / not claimed by this gate.');

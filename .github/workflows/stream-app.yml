@@ -183,6 +183,12 @@ jobs:
       - name: Show checked-out commit
         run: git rev-parse HEAD
 
+      - name: Validate SDK v2 contract and bundle components
+        run: |
+          set -euo pipefail
+          node scripts/check-js-sdk-contract.mjs
+          node scripts/check-js-sdk-runtime.mjs
+
       - name: Sanity check StreamControl sources
         id: streamcontrol_validation
         run: |

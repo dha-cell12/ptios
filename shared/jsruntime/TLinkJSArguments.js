@@ -1,0 +1,93 @@
+// SDK v2 argument preparation. ES5 for JavaScriptCore; no native effects here.
+// Kept separate from providers so an entire batch is validated before admission.
+(function (global) {
+    'use strict';
+    var own = Object.prototype.hasOwnProperty;
+    function invalid(message) {
+        return {ok: false, code: 'invalid_argument', error: message, retryable: false};
+    }
+    function record(value) {
+        return value !== null && typeof value === 'object' && !Array.isArray(value);
+    }
+    function fields(value, allowed) {
+        if (!record(value)) return false;
+        var keys = Object.getOwnPropertyNames(value);
+        for (var i = 0; i < keys.length; ++i) {
+            var descriptor = Object.getOwnPropertyDescriptor(value, keys[i]);
+            if (allowed.indexOf(keys[i]) < 0 || !own.call(descriptor, 'value') || !descriptor.enumerable) return false;
+        }
+        return true;
+    }
+    function finite(value, min, max) {
+        return typeof value === 'number' && isFinite(value) && value >= min && value <= max;
+    }
+    function integer(value, min, max) {
+        return finite(value, min, max) && Math.floor(value) === value;
+    }
+    function point(value) {
+        return fields(value, ['x', 'y', 'space']) && own.call(value, 'x') && own.call(value, 'y') && finite(value.x, 0, 2147483647) &&
+            finite(value.y, 0, 2147483647) && (!own.call(value, 'space') || value.space === 'native-pixels');
+    }
+    function touch(kind, input) {
+        var out, allowed, duration, i;
+        if (kind === 'tap' || kind === 'longPress') {
+            allowed = ['x', 'y', 'durationMs', 'space'];
+            if (!fields(input, allowed) || !own.call(input, 'x') || !own.call(input, 'y') || !point({x: input.x, y: input.y,
+                space: own.call(input, 'space') ? input.space : 'native-pixels'})) return invalid('Invalid touch point');
+            duration = own.call(input, 'durationMs') ? input.durationMs : (kind === 'tap' ? 50 : undefined);
+            if (!integer(duration, 1, 60000)) return invalid('durationMs must be an integer from 1 to 60000');
+            out = {type: kind, x: input.x, y: input.y, durationMs: duration, space: 'native-pixels'};
+        } else if (kind === 'swipe') {
+            if (!fields(input, ['from', 'to', 'durationMs']) || !own.call(input, 'from') || !own.call(input, 'to') ||
+                !own.call(input, 'durationMs') || !point(input.from) || !point(input.to) ||
+                !integer(input.durationMs, 1, 60000)) return invalid('Swipe requires from, to and durationMs');
+            out = {type: kind, from: {x: input.from.x, y: input.from.y, space: 'native-pixels'},
+                to: {x: input.to.x, y: input.to.y, space: 'native-pixels'}, durationMs: input.durationMs};
+        } else if (kind === 'gesture') {
+            if (!fields(input, ['points', 'durationMs', 'finger']) || !own.call(input, 'points') || !own.call(input, 'durationMs') || !Array.isArray(input.points) ||
+                input.points.length < 2 || input.points.length > 512 || !integer(input.durationMs, 1, 60000) ||
+                (own.call(input, 'finger') && !integer(input.finger, 0, 9))) return invalid('Invalid gesture');
+            out = {type: kind, points: [], durationMs: input.durationMs,
+                finger: own.call(input, 'finger') ? input.finger : 0};
+            for (i = 0; i < input.points.length; ++i) {
+                var position = input.points[i];
+                if (!point(position)) return invalid('Invalid gesture point');
+                out.points.push({x: position.x, y: position.y, space: 'native-pixels'});
+            }
+        } else return invalid('Unknown touch operation');
+        return {ok: true, code: 'ok', value: out};
+    }
+    function batch(commands) {
+        if (!Array.isArray(commands) || commands.length < 1 || commands.length > 256) return invalid('Batch requires 1..256 commands');
+        var plans = [], totalMs = 0;
+        for (var i = 0; i < commands.length; ++i) {
+            var command = commands[i];
+            if (!fields(command, ['type', 'x', 'y', 'space', 'from', 'to', 'durationMs', 'points', 'finger']) ||
+                !own.call(command, 'type')) return invalid('Batch command requires data fields and type');
+            var args = {}, keys = Object.keys(command);
+            for (var k = 0; k < keys.length; ++k) if (keys[k] !== 'type') args[keys[k]] = command[keys[k]];
+            var result = touch(command.type, args);
+            if (!result.ok) return result;
+            totalMs += result.value.durationMs;
+            if (totalMs > 300000) return invalid('Batch duration exceeds 300000ms');
+            plans.push(result.value);
+        }
+        return {ok: true, code: 'ok', value: plans};
+    }
+    function milliseconds(value) {
+        return integer(value, 0, 300000) ? {ok: true, code: 'ok', value: value} :
+            invalid('Milliseconds must be an integer from 0 to 300000');
+    }
+    function wait(options) {
+        options = options === undefined ? {} : options;
+        if (!fields(options, ['timeoutMs', 'intervalMs'])) return invalid('Unknown wait option');
+        var timeoutMs = own.call(options, 'timeoutMs') ? options.timeoutMs : 5000;
+        var intervalMs = own.call(options, 'intervalMs') ? options.intervalMs : 100;
+        if (!integer(timeoutMs, 0, 300000) || !integer(intervalMs, 1, 60000)) return invalid('Invalid wait timing');
+        return {ok: true, code: 'ok', value: {timeoutMs: timeoutMs, intervalMs: intervalMs}};
+    }
+    // The host captures this object privately; it is not an SDK global.
+    var api = {touch: touch, batch: batch, milliseconds: milliseconds, wait: wait};
+    if (typeof module === 'object' && module.exports) module.exports = api;
+    else global.__TLinkJSArguments = api;
+}(this));

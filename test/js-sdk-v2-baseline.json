@@ -1,0 +1,5650 @@
+{
+  "contractVersion": 2,
+  "sourceCommit": "697e76bf250a5a4058f78f2cc485fdcd457da0c1",
+  "deviceVerified": false,
+  "status": "S0-contract-and-consumer-map",
+  "nativeMethodCounts": {
+    "rootfull": 103,
+    "trollstore": 113,
+    "helper": 75
+  },
+  "nativeMethods": {
+    "rootfull": [
+      "airplaneMode",
+      "alert",
+      "appInfo",
+      "appPaths",
+      "appPid",
+      "appState",
+      "batch",
+      "batteryInfo",
+      "bluetooth",
+      "botPath",
+      "canHandleURL",
+      "captureFrame",
+      "captureImage",
+      "cellularData",
+      "clearDialogValues",
+      "clearScreenshotAlbum",
+      "clipboardInfo",
+      "connectivityTask",
+      "currentDir",
+      "defaultScreenshotPath",
+      "deleteCharacters",
+      "deleteFile",
+      "describeScreen",
+      "dialog",
+      "fileExists",
+      "findColor",
+      "findImageInFrame",
+      "findMultiColor",
+      "frameFindColor",
+      "frameFindMultiColor",
+      "frameIsColors",
+      "framePickColor",
+      "framePickColors",
+      "frontMostAppId",
+      "frontMostPid",
+      "gesture",
+      "getClipboardText",
+      "getScreenSize",
+      "hardwareKey",
+      "hideKeyboard",
+      "info",
+      "insertText",
+      "isColors",
+      "keepAwake",
+      "keyboardTask",
+      "killApp",
+      "listAutoLaunch",
+      "listBundles",
+      "listRunningApps",
+      "longPress",
+      "matchTemplate",
+      "moveCursor",
+      "ocr",
+      "ocrFrame",
+      "ocrLanguages",
+      "openApp",
+      "openFile",
+      "openImage",
+      "openUrl",
+      "orientation",
+      "pasteFromClipboard",
+      "pathTask",
+      "pickColor",
+      "pressHardwareKey",
+      "readJSON",
+      "readText",
+      "releaseAllFrames",
+      "releaseFrame",
+      "releaseImage",
+      "removeTimer",
+      "rootDir",
+      "runShell",
+      "runTask",
+      "runtimeInfo",
+      "saveScreenshotToAlbum",
+      "screenGeometry",
+      "screenshot",
+      "screenshotRegion",
+      "screenshotTo",
+      "setAirplaneMode",
+      "setAutoLaunch",
+      "setBluetooth",
+      "setCellularData",
+      "setClipboardImage",
+      "setClipboardText",
+      "setTimer",
+      "setWifi",
+      "settings",
+      "showKeyboard",
+      "swipe",
+      "systemStatus",
+      "tap",
+      "tapElement",
+      "toast",
+      "touchIndicator",
+      "uiAt",
+      "uiFind",
+      "uiTree",
+      "uiTreeCapability",
+      "wifi",
+      "writeJSON",
+      "writeText",
+      "zoom"
+    ],
+    "trollstore": [
+      "airplaneMode",
+      "alert",
+      "appInfo",
+      "appPaths",
+      "appPid",
+      "appState",
+      "batch",
+      "batteryInfo",
+      "bluetooth",
+      "botPath",
+      "canHandleURL",
+      "captureFrame",
+      "captureImage",
+      "cellularData",
+      "clearAppData",
+      "clearDialogValues",
+      "clearScreenshotAlbum",
+      "clipboardInfo",
+      "connectivityTask",
+      "currentDir",
+      "defaultScreenshotPath",
+      "deleteCharacters",
+      "deleteFile",
+      "describeScreen",
+      "dialog",
+      "fileExists",
+      "findColor",
+      "findImageInFrame",
+      "findMultiColor",
+      "frameFindColor",
+      "frameFindMultiColor",
+      "frameIsColors",
+      "framePickColor",
+      "framePickColors",
+      "frontMostAppId",
+      "frontMostPid",
+      "gesture",
+      "getClipboardText",
+      "getScreenSize",
+      "hardwareKey",
+      "hideKeyboard",
+      "info",
+      "insertText",
+      "isColors",
+      "keepAwake",
+      "keyboardTask",
+      "killApp",
+      "listAutoLaunch",
+      "listBundles",
+      "listRunningApps",
+      "log",
+      "longPress",
+      "matchTemplate",
+      "moveCursor",
+      "ocr",
+      "ocrFrame",
+      "ocrLanguages",
+      "openApp",
+      "openFile",
+      "openImage",
+      "openUrl",
+      "orientation",
+      "pasteFromClipboard",
+      "pathTask",
+      "pickColor",
+      "pressHardwareKey",
+      "readJSON",
+      "readText",
+      "releaseAllFrames",
+      "releaseFrame",
+      "releaseImage",
+      "releaseOwnedFrames",
+      "removeTimer",
+      "rootDir",
+      "runShell",
+      "runTask",
+      "runtimeInfo",
+      "saveScreenshotToAlbum",
+      "screenGeometry",
+      "screenshot",
+      "screenshotRegion",
+      "screenshotTo",
+      "setAirplaneMode",
+      "setAutoLaunch",
+      "setBluetooth",
+      "setCellularData",
+      "setClipboardImage",
+      "setClipboardText",
+      "setTimer",
+      "setWifi",
+      "settings",
+      "shouldStop",
+      "showKeyboard",
+      "sleep",
+      "stopTapMacro",
+      "swipe",
+      "systemStatus",
+      "tap",
+      "tapElement",
+      "tapMacro",
+      "task",
+      "taskResult",
+      "toast",
+      "touchIndicator",
+      "uiAt",
+      "uiFind",
+      "uiTree",
+      "uiTreeCapability",
+      "usleep",
+      "wifi",
+      "writeJSON",
+      "writeText",
+      "zoom"
+    ],
+    "helper": [
+      "airplaneMode",
+      "alert",
+      "appInfo",
+      "appPaths",
+      "appPid",
+      "appState",
+      "batch",
+      "batteryInfo",
+      "bluetooth",
+      "botPath",
+      "captureFrame",
+      "captureImage",
+      "cellularData",
+      "clearDialogValues",
+      "currentDir",
+      "deleteCharacters",
+      "deleteFile",
+      "dialog",
+      "fileExists",
+      "findImageInFrame",
+      "frameFindColor",
+      "frameFindMultiColor",
+      "frameIsColors",
+      "framePickColor",
+      "framePickColors",
+      "frontMostAppId",
+      "frontMostPid",
+      "gesture",
+      "getClipboardText",
+      "getScreenSize",
+      "hardwareKey",
+      "hideKeyboard",
+      "info",
+      "insertText",
+      "keepAwake",
+      "killApp",
+      "listBundles",
+      "longPress",
+      "moveCursor",
+      "ocr",
+      "ocrFrame",
+      "ocrLanguages",
+      "openApp",
+      "openFile",
+      "openImage",
+      "openUrl",
+      "orientation",
+      "pasteFromClipboard",
+      "pickColor",
+      "pressHardwareKey",
+      "readJSON",
+      "readText",
+      "releaseAllFrames",
+      "releaseFrame",
+      "releaseImage",
+      "rootDir",
+      "runShell",
+      "runtimeInfo",
+      "screenshotRegion",
+      "screenshotTo",
+      "setAirplaneMode",
+      "setBluetooth",
+      "setCellularData",
+      "setClipboardImage",
+      "setClipboardText",
+      "setWifi",
+      "showKeyboard",
+      "swipe",
+      "tap",
+      "toast",
+      "touchIndicator",
+      "wifi",
+      "writeJSON",
+      "writeText",
+      "zoom"
+    ]
+  },
+  "checkerInventory": [
+    "check-adaptive-streaming-v1.mjs",
+    "check-app-queries-safety.mjs",
+    "check-app-socket-safety.mjs",
+    "check-ax-snapshot-safety.mjs",
+    "check-ax-symbol-cache-safety.mjs",
+    "check-background-task-safety.mjs",
+    "check-c01-ingress-safety.mjs",
+    "check-capture-image-optimization-v1.mjs",
+    "check-capture-safety.mjs",
+    "check-clipboard-metadata-safety.mjs",
+    "check-color-safety.mjs",
+    "check-console-log-safety.mjs",
+    "check-console-producer-safety.mjs",
+    "check-console-retention-safety.mjs",
+    "check-console-schedule-safety.mjs",
+    "check-device-settings-safety.mjs",
+    "check-diagnostic-crash-safety.mjs",
+    "check-diagnostic-log-query-safety.mjs",
+    "check-diagnostic-log-stream-safety.mjs",
+    "check-event-channel-safety.mjs",
+    "check-event-channel-v1.mjs",
+    "check-event-status-cache-safety.mjs",
+    "check-file-handle-safety.mjs",
+    "check-frame-vision-safety.mjs",
+    "check-h264-safety.mjs",
+    "check-helper-change-wait-safety.mjs",
+    "check-helper-client-admission-safety.mjs",
+    "check-helper-config-safety.mjs",
+    "check-helper-console-async-safety.mjs",
+    "check-helper-console-safety.mjs",
+    "check-helper-identity-safety.mjs",
+    "check-helper-replay-safety.mjs",
+    "check-helper-transport-safety.mjs",
+    "check-history-status-memo-safety.mjs",
+    "check-image-storage-safety.mjs",
+    "check-license-daemon-reload-safety.mjs",
+    "check-license-hot-safety.mjs",
+    "check-license-lifecycle-safety.mjs",
+    "check-license-public-key.mjs",
+    "check-license-recovery.mjs",
+    "check-license-release-readiness.mjs",
+    "check-license-reload-safety.mjs",
+    "check-license-retry-safety.mjs",
+    "check-license-task-policy.mjs",
+    "check-license-ui-snapshot-safety.mjs",
+    "check-managed-service-diagnostics-safety.mjs",
+    "check-modern-image-safety.mjs",
+    "check-native-budget-safety.mjs",
+    "check-ocr-p0-baseline.mjs",
+    "check-ocr-p1-cpu-only.mjs",
+    "check-ocr-safety.mjs",
+    "check-owned-capture-safety.mjs",
+    "check-production-log-safety.mjs",
+    "check-project-diagnostics-safety.mjs",
+    "check-raw-playback-safety.mjs",
+    "check-recorder-safety.mjs",
+    "check-rootfull-license-authority.mjs",
+    "check-rootfull-license-phase0.mjs",
+    "check-rootfull-license-phase1.mjs",
+    "check-rootfull-license-phase2.mjs",
+    "check-rootfull-license-phase3.mjs",
+    "check-rootfull-license-phase4.mjs",
+    "check-rootfull-license-phase5.mjs",
+    "check-rootfull-license-phase6.mjs",
+    "check-roothide-build.mjs",
+    "check-rootless-build.mjs",
+    "check-run-history-safety.mjs",
+    "check-run-history-v1.mjs",
+    "check-scheduler-safety.mjs",
+    "check-screen-describe-safety.mjs",
+    "check-screen-geometry-safety.mjs",
+    "check-secure-pairing-p0.mjs",
+    "check-setting-mutation-safety.mjs",
+    "check-settings-candidate-safety.mjs",
+    "check-smart-wait-v1.mjs",
+    "check-socket-transport-safety.mjs",
+    "check-stream-capture-pipeline-v2.mjs",
+    "check-stream-rtc-control-v2.mjs",
+    "check-supervisor-child-safety.mjs",
+    "check-supervisor-ensure-admission-safety.mjs",
+    "check-supervisor-helper-safety.mjs",
+    "check-supervisor-probe-safety.mjs",
+    "check-supervisor-respawn-safety.mjs",
+    "check-supervisor-task-safety.mjs",
+    "check-supervisor-watch-safety.mjs",
+    "check-system-status-safety.mjs",
+    "check-template-safety.mjs",
+    "check-testhost-qualification.mjs",
+    "check-toast-presentation-safety.mjs",
+    "check-touch-indicator-safety.mjs",
+    "check-touch-profile-safety.mjs",
+    "check-touch-safety.mjs",
+    "check-trollstore-frame-safety.mjs",
+    "check-trollstore-ocr-frame-safety.mjs",
+    "check-trollstore-toast-uiservice.mjs",
+    "check-trollstore-ui-refresh.mjs",
+    "check-trollstore-volume-trigger.mjs",
+    "check-trollstore-vpn-broker-safety.mjs",
+    "check-trollstore-widget-boot.mjs",
+    "check-ui-tree-v1.mjs",
+    "check-unicode-log-tail-safety.mjs",
+    "check-vision-ocr-wire-safety.mjs",
+    "check-vision-safety.mjs",
+    "check-vpn-broker-admission-safety.mjs",
+    "check-vpn-client-io-safety.mjs",
+    "check-vpn-diagnostics-cache-safety.mjs",
+    "check-vpn-helper-child-safety.mjs",
+    "check-vpn-ikev2-helper-safety.mjs",
+    "check-vpn-ipc-safety.mjs",
+    "check-vpn-p0-baseline.mjs",
+    "check-vpn-p1-diagnostics.mjs",
+    "check-vpn-p2-rootfull-broker.mjs",
+    "check-vpn-p3-trollstore-foreground.mjs",
+    "check-vpn-p4-on-demand.mjs",
+    "check-vpn-p5-background-agent.mjs",
+    "check-vpn-private-polling-safety.mjs",
+    "check-vpn-records-safety.mjs",
+    "check-vpn-transition-safety.mjs",
+    "check-zoom-p0-baseline.mjs",
+    "check-zoom-p1-multitouch.mjs",
+    "check-zoom-p2-observability.mjs"
+  ],
+  "consumerScan": {
+    "roots": [
+      "layout/var/mobile/Library/TLinkauto/scripts/examples",
+      "stream-app/app/CompatibilityExamples",
+      "test-host"
+    ],
+    "files": 42,
+    "scope": "Direct device.name(...) calls only; aliases, dynamic property access and native-generated source require separate review. Zero direct calls never authorizes removal."
+  },
+  "internalJavaScriptConsumers": [
+    {
+      "path": "stream-app/streamd/POCSocketServer.mm",
+      "symbol": "TLinkRecordingReplaySource",
+      "calls": [
+        "readText",
+        "shouldStop",
+        "usleep",
+        "task"
+      ],
+      "retirementAuthorized": false,
+      "reason": "Production recorder generates script source using these names; migrate to native RAW replay or audited v2 composition before retiring its JS runner."
+    }
+  ],
+  "retainedInterfaces": [
+    {
+      "name": "external-task-wire",
+      "paths": [
+        "pccontrol/Task.xm",
+        "stream-app/streamd/POCSocketServer.mm"
+      ],
+      "checkers": [
+        "check-touch-safety.mjs",
+        "check-vision-safety.mjs",
+        "check-color-safety.mjs"
+      ],
+      "reason": "Task IDs, delimiters, bytes and legacy behavior remain external contracts."
+    },
+    {
+      "name": "tcp-and-websocket",
+      "paths": [
+        "pccontrol/SocketResponder.xm",
+        "shared/TLinkSocketOutput.h"
+      ],
+      "checkers": [
+        "check-socket-transport-safety.mjs",
+        "check-app-socket-safety.mjs"
+      ],
+      "reason": "Transport and delivery semantics remain independent of JavaScript naming."
+    },
+    {
+      "name": "remote-controller",
+      "paths": [
+        "bridge-rs-new/src",
+        "webtango/src"
+      ],
+      "checkers": [
+        "check-stream-rtc-control-v2.mjs"
+      ],
+      "reason": "Rust, TypeScript and WebTango clients are independent consumers; do not retire them."
+    },
+    {
+      "name": "raw-playback-recorder",
+      "paths": [
+        "shared/TLinkRawPlayback.h",
+        "pccontrol/ScriptPlayer.xm",
+        "stream-app/streamd/POCSocketServer.mm"
+      ],
+      "checkers": [
+        "check-raw-playback-safety.mjs",
+        "check-recorder-safety.mjs"
+      ],
+      "reason": "Native RAW playback and generated recording replay are not disposable example JavaScript."
+    },
+    {
+      "name": "helper-policy",
+      "paths": [
+        "pccontrol/TLinkautoJSRuntime.mm",
+        "pccontrol/jsruntime/TLinkJSHelperProtocol.mm"
+      ],
+      "checkers": [
+        "check-helper-config-safety.mjs",
+        "check-helper-identity-safety.mjs",
+        "check-helper-replay-safety.mjs"
+      ],
+      "reason": "Helper allowlist, admin default false, ownership, replay and no unsafe fallback remain mandatory."
+    },
+    {
+      "name": "license-policy",
+      "paths": [
+        "shared/TLinkLicenseVerifier.mm",
+        "shared/TLinkRootfullLicensePolicy.mm"
+      ],
+      "checkers": [
+        "check-license-hot-safety.mjs",
+        "check-rootfull-license-phase6.mjs"
+      ],
+      "reason": "Manifest is not an authorization grant; admission, heartbeat and revoke gates remain native."
+    },
+    {
+      "name": "native-resources",
+      "paths": [
+        "pccontrol/Image.xm",
+        "stream-app/streamd/TLinkFrameStore.inc",
+        "shared/TLinkJSFileHandle.mm"
+      ],
+      "checkers": [
+        "check-trollstore-frame-safety.mjs",
+        "check-owned-capture-safety.mjs",
+        "check-file-handle-safety.mjs"
+      ],
+      "reason": "Keep native storage, capture, TTL, ownership, budgets, compute gates and FileHandle implementation."
+    },
+    {
+      "name": "h264-streaming",
+      "paths": [
+        "pccontrol/H264Stream.xm",
+        "shared/TLinkH264FramePipeline.inc"
+      ],
+      "checkers": [
+        "check-h264-safety.mjs",
+        "check-stream-capture-pipeline-v2.mjs"
+      ],
+      "reason": "H264 buffers, streaming ports and capture pipeline remain independent of the SDK bootstrap."
+    },
+    {
+      "name": "ui-scheduler-services",
+      "paths": [
+        "pccontrol/Scheduler.xm",
+        "stream-app/app/ScriptsViewController.mm"
+      ],
+      "checkers": [
+        "check-scheduler-safety.mjs",
+        "check-background-task-safety.mjs"
+      ],
+      "reason": "UI generators, native scheduler and managed services keep their existing ownership and permission policy."
+    },
+    {
+      "name": "python-controller",
+      "paths": [
+        "scripts/qualify_tlink_testhost.py"
+      ],
+      "checkers": [
+        "check-testhost-qualification.mjs"
+      ],
+      "reason": "The external Python qualification runner and task encoders are retained; JavaScript clean-break does not retire Python controllers."
+    }
+  ],
+  "methods": [
+    {
+      "name": "airplaneMode",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "extension-deferred",
+      "destinations": [],
+      "reason": "Defer connectivity read-only query to a separately reviewed named extension; existing native/wire permission and helper admin gates remain in force.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 947
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 96
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 2148
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "alert",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "feedback.alert"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 956
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 100
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1321
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "appInfo",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "app.info"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 938
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 76
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1923
+        }
+      ],
+      "directJavaScriptCallCount": 2,
+      "directJavaScriptCalls": [
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "line": 40
+        },
+        {
+          "path": "stream-app/app/CompatibilityExamples/06 App Process Shell.js",
+          "line": 9
+        }
+      ]
+    },
+    {
+      "name": "appPaths",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "app.info"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 940
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 86
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1962
+        }
+      ],
+      "directJavaScriptCallCount": 1,
+      "directJavaScriptCalls": [
+        {
+          "path": "stream-app/app/CompatibilityExamples/06 App Process Shell.js",
+          "line": 12
+        }
+      ]
+    },
+    {
+      "name": "appPid",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "app.info"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 939
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 77
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1929
+        }
+      ],
+      "directJavaScriptCallCount": 1,
+      "directJavaScriptCalls": [
+        {
+          "path": "stream-app/app/CompatibilityExamples/06 App Process Shell.js",
+          "line": 11
+        }
+      ]
+    },
+    {
+      "name": "appState",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "app.state"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 937
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 75
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1916
+        }
+      ],
+      "directJavaScriptCallCount": 2,
+      "directJavaScriptCalls": [
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+          "line": 60
+        },
+        {
+          "path": "stream-app/app/CompatibilityExamples/06 App Process Shell.js",
+          "line": 10
+        }
+      ]
+    },
+    {
+      "name": "batch",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "touch.batch"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 903
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 41
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1511
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "batteryInfo",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "system.battery"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 955
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 142
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 2091
+        }
+      ],
+      "directJavaScriptCallCount": 4,
+      "directJavaScriptCalls": [
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Full Safe Smoke Demo.tl/main.js",
+          "line": 10
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "line": 44
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper RPC Smoke Demo.tl/main.js",
+          "line": 21
+        },
+        {
+          "path": "stream-app/app/CompatibilityExamples/01 Runtime Storage.js",
+          "line": 10
+        }
+      ]
+    },
+    {
+      "name": "bluetooth",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "extension-deferred",
+      "destinations": [],
+      "reason": "Defer connectivity read-only query to a separately reviewed named extension; existing native/wire permission and helper admin gates remain in force.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 945
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 94
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 2141
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "botPath",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "retire-candidate",
+      "destinations": [],
+      "reason": "V2 runtime snapshot contains permitted bundle context; do not expose native path-task dispatch.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 953
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 128
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 2048
+        }
+      ],
+      "directJavaScriptCallCount": 3,
+      "directJavaScriptCalls": [
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "line": 42
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper RPC Smoke Demo.tl/main.js",
+          "line": 27
+        },
+        {
+          "path": "stream-app/app/CompatibilityExamples/01 Runtime Storage.js",
+          "line": 13
+        }
+      ]
+    },
+    {
+      "name": "canHandleURL",
+      "runtimes": [
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "app.canHandleURL"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 136
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 2074
+        }
+      ],
+      "directJavaScriptCallCount": 1,
+      "directJavaScriptCalls": [
+        {
+          "path": "test-host/AppQueries.js",
+          "line": 33
+        }
+      ]
+    },
+    {
+      "name": "captureFrame",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "screen.capture"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 990
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 42
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1581
+        }
+      ],
+      "directJavaScriptCallCount": 7,
+      "directJavaScriptCalls": [
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Frame Color Demo.tl/main.js",
+          "line": 10
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Full Safe Smoke Demo.tl/main.js",
+          "line": 15
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper OCR Demo.tl/main.js",
+          "line": 6
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+          "line": 23
+        },
+        {
+          "path": "stream-app/app/CompatibilityExamples/03 Color Frame.js",
+          "line": 9
+        },
+        {
+          "path": "stream-app/app/CompatibilityExamples/04 Screenshot Image.js",
+          "line": 11
+        },
+        {
+          "path": "test-host/ScreenGeometry.js",
+          "line": 24
+        }
+      ]
+    },
+    {
+      "name": "captureImage",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "composition",
+      "destinations": [
+        "screen.capture",
+        "frame.crop"
+      ],
+      "reason": "Compose named v2 operations using one owned frame with finally cleanup; no silent recapture for stored-frame queries.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 999
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 46
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1780
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "cellularData",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "extension-deferred",
+      "destinations": [],
+      "reason": "Defer connectivity read-only query to a separately reviewed named extension; existing native/wire permission and helper admin gates remain in force.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 949
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 98
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 2155
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "clearAppData",
+      "runtimes": [
+        "trollstore"
+      ],
+      "disposition": "extension-deferred",
+      "destinations": [],
+      "reason": "Defer app destructive data clearing to a separately reviewed named extension; existing native/wire permission and helper admin gates remain in force.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1913
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "clearDialogValues",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "retire-candidate",
+      "destinations": [],
+      "reason": "Feedback v2 reports queued/completed outcomes; native dialog state still serves independent UI and wire consumers.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 961
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 104
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1359
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "clearScreenshotAlbum",
+      "runtimes": [
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "extension-deferred",
+      "destinations": [],
+      "reason": "Defer Photos deletion to a separately reviewed named extension; existing native/wire permission and helper admin gates remain in force.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 144
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1578
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "clipboardInfo",
+      "runtimes": [
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "clipboard.metadata"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 135
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 2080
+        }
+      ],
+      "directJavaScriptCallCount": 1,
+      "directJavaScriptCalls": [
+        {
+          "path": "test-host/ClipboardInfo.js",
+          "line": 17
+        }
+      ]
+    },
+    {
+      "name": "connectivityTask",
+      "runtimes": [
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "retire-candidate",
+      "destinations": [],
+      "reason": "Generic connectivity-task tunnel is absent from v2; named extensions require separate permission review.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 89
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 2124
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "currentDir",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "retire-candidate",
+      "destinations": [],
+      "reason": "V2 storage paths are bundle relative; no global current-directory facade is needed.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 952
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 127
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 2043
+        }
+      ],
+      "directJavaScriptCallCount": 1,
+      "directJavaScriptCalls": [
+        {
+          "path": "stream-app/app/CompatibilityExamples/01 Runtime Storage.js",
+          "line": 12
+        }
+      ]
+    },
+    {
+      "name": "defaultScreenshotPath",
+      "runtimes": [
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "retire-candidate",
+      "destinations": [],
+      "reason": "Screenshot destination is bundle scoped and provided by screen.screenshot; scripts cannot request an arbitrary default native path.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 33
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1548
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "deleteCharacters",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "extension-deferred",
+      "destinations": [],
+      "reason": "Defer keyboard input to a separately reviewed named extension; existing native/wire permission and helper admin gates remain in force.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 965
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 115
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 2015
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "deleteFile",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "storage.remove"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 989
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 175
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 2299
+        }
+      ],
+      "directJavaScriptCallCount": 4,
+      "directJavaScriptCalls": [
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Default Experiment Demo.tl/main.js",
+          "line": 11
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Full Safe Smoke Demo.tl/main.js",
+          "line": 14
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Storage Demo.tl/main.js",
+          "line": 29
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Storage Demo.tl/main.js",
+          "line": 30
+        }
+      ]
+    },
+    {
+      "name": "describeScreen",
+      "runtimes": [
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "screen.describe"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 140
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 2053
+        }
+      ],
+      "directJavaScriptCallCount": 1,
+      "directJavaScriptCalls": [
+        {
+          "path": "test-host/DescribeScreen.js",
+          "line": 26
+        }
+      ]
+    },
+    {
+      "name": "dialog",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "feedback.dialog"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 957
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 103
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1339
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "fileExists",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "storage.exists"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 988
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 174
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 2291
+        }
+      ],
+      "directJavaScriptCallCount": 4,
+      "directJavaScriptCalls": [
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Storage Demo.tl/main.js",
+          "line": 25
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "line": 46
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+          "line": 46
+        },
+        {
+          "path": "stream-app/app/CompatibilityExamples/01 Runtime Storage.js",
+          "line": 17
+        }
+      ]
+    },
+    {
+      "name": "findColor",
+      "runtimes": [
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "composition",
+      "destinations": [
+        "screen.capture",
+        "frame.findColor"
+      ],
+      "reason": "Compose named v2 operations using one owned frame with finally cleanup; no silent recapture for stored-frame queries.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 148
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1722
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "findImageInFrame",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "frame.matchImage"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 1001
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 65
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1789
+        }
+      ],
+      "directJavaScriptCallCount": 1,
+      "directJavaScriptCalls": [
+        {
+          "path": "stream-app/app/CompatibilityExamples/04 Screenshot Image.js",
+          "line": 13
+        }
+      ]
+    },
+    {
+      "name": "findMultiColor",
+      "runtimes": [
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "composition",
+      "destinations": [
+        "screen.capture",
+        "frame.findMultiColor"
+      ],
+      "reason": "Compose named v2 operations using one owned frame with finally cleanup; no silent recapture for stored-frame queries.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 152
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1754
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "frameFindColor",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "frame.findColor"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 995
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 56
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1658
+        }
+      ],
+      "directJavaScriptCallCount": 1,
+      "directJavaScriptCalls": [
+        {
+          "path": "stream-app/app/CompatibilityExamples/03 Color Frame.js",
+          "line": 16
+        }
+      ]
+    },
+    {
+      "name": "frameFindMultiColor",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "frame.findMultiColor"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 997
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 62
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1699
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "frameIsColors",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "frame.isColors"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 996
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 59
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1681
+        }
+      ],
+      "directJavaScriptCallCount": 2,
+      "directJavaScriptCalls": [
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+          "line": 27
+        },
+        {
+          "path": "stream-app/app/CompatibilityExamples/03 Color Frame.js",
+          "line": 14
+        }
+      ]
+    },
+    {
+      "name": "framePickColor",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "frame.pickColor"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 993
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 50
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1617
+        }
+      ],
+      "directJavaScriptCallCount": 4,
+      "directJavaScriptCalls": [
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Frame Color Demo.tl/main.js",
+          "line": 16
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Full Safe Smoke Demo.tl/main.js",
+          "line": 20
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "line": 27
+        },
+        {
+          "path": "stream-app/app/CompatibilityExamples/03 Color Frame.js",
+          "line": 11
+        }
+      ]
+    },
+    {
+      "name": "framePickColors",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "frame.pickColors"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 994
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 53
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1636
+        }
+      ],
+      "directJavaScriptCallCount": 3,
+      "directJavaScriptCalls": [
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "line": 31
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+          "line": 25
+        },
+        {
+          "path": "stream-app/app/CompatibilityExamples/03 Color Frame.js",
+          "line": 12
+        }
+      ]
+    },
+    {
+      "name": "frontMostAppId",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "app.frontmost"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 932
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 39
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1895
+        }
+      ],
+      "directJavaScriptCallCount": 7,
+      "directJavaScriptCalls": [
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Full Safe Smoke Demo.tl/main.js",
+          "line": 6
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "line": 37
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper RPC Smoke Demo.tl/main.js",
+          "line": 9
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+          "line": 58
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Smart Wait Smoke.tl/main.js",
+          "line": 20
+        },
+        {
+          "path": "stream-app/app/CompatibilityExamples/06 App Process Shell.js",
+          "line": 13
+        },
+        {
+          "path": "stream-app/app/CompatibilityExamples/09 Smart Wait.js",
+          "line": 25
+        }
+      ]
+    },
+    {
+      "name": "frontMostPid",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "app.frontmost"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 933
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 78
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1935
+        }
+      ],
+      "directJavaScriptCallCount": 5,
+      "directJavaScriptCalls": [
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Full Safe Smoke Demo.tl/main.js",
+          "line": 7
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "line": 39
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper RPC Smoke Demo.tl/main.js",
+          "line": 12
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+          "line": 59
+        },
+        {
+          "path": "stream-app/app/CompatibilityExamples/06 App Process Shell.js",
+          "line": 14
+        }
+      ]
+    },
+    {
+      "name": "gesture",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "touch.gesture"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 912
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 24
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1489
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "getClipboardText",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "extension-deferred",
+      "destinations": [],
+      "reason": "Defer clipboard content acquisition to a separately reviewed named extension; existing native/wire permission and helper admin gates remain in force.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 968
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 111
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1992
+        }
+      ],
+      "directJavaScriptCallCount": 3,
+      "directJavaScriptCalls": [
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper UI RPC Demo.tl/main.js",
+          "line": 9
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+          "line": 50
+        },
+        {
+          "path": "stream-app/app/CompatibilityExamples/02 Clipboard Keyboard.js",
+          "line": 9
+        }
+      ]
+    },
+    {
+      "name": "getScreenSize",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "screen.size"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 923
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 176
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 2097
+        }
+      ],
+      "directJavaScriptCallCount": 8,
+      "directJavaScriptCalls": [
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Frame Color Demo.tl/main.js",
+          "line": 6
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Full Safe Smoke Demo.tl/main.js",
+          "line": 4
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "line": 9
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper RPC Smoke Demo.tl/main.js",
+          "line": 6
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+          "line": 20
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Touch Profile Demo.tl/main.js",
+          "line": 2
+        },
+        {
+          "path": "stream-app/app/CompatibilityExamples/01 Runtime Storage.js",
+          "line": 9
+        },
+        {
+          "path": "stream-app/app/CompatibilityExamples/05 OCR.js",
+          "line": 9
+        }
+      ]
+    },
+    {
+      "name": "hardwareKey",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "extension-deferred",
+      "destinations": [],
+      "reason": "Defer hardware key effect to a separately reviewed named extension; existing native/wire permission and helper admin gates remain in force.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 1005
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 117
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1410
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "hideKeyboard",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "extension-deferred",
+      "destinations": [],
+      "reason": "Defer keyboard visibility to a separately reviewed named extension; existing native/wire permission and helper admin gates remain in force.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 963
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 109
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 2006
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "info",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "system.info"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 954
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 139
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 2085
+        }
+      ],
+      "directJavaScriptCallCount": 3,
+      "directJavaScriptCalls": [
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Full Safe Smoke Demo.tl/main.js",
+          "line": 9
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "line": 43
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper RPC Smoke Demo.tl/main.js",
+          "line": 18
+        }
+      ]
+    },
+    {
+      "name": "insertText",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "extension-deferred",
+      "destinations": [],
+      "reason": "Defer keyboard input to a separately reviewed named extension; existing native/wire permission and helper admin gates remain in force.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 964
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 114
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 2000
+        }
+      ],
+      "directJavaScriptCallCount": 1,
+      "directJavaScriptCalls": [
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+          "line": 51
+        }
+      ]
+    },
+    {
+      "name": "isColors",
+      "runtimes": [
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "composition",
+      "destinations": [
+        "screen.capture",
+        "frame.isColors"
+      ],
+      "reason": "Compose named v2 operations using one owned frame with finally cleanup; no silent recapture for stored-frame queries.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 149
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1742
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "keepAwake",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "extension-deferred",
+      "destinations": [],
+      "reason": "Defer power assertion to a separately reviewed named extension; existing native/wire permission and helper admin gates remain in force.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 1011
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 121
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 2109
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "keyboardTask",
+      "runtimes": [
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "retire-candidate",
+      "destinations": [],
+      "reason": "Generic keyboard-task tunnel is absent from v2; no implicit clipboard/content grant.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 105
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1984
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "killApp",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "extension-deferred",
+      "destinations": [],
+      "reason": "Defer app administrative termination to a separately reviewed named extension; existing native/wire permission and helper admin gates remain in force.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 936
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 74
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1910
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "listAutoLaunch",
+      "runtimes": [
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "extension-deferred",
+      "destinations": [],
+      "reason": "Defer scheduler read to a separately reviewed named extension; existing native/wire permission and helper admin gates remain in force.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 158
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 2115
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "listBundles",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "app.list"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 941
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 87
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1968
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "listRunningApps",
+      "runtimes": [
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "app.running"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 134
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 2070
+        }
+      ],
+      "directJavaScriptCallCount": 1,
+      "directJavaScriptCalls": [
+        {
+          "path": "test-host/AppQueries.js",
+          "line": 17
+        }
+      ]
+    },
+    {
+      "name": "log",
+      "runtimes": [
+        "trollstore"
+      ],
+      "disposition": "retire-candidate",
+      "destinations": [],
+      "reason": "Use the shared console formatter and native bounded sink; device.log is not a v2 alias.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1298
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "longPress",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "touch.longPress"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 909
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 21
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1485
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "matchTemplate",
+      "runtimes": [
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "composition",
+      "destinations": [
+        "image.open",
+        "screen.capture",
+        "frame.matchImage"
+      ],
+      "reason": "Compose named v2 operations using one owned frame with finally cleanup; no silent recapture for stored-frame queries.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 145
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1811
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "moveCursor",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "extension-deferred",
+      "destinations": [],
+      "reason": "Defer keyboard input to a separately reviewed named extension; existing native/wire permission and helper admin gates remain in force.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 966
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 116
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 2019
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "ocr",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "composition",
+      "destinations": [
+        "screen.capture",
+        "frame.ocr"
+      ],
+      "reason": "Compose named v2 operations using one owned frame with finally cleanup; no silent recapture for stored-frame queries.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 1004
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 68
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1857
+        }
+      ],
+      "directJavaScriptCallCount": 1,
+      "directJavaScriptCalls": [
+        {
+          "path": "stream-app/app/CompatibilityExamples/05 OCR.js",
+          "line": 12
+        }
+      ]
+    },
+    {
+      "name": "ocrFrame",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "frame.ocr"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 1003
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 69
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1826
+        }
+      ],
+      "directJavaScriptCallCount": 2,
+      "directJavaScriptCalls": [
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper OCR Demo.tl/main.js",
+          "line": 9
+        },
+        {
+          "path": "test-host/DescribeScreen.js",
+          "line": 39
+        }
+      ]
+    },
+    {
+      "name": "ocrLanguages",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "composition",
+      "destinations": [
+        "runtime.capabilities"
+      ],
+      "reason": "Compose named v2 operations using one owned frame with finally cleanup; no silent recapture for stored-frame queries.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 1002
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 68
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1819
+        }
+      ],
+      "directJavaScriptCallCount": 5,
+      "directJavaScriptCalls": [
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Full Safe Smoke Demo.tl/main.js",
+          "line": 24
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper OCR Demo.tl/main.js",
+          "line": 4
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "line": 41
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+          "line": 33
+        },
+        {
+          "path": "stream-app/app/CompatibilityExamples/05 OCR.js",
+          "line": 8
+        }
+      ]
+    },
+    {
+      "name": "openApp",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "app.open"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 935
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 73
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1907
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "openFile",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "storage.open"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 978
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 167
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 2234
+        }
+      ],
+      "directJavaScriptCallCount": 4,
+      "directJavaScriptCalls": [
+        {
+          "path": "stream-app/app/CompatibilityExamples/01 Runtime Storage.js",
+          "line": 21
+        },
+        {
+          "path": "stream-app/app/CompatibilityExamples/07 File Handle.js",
+          "line": 8
+        },
+        {
+          "path": "stream-app/app/CompatibilityExamples/07 File Handle.js",
+          "line": 22
+        },
+        {
+          "path": "stream-app/app/CompatibilityExamples/08 License Heartbeat.js",
+          "line": 3
+        }
+      ]
+    },
+    {
+      "name": "openImage",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "image.open"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 998
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 45
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1774
+        }
+      ],
+      "directJavaScriptCallCount": 1,
+      "directJavaScriptCalls": [
+        {
+          "path": "stream-app/app/CompatibilityExamples/04 Screenshot Image.js",
+          "line": 10
+        }
+      ]
+    },
+    {
+      "name": "openUrl",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "extension-deferred",
+      "destinations": [],
+      "reason": "Defer URL launch to a separately reviewed named extension; existing native/wire permission and helper admin gates remain in force.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 942
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 88
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1981
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "orientation",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "composition",
+      "destinations": [
+        "screen.size"
+      ],
+      "reason": "Compose named v2 operations using one owned frame with finally cleanup; no silent recapture for stored-frame queries.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 934
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 40
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1901
+        }
+      ],
+      "directJavaScriptCallCount": 3,
+      "directJavaScriptCalls": [
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Full Safe Smoke Demo.tl/main.js",
+          "line": 8
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "line": 38
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper RPC Smoke Demo.tl/main.js",
+          "line": 15
+        }
+      ]
+    },
+    {
+      "name": "pasteFromClipboard",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "extension-deferred",
+      "destinations": [],
+      "reason": "Defer clipboard paste effect to a separately reviewed named extension; existing native/wire permission and helper admin gates remain in force.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 967
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 110
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 2009
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "pathTask",
+      "runtimes": [
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "retire-candidate",
+      "destinations": [],
+      "reason": "Generic path-task tunnel is absent from v2; keep native path providers for independent consumers.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 123
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 2030
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "pickColor",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "composition",
+      "destinations": [
+        "screen.capture",
+        "frame.pickColor"
+      ],
+      "reason": "Compose named v2 operations using one owned frame with finally cleanup; no silent recapture for stored-frame queries.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 920
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 30
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1468
+        }
+      ],
+      "directJavaScriptCallCount": 5,
+      "directJavaScriptCalls": [
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "line": 17
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+          "line": 21
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Smart Wait Smoke.tl/main.js",
+          "line": 27
+        },
+        {
+          "path": "stream-app/app/CompatibilityExamples/03 Color Frame.js",
+          "line": 8
+        },
+        {
+          "path": "stream-app/app/CompatibilityExamples/09 Smart Wait.js",
+          "line": 33
+        }
+      ]
+    },
+    {
+      "name": "pressHardwareKey",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "extension-deferred",
+      "destinations": [],
+      "reason": "Defer hardware key effect to a separately reviewed named extension; existing native/wire permission and helper admin gates remain in force.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 1008
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 120
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1423
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "readJSON",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "storage.readJSON"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 986
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 170
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 2311
+        }
+      ],
+      "directJavaScriptCallCount": 6,
+      "directJavaScriptCalls": [
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Default Experiment Demo.tl/main.js",
+          "line": 8
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Full Safe Smoke Demo.tl/main.js",
+          "line": 13
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Storage Demo.tl/main.js",
+          "line": 21
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "line": 46
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+          "line": 47
+        },
+        {
+          "path": "stream-app/app/CompatibilityExamples/01 Runtime Storage.js",
+          "line": 19
+        }
+      ]
+    },
+    {
+      "name": "readText",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "storage.readText"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 976
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 163
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 2206
+        }
+      ],
+      "directJavaScriptCallCount": 3,
+      "directJavaScriptCalls": [
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Storage Demo.tl/main.js",
+          "line": 13
+        },
+        {
+          "path": "stream-app/app/CompatibilityExamples/01 Runtime Storage.js",
+          "line": 16
+        },
+        {
+          "path": "stream-app/app/CompatibilityExamples/07 File Handle.js",
+          "line": 28
+        }
+      ]
+    },
+    {
+      "name": "releaseAllFrames",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "retire-candidate",
+      "destinations": [],
+      "reason": "Global release is forbidden in v2; retain native scoped cleanup and external release semantics independently.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 992
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 44
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1609
+        }
+      ],
+      "directJavaScriptCallCount": 2,
+      "directJavaScriptCalls": [
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Frame Color Demo.tl/main.js",
+          "line": 24
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Full Safe Smoke Demo.tl/main.js",
+          "line": 23
+        }
+      ]
+    },
+    {
+      "name": "releaseFrame",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "frame.close"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 991
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 43
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1606
+        }
+      ],
+      "directJavaScriptCallCount": 8,
+      "directJavaScriptCalls": [
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Frame Color Demo.tl/main.js",
+          "line": 20
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Full Safe Smoke Demo.tl/main.js",
+          "line": 21
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper OCR Demo.tl/main.js",
+          "line": 11
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+          "line": 29
+        },
+        {
+          "path": "stream-app/app/CompatibilityExamples/03 Color Frame.js",
+          "line": 21
+        },
+        {
+          "path": "stream-app/app/CompatibilityExamples/04 Screenshot Image.js",
+          "line": 18
+        },
+        {
+          "path": "test-host/DescribeScreen.js",
+          "line": 49
+        },
+        {
+          "path": "test-host/ScreenGeometry.js",
+          "line": 50
+        }
+      ]
+    },
+    {
+      "name": "releaseImage",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "image.close"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 1000
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 49
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1786
+        }
+      ],
+      "directJavaScriptCallCount": 1,
+      "directJavaScriptCalls": [
+        {
+          "path": "stream-app/app/CompatibilityExamples/04 Screenshot Image.js",
+          "line": 19
+        }
+      ]
+    },
+    {
+      "name": "releaseOwnedFrames",
+      "runtimes": [
+        "trollstore"
+      ],
+      "disposition": "retire-candidate",
+      "destinations": [],
+      "reason": "Run terminal cleanup is native owned; scripts receive only identity-bound close methods.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1612
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "removeTimer",
+      "runtimes": [
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "extension-deferred",
+      "destinations": [],
+      "reason": "Defer scheduler mutation to a separately reviewed named extension; existing native/wire permission and helper admin gates remain in force.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 162
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 2121
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "rootDir",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "retire-candidate",
+      "destinations": [],
+      "reason": "V2 storage paths are bundle relative; do not export privileged absolute runtime directories.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 951
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 126
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 2038
+        }
+      ],
+      "directJavaScriptCallCount": 1,
+      "directJavaScriptCalls": [
+        {
+          "path": "stream-app/app/CompatibilityExamples/01 Runtime Storage.js",
+          "line": 11
+        }
+      ]
+    },
+    {
+      "name": "runShell",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "extension-deferred",
+      "destinations": [],
+      "reason": "Defer shell execution to a separately reviewed named extension; existing native/wire permission and helper admin gates remain in force.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 1013
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 129
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 2023
+        }
+      ],
+      "directJavaScriptCallCount": 3,
+      "directJavaScriptCalls": [
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Admin Blocked Demo.tl/main.js",
+          "line": 2
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+          "line": 53
+        },
+        {
+          "path": "stream-app/app/CompatibilityExamples/06 App Process Shell.js",
+          "line": 15
+        }
+      ]
+    },
+    {
+      "name": "runTask",
+      "runtimes": [
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "retire-candidate",
+      "destinations": [],
+      "reason": "Generic JavaScript task tunnel is absent from v2; external native task dispatch remains independently supported.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 9
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1404
+        }
+      ],
+      "directJavaScriptCallCount": 2,
+      "directJavaScriptCalls": [
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+          "line": 19
+        },
+        {
+          "path": "stream-app/app/CompatibilityExamples/11 VPN Configuration.js",
+          "line": 32
+        }
+      ]
+    },
+    {
+      "name": "runtimeInfo",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "runtime.info"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 872
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 177
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 2162
+        }
+      ],
+      "directJavaScriptCallCount": 14,
+      "directJavaScriptCalls": [
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Default Experiment Demo.tl/main.js",
+          "line": 2
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Frame Color Demo.tl/main.js",
+          "line": 3
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Full Safe Smoke Demo.tl/main.js",
+          "line": 2
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper OCR Demo.tl/main.js",
+          "line": 2
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Storage Demo.tl/main.js",
+          "line": 3
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "line": 5
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper Input RPC Demo.tl/main.js",
+          "line": 3
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper Native RPC Demo.tl/main.js",
+          "line": 3
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper Pure Demo.tl/main.js",
+          "line": 4
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper RPC Smoke Demo.tl/main.js",
+          "line": 3
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper UI RPC Demo.tl/main.js",
+          "line": 3
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+          "line": 18
+        },
+        {
+          "path": "stream-app/app/CompatibilityExamples/01 Runtime Storage.js",
+          "line": 8
+        },
+        {
+          "path": "test-host/ClipboardInfo.js",
+          "line": 9
+        }
+      ]
+    },
+    {
+      "name": "saveScreenshotToAlbum",
+      "runtimes": [
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "extension-deferred",
+      "destinations": [],
+      "reason": "Defer Photos write to a separately reviewed named extension; existing native/wire permission and helper admin gates remain in force.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 143
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1575
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "screenGeometry",
+      "runtimes": [
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "screen.geometry"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 141
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 2057
+        }
+      ],
+      "directJavaScriptCallCount": 2,
+      "directJavaScriptCalls": [
+        {
+          "path": "test-host/ScreenGeometry.js",
+          "line": 15
+        },
+        {
+          "path": "test-host/ScreenGeometry.js",
+          "line": 38
+        }
+      ]
+    },
+    {
+      "name": "screenshot",
+      "runtimes": [
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "screen.screenshot"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 34
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1557
+        }
+      ],
+      "directJavaScriptCallCount": 1,
+      "directJavaScriptCalls": [
+        {
+          "path": "stream-app/app/CompatibilityExamples/04 Screenshot Image.js",
+          "line": 8
+        }
+      ]
+    },
+    {
+      "name": "screenshotRegion",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "screen.screenshot"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 929
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 36
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1563
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "screenshotTo",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "screen.screenshot"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 926
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 35
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1551
+        }
+      ],
+      "directJavaScriptCallCount": 2,
+      "directJavaScriptCalls": [
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Clipboard Image Demo.tl/main.js",
+          "line": 8
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+          "line": 32
+        }
+      ]
+    },
+    {
+      "name": "setAirplaneMode",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "extension-deferred",
+      "destinations": [],
+      "reason": "Defer connectivity mutation to a separately reviewed named extension; existing native/wire permission and helper admin gates remain in force.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 948
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 97
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 2154
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "setAutoLaunch",
+      "runtimes": [
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "extension-deferred",
+      "destinations": [],
+      "reason": "Defer scheduler mutation to a separately reviewed named extension; existing native/wire permission and helper admin gates remain in force.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 155
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 2112
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "setBluetooth",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "extension-deferred",
+      "destinations": [],
+      "reason": "Defer connectivity mutation to a separately reviewed named extension; existing native/wire permission and helper admin gates remain in force.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 946
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 95
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 2147
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "setCellularData",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "extension-deferred",
+      "destinations": [],
+      "reason": "Defer connectivity mutation to a separately reviewed named extension; existing native/wire permission and helper admin gates remain in force.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 950
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 99
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 2161
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "setClipboardImage",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "extension-deferred",
+      "destinations": [],
+      "reason": "Defer clipboard image mutation to a separately reviewed named extension; existing native/wire permission and helper admin gates remain in force.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 970
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 113
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 2012
+        }
+      ],
+      "directJavaScriptCallCount": 1,
+      "directJavaScriptCalls": [
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Clipboard Image Demo.tl/main.js",
+          "line": 12
+        }
+      ]
+    },
+    {
+      "name": "setClipboardText",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "extension-deferred",
+      "destinations": [],
+      "reason": "Defer clipboard content mutation to a separately reviewed named extension; existing native/wire permission and helper admin gates remain in force.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 969
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 112
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1997
+        }
+      ],
+      "directJavaScriptCallCount": 3,
+      "directJavaScriptCalls": [
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper UI RPC Demo.tl/main.js",
+          "line": 6
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+          "line": 49
+        },
+        {
+          "path": "stream-app/app/CompatibilityExamples/02 Clipboard Keyboard.js",
+          "line": 8
+        }
+      ]
+    },
+    {
+      "name": "setTimer",
+      "runtimes": [
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "extension-deferred",
+      "destinations": [],
+      "reason": "Defer scheduler mutation to a separately reviewed named extension; existing native/wire permission and helper admin gates remain in force.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 159
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 2118
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "setWifi",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "extension-deferred",
+      "destinations": [],
+      "reason": "Defer connectivity mutation to a separately reviewed named extension; existing native/wire permission and helper admin gates remain in force.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 944
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 93
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 2140
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "settings",
+      "runtimes": [
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "settings.read"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 133
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 2066
+        }
+      ],
+      "directJavaScriptCallCount": 1,
+      "directJavaScriptCalls": [
+        {
+          "path": "test-host/DeviceSettings.js",
+          "line": 7
+        }
+      ]
+    },
+    {
+      "name": "shouldStop",
+      "runtimes": [
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "runtime.shouldStop"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1363
+        }
+      ],
+      "directJavaScriptCallCount": 2,
+      "directJavaScriptCalls": [
+        {
+          "path": "stream-app/app/CompatibilityExamples/08 License Heartbeat.js",
+          "line": 14
+        },
+        {
+          "path": "stream-app/app/CompatibilityExamples/08 License Heartbeat.js",
+          "line": 27
+        }
+      ]
+    },
+    {
+      "name": "showKeyboard",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "extension-deferred",
+      "destinations": [],
+      "reason": "Defer keyboard visibility to a separately reviewed named extension; existing native/wire permission and helper admin gates remain in force.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 962
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 108
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 2003
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "sleep",
+      "runtimes": [
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "sleep"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1366
+        }
+      ],
+      "directJavaScriptCallCount": 3,
+      "directJavaScriptCalls": [
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+          "line": 16
+        },
+        {
+          "path": "stream-app/app/CompatibilityExamples/08 License Heartbeat.js",
+          "line": 12
+        },
+        {
+          "path": "test-host/SmartWait.js",
+          "line": 53
+        }
+      ]
+    },
+    {
+      "name": "stopTapMacro",
+      "runtimes": [
+        "trollstore"
+      ],
+      "disposition": "extension-deferred",
+      "destinations": [],
+      "reason": "Defer touch macro cancellation to a separately reviewed named extension; existing native/wire permission and helper admin gates remain in force.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1465
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "swipe",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "touch.swipe"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 906
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 18
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1481
+        }
+      ],
+      "directJavaScriptCallCount": 2,
+      "directJavaScriptCalls": [
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper Input RPC Demo.tl/main.js",
+          "line": 14
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Touch Profile Demo.tl/main.js",
+          "line": 13
+        }
+      ]
+    },
+    {
+      "name": "systemStatus",
+      "runtimes": [
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "system.status"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 132
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 2063
+        }
+      ],
+      "directJavaScriptCallCount": 1,
+      "directJavaScriptCalls": [
+        {
+          "path": "test-host/SystemStatus.js",
+          "line": 7
+        }
+      ]
+    },
+    {
+      "name": "tap",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "touch.tap"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 900
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 15
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1478
+        }
+      ],
+      "directJavaScriptCallCount": 2,
+      "directJavaScriptCalls": [
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper Input RPC Demo.tl/main.js",
+          "line": 9
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Touch Profile Demo.tl/main.js",
+          "line": 9
+        }
+      ]
+    },
+    {
+      "name": "tapElement",
+      "runtimes": [
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "ui.tap"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 85
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1957
+        }
+      ],
+      "directJavaScriptCallCount": 3,
+      "directJavaScriptCalls": [
+        {
+          "path": "stream-app/app/CompatibilityExamples/12 UI Tree.js",
+          "line": 22
+        },
+        {
+          "path": "test-host/DescribeScreen.js",
+          "line": 17
+        },
+        {
+          "path": "test-host/SmartWait.js",
+          "line": 26
+        }
+      ]
+    },
+    {
+      "name": "tapMacro",
+      "runtimes": [
+        "trollstore"
+      ],
+      "disposition": "extension-deferred",
+      "destinations": [],
+      "reason": "Defer repeated touch macro to a separately reviewed named extension; existing native/wire permission and helper admin gates remain in force.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1441
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "task",
+      "runtimes": [
+        "trollstore"
+      ],
+      "disposition": "retire-candidate",
+      "destinations": [],
+      "reason": "Generic JavaScript raw task tunnel is absent from v2. Internal recording replay still calls this name; migrate replay before removal.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1392
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "taskResult",
+      "runtimes": [
+        "trollstore"
+      ],
+      "disposition": "retire-candidate",
+      "destinations": [],
+      "reason": "Generic task-result wrapper is absent from v2; named typed operations replace script wire parsing.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1398
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "toast",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "feedback.toast"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 897
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 12
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1303
+        }
+      ],
+      "directJavaScriptCallCount": 34,
+      "directJavaScriptCalls": [
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Clipboard Image Demo.tl/main.js",
+          "line": 5
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Clipboard Image Demo.tl/main.js",
+          "line": 16
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Default Experiment Demo.tl/main.js",
+          "line": 12
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Frame Color Demo.tl/main.js",
+          "line": 28
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Full Safe Smoke Demo.tl/main.js",
+          "line": 25
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper OCR Demo.tl/main.js",
+          "line": 13
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Storage Demo.tl/main.js",
+          "line": 34
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "line": 3
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "line": 12
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "line": 20
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "line": 25
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "line": 29
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "line": 58
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "line": 60
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "line": 62
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "line": 64
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "line": 67
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "line": 69
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "line": 72
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper Input RPC Demo.tl/main.js",
+          "line": 6
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper Native RPC Demo.tl/main.js",
+          "line": 7
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper Pure Demo.tl/main.js",
+          "line": 11
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper RPC Smoke Demo.tl/main.js",
+          "line": 30
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper UI RPC Demo.tl/main.js",
+          "line": 12
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+          "line": 15
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+          "line": 62
+        },
+        {
+          "path": "stream-app/app/CompatibilityExamples/01 Runtime Storage.js",
+          "line": 7
+        },
+        {
+          "path": "stream-app/app/CompatibilityExamples/02 Clipboard Keyboard.js",
+          "line": 7
+        },
+        {
+          "path": "stream-app/app/CompatibilityExamples/03 Color Frame.js",
+          "line": 7
+        },
+        {
+          "path": "stream-app/app/CompatibilityExamples/04 Screenshot Image.js",
+          "line": 7
+        },
+        {
+          "path": "stream-app/app/CompatibilityExamples/05 OCR.js",
+          "line": 7
+        },
+        {
+          "path": "stream-app/app/CompatibilityExamples/06 App Process Shell.js",
+          "line": 7
+        },
+        {
+          "path": "stream-app/app/CompatibilityExamples/07 File Handle.js",
+          "line": 7
+        },
+        {
+          "path": "stream-app/app/CompatibilityExamples/08 License Heartbeat.js",
+          "line": 10
+        }
+      ]
+    },
+    {
+      "name": "touchIndicator",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "extension-deferred",
+      "destinations": [],
+      "reason": "Defer visual touch indicator to a separately reviewed named extension; existing native/wire permission and helper admin gates remain in force.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 1012
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 122
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 2103
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "uiAt",
+      "runtimes": [
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "ui.at"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 82
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1953
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "uiFind",
+      "runtimes": [
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "ui.find"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 81
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1948
+        }
+      ],
+      "directJavaScriptCallCount": 4,
+      "directJavaScriptCalls": [
+        {
+          "path": "test-host/DescribeScreen.js",
+          "line": 12
+        },
+        {
+          "path": "test-host/ScreenGeometry.js",
+          "line": 9
+        },
+        {
+          "path": "test-host/SmartWait.js",
+          "line": 15
+        },
+        {
+          "path": "test-host/SmartWait.js",
+          "line": 24
+        }
+      ]
+    },
+    {
+      "name": "uiTree",
+      "runtimes": [
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "ui.snapshot"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 79
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1944
+        }
+      ],
+      "directJavaScriptCallCount": 3,
+      "directJavaScriptCalls": [
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/UI Tree Smoke.tl/main.js",
+          "line": 7
+        },
+        {
+          "path": "stream-app/app/CompatibilityExamples/12 UI Tree.js",
+          "line": 8
+        },
+        {
+          "path": "test-host/SmartWait.js",
+          "line": 22
+        }
+      ]
+    },
+    {
+      "name": "uiTreeCapability",
+      "runtimes": [
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "runtime.capabilities"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 79
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1941
+        }
+      ],
+      "directJavaScriptCallCount": 3,
+      "directJavaScriptCalls": [
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/UI Tree Smoke.tl/main.js",
+          "line": 1
+        },
+        {
+          "path": "stream-app/app/CompatibilityExamples/12 UI Tree.js",
+          "line": 1
+        },
+        {
+          "path": "test-host/SmartWait.js",
+          "line": 36
+        }
+      ]
+    },
+    {
+      "name": "usleep",
+      "runtimes": [
+        "trollstore"
+      ],
+      "disposition": "composition",
+      "destinations": [
+        "sleep"
+      ],
+      "reason": "Compose named v2 operations using one owned frame with finally cleanup; no silent recapture for stored-frame queries.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1379
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    },
+    {
+      "name": "wifi",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "extension-deferred",
+      "destinations": [],
+      "reason": "Defer connectivity read-only query to a separately reviewed named extension; existing native/wire permission and helper admin gates remain in force.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 943
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 92
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 2134
+        }
+      ],
+      "directJavaScriptCallCount": 1,
+      "directJavaScriptCalls": [
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper RPC Smoke Demo.tl/main.js",
+          "line": 24
+        }
+      ]
+    },
+    {
+      "name": "writeJSON",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "storage.writeJSON"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 987
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 171
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 2324
+        }
+      ],
+      "directJavaScriptCallCount": 13,
+      "directJavaScriptCalls": [
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Default Experiment Demo.tl/main.js",
+          "line": 5
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Full Safe Smoke Demo.tl/main.js",
+          "line": 12
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Storage Demo.tl/main.js",
+          "line": 17
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "line": 48
+        },
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+          "line": 36
+        },
+        {
+          "path": "stream-app/app/CompatibilityExamples/01 Runtime Storage.js",
+          "line": 18
+        },
+        {
+          "path": "test-host/AppQueries.js",
+          "line": 41
+        },
+        {
+          "path": "test-host/ClipboardInfo.js",
+          "line": 31
+        },
+        {
+          "path": "test-host/DescribeScreen.js",
+          "line": 52
+        },
+        {
+          "path": "test-host/DeviceSettings.js",
+          "line": 27
+        },
+        {
+          "path": "test-host/ScreenGeometry.js",
+          "line": 53
+        },
+        {
+          "path": "test-host/SmartWait.js",
+          "line": 64
+        },
+        {
+          "path": "test-host/SystemStatus.js",
+          "line": 23
+        }
+      ]
+    },
+    {
+      "name": "writeText",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "storage.writeText"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 977
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 164
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 2220
+        }
+      ],
+      "directJavaScriptCallCount": 2,
+      "directJavaScriptCalls": [
+        {
+          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Storage Demo.tl/main.js",
+          "line": 9
+        },
+        {
+          "path": "stream-app/app/CompatibilityExamples/01 Runtime Storage.js",
+          "line": 15
+        }
+      ]
+    },
+    {
+      "name": "zoom",
+      "runtimes": [
+        "helper",
+        "rootfull",
+        "trollstore"
+      ],
+      "disposition": "canonical",
+      "destinations": [
+        "touch.zoom"
+      ],
+      "reason": "Move this JavaScript binding to the canonical v2 operation; retain its native provider and current authorization gates.",
+      "retirementAuthorized": false,
+      "bindingEvidence": [
+        {
+          "runtime": "helper",
+          "path": "tlinkauto-jsd/TLinkJSHelperServer.mm",
+          "line": 915
+        },
+        {
+          "runtime": "rootfull",
+          "path": "pccontrol/jsruntime/TLinkautoDeviceBridge.h",
+          "line": 27
+        },
+        {
+          "runtime": "trollstore",
+          "path": "stream-app/streamd/POCSocketServer.mm",
+          "line": 1499
+        }
+      ],
+      "directJavaScriptCallCount": 0,
+      "directJavaScriptCalls": []
+    }
+  ],
+  "protectedBoundaries": [
+    {
+      "name": "helper-rpc-protocol-header",
+      "path": "pccontrol/jsruntime/TLinkJSHelperProtocol.h",
+      "sha256": "19dcaf297cbfa4fb9748e2caabe9d67d0ed1df06e54ad52a405ac1eaab9a9903"
+    },
+    {
+      "name": "helper-rpc-protocol",
+      "path": "pccontrol/jsruntime/TLinkJSHelperProtocol.mm",
+      "sha256": "61946418599487874116e6815240b09d7877412d699b4f970d06f7546effe440"
+    },
+    {
+      "name": "trollstore-wire-parser",
+      "path": "stream-app/streamd/WireProtocolParser.mm",
+      "sha256": "790850731b9b4f2a890493586c14ba94d6f2b9a213ec13a63528bd3f68cf07e4"
+    },
+    {
+      "name": "remote-bridge",
+      "path": "stream-app/streamd/RemoteBridgeAgent.mm",
+      "sha256": "eb02ae982d3da06004093b18b23139fa6a1dac5913efd09af4cc342a800941e3"
+    },
+    {
+      "name": "raw-playback",
+      "path": "shared/TLinkRawPlayback.h",
+      "sha256": "8ae9324ff7b950b4a0bf73323dd7d628133b21424824bb50ab9977f313b62a26"
+    },
+    {
+      "name": "license-policy",
+      "path": "shared/TLinkRootfullLicensePolicy.mm",
+      "sha256": "2b5c7a72aa848a69a90dc6c13c701eba2bf8e37c58eed5d4e3d1af6a9ee454f0"
+    },
+    {
+      "name": "license-verifier",
+      "path": "shared/TLinkLicenseVerifier.mm",
+      "sha256": "2678fdfb996e6ad42eeb850f6490de2ff64d85751409ca4f31e31a803e22db72"
+    },
+    {
+      "name": "license-task-policy",
+      "path": "license-task-policy.json",
+      "sha256": "f4664ffe47097f334e78a8b01f394a9e3b0fdb3c93248438906d11f04b206ff7"
+    },
+    {
+      "name": "legacy-touch-conversion",
+      "path": "shared/TLinkNativeTouchRequest.h",
+      "sha256": "82b28de49c356de318b6cd46dcf1f13765f5073a38001ff8886d0a2a4e2a3317"
+    },
+    {
+      "name": "frame-lifecycle",
+      "path": "shared/TLinkFrameLifecycle.h",
+      "sha256": "b72c882fbc305afb2975206247fb679c05d4814ec1ba8a98ae50ecc06bb13ff3"
+    },
+    {
+      "name": "helper-allowlist-and-admin-policy",
+      "path": "pccontrol/TLinkautoJSRuntime.mm",
+      "begin": "static BOOL TLinkautoJSHelperRPCMethodIsAdmin(",
+      "end": "\n@class TLinkautoJSRuntime;",
+      "sha256": "f8d2bc310037c732c94e75780e31daede3f43dd802293de9e908180e9dd4109c"
+    }
+  ],
+  "contractOperations": [
+    {
+      "id": 1,
+      "symbol": "RuntimeInfo",
+      "name": "runtime.info",
+      "capability": "runtime.info",
+      "profile": "core",
+      "permission": "none",
+      "owner": "run",
+      "deadlineMs": 1000,
+      "arguments": "none",
+      "value": "runtime"
+    },
+    {
+      "id": 2,
+      "symbol": "Capabilities",
+      "name": "runtime.capabilities",
+      "capability": "runtime.capabilities",
+      "profile": "core",
+      "permission": "none",
+      "owner": "run",
+      "deadlineMs": 1000,
+      "arguments": "none",
+      "value": "capabilities"
+    },
+    {
+      "id": 3,
+      "symbol": "Require",
+      "name": "runtime.require",
+      "capability": "runtime.require",
+      "profile": "core",
+      "permission": "none",
+      "owner": "run",
+      "deadlineMs": 1000,
+      "arguments": "capability-list",
+      "value": "preflight"
+    },
+    {
+      "id": 4,
+      "symbol": "ShouldStop",
+      "name": "runtime.shouldStop",
+      "capability": "runtime.shouldStop",
+      "profile": "core",
+      "permission": "none",
+      "owner": "run",
+      "deadlineMs": 1000,
+      "arguments": "none",
+      "value": "boolean"
+    },
+    {
+      "id": 5,
+      "symbol": "Sleep",
+      "name": "sleep",
+      "capability": "sleep",
+      "profile": "core",
+      "permission": "none",
+      "owner": "run",
+      "deadlineMs": 300000,
+      "arguments": "milliseconds",
+      "value": "sleep"
+    },
+    {
+      "id": 10,
+      "symbol": "TouchTap",
+      "name": "touch.tap",
+      "capability": "touch.tap",
+      "profile": "core",
+      "permission": "automation",
+      "owner": "run",
+      "deadlineMs": 65000,
+      "arguments": "tap",
+      "value": "effect"
+    },
+    {
+      "id": 11,
+      "symbol": "TouchSwipe",
+      "name": "touch.swipe",
+      "capability": "touch.swipe",
+      "profile": "core",
+      "permission": "automation",
+      "owner": "run",
+      "deadlineMs": 65000,
+      "arguments": "swipe",
+      "value": "effect"
+    },
+    {
+      "id": 12,
+      "symbol": "TouchLongPress",
+      "name": "touch.longPress",
+      "capability": "touch.longPress",
+      "profile": "core",
+      "permission": "automation",
+      "owner": "run",
+      "deadlineMs": 65000,
+      "arguments": "long-press",
+      "value": "effect"
+    },
+    {
+      "id": 13,
+      "symbol": "TouchGesture",
+      "name": "touch.gesture",
+      "capability": "touch.gesture",
+      "profile": "core",
+      "permission": "automation",
+      "owner": "run",
+      "deadlineMs": 65000,
+      "arguments": "gesture",
+      "value": "effect"
+    },
+    {
+      "id": 14,
+      "symbol": "TouchBatch",
+      "name": "touch.batch",
+      "capability": "touch.batch",
+      "profile": "core",
+      "permission": "automation",
+      "owner": "run",
+      "deadlineMs": 300000,
+      "arguments": "touch-batch",
+      "value": "batch"
+    },
+    {
+      "id": 15,
+      "symbol": "TouchZoom",
+      "name": "touch.zoom",
+      "capability": "touch.zoom",
+      "profile": "rich",
+      "permission": "automation",
+      "owner": "run",
+      "deadlineMs": 65000,
+      "arguments": "zoom",
+      "value": "effect"
+    },
+    {
+      "id": 20,
+      "symbol": "ScreenSize",
+      "name": "screen.size",
+      "capability": "screen.size",
+      "profile": "core",
+      "permission": "read-only",
+      "owner": "run",
+      "deadlineMs": 5000,
+      "arguments": "none",
+      "value": "screen-size"
+    },
+    {
+      "id": 21,
+      "symbol": "ScreenCapture",
+      "name": "screen.capture",
+      "capability": "screen.capture",
+      "profile": "core",
+      "permission": "capture",
+      "owner": "run",
+      "deadlineMs": 5000,
+      "arguments": "capture",
+      "value": "frame-handle"
+    },
+    {
+      "id": 22,
+      "symbol": "ScreenScreenshot",
+      "name": "screen.screenshot",
+      "capability": "screen.screenshot",
+      "profile": "core",
+      "permission": "capture",
+      "owner": "run",
+      "deadlineMs": 5000,
+      "arguments": "screenshot",
+      "value": "screenshot"
+    },
+    {
+      "id": 23,
+      "symbol": "ScreenGeometry",
+      "name": "screen.geometry",
+      "capability": "screen.geometry",
+      "profile": "rich",
+      "permission": "read-only",
+      "owner": "run",
+      "deadlineMs": 5000,
+      "arguments": "geometry",
+      "value": "geometry"
+    },
+    {
+      "id": 24,
+      "symbol": "ScreenDescribe",
+      "name": "screen.describe",
+      "capability": "screen.describe",
+      "profile": "rich",
+      "permission": "capture",
+      "owner": "run",
+      "deadlineMs": 5000,
+      "arguments": "describe",
+      "value": "screen-description"
+    },
+    {
+      "id": 30,
+      "symbol": "ImageOpen",
+      "name": "image.open",
+      "capability": "image.open",
+      "profile": "core",
+      "permission": "bundle-read",
+      "owner": "run",
+      "deadlineMs": 5000,
+      "arguments": "asset-path",
+      "value": "image-handle"
+    },
+    {
+      "id": 31,
+      "symbol": "FramePickColor",
+      "name": "frame.pickColor",
+      "capability": "frame.pickColor",
+      "profile": "core",
+      "permission": "capture",
+      "owner": "handle",
+      "deadlineMs": 5000,
+      "arguments": "pixel-point",
+      "value": "color"
+    },
+    {
+      "id": 32,
+      "symbol": "FramePickColors",
+      "name": "frame.pickColors",
+      "capability": "frame.pickColors",
+      "profile": "core",
+      "permission": "capture",
+      "owner": "handle",
+      "deadlineMs": 5000,
+      "arguments": "pixel-points",
+      "value": "colors"
+    },
+    {
+      "id": 33,
+      "symbol": "FrameFindColor",
+      "name": "frame.findColor",
+      "capability": "frame.findColor",
+      "profile": "core",
+      "permission": "capture",
+      "owner": "handle",
+      "deadlineMs": 5000,
+      "arguments": "find-color",
+      "value": "points"
+    },
+    {
+      "id": 34,
+      "symbol": "FrameIsColors",
+      "name": "frame.isColors",
+      "capability": "frame.isColors",
+      "profile": "core",
+      "permission": "capture",
+      "owner": "handle",
+      "deadlineMs": 5000,
+      "arguments": "colors",
+      "value": "boolean"
+    },
+    {
+      "id": 35,
+      "symbol": "FrameFindMultiColor",
+      "name": "frame.findMultiColor",
+      "capability": "frame.findMultiColor",
+      "profile": "core",
+      "permission": "capture",
+      "owner": "handle",
+      "deadlineMs": 5000,
+      "arguments": "multi-color",
+      "value": "points"
+    },
+    {
+      "id": 36,
+      "symbol": "FrameMatchImage",
+      "name": "frame.matchImage",
+      "capability": "frame.matchImage",
+      "profile": "core",
+      "permission": "capture",
+      "owner": "handle",
+      "deadlineMs": 5000,
+      "arguments": "image-handle-options",
+      "value": "matches"
+    },
+    {
+      "id": 37,
+      "symbol": "FrameCrop",
+      "name": "frame.crop",
+      "capability": "frame.crop",
+      "profile": "core",
+      "permission": "capture",
+      "owner": "handle",
+      "deadlineMs": 5000,
+      "arguments": "pixel-region",
+      "value": "image-handle"
+    },
+    {
+      "id": 38,
+      "symbol": "FrameOCR",
+      "name": "frame.ocr",
+      "capability": "ocr.tesseract",
+      "profile": "rich",
+      "permission": "capture",
+      "owner": "handle",
+      "deadlineMs": 5000,
+      "arguments": "ocr",
+      "value": "ocr"
+    },
+    {
+      "id": 39,
+      "symbol": "FrameClose",
+      "name": "frame.close",
+      "capability": "frame.close",
+      "profile": "core",
+      "permission": "cleanup",
+      "owner": "handle",
+      "deadlineMs": 2000,
+      "arguments": "none",
+      "value": "closed"
+    },
+    {
+      "id": 40,
+      "symbol": "ImageClose",
+      "name": "image.close",
+      "capability": "image.close",
+      "profile": "core",
+      "permission": "cleanup",
+      "owner": "handle",
+      "deadlineMs": 2000,
+      "arguments": "none",
+      "value": "closed"
+    },
+    {
+      "id": 50,
+      "symbol": "AppFrontmost",
+      "name": "app.frontmost",
+      "capability": "app.frontmost",
+      "profile": "core",
+      "permission": "read-only",
+      "owner": "run",
+      "deadlineMs": 5000,
+      "arguments": "none",
+      "value": "app"
+    },
+    {
+      "id": 51,
+      "symbol": "AppState",
+      "name": "app.state",
+      "capability": "app.state",
+      "profile": "core",
+      "permission": "read-only",
+      "owner": "run",
+      "deadlineMs": 5000,
+      "arguments": "bundle-id",
+      "value": "app-state"
+    },
+    {
+      "id": 52,
+      "symbol": "AppInfo",
+      "name": "app.info",
+      "capability": "app.info",
+      "profile": "core",
+      "permission": "read-only",
+      "owner": "run",
+      "deadlineMs": 5000,
+      "arguments": "bundle-id",
+      "value": "app-info"
+    },
+    {
+      "id": 53,
+      "symbol": "AppList",
+      "name": "app.list",
+      "capability": "app.list",
+      "profile": "core",
+      "permission": "read-only",
+      "owner": "run",
+      "deadlineMs": 5000,
+      "arguments": "app-list",
+      "value": "apps"
+    },
+    {
+      "id": 54,
+      "symbol": "AppRunning",
+      "name": "app.running",
+      "capability": "app.running",
+      "profile": "rich",
+      "permission": "read-only",
+      "owner": "run",
+      "deadlineMs": 5000,
+      "arguments": "running-apps",
+      "value": "partial-apps"
+    },
+    {
+      "id": 55,
+      "symbol": "AppOpen",
+      "name": "app.open",
+      "capability": "app.open",
+      "profile": "extension",
+      "permission": "app-launch",
+      "owner": "run",
+      "deadlineMs": 5000,
+      "arguments": "bundle-id",
+      "value": "effect"
+    },
+    {
+      "id": 56,
+      "symbol": "AppCanHandleURL",
+      "name": "app.canHandleURL",
+      "capability": "app.canHandleURL",
+      "profile": "rich",
+      "permission": "read-only",
+      "owner": "run",
+      "deadlineMs": 5000,
+      "arguments": "url",
+      "value": "url-support"
+    },
+    {
+      "id": 60,
+      "symbol": "UISnapshot",
+      "name": "ui.snapshot",
+      "capability": "ui.snapshot",
+      "profile": "rich",
+      "permission": "accessibility",
+      "owner": "run",
+      "deadlineMs": 5000,
+      "arguments": "ui-query",
+      "value": "ui-snapshot"
+    },
+    {
+      "id": 61,
+      "symbol": "UIFind",
+      "name": "ui.find",
+      "capability": "ui.find",
+      "profile": "rich",
+      "permission": "accessibility",
+      "owner": "run",
+      "deadlineMs": 5000,
+      "arguments": "ui-selector",
+      "value": "elements"
+    },
+    {
+      "id": 62,
+      "symbol": "UIAt",
+      "name": "ui.at",
+      "capability": "ui.at",
+      "profile": "rich",
+      "permission": "accessibility",
+      "owner": "run",
+      "deadlineMs": 5000,
+      "arguments": "ui-point",
+      "value": "element"
+    },
+    {
+      "id": 63,
+      "symbol": "UITap",
+      "name": "ui.tap",
+      "capability": "ui.tap",
+      "profile": "rich",
+      "permission": "automation",
+      "owner": "run",
+      "deadlineMs": 5000,
+      "arguments": "ui-selector-context",
+      "value": "effect"
+    },
+    {
+      "id": 70,
+      "symbol": "WaitUntil",
+      "name": "wait.until",
+      "capability": "wait.until",
+      "profile": "core",
+      "permission": "none",
+      "owner": "run",
+      "deadlineMs": 300000,
+      "arguments": "predicate-wait",
+      "value": "wait"
+    },
+    {
+      "id": 71,
+      "symbol": "WaitApp",
+      "name": "wait.app",
+      "capability": "wait.app",
+      "profile": "core",
+      "permission": "read-only",
+      "owner": "run",
+      "deadlineMs": 300000,
+      "arguments": "app-wait",
+      "value": "wait"
+    },
+    {
+      "id": 72,
+      "symbol": "WaitColor",
+      "name": "wait.color",
+      "capability": "wait.color",
+      "profile": "core",
+      "permission": "capture",
+      "owner": "run",
+      "deadlineMs": 300000,
+      "arguments": "color-wait",
+      "value": "wait"
+    },
+    {
+      "id": 73,
+      "symbol": "WaitImage",
+      "name": "wait.image",
+      "capability": "wait.image",
+      "profile": "core",
+      "permission": "capture",
+      "owner": "run",
+      "deadlineMs": 300000,
+      "arguments": "image-wait",
+      "value": "wait"
+    },
+    {
+      "id": 74,
+      "symbol": "WaitText",
+      "name": "wait.text",
+      "capability": "wait.text",
+      "profile": "rich",
+      "permission": "capture",
+      "owner": "run",
+      "deadlineMs": 300000,
+      "arguments": "text-wait",
+      "value": "wait"
+    },
+    {
+      "id": 75,
+      "symbol": "WaitElement",
+      "name": "wait.element",
+      "capability": "wait.element",
+      "profile": "rich",
+      "permission": "accessibility",
+      "owner": "run",
+      "deadlineMs": 300000,
+      "arguments": "element-wait",
+      "value": "wait"
+    },
+    {
+      "id": 76,
+      "symbol": "WaitElementGone",
+      "name": "wait.elementGone",
+      "capability": "wait.elementGone",
+      "profile": "rich",
+      "permission": "accessibility",
+      "owner": "run",
+      "deadlineMs": 300000,
+      "arguments": "element-wait",
+      "value": "wait"
+    },
+    {
+      "id": 80,
+      "symbol": "StorageReadText",
+      "name": "storage.readText",
+      "capability": "storage.readText",
+      "profile": "core",
+      "permission": "bundle-read",
+      "owner": "run",
+      "deadlineMs": 5000,
+      "arguments": "storage-path",
+      "value": "text"
+    },
+    {
+      "id": 81,
+      "symbol": "StorageWriteText",
+      "name": "storage.writeText",
+      "capability": "storage.writeText",
+      "profile": "core",
+      "permission": "bundle-write",
+      "owner": "run",
+      "deadlineMs": 5000,
+      "arguments": "storage-text",
+      "value": "written"
+    },
+    {
+      "id": 82,
+      "symbol": "StorageReadJSON",
+      "name": "storage.readJSON",
+      "capability": "storage.readJSON",
+      "profile": "core",
+      "permission": "bundle-read",
+      "owner": "run",
+      "deadlineMs": 5000,
+      "arguments": "storage-path",
+      "value": "json"
+    },
+    {
+      "id": 83,
+      "symbol": "StorageWriteJSON",
+      "name": "storage.writeJSON",
+      "capability": "storage.writeJSON",
+      "profile": "core",
+      "permission": "bundle-write",
+      "owner": "run",
+      "deadlineMs": 5000,
+      "arguments": "storage-json",
+      "value": "written"
+    },
+    {
+      "id": 84,
+      "symbol": "StorageOpen",
+      "name": "storage.open",
+      "capability": "storage.open",
+      "profile": "core",
+      "permission": "bundle-storage",
+      "owner": "run",
+      "deadlineMs": 5000,
+      "arguments": "storage-open",
+      "value": "file-handle"
+    },
+    {
+      "id": 85,
+      "symbol": "StorageExists",
+      "name": "storage.exists",
+      "capability": "storage.exists",
+      "profile": "core",
+      "permission": "bundle-read",
+      "owner": "run",
+      "deadlineMs": 5000,
+      "arguments": "storage-path",
+      "value": "boolean"
+    },
+    {
+      "id": 86,
+      "symbol": "StorageRemove",
+      "name": "storage.remove",
+      "capability": "storage.remove",
+      "profile": "core",
+      "permission": "bundle-write",
+      "owner": "run",
+      "deadlineMs": 5000,
+      "arguments": "storage-path",
+      "value": "removed"
+    },
+    {
+      "id": 87,
+      "symbol": "FileClose",
+      "name": "file.close",
+      "capability": "file.close",
+      "profile": "core",
+      "permission": "cleanup",
+      "owner": "handle",
+      "deadlineMs": 2000,
+      "arguments": "none",
+      "value": "closed"
+    },
+    {
+      "id": 90,
+      "symbol": "SystemInfo",
+      "name": "system.info",
+      "capability": "system.info",
+      "profile": "core",
+      "permission": "read-only",
+      "owner": "run",
+      "deadlineMs": 5000,
+      "arguments": "none",
+      "value": "system-info"
+    },
+    {
+      "id": 91,
+      "symbol": "SystemBattery",
+      "name": "system.battery",
+      "capability": "system.battery",
+      "profile": "core",
+      "permission": "read-only",
+      "owner": "run",
+      "deadlineMs": 5000,
+      "arguments": "none",
+      "value": "battery"
+    },
+    {
+      "id": 92,
+      "symbol": "SystemStatus",
+      "name": "system.status",
+      "capability": "system.status",
+      "profile": "rich",
+      "permission": "read-only",
+      "owner": "run",
+      "deadlineMs": 5000,
+      "arguments": "none",
+      "value": "system-status"
+    },
+    {
+      "id": 93,
+      "symbol": "SettingsRead",
+      "name": "settings.read",
+      "capability": "settings.read",
+      "profile": "rich",
+      "permission": "read-only",
+      "owner": "run",
+      "deadlineMs": 5000,
+      "arguments": "none",
+      "value": "settings"
+    },
+    {
+      "id": 100,
+      "symbol": "FeedbackToast",
+      "name": "feedback.toast",
+      "capability": "feedback.toast",
+      "profile": "rich",
+      "permission": "feedback",
+      "owner": "run",
+      "deadlineMs": 5000,
+      "arguments": "toast",
+      "value": "queued"
+    },
+    {
+      "id": 101,
+      "symbol": "FeedbackAlert",
+      "name": "feedback.alert",
+      "capability": "feedback.alert",
+      "profile": "rich",
+      "permission": "feedback",
+      "owner": "run",
+      "deadlineMs": 5000,
+      "arguments": "alert",
+      "value": "queued"
+    },
+    {
+      "id": 102,
+      "symbol": "FeedbackDialog",
+      "name": "feedback.dialog",
+      "capability": "feedback.dialog",
+      "profile": "rich",
+      "permission": "feedback",
+      "owner": "run",
+      "deadlineMs": 5000,
+      "arguments": "dialog",
+      "value": "queued"
+    },
+    {
+      "id": 110,
+      "symbol": "ClipboardMetadata",
+      "name": "clipboard.metadata",
+      "capability": "clipboard.metadata",
+      "profile": "extension",
+      "permission": "clipboard",
+      "owner": "run",
+      "deadlineMs": 5000,
+      "arguments": "none",
+      "value": "clipboard-metadata"
+    }
+  ]
+}
