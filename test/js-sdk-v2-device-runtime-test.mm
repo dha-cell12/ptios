@@ -2,6 +2,7 @@
 #import <JavaScriptCore/JavaScriptCore.h>
 #include "../shared/jsruntime/TLinkJSDeviceDarwin.h"
 #include "../shared/jsruntime/TLinkJSDeviceBindings.h"
+#include "../shared/jsruntime/TLinkJSStatusBindings.h"
 #include "../shared/jsruntime/TLinkJSScreenBindings.h"
 #include "../shared/jsruntime/TLinkJSAppDarwin.h"
 #include "../shared/jsruntime/TLinkJSSDKBootstrap.h"
@@ -116,6 +117,32 @@ int main(){@autoreleasepool{
         assert([screenQuery(provider)[@"code"] isEqual:@"timeout"]&&screenFactories==screenDenied);}
     {auto parent=std::make_shared<TLinkNativeBudget>(nullptr,TLinkNativeDeadline(5),16);TLinkNativeBudgetScope scope(parent);
         assert([screenQuery(provider)[@"code"] isEqual:@"output_limit"]&&TLinkCurrentNativeBudget()==parent);}
+    monitoring=false;const unsigned statusBefore=factoryCalls;
+    reply=D::invokeStatus(@[],provider,[]{return stopped;});
+    assert([reply[@"ok"] boolValue]&&[reply[@"value"][@"schema"] isEqual:@"system_status_v2"]&&factoryCalls==statusBefore+2);
+    assert(reply[@"value"][@"battery"][@"levelPercent"][@"value"]==NSNull.null&&![reply[@"value"][@"deviceQualified"] boolValue]&&!writes);
+    for(NSDictionary *service in reply[@"value"][@"services"])assert([service[@"status"] isEqual:@"unknown"]&&![service[@"verified"] boolValue]);
+    monitoring=true;level=1;state=3;reply=D::invokeStatus(@[],provider,[]{return stopped;});
+    assert([reply[@"value"][@"battery"][@"levelPercent"][@"value"] doubleValue]==100&&[reply[@"value"][@"battery"][@"charging"][@"value"] boolValue]);
+    state=NSIntegerMax;level=std::numeric_limits<float>::quiet_NaN();reply=D::invokeStatus(@[],provider,[]{return stopped;});
+    assert([reply[@"value"][@"battery"][@"levelPercent"][@"status"] isEqual:@"unavailable"]&&reply[@"value"][@"battery"][@"charging"][@"value"]==NSNull.null);
+    monitoring=false;state=2;level=0.5;
+    const unsigned statusDone=factoryCalls;
+    for(id args in @[@[@1],@{},NSNull.null])assert([D::invokeStatus(args,provider,[]{return stopped;})[@"code"] isEqual:@"invalid_argument"]);
+    licensed=false;assert([D::invokeStatus(@[],provider,[]{return stopped;})[@"code"] isEqual:@"license_required"]&&factoryCalls==statusDone);licensed=true;
+    {S::Admission a,b,c,d;assert(a&&b&&c&&d);assert([D::invokeStatus(@[],provider,[]{return stopped;})[@"code"] isEqual:@"busy"]&&factoryCalls==statusDone);}
+    {auto parent=std::make_shared<TLinkNativeBudget>(nullptr,1,16384);TLinkNativeBudgetScope scope(parent);
+        assert([D::invokeStatus(@[],provider,[]{return stopped;})[@"code"] isEqual:@"timeout"]&&factoryCalls==statusDone);}
+    {auto parent=std::make_shared<TLinkNativeBudget>(nullptr,TLinkNativeDeadline(5),16);TLinkNativeBudgetScope scope(parent);
+        assert([D::invokeStatus(@[],provider,[]{return stopped;})[@"code"] isEqual:@"output_limit"]&&TLinkCurrentNativeBudget()==parent);}
+    D::Endpoint fixture;fixture.platform=D::Platform::Rootfull;fixture.authorize=[]{return D::Code::OK;};fixture.statusSupport=fixture.authorize;
+    fixture.status=[](D::Status &out,const std::function<bool()> &){out.memory=true;out.physicalMemory=std::numeric_limits<uint64_t>::max();
+        out.os=true;out.major=-1;out.storage.valid=true;out.storage.free=9;out.storage.total=1;return D::Code::OK;};
+    D::installEndpoint(std::move(fixture));
+    reply=D::invokeStatus(@[],D::nativeProvider("rootfull","native"),[]{return D::Code::OK;});
+    assert([reply[@"value"][@"memory"][@"physicalBytes"][@"value"] isEqual:@"18446744073709551615"]);
+    assert([reply[@"value"][@"osVersion"][@"status"] isEqual:@"unavailable"]&&reply[@"value"][@"storage"][@"totalBytes"]==NSNull.null);
+    TLinkRegisterSDKAppRunningRoot();
     NSString *root=[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
     @try{
         assert([[NSFileManager defaultManager] createDirectoryAtPath:root withIntermediateDirectories:YES attributes:nil error:nil]);
@@ -142,6 +169,30 @@ int main(){@autoreleasepool{
                 ^(NSString *l,NSString *m){(void)l;(void)m;},^BOOL{return YES;}));
             assert(deniedContext.exception&&[deniedContext[@"battery"] isUndefined]&&factoryCalls==initial+1);licensed=true;
         }
+        NSString *statusPath=[root stringByAppendingPathComponent:@"Status.tl"];
+        assert([[NSFileManager defaultManager] createDirectoryAtPath:statusPath withIntermediateDirectories:YES attributes:nil error:nil]);
+        NSMutableDictionary *statusManifest=[manifest mutableCopy];statusManifest[@"profile"]=@"rich";statusManifest[@"requiredCapabilities"]=@[@"system.status"];
+        assert([[NSJSONSerialization dataWithJSONObject:statusManifest options:0 error:nil] writeToFile:[statusPath stringByAppendingPathComponent:@"manifest.json"] atomically:YES]);
+        assert([@"this.result=device.system.status(); this.invalid=device.system.status(undefined);" writeToFile:[statusPath stringByAppendingPathComponent:@"main.js"] atomically:YES encoding:NSUTF8StringEncoding error:nil]);
+        TLinkJSManifest *statusBundle=[TLinkJSManifest openBundle:statusPath error:&error];assert(statusBundle);
+        for(NSString *platform in @[@"rootfull",@"trollstore"]){
+            if([platform isEqual:@"rootfull"])TLinkRegisterSDKAppRunningRoot();else TLinkRegisterSDKAppRunningTroll();
+            const unsigned before=factoryCalls;JSContext *context=[JSContext new];
+            assert(TLinkJSSDKRun(context,statusBundle,platform,@"native",@"status",^NSString *{return nil;},
+                ^(NSString *l,NSString *m){(void)l;(void)m;},^BOOL{return YES;}));
+            assert([context[@"result"][@"ok"] toBool]&&[[context[@"result"][@"value"][@"schema"] toString] isEqual:@"system_status_v2"]&&factoryCalls==before+2);
+            assert([[context[@"invalid"][@"code"] toString] isEqual:@"invalid_argument"]);
+            JSValue *late=[context[@"device"][@"system"] invokeMethod:@"status" withArguments:@[]];
+            assert([[late[@"code"] toString] isEqual:@"cancelled"]&&factoryCalls==before+2);
+            licensed=false;JSContext *denied=[JSContext new];
+            assert(!TLinkJSSDKRun(denied,statusBundle,platform,@"native",@"denied-status",^NSString *{return nil;},
+                ^(NSString *l,NSString *m){(void)l;(void)m;},^BOOL{return YES;}));
+            assert(denied.exception&&[denied[@"result"] isUndefined]&&factoryCalls==before+2);licensed=true;
+        }
+        TLinkRegisterSDKAppRunningRoot();const unsigned statusInitial=factoryCalls;JSContext *unsupportedStatus=[JSContext new];
+        assert(!TLinkJSSDKRun(unsupportedStatus,statusBundle,@"rootfull",@"helper",@"no-status-rpc",^NSString *{return nil;},
+            ^(NSString *l,NSString *m){(void)l;(void)m;},^BOOL{return YES;}));
+        assert(unsupportedStatus.exception&&[unsupportedStatus[@"result"] isUndefined]&&factoryCalls==statusInitial);
         TLinkRegisterSDKAppRunningRoot();const unsigned initial=factoryCalls;JSContext *helper=[JSContext new];
         assert(!TLinkJSSDKRun(helper,bundle,@"rootfull",@"helper",@"no-battery-rpc",^NSString *{return nil;},
             ^(NSString *l,NSString *m){(void)l;(void)m;},^BOOL{return YES;}));

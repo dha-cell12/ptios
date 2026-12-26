@@ -7,12 +7,25 @@ namespace TLinkJSSDK { namespace Device {
 using App::Code;using App::Platform;using App::Stop;using App::Clock;
 using Battery=TLinkSystemStatus::Battery;
 using Screen=TLinkScreenGeometry::Sample;
+using Status=TLinkSystemStatus::Raw;
+inline Status statusFields(Status value){
+    using namespace TLinkSystemStatus;
+    value.os=value.os&&value.major>0&&value.major<=999&&value.minor>=0&&value.minor<=999&&value.patch>=0&&value.patch<=999;
+    bool machine=false;for(size_t i=0;i<sizeof(value.hardwareMachine);++i){
+        const unsigned char c=static_cast<unsigned char>(value.hardwareMachine[i]);
+        if(!c){machine=i>0;break;}if(c<32||c>126)break;
+    }value.machine=value.machine&&machine;
+    value.storage.valid=value.storage.valid&&value.storage.total>0&&value.storage.free<=value.storage.total&&value.storage.available<=value.storage.free;
+    return value;
+}
 struct Endpoint {
     Platform platform=Platform::None;
     Stop support,authorize;
     std::function<Code(Battery &,const std::function<bool()> &)> battery;
     Stop screenSupport;
     std::function<Code(Screen &,const std::function<bool()> &)> screen;
+    Stop statusSupport;
+    std::function<Code(Status &,const std::function<bool()> &)> status;
 };
 using EndpointPtr=std::shared_ptr<const Endpoint>;
 inline std::mutex &endpointMutex(){static std::mutex mutex;return mutex;}
@@ -24,6 +37,7 @@ inline void installEndpoint(Endpoint endpoint){
 inline EndpointPtr endpointSnapshot(){std::lock_guard<std::mutex> lock(endpointMutex());return endpointSlot();}
 struct Result {Code code=Code::BackendUnavailable;Battery battery;uint64_t startedMs=0,completedMs=0;};
 struct ScreenResult {Code code=Code::BackendUnavailable;Screen screen;uint64_t startedMs=0,completedMs=0;};
+struct StatusResult {Code code=Code::BackendUnavailable;Status status;Platform platform=Platform::None;uint64_t startedMs=0,completedMs=0;};
 inline bool validScreen(const Screen &s){
     using namespace TLinkScreenGeometry;
     return s.valid&&validPixels(s.nativePixels)&&validSize(s.ui)&&validSize(s.fixed)&&validScale(s.scale)&&validScale(s.nativeScale)&&
@@ -39,9 +53,10 @@ public:
         if(closed_.load(std::memory_order_acquire))return Code::Cancelled;
         if(!endpoint_||!endpoint_->authorize)return Code::Unsupported;
         const bool screen=operation==Operation::ScreenSize;
-        if(operation!=Operation::SystemBattery&&!screen)return Code::Unsupported;
-        const Stop &support=screen?endpoint_->screenSupport:endpoint_->support;
-        if(!support||(screen?!bool(endpoint_->screen):!bool(endpoint_->battery)))return Code::Unsupported;
+        const bool status=operation==Operation::SystemStatus;
+        if(operation!=Operation::SystemBattery&&!screen&&!status)return Code::Unsupported;
+        const Stop &support=status?endpoint_->statusSupport:screen?endpoint_->screenSupport:endpoint_->support;
+        if(!support||(status?!bool(endpoint_->status):screen?!bool(endpoint_->screen):!bool(endpoint_->battery)))return Code::Unsupported;
         if(endpointSnapshot()!=endpoint_)return Code::ContextChanged;
         Code code=support();if(code==Code::OK)code=endpoint_->authorize();
         if(closed_.load(std::memory_order_acquire))return Code::Cancelled;
@@ -68,6 +83,15 @@ public:
             if(observed!=Code::OK)return observed;
             if(!validScreen(sample))return Code::BackendUnavailable;
             result.screen=sample;return Code::OK;
+        });
+    }
+    StatusResult status(const Stop &stop,const Clock &clock=App::nowMs){
+        TLinkSystemStatus::Admission admission;return statusUnderAdmission(stop,clock,admission);
+    }
+    StatusResult statusUnderAdmission(const Stop &stop,const Clock &clock,const TLinkSystemStatus::Admission &admission){
+        return observe<StatusResult>(Operation::SystemStatus,stop,clock,admission,[&](StatusResult &result,const std::function<bool()> &halt){
+            Status sample;const auto code=endpoint_->status(sample,halt);if(code!=Code::OK)return code;
+            result.status=statusFields(sample);result.platform=endpoint_->platform;return Code::OK;
         });
     }
 private:

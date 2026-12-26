@@ -50,10 +50,14 @@ inline Code readBattery(Battery &out,const std::function<bool()> &stop){
     return readBatteryWithClass(NSClassFromString(@"UIDevice"),out,stop);
 }
 }}}
+#include "TLinkJSStatusDarwin.h"
 namespace TLinkJSSDK { namespace Device {
 inline void registerDarwinEndpoint(Platform platform,Stop authorize){
     Endpoint endpoint;endpoint.platform=platform;endpoint.authorize=std::move(authorize);
     endpoint.support=Darwin::support;endpoint.battery=Darwin::readBattery;
-    endpoint.screenSupport=Darwin::screenSupport;endpoint.screen=Darwin::readScreen;installEndpoint(std::move(endpoint));
+    endpoint.screenSupport=Darwin::screenSupport;endpoint.screen=Darwin::readScreen;
+    endpoint.statusSupport=Darwin::statusSupport;
+    endpoint.status=[](Status &out,const std::function<bool()> &stop){return Darwin::readStatus(out,stop,Darwin::readBattery);};
+    installEndpoint(std::move(endpoint));
 }
 }}

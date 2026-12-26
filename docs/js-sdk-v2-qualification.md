@@ -32,9 +32,10 @@ Contract/evidence: [SDK v2 contract](js-sdk-v2-contract.md).
 | S3h owned color wait | Shared Root/TrollStore native composition | One fresh owned frame per observation, close before sleep/recapture, stop/deadline recheck before scan, explicit dependency intent and immediate typed/cleanup failures. Helper unsupported; Apple/device pending. |
 | S3i owned multi-color | Root/TrollStore native source wired | Signed offset patterns, full candidate-footprint prevalidation, 512-point/8Mi comparison limits, shared legacy BGRA/RGBA kernel and existing owner/TTL/live-store/gates. Helper unsupported; Apple/device pending. |
 | S4 | Outstanding | Runtime capability snapshots/preflight and proven Rich subset still required. |
+| S4a system.status | Root/TrollStore native source wired | Direct S1 sampler/formatter reuse, partial/null fields, decimal uint64 bytes, all peer services unobserved, checked final battery and shared Device/S1 lifecycle/admission. Helper unsupported; Apple/device pending. |
 | S5 | Outstanding | Common packaged v2 example suite and complete regression still required. |
 | Q0 components | PASS on Windows/Node | Contract, arguments, actual ES5 module/bootstrap code, same on-disk example across three simulated identities, exact inverse/source-wiring gates. |
-| Native C++ SDK fixtures | PASS on Windows MSVC | Visual Studio 2019 BuildTools x64 enabled; `check-js-sdk-runtime.mjs --require-native` now executes seventeen C++ executables, including owned FileHandle, create-publication fence/attempt quota, native frame leases, stored RGB/scans and a multi-color scalar oracle. Actual Darwin writer and iOS behavior remain pending. |
+| Native C++ SDK fixtures | PASS on Windows MSVC | Visual Studio 2019 BuildTools x64 enabled; `check-js-sdk-runtime.mjs --require-native` now executes eighteen C++ executables, including owned FileHandle, publication fencing, frame leases/RGB/scans/multi-color and partial system.status lifecycle. Actual Darwin providers and iOS behavior remain pending. |
 | Q1 components | NOT RUN locally | Requires macOS Foundation/JavaScriptCore and Clang; CI is wired, not dispatched. Includes registered default-native endpoint, revoke/missing-client/terminal fixtures with fakes. |
 | Q1 actual three runners | NOT RUN | Production v2 branches are source-wired, but full actual runner execution has not run on Apple. |
 | Q2 Root/helper and TrollStore observe/enforced packages | NOT RUN | No exact-candidate Apple builds or artifacts produced. |
@@ -128,6 +129,13 @@ and TrollStore frame regressions on Windows. It adds an independent scalar
 oracle and a common multi-color example in both simulated native identities.
 Current Root/TS native-store and JSCore fixtures are wired and NOT RUN locally;
 earlier historical source hashes remain protected by the exact S3i inverse.
+
+The [S4a partial system.status continuation](js-sdk-v2-s4-system-status.md)
+passes SDK contract/Node/source, eighteen C++ executables and existing S1
+system-status portable/companion cases on Windows. Current-registration Device
+and JSCore fixtures cover direct S1 sampling/formatting and controlled battery
+values; these Apple portions remain NOT RUN locally. S3 completion, remaining
+Rich providers, actual runners/packages and device qualification remain open.
 
 The baseline inventories 121 pre-existing checkers. This batch verifies their
 presence and the selected unchanged native/protocol source boundaries, not

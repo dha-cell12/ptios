@@ -132,6 +132,14 @@
             return admission.ok ? host.systemBattery([]) : admission;
         };
     }
+    if (typeof host.systemStatus === 'function') {
+        device.system = device.system || {};
+        device.system.status = function () {
+            if (arguments.length) return fail('invalid_argument', 'system.status takes no arguments');
+            var admission = requireCapabilities(['system.status']);
+            return admission.ok ? host.systemStatus([]) : admission;
+        };
+    }
     if (typeof host.appRunning === 'function') {
         device.app = {
             running: function (options) {

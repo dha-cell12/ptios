@@ -15,7 +15,7 @@ const touchOperations = parseRegistry(await readSource('shared/jsruntime/TLinkJS
 const validManifest = {name: 'Fixture', runtime: 'javascriptcore', apiVersion: 2, entry: 'main.js',
   coordinateSpace: 'native-pixels', execution: 'auto', profile: 'core',
   requiredCapabilities: ['runtime.info', 'module.require'], optionalCapabilities: ['screen.capture']};
-function create({platform = 'rootfull', execution = 'native', required, files, denied = [], manifest: selectedManifest, touch, app, battery, screen, capture} = {}) {
+function create({platform = 'rootfull', execution = 'native', required, files, denied = [], manifest: selectedManifest, touch, app, battery, screen, capture, status} = {}) {
   const context = vm.createContext({});
   const features = Object.fromEntries(available.map(name => [name, {apiAvailable: true, backendAvailable: true,
     authorized: !denied.includes(name), qualification: 'not_run', reason: 'shared_runtime_component'}]));
@@ -37,7 +37,9 @@ function create({platform = 'rootfull', execution = 'native', required, files, d
   }
   if(!['wait.color','screen.capture','frame.findColor'].every(name=>manifest.requiredCapabilities.includes(name)||manifest.optionalCapabilities.includes(name)))
     features['wait.color']={...features['wait.color'],authorized:false,authorizationCode:'permission_denied',reason:'manifest_declaration_required'};
-  const calls = {reads: [], sleep: [], logs: [], touch: [], systemInfo: [], appRunning: [], appInfo: [], appState: [], appList: [], battery: [], screen: [], storage: [], file: [], create: [], capture: [], frameClose: [], framePick: [], frameScan: []}, state = {stopCode: null, nowMs: 100};
+  const calls = {reads: [], sleep: [], logs: [], touch: [], systemInfo: [], appRunning: [], appInfo: [], appState: [], appList: [], battery: [], screen: [], storage: [], file: [], create: [], capture: [], frameClose: [], framePick: [], frameScan: [], status: []}, state = {stopCode: null, nowMs: 100};
+  features['system.status']={apiAvailable:true,backendAvailable:!!status&&execution==='native'&&status.available!==false,
+    authorized:!!status&&status.authorized!==false,qualification:'not_run',reason:'partial_s1_status_observer',authorizationCode:'license_required'};
   features['wait.app']={apiAvailable:true,backendAvailable:!!app&&execution==='native'&&app.available!==false,
     authorized:!!app&&app.stateAuthorized!==false&&app.authorized!==false,qualification:'not_run',reason:'bounded_running_observation_wait',authorizationCode:'license_required'};
   features['screen.size']={apiAvailable:true,backendAvailable:!!screen&&execution==='native'&&screen.available!==false,
@@ -49,6 +51,8 @@ function create({platform = 'rootfull', execution = 'native', required, files, d
     capabilities: {contractVersion: 2, runtime: platform, execution, features},
     stopCode: () => state.stopCode,
     waitClock:()=>({ok:true,code:'ok',value:state.nowMs}),
+    systemStatus:args=>{calls.status.push(args);return {ok:true,code:'ok',value:{schema:'system_status_v2',version:2,status:'partial',atomic:false,cache:'none',deviceQualified:false,
+      memory:{physicalBytes:{status:'available',value:'18446744073709551615'}},services:[{name:'streamd',status:'unknown',verified:false}]}};},
     storageRead:(id,path)=>{calls.storage.push({id,path});
       const source=files?.['storage/'+path];
       if(id===85)return {ok:true,code:'ok',value:source!==undefined};
@@ -747,3 +751,25 @@ assert.deepEqual(undeclaredMulti.calls.frameScan,[]);opaque.close();
 const helperMulti=create({execution:'helper',manifest:{...multiManifest,execution:'auto'},files:multiFiles,capture:{pick:true}});
 assert.throws(()=>helperMulti.install(),/unsupported/);assert.deepEqual(helperMulti.calls.reads,[]);assert.deepEqual(helperMulti.calls.capture,[]);
 console.log('SDK v2 identical owned multi-color example, strict plans, match/miss, closed handle and declaration/helper refusals PASS (simulated hosts).');
+for(const platform of ['rootfull','trollstore']){
+  const f=create({platform,status:{},files:{'main.js':''}});f.install();
+  const result=f.context.device.system.status();assert.equal(result.ok,true);assert.equal(result.value.schema,'system_status_v2');
+  assert.equal(result.value.memory.physicalBytes.value,'18446744073709551615');assert.equal(result.value.services[0].status,'unknown');
+  for(const args of [[undefined],[null],[{}],[1],[true],['all'],[1,2]])assert.equal(f.context.device.system.status(...args).code,'invalid_argument');
+  assert.equal(f.calls.status.length,1);f.state.stopCode='cancelled';assert.equal(f.context.device.system.status().code,'cancelled');assert.equal(f.calls.status.length,1);
+}
+for(const status of [{available:false},{authorized:false}]){
+  const f=create({required:['system.status'],status,files:{'main.js':'throw new Error("must not run")'}});
+  assert.throws(()=>f.install(),status.available===false?/unsupported/:/license_required/);assert.deepEqual(f.calls.reads,[]);assert.deepEqual(f.calls.status,[]);
+}
+const helperStatus=create({execution:'helper',required:['system.status'],status:{},files:{'main.js':''}});
+assert.throws(()=>helperStatus.install(),/unsupported/);assert.deepEqual(helperStatus.calls.reads,[]);assert.deepEqual(helperStatus.calls.status,[]);
+const statusBase='Examples-JavaScript-v2/SystemStatus.tl/';
+const statusManifest=JSON.parse(await readSource(statusBase+'manifest.json'));
+const statusFiles={'main.js':await readSource(statusBase+'main.js')};
+for(const platform of ['rootfull','trollstore']){
+  const f=create({platform,manifest:statusManifest,files:statusFiles,status:{}});
+  assert.equal(f.install().run().status,'partial');assert.equal(f.calls.status.length,1);
+  for(const key of ['touch','appRunning','capture','create','battery','screen'])assert.deepEqual(f.calls[key],[]);
+}
+console.log('SDK v2 partial system.status shared example, strict calls, unknown services and preflight/helper refusal PASS (simulated hosts).');

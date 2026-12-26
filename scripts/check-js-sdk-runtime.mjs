@@ -41,7 +41,7 @@ try {
     const sources=[resolve(root,fixture)];
     if(['test/js-sdk-v2-touch-broker-test.cpp','test/js-sdk-v2-touch-native-test.cpp'].includes(fixture))sources.push(resolve(root,'test/js-sdk-v2-touch-broker-other.cpp'));
     if(fixture==='test/js-sdk-v2-app-test.cpp')sources.push(resolve(root,'test/js-sdk-v2-app-other.cpp'));
-    if(['test/js-sdk-v2-device-test.cpp','test/js-sdk-v2-screen-test.cpp'].includes(fixture))sources.push(resolve(root,'test/js-sdk-v2-device-other.cpp'));
+    if(['test/js-sdk-v2-device-test.cpp','test/js-sdk-v2-screen-test.cpp','test/js-sdk-v2-status-test.cpp'].includes(fixture))sources.push(resolve(root,'test/js-sdk-v2-device-other.cpp'));
     const args=msvc?['/nologo','/std:c++14','/W4','/WX','/EHsc',...sources,`/Fe${binary}`,`/Fo${temp}${sep}`]:
       [...(apple&&!process.env.CXX?['clang++']:[]),'-std=c++14','-Wall','-Wextra','-Werror','-pthread',
         '-fsanitize=address,undefined','-fno-omit-frame-pointer',...sources,'-o',binary];
@@ -70,6 +70,8 @@ try {
     compileCore('test/js-sdk-v2-device-test.cpp',device,false);run(device,[]);
     const screen=join(temp,windows?'screen.exe':'screen');
     compileCore('test/js-sdk-v2-screen-test.cpp',screen,false);run(screen,[]);
+    const status=join(temp,windows?'status.exe':'status');
+    compileCore('test/js-sdk-v2-status-test.cpp',status,false);run(status,[]);
     const fileSlots=join(temp,windows?'file-slots.exe':'file-slots');
     compileCore('test/js-sdk-v2-file-slots-test.cpp',fileSlots,false);run(fileSlots,[]);
     const createCore=join(temp,windows?'storage-create-core.exe':'storage-create-core');
@@ -158,4 +160,4 @@ try {
     run(deviceRuntime,[]);
   }
 } finally { await rm(temp, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}); }
-console.log('S2 typed providers, S3a-d waits/storage and S3e-i owned capture, RGB/multi-color scans and color wait are source-wired. Apple/device evidence, image/remaining vision methods, helper capture, overwrite/remove/writable handles, remaining providers and S4-S5 remain outstanding; no physical qualification is claimed.');
+console.log('S2/S3 typed providers and S4a partial system.status are source-wired. Apple/device evidence, remaining S3 image/vision/storage, Rich providers and S5 remain outstanding; no physical qualification is claimed.');

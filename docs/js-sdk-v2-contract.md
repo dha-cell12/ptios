@@ -494,6 +494,22 @@ rejoin and output checks are retained. Both capture and operation manifest
 declarations are required; helper is unsupported. No recapture or retry occurs.
 See [S3i](js-sdk-v2-s3-multi-color.md) for validation and Apple gate limits.
 
+S4a adds native Root/TrollStore `device.system.status()` with no arguments.
+It reuses the read-only S1 sampler/formatter directly, with final checked SDK
+battery sampling. `system_status_v2` has `version:2`, partial/non-atomic/uncached
+observations, `deviceQualified:false`, monotonic times and existing per-field
+status/value/unit/source metadata for OS, machine model, CPU, physical memory,
+data-volume storage, uptime, battery and low-power state. Bytes stay decimal
+strings; uptime uses seconds and battery uses percent. Available RAM is
+unsupported. Invalid/missing fields remain explicit null/unavailable/unknown.
+`runtime` declares only platform/native execution and registered endpoint source;
+all service states remain unknown and unverified, with no peer probes. Existing
+per-field verified flags mean S1 reported-value validation, not device qualification.
+Root task-25/TrollStore automation, endpoint/run/stop/revoke/clock checks, shared
+S1 admission, a 2s cooperative ceiling and 16KiB/inherited output limits apply.
+Helper is unsupported. No monitoring/service/settings effects or unique device/user
+identifiers are acquired; S1 legacy native contracts remain unchanged. See [S4a](js-sdk-v2-s4-system-status.md).
+
 ## Independent consumers and retirement blocker
 
 Preserve external task IDs/legacy bytes, TCP/WSS, Rust remote bridge,

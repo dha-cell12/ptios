@@ -1,5 +1,10 @@
 # SDK v2 staged runtime example
 
+`SystemStatus.tl` performs one native Rich `device.system.status()` observation
+on Rootfull/TrollStore. It keeps byte counts as decimal strings and reports
+missing fields/services as unknown or unavailable. It never enables monitoring,
+probes peers or changes settings. Helper is unsupported; Apple/device pending.
+
 `FrameMultiColor.tl` captures one owned native frame, samples two colors and
 searches a small explicit anchor ROI on that same frame using signed relative
 offsets. It closes the frame in `finally` and sends no touch/app effects. Its
