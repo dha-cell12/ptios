@@ -1,0 +1,71 @@
+#include "../shared/jsruntime/TLinkJSTouchCore.h"
+#include <cassert>
+#include <stdexcept>
+#include <cstdio>
+#include <limits>
+#include "js-sdk-v2-touch-driver.h"
+using TLinkJSTouchTest::FakeDriver;
+using namespace TLinkJSSDK;
+using namespace TLinkJSSDK::Touch;
+
+static Command tap(uint32_t ms=50){Command c;c.durationMs=ms;c.points={{10,20}};return c;}
+static Command swipe(uint32_t ms=20){Command c;c.operation=Operation::TouchSwipe;c.durationMs=ms;c.points={{10,20},{80,120}};return c;}
+static Command gesture(uint32_t ms=21){Command c;c.operation=Operation::TouchGesture;c.durationMs=ms;c.finger=3;c.points={{1,2},{10,20},{100,200}};return c;}
+static Plan plan(std::vector<Command> commands){Plan p;assert(prepare(commands,200,300,p)==Code::OK);return p;}
+int main(){
+    for(uint32_t ms:{1u,10u,20u,21u,100u,300u,1000u,60000u}){
+        FakeDriver driver;auto result=execute(plan({tap(ms)}),driver.owner(),driver);
+        assert(result.code==Code::OK&&result.completed==1&&result.frames==2&&result.cleanupComplete);
+        assert(driver.deadlines.size()==1&&driver.deadlines[0]==100000+uint64_t(ms)*1000000);
+        assert(driver.downs==1&&driver.ups==1&&driver.releases==1&&!driver.held&&!driver.down);
+        FakeDriver drag;auto r=execute(plan({swipe(ms)}),drag.owner(),drag);
+        assert(r.code==Code::OK&&drag.deadlines.back()==100000+uint64_t(ms)*1000000);
+        assert(drag.points.front().x==10&&drag.points.back().x==80&&drag.points.back().y==120);
+    }
+    {FakeDriver d;auto r=execute(plan({tap(10),swipe(20),gesture(21)}),d.owner(),d);
+        assert(r.code==Code::OK&&r.completed==3&&d.acquireCalls==1&&d.releases==1);
+        assert(d.clock==100000+51000000&&d.reserved==9&&!d.down&&!d.held);}
+    for(double coordinate:{-1.0,0.5,200.0,1e300,std::numeric_limits<double>::infinity(),std::numeric_limits<double>::quiet_NaN()}){
+        FakeDriver d;Plan input;input.width=200;input.height=300;auto c=tap();c.points[0].x=coordinate;input.commands={tap(),c};
+        auto r=execute(input,d.owner(),d);assert(r.code==Code::InvalidArgument&&d.acquireCalls==0&&d.downs==0);}
+    {Plan p;auto c=tap(0);assert(prepare({c},200,300,p)==Code::InvalidArgument);
+        c=tap(60001);assert(prepare({c},200,300,p)==Code::InvalidArgument);
+        c=tap();c.finger=1;assert(prepare({c},200,300,p)==Code::InvalidArgument);
+        c=gesture();c.points.resize(513);assert(prepare({c},200,300,p)==Code::InvalidArgument);
+        c=gesture();c.points.assign(512,{1,2});assert(prepare(std::vector<Command>(17,c),200,300,p)==Code::OutputLimit);
+        assert(prepare(std::vector<Command>(6,tap(60000)),200,300,p)==Code::InvalidArgument);
+        assert(prepare(std::vector<Command>(257,tap()),200,300,p)==Code::InvalidArgument);}
+    for(Code code:{Code::Cancelled,Code::Timeout,Code::LicenseRequired,Code::PermissionDenied}){
+        FakeDriver d;d.admission=code;auto r=execute(plan({tap()}),d.owner(),d);
+        assert(r.code==code&&!r.started&&d.acquireCalls==0&&d.ups==0);
+        FakeDriver mid;mid.waitCode=code;r=execute(plan({gesture()}),mid.owner(),mid);
+        assert(r.code==code&&r.started&&r.completed==0&&r.cleanupComplete&&mid.ups==1&&mid.downs==1&&!mid.down);}
+    {FakeDriver d;d.busy=true;auto r=execute(plan({tap()}),d.owner(),d);assert(r.code==Code::Busy&&d.downs==0&&d.releases==0);}
+    {FakeDriver d;auto r=execute(plan({tap()}),Owner{},d);assert(r.code==Code::OwnerMismatch&&d.acquireCalls==0);}
+    {FakeDriver d;d.throwDown=true;auto r=execute(plan({tap()}),d.owner(),d);
+        assert(r.code==Code::OutcomeUncertain&&d.downs==1&&d.ups==1&&r.cleanupComplete&&!d.down);}
+    {FakeDriver d;d.rejectDown=true;auto r=execute(plan({tap()}),d.owner(),d);
+        assert(r.code==Code::OutcomeUncertain&&d.downs==1&&d.ups==1&&r.frames==1&&!d.down);}
+    {FakeDriver d;d.throwMove=true;auto r=execute(plan({swipe()}),d.owner(),d);
+        assert(r.code==Code::OutcomeUncertain&&d.downs==1&&d.moves==1&&d.ups==1&&!d.down);}
+    {FakeDriver d;d.rejectMove=true;auto r=execute(plan({swipe()}),d.owner(),d);
+        assert(r.code==Code::OutcomeUncertain&&d.moves==1&&d.ups==1&&r.frames==2&&!d.down);}
+    for(bool shouldThrow:{false,true}){FakeDriver d;d.throwUp=shouldThrow;d.denyUp=!shouldThrow;
+        auto r=execute(plan({tap()}),d.owner(),d);
+        assert(r.code==Code::OutcomeUncertain&&!r.cleanupComplete&&d.ups==1&&d.releases==1&&d.down);}
+    {FakeDriver d;d.denyRelease=true;auto r=execute(plan({tap()}),d.owner(),d);
+        assert(r.code==Code::OutcomeUncertain&&!r.cleanupComplete&&d.ups==1);}
+    {FakeDriver d;d.throwRelease=true;auto r=execute(plan({tap()}),d.owner(),d);
+        assert(r.code==Code::OutcomeUncertain&&!r.cleanupComplete&&d.ups==1&&d.releases==1);}
+    {FakeDriver d;d.throwAcquire=true;auto r=execute(plan({tap()}),d.owner(),d);
+        assert(r.code==Code::OutcomeUncertain&&!r.started&&r.cleanupComplete&&d.releases==1&&!d.held);}
+    {FakeDriver d;d.replaceOwner=true;Owner original=d.owner();auto r=execute(plan({gesture()}),original,d);
+        assert(r.code==Code::OutcomeUncertain&&!r.cleanupComplete&&d.foreignRejected==1&&d.ups==0&&d.down);}
+    {FakeDriver d;d.revokeCheck=3;auto r=execute(plan({tap(),tap()}),d.owner(),d);
+        assert(r.code==Code::LicenseRequired&&r.completed==0&&d.downs==1&&d.ups==1&&!d.down);}
+    {FakeDriver d;d.geometryChange=true;auto r=execute(plan({tap()}),d.owner(),d);assert(r.code==Code::ContextChanged&&d.acquireCalls==0);}
+    {FakeDriver d;d.changeGeometryOnWait=true;auto r=execute(plan({gesture()}),d.owner(),d);
+        assert(r.code==Code::ContextChanged&&r.cleanupComplete&&d.ups==1&&d.moves==0&&!d.down);}
+    {FakeDriver d;d.clock=UINT64_MAX;auto r=execute(plan({tap()}),d.owner(),d);assert(r.code==Code::InvalidArgument&&d.downs==0&&d.releases==1);}
+    puts("SDK v2 native touch core fault/units/ownership tests PASS; physical backend not qualified.");
+}

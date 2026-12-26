@@ -26,6 +26,8 @@ const [player, root, helper, troll, runtime, bootstrap] = await Promise.all([
   'stream-app/streamd/POCSocketServer.mm', 'pccontrol/TLinkautoJSRuntime.mm', 'shared/jsruntime/TLinkJSSDKBootstrap.mm',
 ].map(readSource));
 for (const source of [root, helper, troll]) assert.match(source, /TLinkJSSDKRun\(/, 'Actual runner invokes the shared SDK');
+for (const source of [root, helper, troll]) assert.doesNotMatch(source,/TLinkJSSDKRunWithTouch\(/,
+  'Production must not install the unqualified touch broker seam');
 assert.ok(root.indexOf('if(sdkBundle){') < root.indexOf('deviceBridge = [[TLinkautoDeviceBridge alloc] init]'));
 assert.ok(helper.indexOf('if(sdkBundle){') < helper.indexOf('ctx[@"manifest"] = manifest'));
 assert.match(troll, /if\(session.sdkBundle\)\{[\s\S]*TLinkJSSDKRun[\s\S]*\}else\{\s*TLinkConfigureScriptContext/);

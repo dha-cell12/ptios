@@ -59,7 +59,7 @@
     }
     function batch(commands) {
         if (!Array.isArray(commands) || commands.length < 1 || commands.length > 256) return invalid('Batch requires 1..256 commands');
-        var plans = [], totalMs = 0;
+        var plans = [], totalMs = 0, totalPoints = 0;
         for (var i = 0; i < commands.length; ++i) {
             var command = commands[i];
             if (!fields(command, ['type', 'x', 'y', 'space', 'from', 'to', 'durationMs', 'points', 'finger']) ||
@@ -70,6 +70,8 @@
             if (!result.ok) return result;
             totalMs += result.value.durationMs;
             if (totalMs > 300000) return invalid('Batch duration exceeds 300000ms');
+            totalPoints += result.value.type === 'gesture' ? result.value.points.length : result.value.type === 'swipe' ? 2 : 1;
+            if (totalPoints > 8192) return {ok: false, code: 'output_limit', error: 'Touch point budget exceeds 8192', retryable: false};
             plans.push(result.value);
         }
         return {ok: true, code: 'ok', value: plans};

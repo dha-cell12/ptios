@@ -28,7 +28,7 @@
             var feature = own.call(capabilities.features, names[i]) ? capabilities.features[names[i]] : null;
             if (!feature || !feature.apiAvailable || !feature.backendAvailable)
                 return fail('unsupported', feature && feature.reason || 'Capability unavailable: ' + names[i]);
-            if (!feature.authorized) return fail('permission_denied', feature.reason || 'Capability not authorized: ' + names[i]);
+            if (!feature.authorized) return fail(feature.authorizationCode || 'permission_denied', feature.reason || 'Capability not authorized: ' + names[i]);
         }
         return ok({required: names.slice()});
     }
@@ -45,6 +45,17 @@
             return validated.ok ? host.sleep(validated.value) : validated;
         }
     };
+    if (typeof host.touch === 'function' && Array.isArray(host.touchOperations)) {
+        device.touch = {};
+        host.touchOperations.forEach(function (operation) {
+            device.touch[operation.name] = function (input) {
+                var plan = operation.name === 'batch' ? prepare.batch(input) : prepare.touch(operation.name, input);
+                if (!plan.ok) return plan;
+                var admission = requireCapabilities([operation.capability]);
+                return admission.ok ? host.touch(operation.id, plan.value) : admission;
+            };
+        });
+    }
     freeze(device);
     // Run preflight before creating/evaluating any user module, including main.
     var admission = requireCapabilities(info.manifest.requiredCapabilities);

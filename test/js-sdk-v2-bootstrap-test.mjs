@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import {readSource} from '../scripts/lib/js-sdk-v2-contract.mjs';
+import {readSource, parseRegistry} from '../scripts/lib/js-sdk-v2-contract.mjs';
 
 const [bootstrapSource, argumentSource, moduleSource, consoleHeader] = await Promise.all([
   'shared/jsruntime/TLinkJSSDKBootstrap.js', 'shared/jsruntime/TLinkJSArguments.js',
@@ -9,17 +9,20 @@ const [bootstrapSource, argumentSource, moduleSource, consoleHeader] = await Pro
 const consoleBody = consoleHeader.slice(consoleHeader.indexOf('return @'), consoleHeader.lastIndexOf(';\n}'));
 const consoleSource = [...consoleBody.matchAll(/@?"(?:\\.|[^"\\])*"/g)].map(m => JSON.parse(m[0].replace(/^@/, ''))).join('');
 const available = ['runtime.info', 'runtime.capabilities', 'runtime.require', 'runtime.shouldStop', 'sleep', 'module.require'];
+const touchOperations = parseRegistry(await readSource('shared/jsruntime/TLinkJSContract.def'))
+  .filter(op => ['touch.tap','touch.swipe','touch.longPress','touch.gesture','touch.batch'].includes(op.name))
+  .map(op => ({id:op.id,name:op.name.slice(6),capability:op.capability}));
 const validManifest = {name: 'Fixture', runtime: 'javascriptcore', apiVersion: 2, entry: 'main.js',
   coordinateSpace: 'native-pixels', execution: 'auto', profile: 'core',
   requiredCapabilities: ['runtime.info', 'module.require'], optionalCapabilities: ['screen.capture']};
-function create({platform = 'rootfull', execution = 'native', required, files, denied = [], manifest: selectedManifest} = {}) {
+function create({platform = 'rootfull', execution = 'native', required, files, denied = [], manifest: selectedManifest, touch} = {}) {
   const context = vm.createContext({});
   const features = Object.fromEntries(available.map(name => [name, {apiAvailable: true, backendAvailable: true,
     authorized: !denied.includes(name), qualification: 'not_run', reason: 'shared_runtime_component'}]));
   features['screen.capture'] = {apiAvailable: false, backendAvailable: false, authorized: false,
     qualification: 'not_run', reason: 'provider_not_migrated'};
   const manifest = {...(selectedManifest ?? validManifest), requiredCapabilities: required ?? selectedManifest?.requiredCapabilities ?? validManifest.requiredCapabilities};
-  const calls = {reads: [], sleep: [], logs: []}, state = {stopCode: null};
+  const calls = {reads: [], sleep: [], logs: [], touch: []}, state = {stopCode: null};
   const host = {info: {apiVersion: 2, engine: 'JavaScriptCore', runtime: platform, execution, runId: 'fixture', manifest},
     capabilities: {contractVersion: 2, runtime: platform, execution, features},
     stopCode: () => state.stopCode,
@@ -28,6 +31,13 @@ function create({platform = 'rootfull', execution = 'native', required, files, d
       calls.reads.push(path);
       return Object.hasOwn(files ?? {}, path) ? {ok: true, id: path, source: files[path]} : {ok: false, code: 'not_found'};
     }};
+  if(touch){
+    for(const op of touchOperations)features[op.capability]={apiAvailable:true,backendAvailable:touch.available!==false,
+      authorized:touch.authorized!==false,qualification:'not_run',reason:touch.available===false?'exclusive_input_owner_unavailable':'owned_touch_driver',
+      authorizationCode:touch.authorizationCode||'permission_denied'};
+    host.touchOperations=touchOperations;
+    host.touch=(id,value)=>{calls.touch.push({id,value});return {ok:true,code:'ok',value:{physicalCompletionVerified:false}};};
+  }
   const prepare = vm.runInContext(`(function(){var module={exports:{}};${argumentSource};return module.exports;})()`, context);
   const consoleFactory = vm.runInContext(`(function(_tlinkautoLog,_tlinkautoLogCanAccept){${consoleSource};return this.console;})`, context);
   const consoleObject = consoleFactory((level, message) => calls.logs.push({level, message}), () => true);
@@ -102,4 +112,35 @@ for (const path of ['TLinkauto/TLinkauto/ScriptManagement/AdderPopOverViewContro
 }
 assert.match(await readSource('stream-app/app/ScriptsViewController.mm'), /demo:NO legacyCompatibility:YES error:error/,
   'Existing v1 compatibility sources must never be relabeled apiVersion 2');
+for(const [platform,execution] of [['rootfull','native'],['rootfull','helper'],['trollstore','native']]){
+  const f=create({platform,execution,files:{'main.js':''},touch:{}});f.install();
+  for(const durationMs of [1,10,20,21,100,300,1000]){
+    assert.equal(f.context.device.touch.longPress({x:12,y:34,durationMs}).ok,true);
+    assert.equal(f.calls.touch.at(-1).value.durationMs,durationMs);
+  }
+  assert.equal(f.context.device.touch.tap({x:12.125,y:34}).ok,true);
+  assert.equal(f.calls.touch.at(-1).value.x,12.125,'JS preparation preserves precision; the native integer HID gate decides support');
+  const before=f.calls.touch.length;
+  const batch=[{type:'tap',x:1,y:2},{type:'swipe',from:{x:1,y:2},to:{x:3,y:4},durationMs:20},
+    {type:'gesture',points:[{x:1,y:2},{x:3,y:4}],durationMs:21,finger:3}];
+  assert.equal(f.context.device.touch.batch(batch).ok,true);
+  assert.equal(f.calls.touch.length,before+1,'One typed backend call per batch, never per frame/command');
+  assert.equal(f.calls.touch.at(-1).id,touchOperations.find(op=>op.name==='batch').id);
+  const dispatched=f.calls.touch.length;
+  assert.equal(f.context.device.touch.batch([...batch,{type:'tap',x:NaN,y:0}]).code,'invalid_argument');
+  assert.equal(f.context.device.touch.batch(['621;;2']).code,'invalid_argument');
+  assert.equal(f.context.device.touch.swipe({from:{x:1,y:2},to:{x:3,y:4},duration:0.3}).code,'invalid_argument');
+  const huge={type:'gesture',points:Array(512).fill({x:1,y:2}),durationMs:1};
+  assert.equal(f.context.device.touch.batch(Array(17).fill(huge)).code,'output_limit');
+  assert.equal(f.calls.touch.length,dispatched,'All invalid/oversized input rejected before backend dispatch');
+  assert.throws(()=>vm.runInContext("'use strict';device.touch.tap=function(){}",f.context));
+  assert.equal(f.context.task,undefined);assert.equal(f.context.device.touch.zoom,undefined);
+}
+const closedTouch=create({files:{'main.js':''},touch:{available:false,authorized:false}});closedTouch.install();
+assert.equal(closedTouch.context.device.touch.tap({x:1,y:2}).code,'unsupported');
+assert.deepEqual(closedTouch.calls.touch,[]);
+const requiredTouch=create({required:['touch.tap'],files:{'main.js':"throw new Error('must not execute');"},touch:{available:false}});
+assert.throws(()=>requiredTouch.install(),/unsupported/);assert.deepEqual(requiredTouch.calls.reads,[]);
+const revokedTouch=create({files:{'main.js':''},touch:{authorized:false,authorizationCode:'license_required'}});revokedTouch.install();
+assert.equal(revokedTouch.context.device.touch.tap({x:1,y:2}).code,'license_required');assert.deepEqual(revokedTouch.calls.touch,[]);
 console.log('SDK v2 bootstrap behavior PASS across three simulated host identities; actual runner/device qualification not claimed.');

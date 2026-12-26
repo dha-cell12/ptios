@@ -5,8 +5,10 @@ Design authority: [clean-break plan](PTIOS-JavaScript-SDK-v2-Rootfull-TrollStore
 
 **Implementation state: S0 is implemented. S1 now has staged v2 routes in all
 three production runners, shared bootstrap/console/modules, native millisecond
-sleep and shared UI project templates.** Only runtime/module/sleep capabilities
-are available in this route. S1's Apple actual-runner exit gate, S2–S5, package
+sleep and shared UI project templates. S2a typed touch components are source
+implemented with production native admission still gated.** Only runtime/module/sleep
+backends are available in this route. See the [S2a checkpoint](js-sdk-v2-s2-touch-components.md).
+S1's Apple actual-runner exit gate, S2 exit, S3–S5, package
 builds and device qualification remain outstanding. No claim of full Core
 parity, native touch/vision/storage availability, hard-stop support or measured
 performance improvement is made. Existing v1 callers remain until their
@@ -93,7 +95,7 @@ are invalid in the touch contract. Arguments use own enumerable data fields.
 | `touch.longPress({x,y,durationMs,space?})` | Explicit `durationMs`, `1..60000`; same native operation as a timed tap. |
 | `touch.swipe({from,to,durationMs})` | `from` and `to` are pixel points; explicit `durationMs`, `1..60000`. |
 | `touch.gesture({points,durationMs,finger?})` | 2..512 pixel points; explicit `durationMs`, `1..60000`; `finger=0` if absent, otherwise integer 0..9. |
-| `touch.batch(commands)` | 1..256 objects; each has `type:tap/swipe/longPress/gesture` and the corresponding fields. Total planned duration at most 300000ms. No strings, RAW or arbitrary task commands. |
+| `touch.batch(commands)` | 1..256 objects; each has `type:tap/swipe/longPress/gesture` and the corresponding fields. At most 8192 total points and 300000ms planned duration. No strings, RAW or arbitrary task commands. |
 | Wait timing | `{timeoutMs:5000,intervalMs:100}` defaults; timeout `0..300000`, interval `1..60000`; timeout zero performs at most one observation. |
 
 A pixel point is `{x,y,space:'native-pixels'}`; `space` may be omitted when the
@@ -103,6 +105,11 @@ provider must additionally check actual display/frame bounds and supported
 numeric precision before admission. Do not silently round, clamp, rotate or
 convert to UIKit points. AX points use explicit UI provenance and current
 context verification; they are not accepted as native pixel points.
+
+The S2a native HID component currently requires integer pixels within actual
+display bounds and `0..9999`. Fractional input fails before native dispatch;
+JavaScript preparation still preserves it. This precision restriction does not
+silently alter the coordinates or advertise production backend availability.
 
 `TLinkJSArguments.js` implements pure ES5 preparation for these touch, batch,
 sleep and wait schemas. It does not dispatch or replace native argument,
@@ -196,8 +203,10 @@ TrollStore session loop before constructing any legacy bridge in a v2 run.
 It captures native readers, log sinks and stop checks lexically; no legacy or
 private callbacks become globals. The existing shared console formatter is
 reused with each runner's existing quota/retention sink. The v2 public device
-tree is frozen and currently contains `runtime` and `sleep` only; omitted
-providers are reported as `provider_not_migrated`, not advertised as working.
+tree is frozen and contains `runtime`, `sleep` and five typed `touch` methods.
+Touch reports `apiAvailable:true` but `backendAvailable:false` and
+`authorized:false`, with `exclusive_input_owner_unavailable` until a qualified
+broker/driver is connected. Other omitted providers report `provider_not_migrated`.
 The auxiliary `module.require` capability is available. The hard-stop
 capability stays unavailable and `not_run` even where a watchdog is installed.
 
