@@ -15,14 +15,14 @@ const touchOperations = parseRegistry(await readSource('shared/jsruntime/TLinkJS
 const validManifest = {name: 'Fixture', runtime: 'javascriptcore', apiVersion: 2, entry: 'main.js',
   coordinateSpace: 'native-pixels', execution: 'auto', profile: 'core',
   requiredCapabilities: ['runtime.info', 'module.require'], optionalCapabilities: ['screen.capture']};
-function create({platform = 'rootfull', execution = 'native', required, files, denied = [], manifest: selectedManifest, touch} = {}) {
+function create({platform = 'rootfull', execution = 'native', required, files, denied = [], manifest: selectedManifest, touch, app} = {}) {
   const context = vm.createContext({});
   const features = Object.fromEntries(available.map(name => [name, {apiAvailable: true, backendAvailable: true,
     authorized: !denied.includes(name), qualification: 'not_run', reason: 'shared_runtime_component'}]));
   features['screen.capture'] = {apiAvailable: false, backendAvailable: false, authorized: false,
     qualification: 'not_run', reason: 'provider_not_migrated'};
   const manifest = {...(selectedManifest ?? validManifest), requiredCapabilities: required ?? selectedManifest?.requiredCapabilities ?? validManifest.requiredCapabilities};
-  const calls = {reads: [], sleep: [], logs: [], touch: [], systemInfo: []}, state = {stopCode: null};
+  const calls = {reads: [], sleep: [], logs: [], touch: [], systemInfo: [], appRunning: []}, state = {stopCode: null};
   const host = {info: {apiVersion: 2, engine: 'JavaScriptCore', runtime: platform, execution, runId: 'fixture', manifest},
     capabilities: {contractVersion: 2, runtime: platform, execution, features},
     stopCode: () => state.stopCode,
@@ -40,6 +40,12 @@ function create({platform = 'rootfull', execution = 'native', required, files, d
       authorizationCode:touch.authorizationCode||'permission_denied'};
     host.touchOperations=touchOperations;
     host.touch=(id,value)=>{calls.touch.push({id,value});return {ok:true,code:'ok',value:{physicalCompletionVerified:false}};};
+  }
+  if(app){
+    features['app.running']={apiAvailable:true,backendAvailable:execution==='native'&&app.available!==false,
+      authorized:app.authorized!==false,qualification:'not_run',reason:'dynamic_partial_app_observation',authorizationCode:'license_required'};
+    host.appRunning=options=>{calls.appRunning.push(options);return {ok:true,code:'ok',value:{schema:'app_running_v2',
+      status:'partial',complete:false,verified:false,deviceQualified:false,items:[]}};};
   }
   const prepare = vm.runInContext(`(function(){var module={exports:{}};${argumentSource};return module.exports;})()`, context);
   const consoleFactory = vm.runInContext(`(function(_tlinkautoLog,_tlinkautoLogCanAccept){${consoleSource};return this.console;})`, context);
@@ -103,6 +109,36 @@ for(const [platform,execution] of [['rootfull','native'],['rootfull','helper'],[
   const f=create({platform,execution,manifest:systemManifest,files:systemFiles});
   assert.equal(f.install().run().schema,'system_info_v2');assert.equal(f.calls.systemInfo.length,1);
   assert.deepEqual(f.calls.touch,[]);assert.deepEqual(f.calls.sleep,[]);
+}
+for(const platform of ['rootfull','trollstore']){
+  const f=create({platform,files:{'main.js':''},app:{}});f.install();
+  assert.equal(f.context.device.app.running().ok,true);assert.equal(f.calls.appRunning[0].limit,64);
+  assert.equal(f.context.device.app.running({limit:1}).value.complete,false);assert.equal(f.calls.appRunning[1].limit,1);
+  const before=f.calls.appRunning.length;let getters=0;
+  for(const options of [null,[],1,'all',true,{unknown:1},{limit:0},{limit:65},{limit:1.5},{limit:'1'},{limit:true},
+    {limit:NaN},{limit:Infinity},{get limit(){++getters;return 1;}}])
+    assert.equal(f.context.device.app.running(options).code,'invalid_argument');
+  assert.equal(f.context.device.app.running({},{}).code,'invalid_argument');
+  assert.equal(getters,0);assert.equal(f.calls.appRunning.length,before,'Invalid options never query the native app backend');
+  assert.equal(Object.isFrozen(f.context.device.app),true);
+  for(const name of ['state','info','frontmost','list','open','canHandleURL'])assert.equal(f.context.device.app[name],undefined);
+  f.state.stopCode='cancelled';assert.equal(f.context.device.app.running().code,'cancelled');assert.equal(f.calls.appRunning.length,before);
+}
+for(const app of [{available:false},{authorized:false}]){
+  const f=create({required:['app.running'],files:{'main.js':'throw new Error("must not execute")'},app});
+  assert.throws(()=>f.install(),app.available===false?/unsupported/:/license_required/);
+  assert.deepEqual(f.calls.reads,[]);assert.deepEqual(f.calls.appRunning,[]);
+}
+const helperApp=create({execution:'helper',required:['app.running'],files:{'main.js':''},app:{}});
+assert.throws(()=>helperApp.install(),/unsupported/);assert.deepEqual(helperApp.calls.reads,[]);assert.deepEqual(helperApp.calls.appRunning,[]);
+const optionalHelperApp=create({execution:'helper',files:{'main.js':''},app:{}});optionalHelperApp.install();
+assert.equal(optionalHelperApp.context.device.app.running().code,'unsupported');assert.deepEqual(optionalHelperApp.calls.appRunning,[]);
+const appExample='Examples-JavaScript-v2/RunningApps.tl/';
+const appManifest=JSON.parse(await readSource(appExample+'manifest.json'));
+const appFiles={'main.js':await readSource(appExample+'main.js')};
+for(const platform of ['rootfull','trollstore']){
+  const f=create({platform,manifest:appManifest,files:appFiles,app:{}});
+  assert.equal(f.install().run().complete,false);assert.equal(f.calls.appRunning.length,1);assert.deepEqual(f.calls.touch,[]);
 }
 for (const capability of ['screen.capture', 'unknown.feature', 'runtime.stop.hard']) {
   const fixture = create({required: [capability], files: {'main.js': "throw new Error('must not execute');"}});

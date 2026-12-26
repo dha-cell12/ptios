@@ -1,4 +1,14 @@
 // A2b2: pinned caller/run/generation, independent of globally active sessions.
+#include "../../shared/jsruntime/TLinkJSAppDarwin.h"
+// BEGIN SDK v2 TrollStore app observation registration.
+// S2f callback registration is process-local and has no discovery side effects.
+__attribute__((constructor)) static void TLinkRegisterSDKAppRunningTroll(){
+    using namespace TLinkJSSDK::App;
+    registerDarwinEndpoint(Platform::TrollStore,[]{
+        NSString *error=nil;return TLinkLicenseFeatureAllowed(@"automation",&error)?Code::OK:Code::LicenseRequired;
+    });
+}
+// END SDK v2 TrollStore app observation registration.
 static NSDictionary *TLinkScriptAppQuery(TLinkScriptSession *session,NSString *boundSession,NSInteger boundRun,uint64_t boundGeneration,NSDictionary *request){
     @try{try{
         auto parent=TLinkCurrentNativeBudget();

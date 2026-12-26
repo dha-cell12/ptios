@@ -1,4 +1,14 @@
 // A2b2 typed local-script entry. This does not register a raw task route.
+#include "../../shared/jsruntime/TLinkJSAppDarwin.h"
+// BEGIN SDK v2 Root app observation registration.
+// S2f registers callbacks only; construction performs no app/provider query.
+__attribute__((constructor)) static void TLinkRegisterSDKAppRunningRoot(){
+    using namespace TLinkJSSDK::App;
+    registerDarwinEndpoint(Platform::Rootfull,[]{
+        NSString *denial=nil;return TLinkRootfullLicenseTaskAllowed(25,&denial)?Code::OK:Code::LicenseRequired;
+    });
+}
+// END SDK v2 Root app observation registration.
 static NSDictionary *TLinkRootAppQuery(id<TLinkAppQueryActor> actor,NSString *boundRun,TLinkTaskExecutionContext *context,NSDictionary *request){
     @try{try{
         if(!actor||![actor respondsToSelector:@selector(running)]||![actor respondsToSelector:@selector(runId)]||

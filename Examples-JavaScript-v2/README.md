@@ -1,5 +1,11 @@
 # SDK v2 staged runtime example
 
+`RunningApps.tl` uses S2f `device.app.running({limit:16})` on Root/TrollStore
+native execution under the existing A2 license gates. Its list is partial:
+an empty list does not establish absence and no foreground state is inferred.
+The same native bundle is used on both platforms. Helper has no app-query
+provider and fails required capability preflight; no RPC fallback is added.
+
 `SystemInfo.tl` uses the S2e shared `device.system.info()` provider. The same
 `execution:auto` bundle reads local Foundation OS version, logical/active CPU
 counts and physical memory on Root native, Root helper and TrollStore. It

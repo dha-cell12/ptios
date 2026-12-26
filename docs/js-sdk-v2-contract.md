@@ -81,6 +81,23 @@ read and before return. A retained callback fails `cancelled` after run exit.
 Availability does not imply device qualification; that flag stays `not_run`.
 App queries and the remaining system/device methods are not completed by S2e.
 
+S2f adds `device.app.running(options?)` for Root/TrollStore native execution.
+Options accept only an own enumerable data field `limit` (integer `1..64`,
+default `64`); unknown fields, accessors, coercions and extra arguments fail
+before querying. The native boundary revalidates this schema independently.
+The `app_running_v2` value contains `items:[{bundleId,pid,state:'unknown'}]`,
+observation times, rejected/ambiguous counts, truncation and warnings.
+It always reports `status:'partial'`, `complete:false`, `verified:false`,
+`deviceQualified:false`, `atomic:false` and `cache:'none'`. An empty result
+does not prove absence, and a corroborated PID does not prove foreground state.
+Private executable paths and legacy response fields are not exposed.
+The existing A2 backend keeps its 500ms cooperative ceiling, bounded registry/
+process observations and shared admission limits. Root task-25 and TrollStore
+automation license gates are unchanged and rechecked while collecting.
+The caller stop and registered endpoint identity are checked throughout;
+stale/closed callbacks fail. Helper has no provider/RPC and fails required
+preflight before modules. Other app operations remain unavailable.
+
 Stable failure codes: `invalid_argument`, `unsupported`, `permission_denied`,
 `license_required`, `busy`, `cancelled`, `timeout`, `outcome_uncertain`,
 `not_found`, `expired`, `owner_mismatch`, `context_changed`, `output_limit`,

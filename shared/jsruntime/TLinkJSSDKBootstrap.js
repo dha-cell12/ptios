@@ -65,6 +65,17 @@
             }
         };
     }
+    if (typeof host.appRunning === 'function') {
+        device.app = {
+            running: function (options) {
+                if (arguments.length > 1) return fail('invalid_argument', 'app.running takes at most one options object');
+                var prepared = prepare.appRunning(options);
+                if (!prepared.ok) return prepared;
+                var admission = requireCapabilities(['app.running']);
+                return admission.ok ? host.appRunning(prepared.value) : admission;
+            }
+        };
+    }
     freeze(device);
     // Run preflight before creating/evaluating any user module, including main.
     var admission = requireCapabilities(info.manifest.requiredCapabilities);

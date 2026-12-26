@@ -1,5 +1,5 @@
 import {spawnSync} from 'node:child_process';
-import {mkdtemp, rm} from 'node:fs/promises';
+import {mkdtemp, rm, readFile, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {basename, join, resolve, sep} from 'node:path';
 import {root} from './lib/js-sdk-v2-contract.mjs';
@@ -34,6 +34,7 @@ try {
   function compileCore(fixture,binary,allowMissing){
     const sources=[resolve(root,fixture)];
     if(['test/js-sdk-v2-touch-broker-test.cpp','test/js-sdk-v2-touch-native-test.cpp'].includes(fixture))sources.push(resolve(root,'test/js-sdk-v2-touch-broker-other.cpp'));
+    if(fixture==='test/js-sdk-v2-app-test.cpp')sources.push(resolve(root,'test/js-sdk-v2-app-other.cpp'));
     const args=msvc?['/nologo','/std:c++14','/W4','/WX','/EHsc',...sources,`/Fe${binary}`,`/Fo${temp}${sep}`]:
       [...(apple&&!process.env.CXX?['clang++']:[]),'-std=c++14','-Wall','-Wextra','-Werror','-pthread',
         '-fsanitize=address,undefined','-fno-omit-frame-pointer',...sources,'-o',binary];
@@ -50,7 +51,9 @@ try {
     compileCore('test/js-sdk-v2-touch-rpc-test.cpp',rpc,false);run(rpc,[]);
     const systemInfo=join(temp,windows?'system-info.exe':'system-info');
     compileCore('test/js-sdk-v2-system-info-test.cpp',systemInfo,false);run(systemInfo,[]);
-  }else console.log(`SDK v2 native C++ touch/system.info fixtures SKIP: ${compiler} not found. Use CXX or --require-native to require compilation; no native PASS claimed.`);
+    const app=join(temp,windows?'app.exe':'app');
+    compileCore('test/js-sdk-v2-app-test.cpp',app,false);run(app,[]);
+  }else console.log(`SDK v2 native C++ touch/system.info/app fixtures SKIP: ${compiler} not found. Use CXX or --require-native to require compilation; no native PASS claimed.`);
   if(!apple){
     console.log('SDK v2 JavaScript/source Q0 PASS. Q1 Foundation/JSCore fixtures SKIP: require macOS/Xcode.');
   }else{
@@ -68,6 +71,22 @@ try {
       resolve(root,'shared/jsruntime/TLinkJSManifest.mm'),resolve(root,'shared/jsruntime/TLinkJSSDKBootstrap.mm'),
       resolve(root,'test/js-sdk-v2-touch-runtime-test.mm'),'-o',touchRuntime]);
     run(touchRuntime,[]);
+    for(const [path,label,target] of [
+      ['pccontrol/jsruntime/TLinkAppQueriesRoot.inc','Root','SDKAppRootRegistration.inc'],
+      ['stream-app/streamd/TLinkAppQueriesTroll.inc','TrollStore','SDKAppTrollRegistration.inc']]){
+      const source=(await readFile(resolve(root,path),'utf8')).replaceAll('\r\n','\n');
+      const begin=`// BEGIN SDK v2 ${label} app observation registration.`,end=`// END SDK v2 ${label} app observation registration.`;
+      const start=source.indexOf(begin),finish=source.indexOf(end,start+begin.length);
+      if(start<0||finish<0||source.indexOf(begin,start+1)>=0)throw new Error(`Missing/ambiguous current app registration: ${path}`);
+      await writeFile(join(temp,target),source.slice(start,finish),'utf8');
+    }
+    const appRuntime=join(temp,'app-runtime');
+    run('xcrun',['clang++','-std=c++14','-fobjc-arc','-fobjc-arc-exceptions','-Wall','-Wextra','-Werror',
+      '-Wno-nullability-completeness','-fsanitize=address,undefined','-fno-omit-frame-pointer',
+      '-framework','Foundation','-framework','CoreFoundation','-framework','JavaScriptCore','-I',temp,
+      resolve(root,'shared/jsruntime/TLinkJSManifest.mm'),resolve(root,'shared/jsruntime/TLinkJSSDKBootstrap.mm'),
+      resolve(root,'test/js-sdk-v2-app-runtime-test.mm'),'-o',appRuntime]);
+    run(appRuntime,[]);
   }
 } finally { await rm(temp, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}); }
-console.log('S2 native/helper touch and shared system.info are source-wired. Apple/device evidence, app/remaining device providers and S3-S5 remain outstanding; no physical qualification is claimed.');
+console.log('S2 native/helper touch, shared system.info and local partial app.running are source-wired. Apple/device evidence, remaining app/device providers and S3-S5 remain outstanding; no physical qualification is claimed.');

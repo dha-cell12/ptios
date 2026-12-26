@@ -5,6 +5,8 @@
 
 // Runtime/module/sleep/system.info plus native touch when the process has installed
 // its numeric endpoint. Helper touch requires a separately negotiated owner RPC.
+// app.running uses a local registered, licensed partial-observation provider;
+// helper app queries remain unsupported.
 FOUNDATION_EXPORT NSDictionary *TLinkJSSDKCapabilities(NSString *platform, NSString *execution);
 FOUNDATION_EXPORT BOOL TLinkJSSDKRequested(NSDictionary *manifest);
 FOUNDATION_EXPORT BOOL TLinkJSSDKPreflight(NSDictionary *manifest, NSString *platform, NSString *execution, NSError **error);

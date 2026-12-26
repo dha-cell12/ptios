@@ -1,0 +1,120 @@
+#pragma once
+#include "TLinkJSContract.h"
+#include "../TLinkAppQueries.h"
+#include <chrono>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <utility>
+
+namespace TLinkJSSDK { namespace App {
+enum class Platform {None,Rootfull,TrollStore};
+enum class Code {OK,InvalidArgument,Unsupported,LicenseRequired,PermissionDenied,Busy,Cancelled,Timeout,
+    OutputLimit,OwnerMismatch,ContextChanged,BackendUnavailable};
+inline const char *name(Code code){
+    switch(code){
+        case Code::OK:return "ok";case Code::InvalidArgument:return "invalid_argument";
+        case Code::Unsupported:return "unsupported";case Code::LicenseRequired:return "license_required";
+        case Code::PermissionDenied:return "permission_denied";case Code::Busy:return "busy";
+        case Code::Cancelled:return "cancelled";case Code::Timeout:return "timeout";
+        case Code::OutputLimit:return "output_limit";case Code::ContextChanged:return "context_changed";
+        case Code::OwnerMismatch:return "owner_mismatch";
+        case Code::BackendUnavailable:return "backend_unavailable";
+    }return "backend_unavailable";
+}
+using Stop=std::function<Code()>;
+using Clock=std::function<uint64_t()>;
+inline uint64_t nowMs(){return uint64_t(std::chrono::duration_cast<std::chrono::milliseconds>(
+    std::chrono::steady_clock::now().time_since_epoch()).count());}
+struct Endpoint {
+    Platform platform=Platform::None;
+    Stop authorize;
+    std::function<void(TLinkAppQueries::RunningObservation &,const std::function<bool()> &)> running;
+};
+using EndpointPtr=std::shared_ptr<const Endpoint>;
+inline std::mutex &endpointMutex(){static std::mutex mutex;return mutex;}
+inline EndpointPtr &endpointSlot(){static EndpointPtr endpoint;return endpoint;}
+inline void installEndpoint(Endpoint endpoint){
+    auto value=std::make_shared<const Endpoint>(std::move(endpoint));
+    std::lock_guard<std::mutex> lock(endpointMutex());endpointSlot()=std::move(value);
+}
+inline EndpointPtr endpointSnapshot(){std::lock_guard<std::mutex> lock(endpointMutex());return endpointSlot();}
+struct Result {
+    Code code=Code::BackendUnavailable;
+    TLinkAppQueries::Inventory inventory;
+    uint64_t startedMs=0,completedMs=0;
+};
+class Provider {
+    EndpointPtr endpoint_;
+    std::atomic<bool> closed_{false};
+public:
+    explicit Provider(EndpointPtr endpoint):endpoint_(std::move(endpoint)){}
+    void close(){closed_.store(true,std::memory_order_release);}
+    Code availability()const{
+        if(closed_.load(std::memory_order_acquire))return Code::Cancelled;
+        if(!endpoint_||!endpoint_->running||!endpoint_->authorize)return Code::Unsupported;
+        if(endpointSnapshot()!=endpoint_)return Code::ContextChanged;
+        const Code code=endpoint_->authorize();
+        if(closed_.load(std::memory_order_acquire))return Code::Cancelled;
+        return endpointSnapshot()==endpoint_?code:Code::ContextChanged;
+    }
+    // Preserve the A2 500ms backend ceiling and both shared admission domains.
+    // All observations remain partial, including an empty successful inventory.
+    Result running(size_t limit,const Stop &stop,const Clock &clock=nowMs){
+        TLinkAppQueries::BindingAdmission binding;
+        return runningUnderBinding(limit,stop,clock,binding);
+    }
+    // The Foundation adapter retains this real binding admission through
+    // serialization/output checks, so the complete API operation stays bounded.
+    Result runningUnderBinding(size_t limit,const Stop &stop,const Clock &clock,const TLinkAppQueries::BindingAdmission &binding){
+        Result result;
+        if(limit<1||limit>TLinkAppQueries::MaxItems){result.code=Code::InvalidArgument;return result;}
+        if(!stop){result.code=Code::Cancelled;return result;}
+        if(!clock)return result;
+        try{
+            constexpr uint64_t maxExact=9007199254740991ULL;
+            const uint64_t started=clock();uint64_t previous=started;
+            if(started>maxExact)return result;
+            uint32_t ceiling=500;size_t count=0;const auto contracts=Contracts(count);
+            for(size_t i=0;i<count;++i)if(contracts[i].operation==Operation::AppRunning)ceiling=std::min(ceiling,contracts[i].deadlineMs);
+            Code latched=Code::OK;
+            const auto check=[&]()->Code{
+                if(latched!=Code::OK)return latched;
+                latched=stop();if(latched!=Code::OK)return latched;
+                const uint64_t now=clock();
+                if(now<previous||now>maxExact)return latched=Code::BackendUnavailable;
+                previous=now;if(now-started>=ceiling)return latched=Code::Timeout;
+                latched=availability();
+                if(latched==Code::OK)latched=stop();
+                if(latched==Code::OK){
+                    const uint64_t after=clock();
+                    if(after<previous||after>maxExact)latched=Code::BackendUnavailable;
+                    else {previous=after;if(after-started>=ceiling)latched=Code::Timeout;}
+                }
+                return latched;
+            };
+            result.code=stop();if(result.code!=Code::OK)return result;
+            if(!binding){result.code=Code::Busy;return result;}
+            TLinkAppQueries::Admission admission;if(!admission){result.code=Code::Busy;return result;}
+            result.code=check();if(result.code!=Code::OK)return result;
+            TLinkAppQueries::RunningObservation raw;
+            endpoint_->running(raw,[&]{return check()!=Code::OK;});
+            result.code=check();if(result.code!=Code::OK)return result;
+            if(raw.support!=TLinkAppQueries::Support::Reported){
+                result.code=raw.support==TLinkAppQueries::Support::Unsupported?Code::Unsupported:Code::BackendUnavailable;return result;
+            }
+            auto inventory=TLinkAppQueries::running(raw,limit);
+            result.code=check();if(result.code!=Code::OK)return result;
+            result.inventory=std::move(inventory);result.startedMs=started;result.completedMs=previous;return result;
+        }catch(...){result.code=Code::BackendUnavailable;return result;}
+    }
+};
+using ProviderPtr=std::shared_ptr<Provider>;
+inline ProviderPtr nativeProvider(const std::string &platform,const std::string &execution){
+    if(execution!="native")return {}; // Helper has no app-query RPC/provider.
+    const auto endpoint=endpointSnapshot();if(!endpoint)return {};
+    if(!((platform=="rootfull"&&endpoint->platform==Platform::Rootfull)||
+        (platform=="trollstore"&&endpoint->platform==Platform::TrollStore)))return {};
+    return std::make_shared<Provider>(endpoint);
+}
+}}
