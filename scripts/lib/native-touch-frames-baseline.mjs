@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
+import {restoreSDKV2InputBroker} from './js-sdk-v2-input-broker-baseline.mjs';
 import {restoreNativeZoom} from './native-zoom-baseline.mjs';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 const hash=source=>createHash('sha256').update(source).digest('hex');
 export const nativeTouchFrameSpecs=JSON.parse(readFileSync(new URL('./native-touch-frames-specs.json',import.meta.url),'utf8'));
 export function restoreNativeTouchFrames(source,kind){
+    source=restoreSDKV2InputBroker(source,nativeTouchFrameSpecs[kind]?.file);
     if(kind==='task'||kind==='server')source=restoreNativeZoom(source,kind);
     const spec=nativeTouchFrameSpecs[kind];assert.ok(spec,kind);
     if(hash(source)===spec.beforeHash)return source;

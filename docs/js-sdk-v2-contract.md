@@ -8,6 +8,8 @@ three production runners, shared bootstrap/console/modules, native millisecond
 sleep and shared UI project templates. S2a typed touch components are source
 implemented with production native admission still gated.** Only runtime/module/sleep
 backends are available in this route. See the [S2a checkpoint](js-sdk-v2-s2-touch-components.md).
+The [S2b checkpoint](js-sdk-v2-s2-input-broker.md) adds native input arbitration
+and a local broker driver; dispatch-aware physical providers remain uninstalled.
 S1's Apple actual-runner exit gate, S2 exit, S3–S5, package
 builds and device qualification remain outstanding. No claim of full Core
 parity, native touch/vision/storage availability, hard-stop support or measured

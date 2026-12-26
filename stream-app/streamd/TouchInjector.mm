@@ -6,6 +6,7 @@
 #include <CoreFoundation/CoreFoundation.h>
 
 #include "TouchInjector.h"
+#include "../../shared/TLinkTouchInputBroker.h"
 
 // ---------------------------------------------------------------------------
 // POC touch injector
@@ -319,6 +320,8 @@ static void POCPostEvent(IOHIDEventRef event)
 bool POCPerformTouchFrame(const TLinkTouchPoint *points, int touchCount)
 {
     if (!TLinkValidateTouchFrame(points, touchCount)) return false;
+    TLinkJSSDK::Touch::InputBroker::Frame input(TLinkJSSDK::Touch::processInputBroker(), points, touchCount);
+    if (!input) return false;
 
     IOHIDEventRef parent = IOHIDEventCreateDigitizerEvent(kCFAllocatorDefault, mach_absolute_time(), 3, 99, 1, 0, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0, 0);
     if (!parent) return false;
@@ -363,8 +366,12 @@ bool POCPerformTouchFrame(const TLinkTouchPoint *points, int touchCount)
     IOHIDEventSetIntegerValue(parent, 0xb0008, 0x1);
     IOHIDEventSetIntegerValue(parent, 0xb0009, 0x1);
     memcpy(sEventsToAppend, nextEventsToAppend, sizeof(sEventsToAppend));
+    input.dispatching();
+    auto parentRetirement=TLinkJSSDK::Touch::retireDispatch([parent]{CFRelease(parent);});
     POCPostEvent(parent);
+    parentRetirement.disarm();
     CFRelease(parent);
+    input.commit();
     return true;
 }
 

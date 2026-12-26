@@ -1,0 +1,139 @@
+{
+  "sourceCommit": "be350b37370d527499cf272d771fd54ca743a181",
+  "phase": "S2b-input-admission",
+  "files": {
+    "pccontrol/Touch.xm": {
+      "marker": "TouchInputBroker.h",
+      "beforeHash": "499fd6b532496c20adb8f33bb2397083031a853db66ac3302c346952e97cd579",
+      "currentHash": "ff9f76ab3e97f37d637ce64be92d8ca3d48c4584eb0f6e4fc88972cf82db6b00",
+      "edits": [
+        {
+          "offset": 19,
+          "before": "",
+          "current": "#include \"../shared/TLinkTouchInputBroker.h\"\n"
+        },
+        {
+          "offset": 5982,
+          "before": "",
+          "current": "    TLinkJSSDK::Touch::InputBroker::Frame input(TLinkJSSDK::Touch::processInputBroker(), points, touchCount);\n    if (!input) return false;\n"
+        },
+        {
+          "offset": 7833,
+          "before": "",
+          "current": "    input.dispatching();\n    auto parentRetirement=TLinkJSSDK::Touch::retireDispatch([parent]{CFRelease(parent);});\n"
+        },
+        {
+          "offset": 7861,
+          "before": "",
+          "current": "    parentRetirement.disarm();\n"
+        },
+        {
+          "offset": 7884,
+          "before": "",
+          "current": "    input.commit();\n"
+        }
+      ]
+    },
+    "stream-app/streamd/TouchInjector.mm": {
+      "marker": "TouchInputBroker.h",
+      "beforeHash": "45fb43a63794d02faf371948f7417165f68158646ce70fce25d96337b6f813c7",
+      "currentHash": "fa9ce727e4c9377c47f9df82a40baecb1dfc2e4dbdd6ec2ebbe213a3e9635ad3",
+      "edits": [
+        {
+          "offset": 188,
+          "before": "",
+          "current": "#include \"../../shared/TLinkTouchInputBroker.h\"\n"
+        },
+        {
+          "offset": 13453,
+          "before": "",
+          "current": "    TLinkJSSDK::Touch::InputBroker::Frame input(TLinkJSSDK::Touch::processInputBroker(), points, touchCount);\n    if (!input) return false;\n"
+        },
+        {
+          "offset": 15307,
+          "before": "",
+          "current": "    input.dispatching();\n    auto parentRetirement=TLinkJSSDK::Touch::retireDispatch([parent]{CFRelease(parent);});\n"
+        },
+        {
+          "offset": 15333,
+          "before": "",
+          "current": "    parentRetirement.disarm();\n"
+        },
+        {
+          "offset": 15356,
+          "before": "",
+          "current": "    input.commit();\n"
+        }
+      ]
+    },
+    "stream-app/streamd/HIDInjectCore.mm": {
+      "marker": "TouchInputBroker.h",
+      "beforeHash": "e93b9080a860d54435df81624351eb097a795bca0356b6f854a8187cc53b55e9",
+      "currentHash": "f0ceab2fcd86d20a6ed51d46cd9cc4bde09b6e521a78aba57e2d1ca4ce73fe07",
+      "edits": [
+        {
+          "offset": 231,
+          "before": "",
+          "current": "#include \"../../shared/TLinkTouchInputBroker.h\"\n"
+        },
+        {
+          "offset": 6328,
+          "before": "",
+          "current": "    TLinkJSSDK::Touch::InputBroker::Auxiliary input(TLinkJSSDK::Touch::processInputBroker());\n    if (!input) { r.errnoValue = EBUSY; return r; }\n"
+        },
+        {
+          "offset": 6876,
+          "before": "",
+          "current": "    input.dispatching(finger);\n    auto parentRetirement=TLinkJSSDK::Touch::retireDispatch([p]{CFRelease(p);});\n"
+        },
+        {
+          "offset": 6902,
+          "before": "",
+          "current": "    parentRetirement.disarm();\n    if (r.dispatched) input.committed(finger, type);\n"
+        },
+        {
+          "offset": 7121,
+          "before": "",
+          "current": "    TLinkJSSDK::Touch::InputBroker::Auxiliary input(TLinkJSSDK::Touch::processInputBroker());\n    if (!input) { agg.errnoValue = EBUSY; return agg; }\n"
+        },
+        {
+          "offset": 7710,
+          "before": "",
+          "current": "        input.dispatching(1);\n        auto parentRetirement=TLinkJSSDK::Touch::retireDispatch([p1]{CFRelease(p1);});\n"
+        },
+        {
+          "offset": 7742,
+          "before": "",
+          "current": "        parentRetirement.disarm();\n        if (r1.dispatched) input.committed(1, HID_TOUCH_DOWN);\n"
+        },
+        {
+          "offset": 8378,
+          "before": "",
+          "current": "        input.dispatching(1);\n        auto parentRetirement=TLinkJSSDK::Touch::retireDispatch([p2]{CFRelease(p2);});\n"
+        },
+        {
+          "offset": 8410,
+          "before": "",
+          "current": "        parentRetirement.disarm();\n        if (r2.dispatched) input.committed(1, HID_TOUCH_UP);\n"
+        }
+      ]
+    },
+    "test/touch-safety-test.cpp": {
+      "marker": "TouchInputBroker.h",
+      "beforeHash": "8c54edef7f3135776f1310c2d3ab3d325c2a07808514053361230c2311591dba",
+      "currentHash": "389c6ccaeabd55a671cae2320c90f770807040052487461414eccfebe6d2336f",
+      "edits": [
+        {
+          "offset": 499,
+          "before": "",
+          "current": "#include \"../shared/TLinkTouchInputBroker.h\"\n"
+        },
+        {
+          "offset": 22868,
+          "before": "",
+          "current": "    return 0;\n"
+        }
+      ]
+    }
+  }
+}

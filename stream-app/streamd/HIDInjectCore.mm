@@ -8,6 +8,7 @@
 #include <CoreFoundation/CoreFoundation.h>
 
 #include "HIDInjectCore.h"
+#include "../../shared/TLinkTouchInputBroker.h"
 #include "headers/IOHIDEvent.h"
 #include "headers/IOHIDEventTypes.h"
 #include "headers/IOHIDEventSystemClient.h"
@@ -175,6 +176,8 @@ HIDInjectResult HIDInjectDispatchTouch(int type, int finger, double xPx, double 
         r.errnoValue = EINVAL;
         return r;
     }
+    TLinkJSSDK::Touch::InputBroker::Auxiliary input(TLinkJSSDK::Touch::processInputBroker());
+    if (!input) { r.errnoValue = EBUSY; return r; }
     IOHIDEventRef p = IOHIDEventCreateDigitizerEvent(kCFAllocatorDefault, mach_absolute_time(),
         3, 99, 1, 0, 0, 0,0,0,0,0, 0,0,0);
     if (!p) { r.errnoValue = errno; return r; }
@@ -185,7 +188,11 @@ HIDInjectResult HIDInjectDispatchTouch(int type, int finger, double xPx, double 
     IOHIDEventSetIntegerValue(p, 0xb0007, 0x23);
     IOHIDEventSetIntegerValue(p, 0xb0008, 0x1);
     IOHIDEventSetIntegerValue(p, 0xb0009, 0x1);
+    input.dispatching(finger);
+    auto parentRetirement=TLinkJSSDK::Touch::retireDispatch([p]{CFRelease(p);});
     r = HIDPostParent(p);
+    parentRetirement.disarm();
+    if (r.dispatched) input.committed(finger, type);
     CFRelease(p);
     return r;
 }
@@ -193,6 +200,8 @@ HIDInjectResult HIDInjectDispatchTouch(int type, int finger, double xPx, double 
 HIDInjectResult HIDInjectDispatchTap(double xPx, double yPx) {
     HIDInjectResult agg = {0};
     if (sScreenWidth <= 0 || sScreenHeight <= 0) { agg.errnoValue = EINVAL; return agg; }
+    TLinkJSSDK::Touch::InputBroker::Auxiliary input(TLinkJSSDK::Touch::processInputBroker());
+    if (!input) { agg.errnoValue = EBUSY; return agg; }
 
     IOHIDEventRef p1 = IOHIDEventCreateDigitizerEvent(kCFAllocatorDefault, mach_absolute_time(),
         3, 99, 1, 0, 0, 0,0,0,0,0, 0,0,0);
@@ -205,7 +214,11 @@ HIDInjectResult HIDInjectDispatchTap(double xPx, double yPx) {
         IOHIDEventSetIntegerValue(p1, 0xb0007, 0x23);
         IOHIDEventSetIntegerValue(p1, 0xb0008, 0x1);
         IOHIDEventSetIntegerValue(p1, 0xb0009, 0x1);
+        input.dispatching(1);
+        auto parentRetirement=TLinkJSSDK::Touch::retireDispatch([p1]{CFRelease(p1);});
         r1 = HIDPostParent(p1);
+        parentRetirement.disarm();
+        if (r1.dispatched) input.committed(1, HID_TOUCH_DOWN);
         CFRelease(p1);
     }
 
@@ -222,7 +235,11 @@ HIDInjectResult HIDInjectDispatchTap(double xPx, double yPx) {
         IOHIDEventSetIntegerValue(p2, 0xb0007, 0x23);
         IOHIDEventSetIntegerValue(p2, 0xb0008, 0x1);
         IOHIDEventSetIntegerValue(p2, 0xb0009, 0x1);
+        input.dispatching(1);
+        auto parentRetirement=TLinkJSSDK::Touch::retireDispatch([p2]{CFRelease(p2);});
         r2 = HIDPostParent(p2);
+        parentRetirement.disarm();
+        if (r2.dispatched) input.committed(1, HID_TOUCH_UP);
         CFRelease(p2);
     }
 

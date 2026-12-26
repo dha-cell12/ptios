@@ -1,5 +1,10 @@
 # SDK v2 S2a: typed touch components, native admission gated
 
+Follow-up: [S2b input admission](js-sdk-v2-s2-input-broker.md) adds broker guards
+at the production primary/diagnostic injectors and a local broker driver. This
+S2a document records the preceding component checkpoint; physical SDK providers
+remain uninstalled in S2b pending dispatch-aware callbacks and native evidence.
+
 This checkpoint implements shared typed touch components. It does not enable
 physical touch in the Root native, Root helper or TrollStore v2 runners and
 does not satisfy the S2 exit gate. App/device providers also remain outstanding.

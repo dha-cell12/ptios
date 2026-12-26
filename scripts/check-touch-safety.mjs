@@ -88,13 +88,21 @@ try {
     const defines = troll ? [msvc ? "/DTLINK_TEST_TROLLSTORE=1" : "-DTLINK_TEST_TROLLSTORE=1"] : [];
     const args = msvc
       ? [...defines, "/nologo", "/std:c++14", "/W4", "/WX", "/EHsc", `/I${temp}`, source, `/Fe${binary}`, `/Fo${join(temp, "test.obj")}`]
-      : [...defines, "-std=c++14", "-Wall", "-Wextra", "-Werror", "-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-I", temp, source, "-o", binary];
+      : [...defines, "-std=c++14", "-Wall", "-Wextra", "-Werror", "-pthread", "-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-I", temp, source, "-o", binary];
     for (const [command, argv] of [[compiler, args], [binary, []]]) {
       const result = spawnSync(command, argv, { cwd: root, encoding: "utf8" });
       if (result.stdout) process.stdout.write(result.stdout);
       if (result.stderr) process.stderr.write(result.stderr);
       if (result.error) throw result.error;
       assert.equal(result.status, 0, `${command} failed (signal=${result.signal})`);
+    }
+    const sdkSource=join(root,'test/js-sdk-v2-touch-injector-test.cpp');
+    const sdkBinary=join(temp,windows?'sdk-touch-injector.exe':'sdk-touch-injector');
+    const sdkArgs=args.map(arg=>arg===source?sdkSource:arg===binary?sdkBinary:arg===`/Fe${binary}`?`/Fe${sdkBinary}`:arg);
+    for(const [command,argv] of [[compiler,sdkArgs],[sdkBinary,[]]]){
+      const result=spawnSync(command,argv,{cwd:root,encoding:'utf8',timeout:120000});
+      if(result.stdout)process.stdout.write(result.stdout);if(result.stderr)process.stderr.write(result.stderr);
+      if(result.error)throw result.error;assert.equal(result.status,0,`${command} SDK injector fixture failed (${result.signal})`);
     }
   }
   if(process.platform==='darwin'){

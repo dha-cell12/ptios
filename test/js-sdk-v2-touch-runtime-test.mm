@@ -1,6 +1,7 @@
 #import <Foundation/Foundation.h>
 #import <JavaScriptCore/JavaScriptCore.h>
 #include "../shared/jsruntime/TLinkJSTouchBindings.h"
+#include "../shared/jsruntime/TLinkJSTouchBrokerDriver.h"
 #import "../shared/jsruntime/TLinkJSSDKBootstrap.h"
 #include "js-sdk-v2-touch-driver.h"
 #include <cassert>
@@ -41,6 +42,23 @@ int main(){@autoreleasepool{
     {auto driver=std::make_shared<ThrowingDriver>();NSDictionary *result=invoke(Operation::TouchTap,tap(),driver);
         assert([result[@"code"] isEqual:@"outcome_uncertain"]&&[result[@"progress"][@"cleanupComplete"] boolValue]);
         assert(driver->downs==1&&driver->ups==1&&!driver->down&&!driver->held);}
+    {InputBroker broker;Owner owner{1,2,3};size_t downs=0,ups=0,retired=0;uint64_t clock=1;
+        DriverCallbacks callbacks;callbacks.admission=[]{return Code::OK;};
+        callbacks.geometry=[](double &w,double &h){w=200;h=300;return true;};
+        callbacks.now=[&]{return clock;};callbacks.waitUntil=[&](uint64_t ns){clock=ns;return Code::OK;};
+        callbacks.emit=[&](Phase phase,unsigned finger,const TLinkJSSDK::Touch::Point &p,bool){
+            const TLinkTouchPoint point{phase==Phase::Down?1:phase==Phase::Move?2:0,int(finger),int(p.x),int(p.y)};
+            InputBroker::Frame input(broker,&point,1);if(!input)return Delivery::Rejected;
+            input.dispatching();auto parent=retireDispatch([&]{++retired;});
+            if(phase==Phase::Down){++downs;@throw [NSException exceptionWithName:@"Fixture" reason:@"native dispatch" userInfo:nil];}
+            if(phase==Phase::Up)++ups;
+            input.commit();return Delivery::Accepted;
+        };
+        auto driver=std::make_shared<BrokerDriver>(broker,owner,callbacks);
+        NSDictionary *result=invoke(Operation::TouchTap,tap(),driver);
+        assert([result[@"code"] isEqual:@"outcome_uncertain"]&&[result[@"progress"][@"cleanupComplete"] boolValue]);
+        assert(downs==1&&ups==1&&retired==2&&inputClaim().broker==nullptr&&activeInputFrame()==nullptr);
+        uint64_t lease=0;assert(broker.acquire(Owner{4,5,6},1,lease)==Code::OK&&broker.release(Owner{4,5,6},lease));}
     NSString *root=[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
     @try{
         [[NSFileManager defaultManager] createDirectoryAtPath:root withIntermediateDirectories:YES attributes:nil error:nil];

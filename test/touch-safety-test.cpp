@@ -17,6 +17,7 @@
 #include <unistd.h>
 #endif
 #include "../shared/TLinkTouchPayload.h"
+#include "../shared/TLinkTouchInputBroker.h"
 #include "../shared/TLinkNativeTouchFrames.h"
 #include "../shared/TLinkNativeZoom.h"
 
@@ -475,4 +476,5 @@ int main() {
     testSharedZoom();
     testTypedFrames();
     std::puts("Touch safety OK: guarded truncation, invalid frames, 0/19 fingers, allocation rollback, 100k-frame ownership");
+    return 0;
 }

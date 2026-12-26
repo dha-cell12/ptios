@@ -1,4 +1,5 @@
 #include "Touch.h"
+#include "../shared/TLinkTouchInputBroker.h"
 #include "Common.h"
 #include "Screen.h"
 #include "AlertBox.h"
@@ -175,6 +176,8 @@ Perform a fully validated numeric frame; wire and internal callers share ownersh
 bool performTouchFrame(const TLinkTouchPoint *points, int touchCount)
 {
     if (!TLinkValidateTouchFrame(points, touchCount)) return false;
+    TLinkJSSDK::Touch::InputBroker::Frame input(TLinkJSSDK::Touch::processInputBroker(), points, touchCount);
+    if (!input) return false;
 
     IOHIDEventRef parent = IOHIDEventCreateDigitizerEvent(kCFAllocatorDefault, mach_absolute_time(), 3, 99, 1, 0, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0, 0);
     if (!parent) return false;
@@ -219,8 +222,12 @@ bool performTouchFrame(const TLinkTouchPoint *points, int touchCount)
     IOHIDEventSetIntegerValue(parent, 0xb0008, 0x1);
     IOHIDEventSetIntegerValue(parent, 0xb0009, 0x1);
     memcpy(eventsToAppend, nextEventsToAppend, sizeof(eventsToAppend));
+    input.dispatching();
+    auto parentRetirement=TLinkJSSDK::Touch::retireDispatch([parent]{CFRelease(parent);});
     postIOHIDEvent(parent);
+    parentRetirement.disarm();
     CFRelease(parent);
+    input.commit();
     return true;
 }
 
