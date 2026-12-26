@@ -1,4 +1,5 @@
 #import <Foundation/Foundation.h>
+#include "../shared/TLinkManagedServiceDiagnosticsNative.h"
 #include <cassert>
 #include <cstdio>
 #include <cstring>
@@ -62,11 +63,13 @@ static int fixtureProcPath(int pid,void *buffer,uint32_t size){
 #define PROBE_SNAPSHOT \
 - (instancetype)init{self=[super init];if(self){_pid=-1;}return self;} \
 - (NSDictionary *)snapshot{return @{@"running":@(_running),@"pid":@(_pid),@"replacement":@(_requiresReplacement),@"logs":[self.logs copy],@"events":[self.events copy]};}
-@interface CurrentProbe:ProbeHarness <ProbeAPI> PROBE_IVARS
+@interface CurrentProbe:ProbeHarness <ProbeAPI> {BOOL _running;pid_t _pid;BOOL _requiresReplacement;TLinkManagedServiceDiagnostics::Store _serviceDiagnostics;}
+- (NSDictionary *)diagnosticSnapshot;
 @end
 @implementation CurrentProbe
 #include "SupervisorProbeUnderTest.inc"
 PROBE_SNAPSHOT
+- (NSDictionary *)diagnosticSnapshot{return SCServiceDiagnosticSnapshot(_serviceDiagnostics);}
 @end
 @interface LegacyProbe:ProbeHarness <ProbeAPI> PROBE_IVARS
 @end
@@ -138,7 +141,22 @@ static void coherenceCases(){
         parses=0;assert([value probeTaskServerAndUpdateLocked:@"repeat"]&&value.helloReads==1&&parses==1);
     }}
 }
+static void diagnosticCases(){
+    NSString *reported=wire(@{@"runtime":@"trollstore",@"service":@"streamd",@"service_version":@23,@"pid":@42,@"launch_executable_path":expectedPath});
+    for(unsigned mode=0;mode<3;++mode){@autoreleasepool{
+        procMode=mode;CurrentProbe *actual=(CurrentProbe *)owner(false,currentStatus(),@[reported]);
+        parses=procReads=0;BOOL running=[actual probeTaskServerAndUpdateLocked:nil];
+        const unsigned reads=procReads;
+        NSDictionary *d=[actual diagnosticSnapshot];assert(d&&actual.statusReads==1&&actual.helloReads==1&&parses==1&&procReads==reads&&reads==1);
+        assert(![d[@"currentlyVerified"] boolValue]&&![d[@"liveProbePerformed"] boolValue]);
+        if(mode==1){assert(running&&[d[@"observedState"] isEqual:@"healthy"]&&[d[@"observedPid"] intValue]==42);}
+        else if(mode==0){assert(running&&[d[@"observedState"] isEqual:@"unknown"]&&[d[@"identity"] isEqual:@"reported_path_only"]&&d[@"observedPid"]==[NSNull null]);}
+        else {assert(!running&&[d[@"observedState"] isEqual:@"stale"]&&d[@"observedPid"]==[NSNull null]);}
+    }}
+    procMode=1;CurrentProbe *none=(CurrentProbe *)owner(false,@"",@[reported]);
+    assert(![none probeTaskServerAndUpdateLocked:nil]&&none.helloReads==0&&[[none diagnosticSnapshot][@"reason"] isEqual:@"no_response"]);
+}
 int main(){@autoreleasepool{
-    parityCases();coherenceCases();
+    parityCases();coherenceCases();diagnosticCases();
     puts("Supervisor probe passed: frozen PID/path/version/invalid-hello decisions and effects, 3-to-2 task/2-to-1 JSON fallback counts, same-response coherence, fresh later probes and 1000 lifecycles. Process/socket providers controlled; device qualification pending.");
 }return 0;}

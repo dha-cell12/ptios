@@ -180,6 +180,8 @@ typedef NS_ENUM(NSInteger, TLinkServiceState) {
     UIStackView *stack = [TLinkTheme verticalStackWithSpacing:12.0];
     [stack addArrangedSubview:topRow];
     [stack addArrangedSubview:restartButton];
+    UIButton *diagnosticsButton = [TLinkTheme buttonWithTitle:@"Read-only service diagnostics" symbol:@"info.circle" style:TLinkButtonStyleTinted target:self action:@selector(onManagedServiceDiagnostics)];
+    [stack addArrangedSubview:diagnosticsButton];
     [stack addArrangedSubview:tapButton];
     [stack addArrangedSubview:captureButton];
     [card addSubview:stack];
@@ -286,6 +288,25 @@ typedef NS_ENUM(NSInteger, TLinkServiceState) {
 }
 
 #pragma mark - Actions
+
+- (void)onManagedServiceDiagnostics
+{
+    NSDictionary *snapshot = [_supervisor localManagedServiceDiagnostics];
+    NSString *message = @"Snapshot unavailable. No service action or live probe was performed. Try again.";
+    if (snapshot) {
+        NSDictionary *package = snapshot[@"package"];
+        id pid=snapshot[@"observedPid"],version=snapshot[@"reportedServiceVersion"],age=snapshot[@"ageMs"],uptime=snapshot[@"uptimeAtObservationMs"];
+        id appVersion=package[@"version"],build=package[@"build"];
+        message = [NSString stringWithFormat:@"Historical state: %@ (%@)\nLast action: %@\nStartup failure: %@\nIdentity: %@\nObserved PID/version: %@ / %@\nObservation age (ms): %@%@\nObserved uptime (ms): %@\nStreamControl version/build: %@ / %@\nNo live health check or service action was performed.",
+            snapshot[@"observedState"],snapshot[@"reason"],snapshot[@"lastAction"],snapshot[@"actionFailure"],snapshot[@"identity"],
+            pid==[NSNull null]?@"unknown":pid,version==[NSNull null]?@"unknown":version,
+            age==[NSNull null]?@"unknown":age,[snapshot[@"freshObservation"] boolValue]?@"":@" (stale or not observed)",
+            uptime==[NSNull null]?@"unknown":uptime,appVersion==[NSNull null]?@"unknown":appVersion,build==[NSNull null]?@"unknown":build];
+    }
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Local service diagnostics" message:message preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Close" style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
 
 - (void)onEnsure
 {

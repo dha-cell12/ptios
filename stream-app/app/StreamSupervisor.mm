@@ -4,6 +4,7 @@
 #include "../../shared/TLinkSupervisorTaskIO.h"
 #include "../../shared/TLinkSupervisorWatch.h"
 #include "../../shared/TLinkSupervisorEnsureAdmission.h"
+#include "../../shared/TLinkManagedServiceDiagnosticsNative.h"
 #import <spawn.h>
 #import <signal.h>
 #import <sys/wait.h>
@@ -57,6 +58,7 @@ static NSString *const kSCRequiredVPNServiceMarker = @"vpnPhase=5";
     NSObject *_respawnIdentity;
     NSObject *_directChildIdentity;
     std::shared_ptr<TLinkSupervisorEnsureAdmission::State> _ensureAdmission;
+    TLinkManagedServiceDiagnostics::Store _serviceDiagnostics;
 }
 
 - (instancetype)init
@@ -75,6 +77,11 @@ static NSString *const kSCRequiredVPNServiceMarker = @"vpnPhase=5";
 
 - (BOOL)running { return _running; }
 - (pid_t)childPid { return _pid; }
+
+- (NSDictionary *)localManagedServiceDiagnostics
+{
+    return SCServiceDiagnosticSnapshot(_serviceDiagnostics);
+}
 
 - (NSString *)streamdPath
 {
@@ -128,11 +135,13 @@ static NSString *const kSCRequiredVPNServiceMarker = @"vpnPhase=5";
     [self cancelPendingRespawnLocked];
     NSObject *identity = [NSObject new];
     if (!identity) {
+        self->_serviceDiagnostics.failure(TLinkManagedServiceDiagnostics::Cause::RespawnUnavailable,SCServiceDiagnosticNow());
         [self emitLog:@"supervisor: respawn token unavailable; explicit ensure required"];
         return;
     }
     dispatch_source_t timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, self->_queue);
     if (!timer) {
+        self->_serviceDiagnostics.failure(TLinkManagedServiceDiagnostics::Cause::RespawnUnavailable,SCServiceDiagnosticNow());
         [self emitLog:@"supervisor: respawn timer unavailable; explicit ensure required"];
         return;
     }
@@ -210,6 +219,7 @@ static NSString *const kSCRequiredVPNServiceMarker = @"vpnPhase=5";
             if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(NO, @"supervisor_helper_pending"); });
             return;
         }
+        self->_serviceDiagnostics.action(TLinkManagedServiceDiagnostics::Action::Ensure,SCServiceDiagnosticNow());
         [self cancelPendingRespawnLocked];
         self->_autoRespawn = YES;
         BOOL running = [self ensureServiceLockedWithReplace:NO reason:@"ensure"];
@@ -221,6 +231,7 @@ static NSString *const kSCRequiredVPNServiceMarker = @"vpnPhase=5";
                 running = [self probeTaskServerAndUpdateLocked:@"direct-spawn"];
             }
         }
+        if (!running) self->_serviceDiagnostics.failure(TLinkManagedServiceDiagnostics::Cause::EnsureProbeFailed,SCServiceDiagnosticNow());
         if (completion) {
             NSString *detail = [NSString stringWithFormat:@"streamd_probe_%@ pid=%d service_marker=%@ vpn_marker=%@",
                                 running ? @"ok" : @"failed",
@@ -241,6 +252,7 @@ static NSString *const kSCRequiredVPNServiceMarker = @"vpnPhase=5";
         [self cancelPendingRespawnLocked];
         self->_autoRespawn = NO;
         if ([self helperBusyLocked:@"stop"]) return;
+        self->_serviceDiagnostics.action(TLinkManagedServiceDiagnostics::Action::Stop,SCServiceDiagnosticNow());
         self->_directChildIdentity = nil;
         [self requestTaskServerShutdownLocked:@"stop"];
         if (self->_pid > 0) {
@@ -257,6 +269,8 @@ static NSString *const kSCRequiredVPNServiceMarker = @"vpnPhase=5";
             [self killStaleStreamdLocked];
             [self runPrivhelperKillStreamdLocked];
         }
+        // The legacy stop has no final identity-checked observation of exit.
+        self->_serviceDiagnostics.unknown(TLinkManagedServiceDiagnostics::Cause::StopUnverified,SCServiceDiagnosticNow());
     });
 }
 
@@ -264,6 +278,7 @@ static NSString *const kSCRequiredVPNServiceMarker = @"vpnPhase=5";
 {
     dispatch_async(_queue, ^{
         if ([self helperBusyLocked:@"restart"]) return;
+        self->_serviceDiagnostics.action(TLinkManagedServiceDiagnostics::Action::Restart,SCServiceDiagnosticNow());
         self->_directChildIdentity = nil;
         [self cancelPendingRespawnLocked];
         [self emitLog:@"supervisor: restart requested; replacing service streamd"];
@@ -336,6 +351,7 @@ static NSString *const kSCRequiredVPNServiceMarker = @"vpnPhase=5";
 {
     NSString *status = [self sendLocalTaskLineLocked:@"97\n" timeout:2];
     if (status.length == 0) {
+        self->_serviceDiagnostics.unknown(TLinkManagedServiceDiagnostics::Cause::NoResponse,SCServiceDiagnosticNow());
         [self emitLog:[NSString stringWithFormat:@"supervisor: %@ probe tcp/6000 no response", reason ?: @"service"]];
         self->_running = NO;
         self->_pid = -1;
@@ -351,6 +367,7 @@ static NSString *const kSCRequiredVPNServiceMarker = @"vpnPhase=5";
         [status containsString:kSCRequiredStreamdServiceMarker] &&
         [status containsString:kSCRequiredVPNServiceMarker];
     BOOL pathMatches = YES;
+    bool diagnosticKernelPath=false,diagnosticReportedPath=false;
     NSString *runningPath = @"";
     if (pid > 0) {
         char pathBuffer[PROC_PIDPATHINFO_MAXSIZE] = {0};
@@ -360,6 +377,7 @@ static NSString *const kSCRequiredVPNServiceMarker = @"vpnPhase=5";
             NSString *expectedPath = [[[self streamdPath] stringByStandardizingPath] stringByResolvingSymlinksInPath];
             NSString *actualPath = [[runningPath stringByStandardizingPath] stringByResolvingSymlinksInPath];
             pathMatches = expectedPath.length > 0 && [actualPath isEqualToString:expectedPath];
+            diagnosticKernelPath=runningPath.length>0;
         } else {
             // proc_pidpath can fail across the app/root process boundary. The
             // daemon records argv[0] at startup so we can still distinguish a
@@ -369,9 +387,11 @@ static NSString *const kSCRequiredVPNServiceMarker = @"vpnPhase=5";
             NSString *expectedPath = [[[self streamdPath] stringByStandardizingPath] stringByResolvingSymlinksInPath];
             NSString *actualPath = [[runningPath stringByStandardizingPath] stringByResolvingSymlinksInPath];
             pathMatches = expectedPath.length > 0 && actualPath.length > 0 && [actualPath isEqualToString:expectedPath];
+            diagnosticReportedPath=runningPath.length>0;
             if (runningPath.length == 0) runningPath = @"unresolvable";
         }
     }
+    SCServiceDiagnosticProbe(self->_serviceDiagnostics,hello,status,pid,versionMatches,pathMatches,diagnosticKernelPath,diagnosticReportedPath,kSCRequiredStreamdServiceMarker,kSCRequiredVPNServiceMarker);
     if (!versionMatches || !pathMatches) {
         self->_running = NO;
         self->_pid = pid > 0 ? pid : -1;
@@ -406,6 +426,7 @@ static NSString *const kSCRequiredVPNServiceMarker = @"vpnPhase=5";
 
     BOOL shouldReplace = replaceExisting || self->_requiresReplacement;
     if (shouldReplace) self->_directChildIdentity = nil;
+    if (shouldReplace) self->_serviceDiagnostics.forgetDirect();
     int exitCode = [self runPrivhelperEnsureStreamdLocked:shouldReplace];
     [self emitLog:[NSString stringWithFormat:@"supervisor: privhelper ensure exit=%d replace=%d", exitCode, shouldReplace ? 1 : 0]];
 
@@ -679,14 +700,17 @@ static NSString *const kSCRequiredVPNServiceMarker = @"vpnPhase=5";
 - (void)spawnLocked
 {
     if ([self helperBusyLocked:@"spawn"]) return;
+    self->_serviceDiagnostics.forgetDirect();
     [self cancelPendingRespawnLocked];
     NSString *path = [self streamdPath];
     if (![[NSFileManager defaultManager] fileExistsAtPath:path]) {
+        self->_serviceDiagnostics.failure(TLinkManagedServiceDiagnostics::Cause::MissingBinary,SCServiceDiagnosticNow());
         [self emitLog:[NSString stringWithFormat:@"supervisor: streamd not found at %@", path]];
         return;
     }
 
     if (![self preparePortForSpawnLocked]) {
+        self->_serviceDiagnostics.failure(TLinkManagedServiceDiagnostics::Cause::OccupiedPort,SCServiceDiagnosticNow());
         [self emitLog:@"supervisor: refusing to spawn because tcp/6000 is still occupied"];
         self->_running = NO;
         self->_pid = -1;
@@ -696,6 +720,7 @@ static NSString *const kSCRequiredVPNServiceMarker = @"vpnPhase=5";
 
     NSObject *childIdentity = [NSObject new];
     if (!childIdentity) {
+        self->_serviceDiagnostics.failure(TLinkManagedServiceDiagnostics::Cause::ChildIdentityUnavailable,SCServiceDiagnosticNow());
         [self emitLog:@"supervisor: child identity unavailable; explicit ensure required"];
         return;
     }
@@ -707,6 +732,7 @@ static NSString *const kSCRequiredVPNServiceMarker = @"vpnPhase=5";
     pid_t pid = -1;
     int rc = posix_spawn(&pid, cpath, NULL, NULL, argv, environ);
     if (rc != 0) {
+        self->_serviceDiagnostics.failure(TLinkManagedServiceDiagnostics::Cause::SpawnFailed,SCServiceDiagnosticNow());
         [self emitLog:[NSString stringWithFormat:@"supervisor: posix_spawn failed rc=%d", rc]];
         return;
     }
@@ -714,6 +740,7 @@ static NSString *const kSCRequiredVPNServiceMarker = @"vpnPhase=5";
     self->_directChildIdentity = childIdentity;
     self->_pid = pid;
     self->_running = YES;
+    self->_serviceDiagnostics.directSpawn(pid,SCServiceDiagnosticNow());
     [self emitLog:[NSString stringWithFormat:@"supervisor: spawned streamd pid=%d", pid]];
     [self emitRunning:YES pid:pid];
 
@@ -746,6 +773,8 @@ static NSString *const kSCRequiredVPNServiceMarker = @"vpnPhase=5";
         return;
     }
 
+    self->_serviceDiagnostics.directExit(w==expectedPid&&WIFEXITED(status)?TLinkManagedServiceDiagnostics::Cause::ChildExited:
+        (w==expectedPid&&WIFSIGNALED(status)?TLinkManagedServiceDiagnostics::Cause::ChildSignalled:TLinkManagedServiceDiagnostics::Cause::WaitFailed),SCServiceDiagnosticNow());
     [self cancelPendingRespawnLocked];
     self->_running = NO;
     self->_pid = -1;
@@ -769,6 +798,7 @@ static NSString *const kSCRequiredVPNServiceMarker = @"vpnPhase=5";
         TLinkHelperIO::nowMs(), static_cast<uint64_t>(kSCRespawnThrottle * 1000.0));
     NSTimeInterval delay = delayMs / 1000.0;
     [self emitLog:[NSString stringWithFormat:@"supervisor: respawning in %.1fs", delay]];
+    self->_serviceDiagnostics.action(TLinkManagedServiceDiagnostics::Action::Respawn,SCServiceDiagnosticNow());
     [self scheduleRespawnLockedWithDelay:delay];
 }
 

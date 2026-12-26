@@ -5,6 +5,7 @@
 #include "../shared/TLinkSupervisorTaskIO.h"
 #include "../shared/TLinkSupervisorWatch.h"
 #include "../shared/TLinkSupervisorEnsureAdmission.h"
+#include "../shared/TLinkManagedServiceDiagnosticsNative.h"
 #import "../stream-app/app/StreamSupervisor.h"
 #import "LegacySupervisor.h"
 #include <arpa/inet.h>
@@ -401,6 +402,13 @@ static void queuedEnsureAdmissionCases(){
         assert(recovered->running&&[supervisor fixturePendingEnsures]==0);
     }}
 }
+static void localDiagnosticCases(){
+    CurrentFixture *value=[CurrentFixture new];
+    const unsigned oldSpawns=spawns.load(),oldScans=scans.load(),oldQueries=queries.load(),oldShutdowns=shutdowns.load(),oldSignals=serviceSignals.load();
+    NSDictionary *snapshot=[value localManagedServiceDiagnostics];
+    assert(snapshot&&[snapshot[@"observedState"] isEqual:@"unknown"]&&snapshot[@"observedPid"]==[NSNull null]);
+    assert(spawns==oldSpawns&&scans==oldScans&&queries==oldQueries&&shutdowns==oldShutdowns&&serviceSignals==oldSignals);
+}
 int main(){@autoreleasepool{
     logs=[NSMutableArray array];arguments=[NSMutableArray array];
     NSString *root=[NSTemporaryDirectory() stringByAppendingPathComponent:[@"tlink-supervisor-" stringByAppendingString:[[NSUUID UUID] UUIDString]]];
@@ -408,7 +416,7 @@ int main(){@autoreleasepool{
     helperPath=[root stringByAppendingPathComponent:@"privhelper"];daemonPath=[root stringByAppendingPathComponent:@"streamd"];
     for(NSString *path in @[helperPath,daemonPath]){assert([@"#!/bin/sh\nexit 0\n" writeToFile:path atomically:NO encoding:NSUTF8StringEncoding error:nullptr]);assert(chmod(path.fileSystemRepresentation,0700)==0);}
     puts("Supervisor helper Foundation: complete current/frozen supervisor, real disposable children and controlled daemon/persona effects");
-    normalCases();pendingCases();admissionCases();queuedEnsureAdmissionCases();
+    localDiagnosticCases();normalCases();pendingCases();admissionCases();queuedEnsureAdmissionCases();
     for(unsigned n=0;n<64;++n){dupCalls=0;assert(invoke([CurrentFixture new],n%3)==0);drain();reaped();}
     assert([[NSFileManager defaultManager] removeItemAtPath:root error:nullptr]);
     puts("Supervisor helper Foundation passed: frozen helper/lifecycle parity, bounded child ownership, permission/expiry gates, eight queued/active ensure slots, ninth main refusal without permission capture, completion reentry, NS/C++ scope retirement/recovery and balanced helper lifecycles. No real service or privileged helper controlled; active cancellation/device qualification pending.");

@@ -1,6 +1,7 @@
 #import <Foundation/Foundation.h>
 #import <dispatch/dispatch.h>
 #include "../shared/TLinkSupervisorWatch.h"
+#include "../shared/TLinkManagedServiceDiagnosticsNative.h"
 #include "supervisor-watch-wait-fixture.h"
 #include <sys/wait.h>
 #include <spawn.h>
@@ -31,6 +32,7 @@ static uint64_t fixtureNow(){return tick;}
     BOOL _autoRespawn;
     uint64_t _lastSpawnContinuous;
     FixtureDate *_lastSpawn;
+    TLinkManagedServiceDiagnostics::Store _serviceDiagnostics;
 }
 @property(nonatomic,strong) NSMutableArray *logs;
 @property(nonatomic,strong) NSMutableArray *events;

@@ -1,6 +1,7 @@
 #import <Foundation/Foundation.h>
 #import <dispatch/dispatch.h>
 #include "../shared/TLinkSupervisorWatch.h"
+#include "../shared/TLinkManagedServiceDiagnosticsNative.h"
 #include <sys/wait.h>
 #include <spawn.h>
 #include <unistd.h>
@@ -20,6 +21,7 @@ static uint64_t fixtureNow(){return 100;}
     BOOL _autoRespawn;
     BOOL _requiresReplacement;
     uint64_t _lastSpawnContinuous;
+    TLinkManagedServiceDiagnostics::Store _serviceDiagnostics;
 }
 @property(nonatomic,strong) NSMutableArray *backgroundJobs;
 @property(nonatomic,strong) NSMutableArray *ownerJobs;

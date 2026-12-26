@@ -1,5 +1,6 @@
 #import <Foundation/Foundation.h>
 #import <dispatch/dispatch.h>
+#include "../shared/TLinkManagedServiceDiagnosticsNative.h"
 #include <cassert>
 #include <cstdint>
 #include <cstdio>
@@ -41,6 +42,7 @@ static void fixtureCancel(FixtureTimer *timer){assert(timer.resumed&&!timer.canc
     dispatch_queue_t _queue;
     BOOL _autoRespawn;
     BOOL _running;
+    TLinkManagedServiceDiagnostics::Store _serviceDiagnostics;
 }
 @property(nonatomic,strong) NSMutableArray *logs;
 @property unsigned spawns;

@@ -18,7 +18,7 @@ for(const [method,end] of [['stop','- (void)restart\n'],['restart','- (NSString 
     const guard=part.indexOf(`if ([self helperBusyLocked:@"${method}"]) return;`),clear=part.indexOf('self->_directChildIdentity = nil;');
     assert.ok(guard>=0&&clear>guard);
 }
-assert.match(source,/if \(shouldReplace\) self->_directChildIdentity = nil;\s*int exitCode = \[self runPrivhelperEnsureStreamdLocked:shouldReplace\]/);
+assert.match(source,/if \(shouldReplace\) self->_directChildIdentity = nil;\s*if \(shouldReplace\) self->_serviceDiagnostics\.forgetDirect\(\);\s*int exitCode = \[self runPrivhelperEnsureStreamdLocked:shouldReplace\]/);
 for(const p of ['.github/workflows/build.yml','.github/workflows/stream-app.yml'])assert.match(await read(p),/node scripts\/check-supervisor-child-safety\.mjs/);
 const adapt=s=>s.replaceAll('dispatch_async(','fixtureAsync(self,').replaceAll('posix_spawn(','fixtureSpawn(self,').replaceAll('waitpid(','fixtureWait(self,').replaceAll('TLinkHelperIO::nowMs()','fixtureNow()');
 const a=source.indexOf('- (void)handleChildExit:'),b=source.indexOf('\n@end',a);assert.ok(a>=0&&b>a);

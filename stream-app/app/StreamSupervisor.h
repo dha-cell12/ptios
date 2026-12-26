@@ -26,6 +26,11 @@
 // Enable/disable automatic respawn on unexpected child exit.
 @property (nonatomic, assign) BOOL autoRespawn;
 
+// Read-only local snapshot of past supervisor observations and this app's
+// fixed package metadata. Never probes, starts, stops or enumerates services.
+// Returns nil on busy, cancelled, oversized or unavailable snapshot.
+- (NSDictionary *)localManagedServiceDiagnostics;
+
 // Absolute path to the streamd binary inside the app bundle.
 - (NSString *)streamdPath;
 

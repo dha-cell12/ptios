@@ -10,7 +10,7 @@ const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const plan=await discoverAppleChecks(root);
 const names=plan.checks.map(x=>x.name);
 assert.equal(new Set(names).size,names.length);assert.equal(plan.unsupported.length,0);assert.ok(plan.checks.every(c=>!c.discoveryIssue));
-for(const name of ['check-setting-mutation-safety.mjs','check-device-settings-safety.mjs','check-screen-geometry-safety.mjs','check-diagnostic-log-query-safety.mjs','check-diagnostic-log-stream-safety.mjs','check-clipboard-metadata-safety.mjs','check-testhost-qualification.mjs'])assert.ok(names.includes(name),name);
+for(const name of ['check-setting-mutation-safety.mjs','check-device-settings-safety.mjs','check-screen-geometry-safety.mjs','check-diagnostic-log-query-safety.mjs','check-diagnostic-log-stream-safety.mjs','check-clipboard-metadata-safety.mjs','check-testhost-qualification.mjs','check-managed-service-diagnostics-safety.mjs'])assert.ok(names.includes(name),name);
 assert.ok(!names.includes('check-license-public-key.mjs'),'external endpoint/public-key arguments are not part of this batch');
 assert.equal(plan.checks.find(c=>c.name==='check-clipboard-metadata-safety.mjs').args.at(-1),'--require-apple');
 const workflow=(await readFile(join(root,'.github/workflows/stream-app.yml'),'utf8')).replaceAll('\r\n','\n');
