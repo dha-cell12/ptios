@@ -46,6 +46,22 @@ int main(){
     const int before=dispatchCount;Result result=execute(plan,owner,driver);
     assert(result.code==Code::OK&&result.cleanupComplete&&result.frames==2&&dispatchCount==before+2&&clock==21000001);
     assert(inputClaim().broker==nullptr&&liveEvents==0);
+    // No HID client/known no dispatch must not publish active fingers or issue
+    // a speculative cleanup UP. The same lease can then be acquired again.
+    callbacks.emit=[](Phase phase,unsigned finger,const Point &p,bool){
+        const TLinkTouchPoint frame{phase==Phase::Down?TOUCH_DOWN:phase==Phase::Move?TOUCH_MOVE:TOUCH_UP,int(finger),int(p.x),int(p.y)};
+        return observeDispatch([&]{return performTouchFrame(&frame,1);});
+    };
+    BrokerDriver unavailable(broker,owner,callbacks);sdkDelivery=Delivery::Rejected;
+    const int rejectedBefore=dispatchCount;result=execute(plan,owner,unavailable);
+    assert(result.code==Code::BackendUnavailable&&!result.started&&result.frames==0&&result.cleanupComplete&&dispatchCount==rejectedBefore&&liveEvents==0);
+    assert(inputClaim().broker==nullptr&&dispatchCapture()==nullptr);
+    for(const auto &state:eventsToAppend)assert(state[EVENT_VALID_INDEX]==NOT_VALID);
+    sdkDelivery=Delivery::Accepted;
+    assert(execute(plan,owner,unavailable).code==Code::OK);
+    callbacks.beforeDispatch=[]{return Code::Timeout;};BrokerDriver expired(broker,owner,callbacks);
+    const int expiredBefore=dispatchCount;result=execute(plan,owner,expired);
+    assert(result.code==Code::Timeout&&!result.started&&result.cleanupComplete&&dispatchCount==expiredBefore&&liveEvents==0);
     puts("SDK v2 CURRENT native injector lease/RAW isolation and direct numeric adapter fixture PASS; device dispatch not qualified.");
     return 0;
 }

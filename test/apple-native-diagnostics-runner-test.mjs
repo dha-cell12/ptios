@@ -13,12 +13,15 @@ assert.equal(new Set(names).size,names.length);assert.equal(plan.unsupported.len
 for(const name of ['check-setting-mutation-safety.mjs','check-device-settings-safety.mjs','check-screen-geometry-safety.mjs','check-diagnostic-log-query-safety.mjs','check-diagnostic-log-stream-safety.mjs','check-clipboard-metadata-safety.mjs','check-testhost-qualification.mjs','check-managed-service-diagnostics-safety.mjs','check-project-diagnostics-safety.mjs'])assert.ok(names.includes(name),name);
 assert.ok(!names.includes('check-license-public-key.mjs'),'external endpoint/public-key arguments are not part of this batch');
 assert.equal(plan.checks.find(c=>c.name==='check-clipboard-metadata-safety.mjs').args.at(-1),'--require-apple');
+assert.equal(plan.checks.find(c=>c.name==='check-js-sdk-runtime.mjs').args.at(-1),'--require-apple');
+assert.ok(names.includes('check-js-sdk-contract.mjs'));
 const workflow=(await readFile(join(root,'.github/workflows/stream-app.yml'),'utf8')).replaceAll('\r\n','\n');
 const collect=workflow.slice(workflow.indexOf('      - name: Collect Apple checker failures after validation fails'),workflow.indexOf('      - name: Write Apple diagnostic summary'));
-assert.ok(collect.includes("if: ${{ failure() && steps.streamcontrol_validation.outcome == 'failure' && vars.PTIOS_APPLE_NATIVE_DIAGNOSTICS != 'false' }}"));
+assert.ok(collect.includes("if: ${{ failure() && (steps.streamcontrol_validation.outcome == 'failure' || steps.sdk_v2_validation.outcome == 'failure') && vars.PTIOS_APPLE_NATIVE_DIAGNOSTICS != 'false' }}"));
 assert.match(collect,/timeout-minutes: 25/);assert.match(collect,/--timeout-seconds 360 --total-timeout-seconds 1200/);
 assert.doesNotMatch(collect,/continue-on-error/);assert.match(workflow,/\n  build:\n    needs: validate/);
-const collects=(failed,sanity,value='')=>failed&&sanity==='failure'&&value.toLowerCase()!=='false';
+const collects=(failed,sanity,value='',sdk='success')=>failed&&(sanity==='failure'||sdk==='failure')&&value.toLowerCase()!=='false';
+assert.equal(collects(true,'skipped','','failure'),true);assert.equal(collects(true,'skipped','false','failure'),false);
 assert.equal(collects(true,'failure'),true);assert.equal(collects(true,'failure','true'),true);
 assert.equal(collects(true,'failure','false'),false);assert.equal(collects(true,'failure','FALSE'),false);
 assert.equal(collects(false,'success'),false);assert.equal(collects(true,'skipped'),false);assert.equal(collects(false,'failure'),false);

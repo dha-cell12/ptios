@@ -77,6 +77,12 @@ class Driver {
 public:
     virtual ~Driver()=default;
     virtual Code availability()=0; // Read-only admission snapshot; no effect probe.
+    virtual Code beginOperation(Operation){return availability();}
+    virtual void endOperation(){}
+    virtual void close(){}
+    virtual Code rejectedCode(){return Code::BackendUnavailable;}
+    virtual bool remoteOperations(){return false;}
+    virtual Result invokeRemote(Operation,const Plan &){Result result;result.code=Code::Unsupported;return result;}
     virtual Owner owner()=0;
     virtual bool geometry(double &width,double &height)=0;
     virtual Code check(const Owner &,double width,double height)=0;
@@ -142,7 +148,12 @@ template<class Backend> Result execute(const Plan &input,const Owner &owner,Back
             // Mark DOWN before the call: a throwing/uncertain emitter might have
             // committed it. Cleanup remains guarded by this exact lease.
             down=true;result.started=true;
-            if(backend.emit(owner,lease,Phase::Down,finger,last,false)!=Delivery::Accepted){result.code=Code::OutcomeUncertain;break;}
+            const Delivery initial=backend.emit(owner,lease,Phase::Down,finger,last,false);
+            if(initial!=Delivery::Accepted){
+                if(initial==Delivery::Rejected){down=false;if(!result.frames)result.started=false;result.code=backend.rejectedCode();}
+                else result.code=Code::OutcomeUncertain;
+                break;
+            }
             ++result.frames;
             const bool swipe=cmd.operation==Operation::TouchSwipe;
             const size_t intervals=swipe?size_t(std::max<uint32_t>(2,std::min<uint32_t>(120,cmd.durationMs/16))):
@@ -163,7 +174,8 @@ template<class Backend> Result execute(const Plan &input,const Owner &owner,Back
                     }else next=cmd.points[n];
                     // Cleanup uses the last attempted point if dispatch throws.
                     last=next;
-                    if(backend.emit(owner,lease,Phase::Move,finger,last,false)!=Delivery::Accepted){result.code=Code::OutcomeUncertain;break;}
+                    const Delivery moved=backend.emit(owner,lease,Phase::Move,finger,last,false);
+                    if(moved!=Delivery::Accepted){result.code=moved==Delivery::Rejected?backend.rejectedCode():Code::OutcomeUncertain;break;}
                     ++result.frames;
                 }
             }

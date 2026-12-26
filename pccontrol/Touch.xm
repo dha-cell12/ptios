@@ -1,5 +1,7 @@
 #include "Touch.h"
 #include "../shared/TLinkTouchInputBroker.h"
+#include "../shared/jsruntime/TLinkJSTouchNative.h"
+#import "../shared/TLinkRootfullLicensePolicy.h"
 #include "Common.h"
 #include "Screen.h"
 #include "AlertBox.h"
@@ -7,6 +9,7 @@
 #include <string.h>
 
 static void postIOHIDEvent(IOHIDEventRef event);
+static TLinkJSSDK::Touch::Delivery postSDKIOHIDEvent(IOHIDEventRef event);
 
 #ifndef TLINKAUTO_TOUCH_FILE_LOG
 #define TLINKAUTO_TOUCH_FILE_LOG 0
@@ -221,10 +224,19 @@ bool performTouchFrame(const TLinkTouchPoint *points, int touchCount)
     IOHIDEventSetIntegerValue(parent, 0xb0007, 0x23);
     IOHIDEventSetIntegerValue(parent, 0xb0008, 0x1);
     IOHIDEventSetIntegerValue(parent, 0xb0009, 0x1);
-    memcpy(eventsToAppend, nextEventsToAppend, sizeof(eventsToAppend));
+    const bool sdk=TLinkJSSDK::Touch::inputClaim().broker!=nullptr;
+    if(!sdk)memcpy(eventsToAppend, nextEventsToAppend, sizeof(eventsToAppend));
     input.dispatching();
     auto parentRetirement=TLinkJSSDK::Touch::retireDispatch([parent]{CFRelease(parent);});
-    postIOHIDEvent(parent);
+    if(sdk){
+        const auto delivery=postSDKIOHIDEvent(parent);
+        TLinkJSSDK::Touch::recordDispatch(delivery);
+        if(delivery!=TLinkJSSDK::Touch::Delivery::Accepted){
+            if(delivery==TLinkJSSDK::Touch::Delivery::Rejected)input.notDispatched();
+            return false;
+        }
+        memcpy(eventsToAppend, nextEventsToAppend, sizeof(eventsToAppend));
+    }else postIOHIDEvent(parent);
     parentRetirement.disarm();
     CFRelease(parent);
     input.commit();
@@ -244,10 +256,16 @@ Post the parent event
 */
 static void postIOHIDEvent(IOHIDEventRef event)
 {
+    (void)postSDKIOHIDEvent(event); // Preserve the legacy void acknowledgement contract.
+}
+
+static TLinkJSSDK::Touch::Delivery postSDKIOHIDEvent(IOHIDEventRef event)
+{
     static IOHIDEventSystemClientRef ioSystemClient = NULL;
     if (!ioSystemClient){
         ioSystemClient = IOHIDEventSystemClientCreate(kCFAllocatorDefault);
     }
+    if(!event||!ioSystemClient)return TLinkJSSDK::Touch::Delivery::Rejected;
 
     // Historically this code required a non-zero senderID.
     // On some devices / after reboot, senderID may not be available immediately.
@@ -262,7 +280,10 @@ static void postIOHIDEvent(IOHIDEventRef event)
             zx_touch_logf("senderID is 0; dispatching touch without senderID. screen=%.0fx%.0f", device_screen_width, device_screen_height);
         }
     }
+    if(!TLinkJSSDK::Touch::permitDispatch())return TLinkJSSDK::Touch::Delivery::Rejected;
+    if(!TLinkJSSDK::Touch::permitDispatch())return TLinkJSSDK::Touch::Delivery::Rejected;
     IOHIDEventSystemClientDispatchEvent(ioSystemClient, event);
+    return TLinkJSSDK::Touch::Delivery::Accepted;
 }
 
 /*
@@ -284,7 +305,8 @@ void initSenderId()
         
         if (abs(lastRebootTime - thisRebootTime) <= 3)
         {
-            senderID = [data[@"senderID"] longLongValue];
+            {TLinkJSSDK::Touch::InputBroker::Configuration update(TLinkJSSDK::Touch::processInputBroker());
+                if(!update)return;senderID = [data[@"senderID"] longLongValue];}
             NSLog(@"com.tlinkauto.springboard: since the device has not been rebooted. Read sender id from the file. SenderID get: %qX", senderID);
             zx_touch_logf("initSenderId: loaded senderID=%llX", senderID);
             return;
@@ -316,7 +338,8 @@ static void setSenderIdCallback(void* target, void* refcon, IOHIDServiceRef serv
             if (capturedSenderID == 0x0) {
                 return;
             }
-            senderID = capturedSenderID;
+            {TLinkJSSDK::Touch::InputBroker::Configuration update(TLinkJSSDK::Touch::processInputBroker());
+                if(!update)return;senderID = capturedSenderID;}
 
             NSInteger currentTime = [[NSDate date] timeIntervalSince1970];
             NSInteger timeSinceReboot = [NSProcessInfo processInfo].systemUptime;
@@ -360,7 +383,16 @@ void startSetSenderIDCallBack()
 /*!!!!!!!!! Here, all the functions here will be moved to a class instance. This function is just for temporary use.*/
 void initTouchGetScreenSize()
 {
-    device_screen_width = [Screen getScreenWidth];
-    device_screen_height = [Screen getScreenHeight];
+    const double width=[Screen getScreenWidth],height=[Screen getScreenHeight];
+    {TLinkJSSDK::Touch::InputBroker::Configuration update(TLinkJSSDK::Touch::processInputBroker());
+        if(!update)return;device_screen_width=width;device_screen_height=height;}
+    using namespace TLinkJSSDK::Touch;
+    installNativeEndpoint(numericEndpoint(NativePlatform::Rootfull,[]{
+        NSString *denial=nil;
+        return TLinkRootfullLicenseTaskAllowed(19,&denial)&&TLinkRootfullLicenseTaskAllowed(62,&denial)?Code::OK:Code::LicenseRequired;
+    },[](double &w,double &h){
+        InputBroker::Configuration snapshot(processInputBroker(),false);if(!snapshot)return false;
+        w=device_screen_width;h=device_screen_height;return true;
+    },performTouchFrame));
     zx_touch_logf("initTouchGetScreenSize: screen=%.0fx%.0f", device_screen_width, device_screen_height);
 }

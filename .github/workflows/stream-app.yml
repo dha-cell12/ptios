@@ -184,6 +184,7 @@ jobs:
         run: git rev-parse HEAD
 
       - name: Validate SDK v2 contract and bundle components
+        id: sdk_v2_validation
         run: |
           set -euo pipefail
           node scripts/check-js-sdk-contract.mjs
@@ -999,7 +1000,7 @@ jobs:
       # Set PTIOS_APPLE_NATIVE_DIAGNOSTICS=false to opt out of extra macOS time.
       - name: Collect Apple checker failures after validation fails
         id: apple_native_diagnostics
-        if: ${{ failure() && steps.streamcontrol_validation.outcome == 'failure' && vars.PTIOS_APPLE_NATIVE_DIAGNOSTICS != 'false' }}
+        if: ${{ failure() && (steps.streamcontrol_validation.outcome == 'failure' || steps.sdk_v2_validation.outcome == 'failure') && vars.PTIOS_APPLE_NATIVE_DIAGNOSTICS != 'false' }}
         timeout-minutes: 25
         shell: bash
         run: |

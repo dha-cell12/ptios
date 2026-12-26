@@ -3,6 +3,7 @@
 #include "TLinkJSContract.h"
 #import "../TLinkJSConsolePrelude.h"
 #include "TLinkJSTouchBindings.h"
+#include "TLinkJSTouchNative.h"
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -13,13 +14,25 @@ static BOOL SDKReject(NSError **error, NSString *code, NSString *message) {
         userInfo:@{NSLocalizedDescriptionKey:message,@"code":code}];
     return NO;
 }
+static TLinkJSSDK::Touch::DriverPtr SDKNativeTouch(NSString *platform,NSString *execution,NSString *(^stopCode)(void)){
+    using namespace TLinkJSSDK::Touch;
+    NSString *(^stop)(void)=[stopCode copy];
+    return nativeDriver(platform.UTF8String?:"",execution.UTF8String?:"",[stop]{
+        if(!stop)return Code::OK; // Read-only capability/admission snapshot has no run yet.
+        NSString *code=stop();if(!code)return Code::OK;
+        for(Code candidate:{Code::Cancelled,Code::Timeout,Code::OutputLimit,Code::LicenseRequired,Code::PermissionDenied,
+            Code::OwnerMismatch,Code::ContextChanged,Code::BackendUnavailable})
+            if([code isEqualToString:[NSString stringWithUTF8String:name(candidate)]])return candidate;
+        return Code::Cancelled;
+    });
+}
 BOOL TLinkJSSDKRequested(NSDictionary *manifest){
     id version=manifest[@"apiVersion"];
     return (version && ![version isEqual:@1]) || manifest[@"profile"] ||
         manifest[@"requiredCapabilities"] || manifest[@"optionalCapabilities"];
 }
 NSDictionary *TLinkJSSDKCapabilities(NSString *platform, NSString *execution) {
-    return TLinkJSSDKCapabilitiesWithTouch(platform,execution,{});
+    return TLinkJSSDKCapabilitiesWithTouch(platform,execution,SDKNativeTouch(platform,execution,nil));
 }
 NSDictionary *TLinkJSSDKCapabilitiesWithTouch(NSString *platform,NSString *execution,const TLinkJSSDK::Touch::DriverPtr &driver){
     NSSet *supported=[NSSet setWithArray:@[@"runtime.info",@"runtime.capabilities",@"runtime.require",@"runtime.shouldStop",@"sleep",@"module.require"]];
@@ -47,7 +60,10 @@ NSDictionary *TLinkJSSDKCapabilitiesWithTouch(NSString *platform,NSString *execu
     return @{@"contractVersion":@2,@"runtime":platform,@"execution":execution,@"features":[features copy]};
 }
 BOOL TLinkJSSDKPreflight(NSDictionary *manifest,NSString *platform,NSString *execution,NSError **error){
-    return TLinkJSSDKPreflightWithTouch(manifest,platform,execution,{},error);
+    auto driver=SDKNativeTouch(platform,execution,nil);
+    // Owner-side startup admission; helper still negotiates before evaluating user modules.
+    if(!driver&&[platform isEqual:@"rootfull"]&&[execution isEqual:@"helper"])driver=SDKNativeTouch(platform,@"native",nil);
+    return TLinkJSSDKPreflightWithTouch(manifest,platform,execution,driver,error);
 }
 BOOL TLinkJSSDKPreflightWithTouch(NSDictionary *manifest,NSString *platform,NSString *execution,
     const TLinkJSSDK::Touch::DriverPtr &driver,NSError **error){
@@ -74,6 +90,11 @@ BOOL TLinkJSSDKMatchesEntry(TLinkJSManifest *bundle,NSString *scriptPath,NSDicti
 }
 TLinkJSManifest *TLinkJSSDKAdmitBundle(NSString *bundlePath,NSString *scriptPath,NSDictionary *manifest,
     NSString *platform,NSString *execution,NSError **error){
+    TLinkJSManifest *bundle=TLinkJSSDKOpenBundle(bundlePath,scriptPath,manifest,platform,error);
+    return bundle&&TLinkJSSDKPreflight(bundle.manifest,platform,execution,error)?bundle:nil;
+}
+TLinkJSManifest *TLinkJSSDKOpenBundle(NSString *bundlePath,NSString *scriptPath,NSDictionary *manifest,
+    NSString *platform,NSError **error){
     NSString *root=@"/var/mobile/Library/TLinkauto/scripts";
     NSArray *roots=[platform isEqual:@"rootfull"]?@[@"/var/mobile/Library/TLinkauto/scripts",
         @"/private/var/mobile/Library/TLinkauto/scripts",@"/rootfs/var/mobile/Library/TLinkauto/scripts",
@@ -81,15 +102,14 @@ TLinkJSManifest *TLinkJSSDKAdmitBundle(NSString *bundlePath,NSString *scriptPath
         @[@"/var/mobile/Library/TLinkauto/scripts",@"/private/var/mobile/Library/TLinkauto/scripts"];
     for(NSString *candidate in roots)if([bundlePath hasPrefix:[candidate stringByAppendingString:@"/"]]){root=candidate;break;}
     TLinkJSManifest *bundle=[TLinkJSManifest openBundle:bundlePath underRoot:root error:error];
-    if(!bundle || !TLinkJSSDKMatchesEntry(bundle,scriptPath,manifest,error) ||
-        !TLinkJSSDKPreflight(bundle.manifest,platform,execution,error))return nil;
+    if(!bundle || !TLinkJSSDKMatchesEntry(bundle,scriptPath,manifest,error))return nil;
     return bundle;
 }
 static uint64_t SDKNowMs(){return (uint64_t)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();}
 static NSDictionary *SDKFailure(NSString *code){return @{@"ok":@NO,@"code":code,@"error":@"Run is stopped",@"retryable":@NO};}
 BOOL TLinkJSSDKRun(JSContext *context,TLinkJSManifest *bundle,NSString *platform,NSString *execution,NSString *runId,
     NSString *(^stopCode)(void),void (^log)(NSString *,NSString *),BOOL (^mayLog)(void)){
-    return TLinkJSSDKRunWithTouch(context,bundle,platform,execution,runId,stopCode,log,mayLog,{});
+    return TLinkJSSDKRunWithTouch(context,bundle,platform,execution,runId,stopCode,log,mayLog,SDKNativeTouch(platform,execution,stopCode));
 }
 BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString *platform,NSString *execution,NSString *runId,
     NSString *(^stopCode)(void),void (^log)(NSString *,NSString *),BOOL (^mayLog)(void),TLinkJSSDK::Touch::DriverPtr driver){
@@ -108,7 +128,10 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
     JSValue *host=[JSValue valueWithNewObjectInContext:context];
     host[@"info"]=info;host[@"capabilities"]=TLinkJSSDKCapabilitiesWithTouch(platform,execution,driver);
     auto active=std::make_shared<std::atomic<bool>>(true);
-    struct ActiveScope {std::shared_ptr<std::atomic<bool>> value;~ActiveScope(){value->store(false,std::memory_order_release);}} activeScope{active};
+    struct ActiveScope {
+        std::shared_ptr<std::atomic<bool>> value;TLinkJSSDK::Touch::DriverPtr driver;
+        ~ActiveScope(){value->store(false,std::memory_order_release);if(driver){try{TLinkJSSDK::Touch::SafeDriver safe(*driver);safe.close();}catch(...){}}}
+    } activeScope{active,driver};
     NSMutableArray *touchOperations=[NSMutableArray array];
     size_t operationCount=0;const auto contracts=TLinkJSSDK::Contracts(operationCount);
     for(size_t i=0;i<operationCount;++i)if(TLinkJSSDK::Touch::operation(contracts[i].operation)){

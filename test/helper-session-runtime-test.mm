@@ -3,6 +3,8 @@
 #import "../pccontrol/jsruntime/TLinkJSHelperProtocol.h"
 #include "../shared/TLinkHelperChangeWait.h"
 #include "../shared/TLinkHelperRPCIdentity.h"
+#include "../shared/jsruntime/TLinkJSTouchRPCBindings.h"
+#import "../shared/jsruntime/TLinkJSSDKBootstrap.h"
 #include "../shared/TLinkHelperClientAdmission.h"
 #include "../shared/TLinkHelperConnection.h"
 #include "../shared/TLinkHelperStartReceipt.h"
@@ -31,6 +33,7 @@ struct FixtureCancel {std::atomic<bool> stopped{false};};
 @property(nonatomic, assign) BOOL sessionWorkerActive; // rpcCondition owns lifecycle + RPC slot
 @property(nonatomic, copy) NSString *activeSessionId;
 @property(nonatomic, copy) NSString *activeRunId;
+@property(nonatomic, copy) NSString *sdkTouchOwnerSessionId;
 @property(nonatomic, copy) NSString *activeState;
 @property(nonatomic, strong) NSDate *activeStartedAt;
 @property(nonatomic, strong) NSDate *activeEndedAt;
@@ -57,6 +60,7 @@ struct FixtureCancel {std::atomic<bool> stopped{false};};
 
 @property(nonatomic, strong) dispatch_semaphore_t inLog;
 @property(nonatomic, strong) dispatch_semaphore_t releaseLog;
+- (NSDictionary *)executeSDKTouchRPC:(NSString *)method body:(NSDictionary *)body sessionId:(NSString *)sessionId runId:(NSString *)runId;
 - (NSDictionary *)executeNativeRPCMethod:(NSString *)method arguments:(NSArray *)arguments sessionId:(NSString *)sessionId;
 - (NSDictionary *)acceptNativeRPCResponse:(NSDictionary *)request;
 - (void)clearNativeRPCForSessionId:(NSString *)sessionId;
@@ -162,6 +166,20 @@ static void lifecycleCases(){
     assert(![server completeSessionId:@"one" state:kTLinkJSHelperStateFailed reason:@"stale" errorText:@"stale"]);
     const unsigned before=server->closed;[server finishSessionId:@"one" state:kTLinkJSHelperStateFailed reason:@"stale" errorText:nil logPath:nil latestPath:nil];assert(server->closed==before);
     assert([server sessionIsBusy]&&[[server statusPayload][@"activeSessionId"] isEqual:@"two"]);
+    using namespace TLinkJSSDK::Touch;
+    const uint64_t now=TLinkHelperIO::nowMs();const RPC::Window window{now,TLinkSaturatedTimeAdd(now,RPC::WindowMs)};
+    NSDictionary *body=RPC::request(RPC::identity(@"helper",@"two",@"run-two"),window);
+    [server.rpcCondition lock];
+    server.sdkTouchOwnerSessionId=@"two";
+    server.pendingNativeRequest=@{@"sessionId":@"two",@"requestId":@"sdk",@"helperInstanceId":@"helper",@"method":RPC::effectMethod(),@"arguments":@[body]};
+    [server.rpcCondition unlock];
+    assert(![[server statusPayload][@"pendingNativeRPC"] boolValue]);
+    [server.rpcCondition lock];
+    server.pendingNativeRequest=@{@"sessionId":@"two",@"requestId":@"sdk",@"helperInstanceId":@"helper",@"method":RPC::snapshotMethod(),@"arguments":@[body]};
+    [server.rpcCondition unlock];
+    NSDictionary *starting=[server statusPayload];
+    assert([starting[@"state"] isEqual:@"starting"]&&[starting[@"pendingNativeRPC"] boolValue]&&starting[@"nativeRPCRequest"]);
+    [server clearNativeRPCForSessionId:@"two"];
     assert([server markRunningSessionId:@"two" logPath:@"log" latestPath:@"latest"]);
     [server.rpcCondition lock];server.pendingNativeRequest=@{@"sessionId":@"two",@"requestId":@"native",@"helperInstanceId":@"helper"};[server.rpcCondition unlock];
     NSDictionary *snapshot=[server statusPayload];assert([snapshot[@"pendingNativeRPC"] boolValue]);

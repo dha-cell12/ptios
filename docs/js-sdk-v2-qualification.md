@@ -7,35 +7,38 @@ Contract/evidence: [SDK v2 contract](js-sdk-v2-contract.md).
 |---|---|---|
 | S0 | Implemented | Registry, complete 103/113/75 mapping, reasons, caller locations, independent consumer/permission retain list. |
 | S1 components | Source implemented; Apple execution pending | Strict native bundle admission, shared bootstrap/console/module factory, fresh caches, monotonic millisecond sleep and native argument revalidation. |
-| S1 runner integration | Staged v2 routes wired; full exit pending | Root core, helper worker and TrollStore loop invoke the same bootstrap for v2. Runtime/module/sleep only; v1 paths remain for unmigrated callers. |
+| S1 runner integration | Staged v2 routes wired; full exit pending | All three runners use one bootstrap. Runtime/module/sleep are common; S2c adds Root/TrollStore native touch. V1 paths remain for unmigrated callers. |
 | S1 project creation | Source implemented | Both UIs use one v2 template and entry truth. Existing compatibility imports remain explicitly v1; common `Runtime.tl` example added. |
-| S2a touch components | Source implemented; native execution pending; production gated | Typed ES5 methods, native decoder and local planner/executor with owner/lease cleanup; no production touch driver. |
-| S2b input admission | Source wired; native execution pending; physical providers gated | One process broker covers both numeric injectors and the diagnostic digitizer path; owner/lease driver and current-source contention fixtures added. |
-| S2 exit | Outstanding | Dispatch-aware Root/TrollStore providers, legacy failure review, one-RPC helper adapter, app/device providers and actual broker/runner/device evidence still required. |
+| S2a touch components | Source implemented | Typed ES5 methods, native decoder and local planner/executor with owner/lease cleanup. |
+| S2b input admission | Source wired; native execution pending | One process broker covers both numeric injectors and the diagnostic digitizer path; current-source contention fixtures added. |
+| S2c native dispatch | Root/TrollStore providers source wired | Numeric endpoints register during touch initialization with policy, caller stop, ceilings and dispatch outcomes. Portable C++ fixtures executed; Apple/iOS pending. |
+| S2d helper touch RPC | Source wired | Typed operation/batch through a single replay-reserved owner request, 5s transport window, owner/session/run and geometry checks. Portable C++ fixtures executed; Apple actual runner/device pending. |
+| S2 exit | Outstanding | Typed app/device providers and actual Apple runner/build/device/legacy-contention evidence still required. |
 | S3 | Outstanding | Opaque native-backed frame/image/file objects and descriptor-bounded storage adapters still required. |
 | S4 | Outstanding | Runtime capability snapshots/preflight and proven Rich subset still required. |
 | S5 | Outstanding | Common packaged v2 example suite and complete regression still required. |
 | Q0 components | PASS on Windows/Node | Contract, arguments, actual ES5 module/bootstrap code, same on-disk example across three simulated identities, exact inverse/source-wiring gates. |
-| Native C++ touch/broker/injector fixtures | NOT RUN locally | The required native compiler is absent; strict Clang/ASan/UBSan execution is wired into runtime/touch safety gates. |
-| Q1 components | NOT RUN locally | Requires macOS Foundation/JavaScriptCore and Clang; CI is wired, not dispatched. Includes touch decoder/exception/terminal fixtures with a fake broker. |
+| Native C++ touch core/broker/endpoint/RPC fixtures | PASS on Windows MSVC | Visual Studio 2019 BuildTools x64 enabled; `check-js-sdk-runtime.mjs --require-native` executed all four C++ fixtures. Apple Clang/sanitizer counterpart and actual iOS behavior remain pending. |
+| Q1 components | NOT RUN locally | Requires macOS Foundation/JavaScriptCore and Clang; CI is wired, not dispatched. Includes registered default-native endpoint, revoke/missing-client/terminal fixtures with fakes. |
 | Q1 actual three runners | NOT RUN | Production v2 branches are source-wired, but full actual runner execution has not run on Apple. |
 | Q2 Root/helper and TrollStore observe/enforced packages | NOT RUN | No exact-candidate Apple builds or artifacts produced. |
 | Q3 iPhone ground truth/performance/resource matrix | NOT RUN | No device actions taken. |
+
+The completed S2d Windows regression ran 110 independent workflow checkers and the diagnostic runner test. First pass 109/111 successful; both historical-comparison failures were fixed and reran successfully (see [S2d](js-sdk-v2-s2-helper-touch-rpc.md)). Current Root/TrollStore injector C++ fixtures also PASS. Apple-only checks were not run.
 
 The baseline inventories 121 pre-existing checkers. This batch verifies their
 presence and the selected unchanged native/protocol source boundaries, not
 that all 121 regressions have run. No native parity, hard-stop, owned-leak,
 device performance or release readiness claim follows from Node tests.
 
-The [S2a component checkpoint](js-sdk-v2-s2-touch-components.md) records the
-native driver contract and why physical admission stays closed. All five touch
-methods are present but have no production backend or authorization; required
-touch capabilities fail before module evaluation. The runtime still needs a
-qualified owned provider before touch can be enabled. The [S2b checkpoint](js-sdk-v2-s2-input-broker.md)
-adds process-wide arbitration at primary/diagnostic input entry points; native
-execution and dispatch-aware platform callbacks remain outstanding.
+The [S2c checkpoint](js-sdk-v2-s2-native-dispatch.md) connects the S2a/S2b components
+to numeric Root/TrollStore endpoints. After native initialization, policy and
+geometry determine their availability; device qualification stays `not_run`.
+The [S2d checkpoint](js-sdk-v2-s2-helper-touch-rpc.md) finishes the helper source
+adapter. Required touch fails before module evaluation if negotiation is denied.
+`Touch.tl` is a shared native example, defaulting to preview only; full packaging is S5.
 
-Additional existing gates executed successfully at this checkpoint:
+Historical S2c gate results (before the compiler environment was enabled):
 `check-smart-wait-v1.mjs`, `check-ui-tree-v1.mjs`,
 `check-rootfull-license-phase0.mjs` through `check-rootfull-license-phase6.mjs`, `check-ocr-p0-baseline.mjs` and
 `check-zoom-p0-baseline.mjs`, `check-zoom-p1-multitouch.mjs`, plus `check-rootless-build.mjs`,
@@ -77,7 +80,7 @@ still a staged boundary, so strict v2 admission is not a claim that every
 JavaScript loader is already a v2-only clean-break loader. S5 must retire those
 paths with caller evidence; RAW/controller/native task contracts remain separate.
 
-Remaining: Apple full runner/build gates; S2 broker qualification/physical providers and direct effects; S3
+Remaining: Apple full runner/build/device gates; S2 typed app/device providers; S3
 opaque owned resources/storage; S4 proven Rich providers; S5 example/replay
 migration and common packaging. Follow the full Q1–Q3 matrix with the same
 bundle bytes/hash and actual TestHost ground truth on authorized lab devices.

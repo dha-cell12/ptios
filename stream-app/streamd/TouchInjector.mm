@@ -7,6 +7,8 @@
 
 #include "TouchInjector.h"
 #include "../../shared/TLinkTouchInputBroker.h"
+#include "../../shared/jsruntime/TLinkJSTouchNative.h"
+#import "../../shared/TLinkLicenseVerifier.h"
 
 // ---------------------------------------------------------------------------
 // POC touch injector
@@ -130,7 +132,8 @@ static void POCSenderIDCallback(void *target, void *refcon, IOHIDServiceRef serv
 
     unsigned long long captured = IOHIDEventGetSenderID(event);
     if (captured == 0x0) return;
-    sSenderID = captured;
+    {TLinkJSSDK::Touch::InputBroker::Configuration update(TLinkJSSDK::Touch::processInputBroker());
+        if(!update)return;sSenderID = captured;}
 
     NSInteger currentTime = [[NSDate date] timeIntervalSince1970];
     NSInteger uptime = [NSProcessInfo processInfo].systemUptime;
@@ -170,7 +173,8 @@ static void POCInitSenderID(void)
         NSDictionary *data = [NSDictionary dictionaryWithContentsOfFile:plistPath];
         NSInteger lastReboot = [data[@"lastReboot"] longValue];
         if (labs(lastReboot - thisReboot) <= 3) {
-            sSenderID = [data[@"senderID"] longLongValue];
+            {TLinkJSSDK::Touch::InputBroker::Configuration update(TLinkJSSDK::Touch::processInputBroker());
+                if(!update)return;sSenderID = [data[@"senderID"] longLongValue];}
             POCLogf("loaded senderID from file: %llX", sSenderID);
             return;
         }
@@ -293,12 +297,13 @@ static IOHIDEventSystemClientRef POCDispatchClient(void)
     return clients[variant];
 }
 
-static void POCPostEvent(IOHIDEventRef event)
+static TLinkJSSDK::Touch::Delivery POCPostSDKEvent(IOHIDEventRef event)
 {
+    if(!event)return TLinkJSSDK::Touch::Delivery::Rejected;
     IOHIDEventSystemClientRef client = POCDispatchClient();
     if (!client) {
         POCLogf("dispatch client is NULL; cannot post event");
-        return;
+        return TLinkJSSDK::Touch::Delivery::Rejected;
     }
     if (sSenderID != 0) {
         IOHIDEventSetSenderID(event, sSenderID);
@@ -311,8 +316,13 @@ static void POCPostEvent(IOHIDEventRef event)
                     sScreenWidth, sScreenHeight, sDispatchVariant);
         }
     }
+    if(!TLinkJSSDK::Touch::permitDispatch())return TLinkJSSDK::Touch::Delivery::Rejected;
+    if(!TLinkJSSDK::Touch::permitDispatch())return TLinkJSSDK::Touch::Delivery::Rejected;
     IOHIDEventSystemClientDispatchEvent(client, event);
+    return TLinkJSSDK::Touch::Delivery::Accepted;
 }
+
+static void POCPostEvent(IOHIDEventRef event){(void)POCPostSDKEvent(event);}
 
 // ---------------------------------------------------------------------------
 // Frame injection, shared by numeric calls and legacy task-10 wire parsing.
@@ -365,10 +375,19 @@ bool POCPerformTouchFrame(const TLinkTouchPoint *points, int touchCount)
     IOHIDEventSetIntegerValue(parent, 0xb0007, 0x23);
     IOHIDEventSetIntegerValue(parent, 0xb0008, 0x1);
     IOHIDEventSetIntegerValue(parent, 0xb0009, 0x1);
-    memcpy(sEventsToAppend, nextEventsToAppend, sizeof(sEventsToAppend));
+    const bool sdk=TLinkJSSDK::Touch::inputClaim().broker!=nullptr;
+    if(!sdk)memcpy(sEventsToAppend, nextEventsToAppend, sizeof(sEventsToAppend));
     input.dispatching();
     auto parentRetirement=TLinkJSSDK::Touch::retireDispatch([parent]{CFRelease(parent);});
-    POCPostEvent(parent);
+    if(sdk){
+        const auto delivery=POCPostSDKEvent(parent);
+        TLinkJSSDK::Touch::recordDispatch(delivery);
+        if(delivery!=TLinkJSSDK::Touch::Delivery::Accepted){
+            if(delivery==TLinkJSSDK::Touch::Delivery::Rejected)input.notDispatched();
+            return false;
+        }
+        memcpy(sEventsToAppend, nextEventsToAppend, sizeof(sEventsToAppend));
+    }else POCPostEvent(parent);
     parentRetirement.disarm();
     CFRelease(parent);
     input.commit();
@@ -391,8 +410,8 @@ static void POCReadScreenSize(void)
     CGFloat scale = [[UIScreen mainScreen] scale];
     CGFloat w = [UIScreen mainScreen].bounds.size.width * scale;
     CGFloat h = [UIScreen mainScreen].bounds.size.height * scale;
-    sScreenWidth = (w < h ? w : h);
-    sScreenHeight = (w > h ? w : h);
+    {TLinkJSSDK::Touch::InputBroker::Configuration update(TLinkJSSDK::Touch::processInputBroker());
+        if(!update)return;sScreenWidth = (w < h ? w : h);sScreenHeight = (w > h ? w : h);}
     POCLogf("screen size = %.0f x %.0f (scale %.1f)", sScreenWidth, sScreenHeight, scale);
 }
 
@@ -400,10 +419,19 @@ void POCTouchInit(void)
 {
     const char *envVariant = getenv("POC_DISPATCH_VARIANT");
     if (envVariant && envVariant[0] >= '0' && envVariant[0] <= '3') {
-        sDispatchVariant = envVariant[0] - '0';
+        TLinkJSSDK::Touch::InputBroker::Configuration update(TLinkJSSDK::Touch::processInputBroker());
+        if(update)sDispatchVariant = envVariant[0] - '0';
     }
     POCReadScreenSize();
     POCInitSenderID();
+    using namespace TLinkJSSDK::Touch;
+    installNativeEndpoint(numericEndpoint(NativePlatform::TrollStore,[]{
+        NSString *error=nil;
+        return TLinkLicenseFeatureAllowed(@"script",&error)&&TLinkLicenseFeatureAllowed(@"automation",&error)?Code::OK:Code::LicenseRequired;
+    },[](double &w,double &h){
+        InputBroker::Configuration snapshot(processInputBroker(),false);if(!snapshot)return false;
+        w=sScreenWidth;h=sScreenHeight;return true;
+    },POCPerformTouchFrame));
     POCWriteRuntimeState();
     POCLogf("POCTouchInit done (variant=%d)", sDispatchVariant);
 }
@@ -411,7 +439,10 @@ void POCTouchInit(void)
 void POCSetDispatchVariant(int variant)
 {
     if (variant < 0 || variant > 3) variant = 0;
-    sDispatchVariant = variant;
+    bool changed=false;
+    {TLinkJSSDK::Touch::InputBroker::Configuration update(TLinkJSSDK::Touch::processInputBroker());
+        if(update){sDispatchVariant=variant;changed=true;}}
+    if(!changed){POCLogf("SDK input active; dispatch variant unchanged");return;}
     POCLogf("dispatch variant set to %d (%s)", sDispatchVariant, POCDispatchVariantName(sDispatchVariant));
     POCWriteRuntimeState();
 }

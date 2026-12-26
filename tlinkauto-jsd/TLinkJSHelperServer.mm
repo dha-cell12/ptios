@@ -1,5 +1,6 @@
 #import "TLinkJSHelperServer.h"
 #import "../shared/jsruntime/TLinkJSSDKBootstrap.h"
+#include "../shared/jsruntime/TLinkJSTouchRPCBindings.h"
 #import "../pccontrol/jsruntime/TLinkJSHelperProtocol.h"
 #import "../shared/TLinkJSFileHandle.h"
 #include "../shared/TLinkUTF8Data.h"
@@ -75,6 +76,7 @@ static bool TLinkJSHelperShouldTerminate(JSContextRef ctx, void *opaque) {
 @property(nonatomic, assign) BOOL sessionWorkerActive; // rpcCondition owns lifecycle + RPC slot
 @property(nonatomic, copy) NSString *activeSessionId;
 @property(nonatomic, copy) NSString *activeRunId;
+@property(nonatomic, copy) NSString *sdkTouchOwnerSessionId; // rpcCondition; transport-admitted owner only
 @property(nonatomic, copy) NSString *activeState;
 @property(nonatomic, strong) NSDate *activeStartedAt;
 @property(nonatomic, strong) NSDate *activeEndedAt;
@@ -180,7 +182,7 @@ static int TLinkJSHelperTouchIndicatorAction(NSString *action) {
         if (self.sessionWorkerActive) return false;
         _acceptedStartReceipt=nil; // A new session retires the previous receipt, including legacy starts.
         self.sessionWorkerActive=true;self.sessionCompletionCommitted=false;
-        self.activeSessionId=sessionId;self.activeRunId=runId;
+        self.activeSessionId=sessionId;self.activeRunId=runId;self.sdkTouchOwnerSessionId=nil;
         self.activeStartedAt=[NSDate date];self.activeEndedAt=nil;self.activeExitReason=@"";
         self.nativeRPCCount=0;self.nativeRPCFailedCount=0;self.nativeRPCBlockedCount=0;self.storageOpsCount=0;
         self.nativeRPCTotalMs=0;self.nativeRPCMaxMs=0;self.evalDurationMs=0;
@@ -266,7 +268,7 @@ static int TLinkJSHelperTouchIndicatorAction(NSString *action) {
             self.pendingNativeRequest=nil;self.nativeResponse=nil;self.sessionCompletionCommitted=true;
             [self.rpcCondition broadcast];
         }
-        self.sessionWorkerActive=false;[self publishStatusChange];
+        self.sdkTouchOwnerSessionId=nil;self.sessionWorkerActive=false;[self publishStatusChange];
     } @finally { [self.rpcCondition unlock]; }
 }
 // END helper session ownership.
@@ -332,7 +334,9 @@ static int TLinkJSHelperTouchIndicatorAction(NSString *action) {
             @"licenseHeartbeatCheckCount": @(heartbeatChecks),
             @"licenseRevocationCount": @(revocations),
         } mutableCopy];
-        const bool dispatchable=[self.activeState isEqualToString:kTLinkJSHelperStateRunning] && self.pendingNativeRequest != nil;
+        const bool sdkSnapshot=[self.pendingNativeRequest[@"method"] isEqual:TLinkJSSDK::Touch::RPC::snapshotMethod()];
+        const bool dispatchable=self.pendingNativeRequest!=nil&&([self.activeState isEqualToString:kTLinkJSHelperStateRunning]||
+            (sdkSnapshot&&[self.activeState isEqualToString:kTLinkJSHelperStateStarting]));
         payload[@"pendingNativeRPC"] = @(dispatchable);
         if (dispatchable) {
             payload[@"nativeRPCRequest"] = self.pendingNativeRequest;
@@ -490,6 +494,53 @@ static int TLinkJSHelperTouchIndicatorAction(NSString *action) {
         [self.rpcCondition broadcast];
         return @{ @"ok": @NO, @"error": @"native RPC timed out" };
     } @finally {[self.rpcCondition unlock];}
+}
+
+- (NSDictionary *)executeSDKTouchRPC:(NSString *)method body:(NSDictionary *)body sessionId:(NSString *)sessionId runId:(NSString *)runId
+{
+    using namespace TLinkJSSDK::Touch;
+    NSDictionary *owner=RPC::identity(self.helperInstanceId,sessionId,runId),*checked=nil;RPC::Window window;
+    const bool effect=[method isEqual:RPC::effectMethod()];
+    if(!RPC::readRequest(method,@[body?:@{}],owner,checked,window))return reply(RPC::failure(Code::InvalidArgument));
+    NSData *encoded=[NSJSONSerialization dataWithJSONObject:body options:0 error:nil];
+    if(!encoded||encoded.length>512*1024)return reply(RPC::failure(Code::OutputLimit));
+    NSString *requestId=NSUUID.UUID.UUIDString;
+    NSDictionary *request=@{@"requestId":requestId,@"helperInstanceId":self.helperInstanceId,@"sessionId":sessionId,
+        @"method":method,@"arguments":@[body]};
+    bool published=false;
+    const uint64_t started=TLinkHelperIO::nowMs();
+    for(;;){
+        NSDictionary *response=nil;bool done=false;Code failure=Code::OK;
+        [self.rpcCondition lock];
+        @try{
+            if(![self.activeSessionId isEqual:sessionId]||![self.activeRunId isEqual:runId]||!self.sessionWorkerActive||
+                self.sessionCompletionCommitted||![self.sdkTouchOwnerSessionId isEqual:sessionId]||
+                _cancelState->stopped.load(std::memory_order_acquire))failure=Code::Cancelled;
+            else if(![self.activeState isEqual:kTLinkJSHelperStateRunning]&&
+                (effect||![self.activeState isEqual:kTLinkJSHelperStateStarting]))failure=Code::Cancelled;
+            else if(!window.live(TLinkHelperIO::nowMs()))failure=Code::Timeout;
+            else if(!published&&!self.pendingNativeRequest){
+                self.nativeResponse=nil;self.pendingNativeRequest=request;published=true;self.nativeRPCCount++;
+                [self publishStatusChange];[self.rpcCondition broadcast];
+            }else if(published){
+                if(![self.pendingNativeRequest[@"requestId"] isEqual:requestId])failure=Code::OwnerMismatch;
+                else if(self.nativeResponse){response=self.nativeResponse;done=true;}
+            }
+            if(done||failure!=Code::OK){
+                if([self.pendingNativeRequest[@"requestId"] isEqual:requestId]){
+                    self.pendingNativeRequest=nil;self.nativeResponse=nil;[self publishStatusChange];[self.rpcCondition broadcast];
+                }
+                const double elapsed=double(TLinkHelperIO::nowMs()-started);self.nativeRPCTotalMs+=elapsed;
+                if(elapsed>self.nativeRPCMaxMs)self.nativeRPCMaxMs=elapsed;
+                if(failure!=Code::OK||![response[@"ok"] boolValue])self.nativeRPCFailedCount++;
+            }
+        }@finally{[self.rpcCondition unlock];}
+        if(done)return response;
+        if(failure!=Code::OK)return reply(RPC::failure(published&&effect?Code::OutcomeUncertain:failure,published&&effect));
+        // Monotonic, bounded polling of the existing slot; never republish or retry an effect.
+        const uint64_t now=TLinkHelperIO::nowMs();
+        if(window.live(now))std::this_thread::sleep_for(std::chrono::milliseconds(std::min<uint64_t>(10,window.expires-now)));
+    }
 }
 
 // BEGIN helper RPC slot cleanup.
@@ -820,10 +871,35 @@ static int TLinkJSHelperTouchIndicatorAction(NSString *action) {
         NSDictionary *sdkMetadata=[TLinkJSManifest readMetadataAtBundle:bundlePath error:&sdkError];
         BOOL sdkV2=TLinkJSSDKRequested(manifest)||TLinkJSSDKRequested(sdkMetadata);
         TLinkJSManifest *sdkBundle=nil;
-        if(sdkV2)sdkBundle=TLinkJSSDKAdmitBundle(bundlePath,scriptPath,manifest,@"rootfull",@"helper",&sdkError);
+        if(sdkV2)sdkBundle=TLinkJSSDKOpenBundle(bundlePath,scriptPath,manifest,@"rootfull",&sdkError);
         if((sdkV2 && !sdkBundle) || (sdkError && ![sdkError.userInfo[@"code"] isEqual:@"not_found"] && !sdkBundle)){
             [self finishSessionId:sessionId state:kTLinkJSHelperStateFailed reason:@"sdk_preflight_failed"
                 errorText:sdkError.localizedDescription?:@"Invalid SDK bundle" logPath:nil latestPath:nil];return;
+        }
+        TLinkJSSDK::Touch::DriverPtr sdkTouch;
+        if(sdkBundle){
+            [self.rpcCondition lock];
+            BOOL hasOwner=NO;@try{hasOwner=[self.sdkTouchOwnerSessionId isEqual:sessionId];}@finally{[self.rpcCondition unlock];}
+            using namespace TLinkJSSDK::Touch;
+            if(hasOwner){
+            __weak TLinkJSHelperServer *providerOwner=self;auto cancellation=_cancelState;
+            RPC::Send send=[providerOwner,sessionId,runId](NSString *method,NSDictionary *body)->NSDictionary *{
+                TLinkJSHelperServer *owner=providerOwner;
+                return owner?[owner executeSDKTouchRPC:method body:body sessionId:sessionId runId:runId]:reply(RPC::failure(Code::Cancelled));
+            };
+            auto stop=[providerOwner,sessionId,cancellation]{
+                TLinkJSHelperServer *owner=providerOwner;
+                return !owner||![owner ownsSessionId:sessionId]||cancellation->stopped.load(std::memory_order_acquire)?Code::Cancelled:Code::OK;
+            };
+            const uint64_t now=TLinkHelperIO::nowMs();RPC::Window window{now,TLinkSaturatedTimeAdd(now,RPC::WindowMs)};
+            NSDictionary *identity=RPC::identity(self.helperInstanceId,sessionId,runId);
+            NSDictionary *snapshot=send(RPC::snapshotMethod(),RPC::request(identity,window));
+            sdkTouch=std::make_shared<RPC::RemoteDriver>(identity,snapshot,send,stop);
+            }
+            if(!TLinkJSSDKPreflightWithTouch(sdkBundle.manifest,@"rootfull",@"helper",sdkTouch,&sdkError)){
+                [self finishSessionId:sessionId state:kTLinkJSHelperStateFailed reason:@"sdk_preflight_failed"
+                    errorText:sdkError.localizedDescription?:@"Remote SDK preflight failed" logPath:nil latestPath:nil];return;
+            }
         }
         [self closeActiveFileHandles];
         @synchronized (self) {self.activeFileHandles=[NSMutableDictionary dictionary];self.nextFileHandleId=1;}
@@ -870,13 +946,13 @@ static int TLinkJSHelperTouchIndicatorAction(NSString *action) {
             auto sdkCancellation=_cancelState;
             NSDate *sdkStarted=[NSDate date];
             @try{
-                TLinkJSSDKRun(ctx,sdkBundle,@"rootfull",@"helper",runId,^NSString *{
+                TLinkJSSDKRunWithTouch(ctx,sdkBundle,@"rootfull",@"helper",runId,^NSString *{
                     TLinkJSHelperServer *owner=weakSelf;
                     return !owner || ![owner ownsSessionId:sessionId] || sdkCancellation->stopped.load(std::memory_order_acquire)?@"cancelled":nil;
                 },^(NSString *level,NSString *message){
                     if(consoleOwner)consoleOwner->submit(runId,level,message);
                     else TLinkHelperConsoleEmit((id<TLinkHelperConsoleFileSink>)weakSelf,runId,level,message,logPath,latestPath);
-                },^BOOL{return consoleOwner?consoleOwner->maySubmit():YES;});
+                },^BOOL{return consoleOwner?consoleOwner->maySubmit():YES;},sdkTouch);
             }@finally{
                 [self recordSessionId:sessionId error:nil durationMs:[[NSDate date] timeIntervalSinceDate:sdkStarted]*1000.0];
                 if(_clearExecutionTimeLimit)_clearExecutionTimeLimit(sdkGroup);
@@ -1108,10 +1184,13 @@ static int TLinkJSHelperTouchIndicatorAction(NSString *action) {
     // leave a newly admitted session without its execution block.
     NSDictionary *receipt=payload[@"startReceiptContract"]?TLinkHelperMakeStartReceipt(request,self.helperInstanceId,sessionId,runId):nil;
     if (![self beginSessionId:sessionId runId:runId]) return [self errorEnvelopeForRequest:request message:@"helper_busy"];
-    if(receipt){
-        [self.rpcCondition lock];
-        @try{_acceptedStartReceipt=receipt;}@finally{[self.rpcCondition unlock];}
-    }
+    [self.rpcCondition lock];
+    @try{
+        if(receipt)_acceptedStartReceipt=receipt;
+        // Existing Root client opts into accepted-start recovery; the standalone CLI does not
+        // broker native RPC. Do not block its runtime-only v2 bundles on an absent owner.
+        if(receipt&&TLinkJSSDKRequested(manifest))self.sdkTouchOwnerSessionId=sessionId;
+    }@finally{[self.rpcCondition unlock];}
     dispatch_async(self.executionQueue, ^{
         [self runOwnedSessionId:sessionId scriptPath:scriptPath bundlePath:bundlePath manifest:manifest runId:runId];
     });

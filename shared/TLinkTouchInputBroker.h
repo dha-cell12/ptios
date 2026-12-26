@@ -4,6 +4,7 @@
 #include <limits>
 #include <mutex>
 #include <utility>
+#include <functional>
 
 namespace TLinkJSSDK { namespace Touch {
 // Retire the Create-rule parent if native dispatch throws. Normal paths retain
@@ -22,13 +23,32 @@ public:
 template<class Function> DispatchRetirement<Function> retireDispatch(Function release){return DispatchRetirement<Function>(std::move(release));}
 class InputBroker;
 inline InputBroker *&activeInputFrame(){static thread_local InputBroker *broker=nullptr;return broker;}
-struct InputClaim {InputBroker *broker=nullptr;Owner owner;uint64_t lease=0;};
+struct InputClaim {
+    InputBroker *broker=nullptr;Owner owner;uint64_t lease=0;
+    const std::function<Code()> *dispatchGate=nullptr;Code *rejected=nullptr;
+};
 inline InputClaim &inputClaim(){static thread_local InputClaim claim;return claim;}
+inline bool permitDispatch(){
+    const auto &claim=inputClaim();if(!claim.dispatchGate)return true;
+    const Code code=(*claim.dispatchGate)();if(code==Code::OK)return true;
+    if(claim.rejected)*claim.rejected=code;
+    return false;
+}
+inline Delivery *&dispatchCapture(){static thread_local Delivery *capture=nullptr;return capture;}
+inline void recordDispatch(Delivery delivery){if(dispatchCapture())*dispatchCapture()=delivery;}
+template<class Function> Delivery observeDispatch(Function emit){
+    Delivery result=Delivery::Rejected;
+    struct Scope {Delivery *prior;~Scope(){dispatchCapture()=prior;}} scope{dispatchCapture()};
+    dispatchCapture()=&result;
+    const bool accepted=emit();
+    return accepted?(result==Delivery::Accepted?Delivery::Accepted:Delivery::Uncertain):result;
+}
 class InputClaimScope {
     InputClaim previous_;
 public:
-    InputClaimScope(InputBroker &broker,const Owner &owner,uint64_t lease):previous_(inputClaim()){
-        inputClaim()={&broker,owner,lease};
+    InputClaimScope(InputBroker &broker,const Owner &owner,uint64_t lease,
+        const std::function<Code()> *gate=nullptr,Code *rejected=nullptr):previous_(inputClaim()){
+        inputClaim()={&broker,owner,lease,gate,rejected};
     }
     ~InputClaimScope(){inputClaim()=previous_;}
     InputClaimScope(const InputClaimScope &)=delete;
@@ -50,6 +70,18 @@ public:
     InputBroker()=default;
     InputBroker(const InputBroker &)=delete;
     InputBroker &operator=(const InputBroker &)=delete;
+    class Configuration {
+        std::unique_lock<std::mutex> lock_;
+        bool allowed_=false;
+    public:
+        explicit Configuration(InputBroker &broker,bool write=true):lock_(broker.mutex_,std::defer_lock){
+            if(activeInputFrame())return;
+            lock_.lock();allowed_=!write||!broker.lease_;
+        }
+        explicit operator bool()const{return allowed_;}
+        Configuration(const Configuration &)=delete;
+        Configuration &operator=(const Configuration &)=delete;
+    };
     Code acquire(const Owner &owner,uint32_t fingers,uint64_t &lease){
         lease=0;if(activeInputFrame())return Code::Busy;
         std::unique_lock<std::mutex> lock(mutex_,std::try_to_lock);
@@ -102,6 +134,8 @@ public:
         }
         explicit operator bool()const{return allowed_;}
         void dispatching(){if(allowed_)attempted_=true;}
+        // Only a dispatcher that guarantees no call/delivery may use this.
+        void notDispatched(){attempted_=false;}
         void commit(){
             if(!allowed_||!attempted_)return;
             broker_.primary_=next_;broker_.uncertain_&=~ups_;committed_=true;

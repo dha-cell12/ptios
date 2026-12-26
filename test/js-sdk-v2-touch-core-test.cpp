@@ -49,7 +49,7 @@ int main(){
     {FakeDriver d;d.throwMove=true;auto r=execute(plan({swipe()}),d.owner(),d);
         assert(r.code==Code::OutcomeUncertain&&d.downs==1&&d.moves==1&&d.ups==1&&!d.down);}
     {FakeDriver d;d.rejectMove=true;auto r=execute(plan({swipe()}),d.owner(),d);
-        assert(r.code==Code::OutcomeUncertain&&d.moves==1&&d.ups==1&&r.frames==2&&!d.down);}
+        assert(r.code==Code::BackendUnavailable&&d.moves==1&&d.ups==1&&r.frames==2&&!d.down);}
     for(bool shouldThrow:{false,true}){FakeDriver d;d.throwUp=shouldThrow;d.denyUp=!shouldThrow;
         auto r=execute(plan({tap()}),d.owner(),d);
         assert(r.code==Code::OutcomeUncertain&&!r.cleanupComplete&&d.ups==1&&d.releases==1&&d.down);}

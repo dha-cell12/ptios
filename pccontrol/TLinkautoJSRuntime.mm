@@ -1,6 +1,7 @@
 #import "TLinkTaskContext.h"
 #import "TLinkautoJSRuntime.h"
 #import "../shared/jsruntime/TLinkJSSDKBootstrap.h"
+#include "../shared/jsruntime/TLinkJSTouchRPCBindings.h"
 #include "../shared/TLinkAppQueriesJS.h" // A2b2 local script boundary.
 #include "../shared/TLinkClipboardMetadataBindings.h" // C1b local metadata capability.
 #import "TLinkDiagnostic.h"
@@ -967,6 +968,7 @@ static NSDictionary *TLinkautoJSOCRResultByAddingDecodedError(NSDictionary *resu
 // BEGIN helper runtime wait loop.
 - (BOOL)runScriptInHelperAtPath:(NSString *)scriptPath bundlePath:(NSString *)bundlePath manifest:(NSDictionary *)manifest context:(TLinkTaskExecutionContext *)context error:(NSError **)error
 {
+    const BOOL sdkV2=[manifest[@"apiVersion"] isKindOfClass:NSNumber.class]&&[manifest[@"apiVersion"] isEqual:@2];
     if (_helperRunning) {
         if (error) *error = [NSError errorWithDomain:@"com.tlinkauto.tlinkautosp" code:999 userInfo:@{NSLocalizedDescriptionKey:@"-1;;JavaScript helper runtime is busy.\r\n",@"helperFallbackSafe":@(false)}];
         return NO;
@@ -1101,6 +1103,48 @@ static NSDictionary *TLinkautoJSOCRResultByAddingDecodedError(NSDictionary *resu
                 TLinkHelperRPCReplay::Decision decision;
                 NSDictionary *result = TLinkHelperRPCDispatch(_helperNativeRPCReplay, nativeRequestId, method, arguments, ^NSDictionary *{
                     NSString *stopped=stopReason();if(stopped)return @{@"ok":@(false),@"error":stopped};
+                    if(TLinkJSSDK::Touch::RPC::method(method)){
+                        using namespace TLinkJSSDK::Touch;
+                        if(!sdkV2||![TLinkautoJSHelperConfigSnapshot()[@"enabled"] boolValue])return reply(RPC::failure(Code::PermissionDenied));
+                        if(![statusPayload[@"runId"] isEqual:helperContext.ownerRunId])return reply(RPC::failure(Code::OwnerMismatch));
+                        if([method isEqual:RPC::effectMethod()]&&![state isEqual:@"running"])return reply(RPC::failure(Code::PermissionDenied));
+                        NSDictionary *owner=RPC::identity(helperInstanceId,helperContext.ownerSessionId,helperContext.ownerRunId);
+                        std::function<Code()> callerStop=[cancellationState,context,helperBudget,window]{
+                            if(cancellationState->aborted.load(std::memory_order_acquire)||[context.cancellationToken isCancelled])return Code::Cancelled;
+                            if(window.expired(TLinkHelperIO::nowMs()))return Code::Timeout;
+                            switch(helperBudget->reason()){
+                                case TLinkNativeStop::Cancelled:return Code::Cancelled;case TLinkNativeStop::Deadline:return Code::Timeout;
+                                case TLinkNativeStop::OutputLimit:return Code::OutputLimit;case TLinkNativeStop::None:return Code::OK;
+                            }return Code::Cancelled;
+                        };
+                        if([method isEqual:RPC::snapshotMethod()])return RPC::serve(method,arguments,owner,callerStop);
+                        NSDictionary *body=nil;RPC::Window requestWindow;
+                        if(!RPC::readRequest(method,arguments,owner,body,requestWindow))return reply(RPC::failure(Code::OwnerMismatch));
+                        RPC::PeerWatch peer([callerStop,requestWindow,helperInstanceId,helperContext,nativeRequestId]{
+                            @autoreleasepool {
+                                try{@try{
+                                    Code code=callerStop();if(code!=Code::OK)return code;
+                                    if(![TLinkautoJSHelperConfigSnapshot()[@"enabled"] boolValue])return Code::PermissionDenied;
+                                    const uint64_t now=TLinkHelperIO::nowMs();if(!requestWindow.live(now)||now>=requestWindow.executionEnd())return Code::Timeout;
+                                    TLinkJSHelperClient *probe=[[TLinkJSHelperClient alloc] init];
+                                    [probe setCancellationCheck:^BOOL{return callerStop()!=Code::OK;}];
+                                    NSDictionary *status=[probe statusForSessionId:helperContext.ownerSessionId timeoutMs:100];
+                                    code=callerStop();if(code!=Code::OK)return code;
+                                    if(![status[@"ok"] boolValue])return Code::BackendUnavailable;
+                                    NSDictionary *response=status[@"response"];
+                                    if(TLinkHelperRPCStatusError(response,helperInstanceId,helperContext.ownerSessionId))return Code::OwnerMismatch;
+                                    NSDictionary *payload=response[@"payload"];
+                                    if(![payload[@"runId"] isEqual:helperContext.ownerRunId])return Code::OwnerMismatch;
+                                    if(![payload[@"state"] isEqual:@"running"])return Code::Cancelled;
+                                    if(![payload[@"nativeRPCRequest"][@"requestId"] isEqual:nativeRequestId])return Code::OwnerMismatch;
+                                    return Code::OK;
+                                }@catch(__unused NSException *exception){return Code::BackendUnavailable;}}
+                                catch(...){return Code::BackendUnavailable;}
+                            }
+                        });
+                        if(peer.status()!=Code::OK)return reply(RPC::failure(peer.status()));
+                        return RPC::serve(method,arguments,owner,[callerStop,&peer]{const Code code=callerStop();return code==Code::OK?peer.status():code;});
+                    }
                     NSDictionary *policy = TLinkautoJSHelperRPCPolicy(method, arguments, ^NSDictionary *{ return TLinkautoJSHelperConfigSnapshot(); });
                     if (![policy[@"allowed"] boolValue]) {
                         _helperBlockedRPCCount++;

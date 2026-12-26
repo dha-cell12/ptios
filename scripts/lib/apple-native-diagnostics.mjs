@@ -27,16 +27,18 @@ export async function discoverAppleChecks(root){
    const command=line.trim();
    if(!/^node\s+scripts\/check-/.test(command))continue;
    ++found;
-   const match=/^node scripts\/(check-[\w-]+\.mjs)$/.exec(command);
-   if(!match){unsupported.push({name:`${workflow}:${job}:${found}`,command,reason:'non-bare checker command needs explicit prerequisite/argument review'});continue;}
+   // Review exact strict argument form; no general argument execution/discovery.
+   const match=/^node scripts\/(check-[\w-]+\.mjs)( --require-apple)?$/.exec(command);
+   if(!match||(match[2]&&match[1]!=='check-js-sdk-runtime.mjs')){unsupported.push({name:`${workflow}:${job}:${found}`,command,reason:'non-bare checker command needs explicit prerequisite/argument review'});continue;}
    const name=match[1],existing=checks.get(name);
+   const strict=name==='check-clipboard-metadata-safety.mjs'||name==='check-js-sdk-runtime.mjs';
    if(existing){existing.origins.push(`${workflow}#${job}`);continue;}
    let source='',discoveryIssue;
    try{source=await readFile(join(root,'scripts',name),'utf8');}
    catch(error){discoveryIssue=`checker source unavailable: ${error.code||error}`;}
    checks.set(name,{name,origins:[`${workflow}#${job}`],discoveryIssue,
     appleExpected:/['"]darwin['"]/.test(source)&&/(?:Foundation|JavaScriptCore|\.mm['"]|['"]-framework['"])/.test(source),
-    args:[join(root,'scripts',name),...(name==='check-clipboard-metadata-safety.mjs'?['--require-apple']:[])]});
+    args:[join(root,'scripts',name),...(strict?['--require-apple']:[])]});
   }
   assert.ok(found>0,`${workflow}:${job}: no checker declarations found`);
  }

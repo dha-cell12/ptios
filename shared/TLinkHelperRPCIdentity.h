@@ -62,8 +62,10 @@ static inline NSString *TLinkHelperRPCStatusError(NSDictionary *response,NSStrin
     error=TLinkHelperRPCIdentity::owner(expected,actual);if(error!=TLinkHelperRPCIdentity::Error::None)return TLinkHelperRPCIdentityError(error);
     id pending=payload[@"nativeRPCRequest"];
     if(pending){
-        if(![payload[@"state"] isEqual:@"running"])return @"inactive_native_rpc";
         if(![pending isKindOfClass:[NSDictionary class]])return @"invalid_native_request";
+        // Only the read-only v2 negotiation is eligible before user code starts.
+        const bool startingSnapshot=[payload[@"state"] isEqual:@"starting"]&&[pending[@"method"] isEqual:@"sdkV2.touch.capabilities"];
+        if(![payload[@"state"] isEqual:@"running"]&&!startingSnapshot)return @"inactive_native_rpc";
         // Older helpers have no nested helperInstanceId; their outer response is still pinned.
         id nestedHelper=pending[@"helperInstanceId"]?:helperId;
         actual=TLinkHelperRPCIdentityFrom(nestedHelper,pending[@"sessionId"],pending[@"requestId"]);

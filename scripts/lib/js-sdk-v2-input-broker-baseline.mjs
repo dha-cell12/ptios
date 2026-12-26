@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {restoreSDKV2NativeTouch} from './js-sdk-v2-native-touch-baseline.mjs';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 export const inputBrokerSpecs=JSON.parse(readFileSync(new URL('./js-sdk-v2-input-broker-specs.json',import.meta.url),'utf8'));
@@ -6,6 +7,7 @@ const hash=source=>createHash('sha256').update(source).digest('hex');
 // Exact inverse for historical source comparison only. Current native fixtures
 // always compile the broker-guarded injectors, never this predecessor source.
 export function restoreSDKV2InputBroker(source,path){
+    source=restoreSDKV2NativeTouch(source,path);
     const spec=inputBrokerSpecs.files[path];if(!spec)return source;
     source=source.replaceAll('\r\n','\n');
     if(!source.includes(spec.marker))return source;

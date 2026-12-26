@@ -1,5 +1,9 @@
 # SDK v2 S2b: native input admission and broker driver
 
+Follow-up: [S2c native dispatch](js-sdk-v2-s2-native-dispatch.md) now registers
+Root/TrollStore numeric providers with run/permission/deadline gates. This file
+records the preceding S2b checkpoint; current native/device evidence is still pending.
+
 This source checkpoint adds input arbitration beneath the staged S2a executor.
 It does not install a physical SDK touch provider or complete S2. Native C++,
 Apple and device execution remain NOT RUN on the current Windows host.

@@ -143,4 +143,20 @@ const requiredTouch=create({required:['touch.tap'],files:{'main.js':"throw new E
 assert.throws(()=>requiredTouch.install(),/unsupported/);assert.deepEqual(requiredTouch.calls.reads,[]);
 const revokedTouch=create({files:{'main.js':''},touch:{authorized:false,authorizationCode:'license_required'}});revokedTouch.install();
 assert.equal(revokedTouch.context.device.touch.tap({x:1,y:2}).code,'license_required');assert.deepEqual(revokedTouch.calls.touch,[]);
+const touchExampleBase='Examples-JavaScript-v2/Touch.tl/';
+const touchManifest=JSON.parse(await readSource(touchExampleBase+'manifest.json'));
+const touchFiles=Object.fromEntries(await Promise.all(['main.js','scenario.json'].map(async path=>[path,await readSource(touchExampleBase+path)])));
+for(const platform of ['rootfull','trollstore']){
+  const preview=create({platform,execution:'native',files:touchFiles,manifest:touchManifest,touch:{}});
+  assert.equal(preview.install().run().preview,true);assert.deepEqual(preview.calls.touch,[]);
+  const scenario=JSON.parse(touchFiles['scenario.json']);scenario.enabled=true;
+  const enabled=create({platform,execution:'native',files:{...touchFiles,'scenario.json':JSON.stringify(scenario)},manifest:touchManifest,touch:{}});
+  assert.equal(enabled.install().run().ok,true);assert.equal(enabled.calls.touch.length,1);
+  assert.equal(enabled.calls.touch[0].value.length,3,'The on-disk example uses one batch host call');
+  scenario.commands.at(-1).durationMs=0;
+  const invalid=create({platform,execution:'native',files:{...touchFiles,'scenario.json':JSON.stringify(scenario)},manifest:touchManifest,touch:{}});
+  assert.throws(()=>invalid.install().run(),/invalid_argument/);assert.deepEqual(invalid.calls.touch,[]);
+}
+const helperTouchExample=create({platform:'rootfull',execution:'helper',files:touchFiles,manifest:touchManifest,touch:{available:false}});
+assert.throws(()=>helperTouchExample.install(),/unsupported/);assert.deepEqual(helperTouchExample.calls.reads,[]);
 console.log('SDK v2 bootstrap behavior PASS across three simulated host identities; actual runner/device qualification not claimed.');

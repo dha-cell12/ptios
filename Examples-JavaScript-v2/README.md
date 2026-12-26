@@ -1,5 +1,14 @@
 # SDK v2 staged runtime example
 
+`Touch.tl` additionally exercises the S2c Root/TrollStore **native** provider.
+It requires `touch.batch` and uses the same bundle bytes in both native runners;
+this native example keeps `execution:native`. S2d separately wires the Root helper
+provider; no physical parity is claimed. Its `scenario.json` defaults to
+`enabled:false`, so it only prints the three-command preview. Choose coordinates
+for the intended native pixel test surface and set `enabled:true` to submit one
+typed batch with explicit 20/21/20ms durations. Repackaging into both apps and
+Apple/device qualification are still pending; this is not a device PASS.
+
 `Runtime.tl` is one source bundle for Root native, Root helper (when existing
 native configuration/license permits) and TrollStore. It exercises module/JSON
 loading, Unicode console output, runtime identity, optional capability denial

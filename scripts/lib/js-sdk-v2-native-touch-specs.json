@@ -1,0 +1,172 @@
+{
+  "sourceCommit": "c92f9b89142f7867487d66703a424d312c8f2c18",
+  "phase": "S2c-native-dispatch",
+  "files": {
+    "pccontrol/Touch.xm": {
+      "marker": "TLinkJSTouchNative.h",
+      "beforeHash": "ff9f76ab3e97f37d637ce64be92d8ca3d48c4584eb0f6e4fc88972cf82db6b00",
+      "currentHash": "fb6489d4595e155c32fe90b2402d398e79ddf003b308905901cefe3f798d8b0f",
+      "edits": [
+        {
+          "offset": 64,
+          "before": "",
+          "current": "#include \"../shared/jsruntime/TLinkJSTouchNative.h\"\n#import \"../shared/TLinkRootfullLicensePolicy.h\"\n"
+        },
+        {
+          "offset": 315,
+          "before": "",
+          "current": "static TLinkJSSDK::Touch::Delivery postSDKIOHIDEvent(IOHIDEventRef event);\n"
+        },
+        {
+          "offset": 8122,
+          "before": "    memcpy(eventsToAppend, nextEventsToAppend, sizeof(eventsToAppend));\n",
+          "current": "    const bool sdk=TLinkJSSDK::Touch::inputClaim().broker!=nullptr;\n    if(!sdk)memcpy(eventsToAppend, nextEventsToAppend, sizeof(eventsToAppend));\n"
+        },
+        {
+          "offset": 8386,
+          "before": "    postIOHIDEvent(parent);\n",
+          "current": "    if(sdk){\n        const auto delivery=postSDKIOHIDEvent(parent);\n        TLinkJSSDK::Touch::recordDispatch(delivery);\n        if(delivery!=TLinkJSSDK::Touch::Delivery::Accepted){\n            if(delivery==TLinkJSSDK::Touch::Delivery::Rejected)input.notDispatched();\n            return false;\n        }\n        memcpy(eventsToAppend, nextEventsToAppend, sizeof(eventsToAppend));\n    }else postIOHIDEvent(parent);\n"
+        },
+        {
+          "offset": 9334,
+          "before": "",
+          "current": "{\n    (void)postSDKIOHIDEvent(event); // Preserve the legacy void acknowledgement contract.\n}\n\nstatic TLinkJSSDK::Touch::Delivery postSDKIOHIDEvent(IOHIDEventRef event)\n"
+        },
+        {
+          "offset": 9673,
+          "before": "",
+          "current": "    if(!event||!ioSystemClient)return TLinkJSSDK::Touch::Delivery::Rejected;\n"
+        },
+        {
+          "offset": 10411,
+          "before": "",
+          "current": "    if(!TLinkJSSDK::Touch::permitDispatch())return TLinkJSSDK::Touch::Delivery::Rejected;\n    if(!TLinkJSSDK::Touch::permitDispatch())return TLinkJSSDK::Touch::Delivery::Rejected;\n"
+        },
+        {
+          "offset": 10655,
+          "before": "",
+          "current": "    return TLinkJSSDK::Touch::Delivery::Accepted;\n"
+        },
+        {
+          "offset": 11696,
+          "before": "            senderID = [data[@\"senderID\"] longLongValue];\n",
+          "current": "            {TLinkJSSDK::Touch::InputBroker::Configuration update(TLinkJSSDK::Touch::processInputBroker());\n                if(!update)return;senderID = [data[@\"senderID\"] longLongValue];}\n"
+        },
+        {
+          "offset": 13222,
+          "before": "            senderID = capturedSenderID;\n",
+          "current": "            {TLinkJSSDK::Touch::InputBroker::Configuration update(TLinkJSSDK::Touch::processInputBroker());\n                if(!update)return;senderID = capturedSenderID;}\n"
+        },
+        {
+          "offset": 15278,
+          "before": "    device_screen_width = [Screen getScreenWidth];\n    device_screen_height = [Screen getScreenHeight];\n",
+          "current": "    const double width=[Screen getScreenWidth],height=[Screen getScreenHeight];\n    {TLinkJSSDK::Touch::InputBroker::Configuration update(TLinkJSSDK::Touch::processInputBroker());\n        if(!update)return;device_screen_width=width;device_screen_height=height;}\n    using namespace TLinkJSSDK::Touch;\n    installNativeEndpoint(numericEndpoint(NativePlatform::Rootfull,[]{\n        NSString *denial=nil;\n        return TLinkRootfullLicenseTaskAllowed(19,&denial)&&TLinkRootfullLicenseTaskAllowed(62,&denial)?Code::OK:Code::LicenseRequired;\n    },[](double &w,double &h){\n        InputBroker::Configuration snapshot(processInputBroker(),false);if(!snapshot)return false;\n        w=device_screen_width;h=device_screen_height;return true;\n    },performTouchFrame));\n"
+        }
+      ]
+    },
+    "stream-app/streamd/TouchInjector.mm": {
+      "marker": "TLinkJSTouchNative.h",
+      "beforeHash": "fa9ce727e4c9377c47f9df82a40baecb1dfc2e4dbdd6ec2ebbe213a3e9635ad3",
+      "currentHash": "852f0c1f019c77398cae578a41768241fe1ab7ba3f32824eb3e345698eb50075",
+      "edits": [
+        {
+          "offset": 236,
+          "before": "",
+          "current": "#include \"../../shared/jsruntime/TLinkJSTouchNative.h\"\n#import \"../../shared/TLinkLicenseVerifier.h\"\n"
+        },
+        {
+          "offset": 5389,
+          "before": "    sSenderID = captured;\n",
+          "current": "    {TLinkJSSDK::Touch::InputBroker::Configuration update(TLinkJSSDK::Touch::processInputBroker());\n        if(!update)return;sSenderID = captured;}\n"
+        },
+        {
+          "offset": 7367,
+          "before": "            sSenderID = [data[@\"senderID\"] longLongValue];\n",
+          "current": "            {TLinkJSSDK::Touch::InputBroker::Configuration update(TLinkJSSDK::Touch::processInputBroker());\n                if(!update)return;sSenderID = [data[@\"senderID\"] longLongValue];}\n"
+        },
+        {
+          "offset": 12788,
+          "before": "static void POCPostEvent(IOHIDEventRef event)\n",
+          "current": "static TLinkJSSDK::Touch::Delivery POCPostSDKEvent(IOHIDEventRef event)\n"
+        },
+        {
+          "offset": 12862,
+          "before": "",
+          "current": "    if(!event)return TLinkJSSDK::Touch::Delivery::Rejected;\n"
+        },
+        {
+          "offset": 13064,
+          "before": "        return;\n",
+          "current": "        return TLinkJSSDK::Touch::Delivery::Rejected;\n"
+        },
+        {
+          "offset": 13543,
+          "before": "",
+          "current": "    if(!TLinkJSSDK::Touch::permitDispatch())return TLinkJSSDK::Touch::Delivery::Rejected;\n    if(!TLinkJSSDK::Touch::permitDispatch())return TLinkJSSDK::Touch::Delivery::Rejected;\n"
+        },
+        {
+          "offset": 13779,
+          "before": "",
+          "current": "    return TLinkJSSDK::Touch::Delivery::Accepted;\n"
+        },
+        {
+          "offset": 13832,
+          "before": "",
+          "current": "static void POCPostEvent(IOHIDEventRef event){(void)POCPostSDKEvent(event);}\n\n"
+        },
+        {
+          "offset": 16208,
+          "before": "    memcpy(sEventsToAppend, nextEventsToAppend, sizeof(sEventsToAppend));\n",
+          "current": "    const bool sdk=TLinkJSSDK::Touch::inputClaim().broker!=nullptr;\n    if(!sdk)memcpy(sEventsToAppend, nextEventsToAppend, sizeof(sEventsToAppend));\n"
+        },
+        {
+          "offset": 16474,
+          "before": "    POCPostEvent(parent);\n",
+          "current": "    if(sdk){\n        const auto delivery=POCPostSDKEvent(parent);\n        TLinkJSSDK::Touch::recordDispatch(delivery);\n        if(delivery!=TLinkJSSDK::Touch::Delivery::Accepted){\n            if(delivery==TLinkJSSDK::Touch::Delivery::Rejected)input.notDispatched();\n            return false;\n        }\n        memcpy(sEventsToAppend, nextEventsToAppend, sizeof(sEventsToAppend));\n    }else POCPostEvent(parent);\n"
+        },
+        {
+          "offset": 17674,
+          "before": "    sScreenWidth = (w < h ? w : h);\n    sScreenHeight = (w > h ? w : h);\n",
+          "current": "    {TLinkJSSDK::Touch::InputBroker::Configuration update(TLinkJSSDK::Touch::processInputBroker());\n        if(!update)return;sScreenWidth = (w < h ? w : h);sScreenHeight = (w > h ? w : h);}\n"
+        },
+        {
+          "offset": 18116,
+          "before": "        sDispatchVariant = envVariant[0] - '0';\n",
+          "current": "        TLinkJSSDK::Touch::InputBroker::Configuration update(TLinkJSSDK::Touch::processInputBroker());\n        if(update)sDispatchVariant = envVariant[0] - '0';\n"
+        },
+        {
+          "offset": 18331,
+          "before": "",
+          "current": "    using namespace TLinkJSSDK::Touch;\n    installNativeEndpoint(numericEndpoint(NativePlatform::TrollStore,[]{\n        NSString *error=nil;\n        return TLinkLicenseFeatureAllowed(@\"script\",&error)&&TLinkLicenseFeatureAllowed(@\"automation\",&error)?Code::OK:Code::LicenseRequired;\n    },[](double &w,double &h){\n        InputBroker::Configuration snapshot(processInputBroker(),false);if(!snapshot)return false;\n        w=sScreenWidth;h=sScreenHeight;return true;\n    },POCPerformTouchFrame));\n"
+        },
+        {
+          "offset": 19013,
+          "before": "    sDispatchVariant = variant;\n",
+          "current": "    bool changed=false;\n    {TLinkJSSDK::Touch::InputBroker::Configuration update(TLinkJSSDK::Touch::processInputBroker());\n        if(update){sDispatchVariant=variant;changed=true;}}\n    if(!changed){POCLogf(\"SDK input active; dispatch variant unchanged\");return;}\n"
+        }
+      ]
+    },
+    "test/touch-safety-test.cpp": {
+      "marker": "postSDKIOHIDEvent",
+      "beforeHash": "389c6ccaeabd55a671cae2320c90f770807040052487461414eccfebe6d2336f",
+      "currentHash": "65a93996f8af095b565039edb6655a261e91f088604a4bc1cdd503cbfa86893a",
+      "edits": [
+        {
+          "offset": 2958,
+          "before": "",
+          "current": "static TLinkJSSDK::Touch::Delivery sdkDelivery=TLinkJSSDK::Touch::Delivery::Accepted;\nstatic TLinkJSSDK::Touch::Delivery postSDKIOHIDEvent(Event *event){\n    if(sdkDelivery==TLinkJSSDK::Touch::Delivery::Accepted&&!TLinkJSSDK::Touch::permitDispatch())return TLinkJSSDK::Touch::Delivery::Rejected;\n    if(sdkDelivery==TLinkJSSDK::Touch::Delivery::Accepted&&!TLinkJSSDK::Touch::permitDispatch())return TLinkJSSDK::Touch::Delivery::Rejected;\n    if(sdkDelivery==TLinkJSSDK::Touch::Delivery::Accepted)postIOHIDEvent(event);\n    return sdkDelivery;\n}\n"
+        },
+        {
+          "offset": 3790,
+          "before": "",
+          "current": "#define POCPostSDKEvent postSDKIOHIDEvent\n"
+        },
+        {
+          "offset": 5419,
+          "before": "",
+          "current": "    sdkDelivery=TLinkJSSDK::Touch::Delivery::Accepted;\n"
+        }
+      ]
+    }
+  }
+}

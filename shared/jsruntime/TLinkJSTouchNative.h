@@ -1,0 +1,115 @@
+#pragma once
+#include "TLinkJSTouchBrokerDriver.h"
+#include <atomic>
+#include <chrono>
+#include <string>
+
+namespace TLinkJSSDK { namespace Touch {
+enum class NativePlatform {None,Rootfull,TrollStore};
+struct NativeEndpoint {
+    NativePlatform platform=NativePlatform::None;
+    std::function<Code()> authorize;
+    std::function<bool(double &,double &)> geometry;
+    std::function<Delivery(Phase,unsigned,const Point &,bool)> emit;
+};
+inline NativeEndpoint numericEndpoint(NativePlatform platform,std::function<Code()> authorize,
+    std::function<bool(double &,double &)> geometry,bool (*frame)(const TLinkTouchPoint *,int)){
+    NativeEndpoint endpoint;endpoint.platform=platform;endpoint.authorize=std::move(authorize);endpoint.geometry=std::move(geometry);
+    if(frame)endpoint.emit=[frame](Phase phase,unsigned finger,const Point &p,bool){
+        const auto &claim=inputClaim();
+        if(claim.broker!=&processInputBroker()||!claim.owner.valid()||!claim.lease)return Delivery::Rejected;
+        if(finger>9||!std::isfinite(p.x)||!std::isfinite(p.y)||p.x<0||p.y<0||p.x>9999||p.y>9999||
+            std::floor(p.x)!=p.x||std::floor(p.y)!=p.y||(phase!=Phase::Down&&phase!=Phase::Move&&phase!=Phase::Up))return Delivery::Rejected;
+        const TLinkTouchPoint point{phase==Phase::Down?1:phase==Phase::Move?2:0,int(finger),int(p.x),int(p.y)};
+        return observeDispatch([&]{return frame(&point,1);});
+    };
+    return endpoint;
+}
+inline std::mutex &nativeEndpointMutex(){static std::mutex mutex;return mutex;}
+inline NativeEndpoint &nativeEndpointSlot(){static NativeEndpoint endpoint;return endpoint;}
+inline void installNativeEndpoint(NativeEndpoint endpoint){
+    std::lock_guard<std::mutex> lock(nativeEndpointMutex());nativeEndpointSlot()=std::move(endpoint);
+}
+inline NativeEndpoint nativeEndpointSnapshot(){std::lock_guard<std::mutex> lock(nativeEndpointMutex());return nativeEndpointSlot();}
+inline uint64_t nativeNow(){return uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());}
+inline Owner newNativeOwner(){
+    static std::atomic<uint64_t> sequence{0};uint64_t prior=sequence.load(std::memory_order_relaxed);
+    while(prior!=UINT64_MAX){if(sequence.compare_exchange_weak(prior,prior+1,std::memory_order_relaxed))return Owner{1,prior+1,1};}
+    return {};
+}
+struct NativeRun {
+    NativeEndpoint endpoint;
+    std::function<Code()> stop;
+    std::function<uint64_t()> now;
+    std::function<void(uint64_t)> sleepUntil;
+    std::atomic<bool> closed{false};
+    uint64_t deadline=0;
+    bool operationActive=false;
+    Code stopReason(){
+        if(closed.load(std::memory_order_acquire))return Code::Cancelled;
+        Code code=stop?stop():Code::Cancelled;if(code!=Code::OK)return code;
+        if(!now||!sleepUntil)return Code::BackendUnavailable;
+        if(operationActive&&now()>=deadline)return Code::Timeout;
+        return Code::OK;
+    }
+    Code dispatchAdmission(){
+        Code code=stopReason();if(code!=Code::OK)return code;
+        if(!endpoint.authorize)return Code::BackendUnavailable;
+        code=endpoint.authorize();return code==Code::OK?stopReason():code;
+    }
+    Code admission(){
+        Code code=dispatchAdmission();if(code!=Code::OK)return code;
+        if(!endpoint.authorize||!endpoint.geometry||!endpoint.emit)return Code::BackendUnavailable;
+        double w=0,h=0;
+        if(!endpoint.geometry(w,h)||!std::isfinite(w)||!std::isfinite(h)||w<=0||h<=0)return Code::BackendUnavailable;
+        return stopReason();
+    }
+    Code wait(uint64_t target){
+        for(;;){
+            const Code code=admission();if(code!=Code::OK)return code;
+            const uint64_t current=now();if(current>=target)return Code::OK;
+            const uint64_t slice=std::min<uint64_t>(5000000,target-current);
+            sleepUntil(operationActive?std::min(current+slice,deadline):current+slice);
+        }
+    }
+};
+inline DriverCallbacks nativeCallbacks(const std::shared_ptr<NativeRun> &run){
+    DriverCallbacks callbacks;callbacks.admission=[run]{return run->admission();};
+    callbacks.geometry=[run](double &w,double &h){return run->endpoint.geometry&&run->endpoint.geometry(w,h);};
+    callbacks.emit=[run](Phase phase,unsigned finger,const Point &point,bool cleanup){return run->endpoint.emit(phase,finger,point,cleanup);};
+    callbacks.now=[run]{return run->now();};callbacks.waitUntil=[run](uint64_t ns){return run->wait(ns);};
+    callbacks.beforeDispatch=[run]{return run->dispatchAdmission();};return callbacks;
+}
+class NativeDriver : public BrokerDriver {
+    std::shared_ptr<NativeRun> run_;
+public:
+    NativeDriver(InputBroker &broker,Owner owner,std::shared_ptr<NativeRun> run):BrokerDriver(broker,owner,nativeCallbacks(run)),run_(std::move(run)){}
+    Code beginOperation(Operation operation)override{
+        if(!Touch::operation(operation))return Code::InvalidArgument;
+        const Code code=availability();if(code!=Code::OK)return code;
+        if(run_->operationActive)return Code::Busy;
+        size_t count=0;const auto contracts=Contracts(count);uint32_t limit=0;
+        for(size_t i=0;i<count;++i)if(contracts[i].operation==operation){limit=contracts[i].deadlineMs;break;}
+        if(!limit)return Code::Unsupported;
+        const uint64_t now=run_->now(),duration=uint64_t(limit)*1000000;
+        if(now>uint64_t(INT64_MAX)-duration)return Code::InvalidArgument;
+        run_->deadline=now+duration;run_->operationActive=true;return Code::OK;
+    }
+    Code acquire(const Owner &claim,uint32_t fingers,uint64_t &lease)override{
+        lease=0;if(!owner().valid())return Code::OwnerMismatch;
+        if(!run_->operationActive)return Code::InvalidArgument;
+        return BrokerDriver::acquire(claim,fingers,lease);
+    }
+    void endOperation()override{if(owner().valid()){run_->operationActive=false;run_->deadline=0;}}
+    void close()override{run_->closed.store(true,std::memory_order_release);}
+};
+inline DriverPtr nativeDriver(const std::string &platform,const std::string &execution,std::function<Code()> stop){
+    if(execution!="native")return {}; // Helper requires a separate, single-RPC provider.
+    const NativeEndpoint endpoint=nativeEndpointSnapshot();
+    if(!((platform=="rootfull"&&endpoint.platform==NativePlatform::Rootfull)||
+         (platform=="trollstore"&&endpoint.platform==NativePlatform::TrollStore)))return {};
+    auto run=std::make_shared<NativeRun>();run->endpoint=endpoint;run->stop=std::move(stop);run->now=nativeNow;
+    run->sleepUntil=[](uint64_t ns){std::this_thread::sleep_until(std::chrono::steady_clock::time_point(std::chrono::nanoseconds(ns)));};
+    return std::make_shared<NativeDriver>(processInputBroker(),newNativeOwner(),run);
+}
+}}

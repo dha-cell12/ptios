@@ -86,6 +86,13 @@ static void postIOHIDEvent(Event *event) {
     }
     ++dispatchCount;
 }
+static TLinkJSSDK::Touch::Delivery sdkDelivery=TLinkJSSDK::Touch::Delivery::Accepted;
+static TLinkJSSDK::Touch::Delivery postSDKIOHIDEvent(Event *event){
+    if(sdkDelivery==TLinkJSSDK::Touch::Delivery::Accepted&&!TLinkJSSDK::Touch::permitDispatch())return TLinkJSSDK::Touch::Delivery::Rejected;
+    if(sdkDelivery==TLinkJSSDK::Touch::Delivery::Accepted&&!TLinkJSSDK::Touch::permitDispatch())return TLinkJSSDK::Touch::Delivery::Rejected;
+    if(sdkDelivery==TLinkJSSDK::Touch::Delivery::Accepted)postIOHIDEvent(event);
+    return sdkDelivery;
+}
 
 #ifdef TLINK_TEST_TROLLSTORE
 #define POC_TOUCH_UP TOUCH_UP
@@ -95,6 +102,7 @@ static void postIOHIDEvent(Event *event) {
 #define sScreenHeight device_screen_height
 #define sEventsToAppend eventsToAppend
 #define POCPostEvent postIOHIDEvent
+#define POCPostSDKEvent postSDKIOHIDEvent
 #define POCPerformTouchFromRawData performTouchFromRawData
 #define POCPerformTouchFrame performTouchFrame
 #endif
@@ -137,6 +145,7 @@ static void reset() {
     createAttempts = 0;
     failAt = -1;
     dispatchCount = 0;
+    sdkDelivery=TLinkJSSDK::Touch::Delivery::Accepted;
     sTLinkZoomFrameCount.store(0);
 #ifdef TLINK_TEST_TROLLSTORE
     indicatorCalls=0;indicators.clear();

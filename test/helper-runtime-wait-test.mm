@@ -4,6 +4,7 @@
 #import "../pccontrol/jsruntime/TLinkJSHelperClient.h"
 #include "../shared/TLinkHelperRPCReplay.h"
 #include "../shared/TLinkHelperRPCIdentity.h"
+#include "../shared/jsruntime/TLinkJSTouchRPCBindings.h"
 #include "../shared/TLinkHelperRuntimeWait.h"
 #include <atomic>
 #include <cassert>
@@ -17,6 +18,7 @@
 @property(nonatomic,strong) NSMutableArray *statusBudgets;
 @property(nonatomic,strong) NSDictionary *startError;
 @property(nonatomic,copy) void (^onStatus)(void);
+@property(nonatomic,copy) NSDictionary *lastNativeResult;
 @property(nonatomic,copy) void (^onWait)(void);
 @property(nonatomic,copy) void (^onPolicy)(void);
 @property(nonatomic,copy) void (^onNative)(void);
@@ -63,14 +65,14 @@ static Script *script;
     if(script.onWait)script.onWait();assert(script.hints.count);NSDictionary *reply=script.hints.firstObject;[script.hints removeObjectAtIndex:0];return reply;
 }
 - (NSDictionary *)sendNativeRPCResponse:(NSDictionary *)result requestId:(NSString *)request sessionId:(NSString *)session timeoutMs:(int)timeout {
-    (void)result;assert([request isEqual:@"native"]&&[session isEqual:@"session"]&&timeout>0&&timeout<=500);++script.acks;
+    script.lastNativeResult=result;assert([request isEqual:@"native"]&&[session isEqual:@"session"]&&timeout>0&&timeout<=500);++script.acks;
     if(script.lostAck){script.lostAck=false;return @{@"ok":@(false),@"error":@"read_failed"};}return @{@"ok":@(true)};
 }
 - (NSDictionary *)stopSessionId:(NSString *)session timeoutMs:(int)timeout {(void)session;assert(timeout==250&&!self.cancellationCheck&&!script.reuseEnabled);++script.stops;return @{@"ok":@(true)};}
 - (NSDictionary *)handshakeWithTimeoutMs:(int)timeout {(void)timeout;return @{};}
 - (NSDictionary *)statusWithTimeoutMs:(int)timeout {(void)timeout;return @{};}
 @end
-static NSDictionary *TLinkautoJSHelperConfigSnapshot(){return @{};}
+static NSDictionary *TLinkautoJSHelperConfigSnapshot(){return @{@"enabled":@YES};}
 // Preserve the controlled cancellation stage; actual policy/provider decisions
 // are compared with the full preceding implementation in helper-config-runtime.
 static NSDictionary *TLinkautoJSHelperRPCPolicy(NSString *method,NSArray *arguments,NSDictionary *(^configProvider)(void)){
@@ -257,4 +259,32 @@ static void recoveryCases(){
     assert(run(runtime,ctx,@{},nil));assert(script.starts==1&&script.statusCalls==4&&script.waits==0);cleaned(runtime,ctx);
     puts("Helper status reconciliation Foundation passed: bounded retries/exhaustion/reset, fatal error classification, pinned ownership/cursor rejection, lost ACK replay with one effect, cancellation/output/caller deadline and legacy peers.");
 }
-int main(){@autoreleasepool{successCases();rejectionCases();cancellationCases();startCases();recoveryCases();puts("Helper runtime Foundation passed: actual loop capability/legacy paths, fresh status after hints, lost ACK replay without repeated effects, transport/busy recovery, cursor/identity gates, cancellation/deadline before native work, owned-context cleanup and uncertain-start fallback fence.");}return 0;}
+static NSDictionary *sdkStatus(NSString *state,NSString *method,uint64_t sequence){
+    using namespace TLinkJSSDK::Touch;
+    NSMutableDictionary *reply=[status(state,sequence,true) mutableCopy],*response=[reply[@"response"] mutableCopy],*payload=[response[@"payload"] mutableCopy];
+    reply[@"response"]=response;response[@"payload"]=payload;
+    NSMutableDictionary *pending=[payload[@"nativeRPCRequest"] mutableCopy];payload[@"nativeRPCRequest"]=pending;
+    const uint64_t now=TLinkHelperIO::nowMs();const RPC::Window window{now,TLinkSaturatedTimeAdd(now,RPC::WindowMs)};
+    pending[@"method"]=method;pending[@"arguments"]=@[RPC::request(RPC::identity(@"helper",@"session",@"run"),window)];
+    return reply;
+}
+static void sdkCases(){
+    using namespace TLinkJSSDK::Touch;
+    NSDictionary *starting=sdkStatus(@"starting",RPC::snapshotMethod(),1);
+    // No installed native HID endpoint in this fixture; preflight must return an honest read-only unsupported snapshot.
+    script=[[Script alloc] init];RuntimeFixture *runtime=[[RuntimeFixture alloc] init];auto ctx=context();
+    [script.statuses addObjectsFromArray:@[starting,status(@"completed",2)]];[script.hints addObject:hint(2,true)];
+    assert(run(runtime,ctx,@{@"apiVersion":@2},nil));
+    assert(script.acks==1&&script.effects==0&&[script.lastNativeResult[@"ok"] boolValue]);
+    assert([script.lastNativeResult[@"value"][@"status"] isEqual:@"unsupported"]);cleaned(runtime,ctx);
+    // A v1 run cannot use the reserved snapshot even with a pinned starting status.
+    script=[[Script alloc] init];runtime=[[RuntimeFixture alloc] init];ctx=context();
+    [script.statuses addObjectsFromArray:@[starting,status(@"completed",2)]];[script.hints addObject:hint(2,true)];
+    assert(run(runtime,ctx,@{},nil));
+    assert(script.acks==1&&script.effects==0&&[script.lastNativeResult[@"code"] isEqual:@"permission_denied"]);cleaned(runtime,ctx);
+    // Reserved SDK mutation is never admitted while the worker is starting.
+    script=[[Script alloc] init];runtime=[[RuntimeFixture alloc] init];ctx=context();
+    [script.statuses addObject:sdkStatus(@"starting",RPC::effectMethod(),1)];
+    assert(!run(runtime,ctx,@{@"apiVersion":@2},nil)&&script.acks==0&&script.effects==0);cleaned(runtime,ctx);
+}
+int main(){@autoreleasepool{successCases();rejectionCases();cancellationCases();startCases();recoveryCases();sdkCases();puts("Helper runtime Foundation passed: actual loop capability/legacy paths, fresh status after hints, lost ACK replay without repeated effects, transport/busy recovery, cursor/identity gates, cancellation/deadline before native work, owned-context cleanup and uncertain-start fallback fence.");}return 0;}

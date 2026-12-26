@@ -1,0 +1,11 @@
+{
+  "name": "SDK v2 Native Touch",
+  "runtime": "javascriptcore",
+  "apiVersion": 2,
+  "entry": "main.js",
+  "coordinateSpace": "native-pixels",
+  "execution": "native",
+  "profile": "core",
+  "requiredCapabilities": ["runtime.info", "module.require", "touch.batch"],
+  "optionalCapabilities": []
+}

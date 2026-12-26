@@ -1,0 +1,8 @@
+{
+  "enabled": false,
+  "commands": [
+    {"type": "tap", "x": 60, "y": 80, "durationMs": 20},
+    {"type": "swipe", "from": {"x": 60, "y": 80}, "to": {"x": 90, "y": 100}, "durationMs": 21},
+    {"type": "gesture", "points": [{"x": 60, "y": 80}, {"x": 70, "y": 90}, {"x": 80, "y": 100}], "durationMs": 20, "finger": 0}
+  ]
+}

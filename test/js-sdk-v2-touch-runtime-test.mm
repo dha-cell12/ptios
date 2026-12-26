@@ -2,6 +2,8 @@
 #import <JavaScriptCore/JavaScriptCore.h>
 #include "../shared/jsruntime/TLinkJSTouchBindings.h"
 #include "../shared/jsruntime/TLinkJSTouchBrokerDriver.h"
+#include "../shared/jsruntime/TLinkJSTouchNative.h"
+#include "../shared/jsruntime/TLinkJSTouchRPCBindings.h"
 #import "../shared/jsruntime/TLinkJSSDKBootstrap.h"
 #include "js-sdk-v2-touch-driver.h"
 #include <cassert>
@@ -10,13 +12,79 @@ using namespace TLinkJSSDK;
 using namespace TLinkJSSDK::Touch;
 using TLinkJSTouchTest::FakeDriver;
 static NSDictionary *tap(){return @{@"type":@"tap",@"x":@10,@"y":@20,@"space":@"native-pixels",@"durationMs":@20};}
+static size_t nativeDowns=0,nativeUps=0;
+static Code nativeAuthorization=Code::OK;
+static bool nativeNoClient=false,nativeRevokeAfterDown=false;
+static bool fixtureNumericFrame(const TLinkTouchPoint *points,int count){
+    InputBroker::Frame input(processInputBroker(),points,count);if(!input)return false;
+    if(nativeNoClient){recordDispatch(Delivery::Rejected);return false;}
+    if(!permitDispatch()){recordDispatch(Delivery::Rejected);return false;}
+    input.dispatching();
+    for(int i=0;i<count;++i){
+        if(points[i].type==1){++nativeDowns;if(nativeRevokeAfterDown)nativeAuthorization=Code::LicenseRequired;}
+        if(points[i].type==0)++nativeUps;
+    }
+    recordDispatch(Delivery::Accepted);input.commit();return true;
+}
 struct ThrowingDriver : FakeDriver {
     Delivery emit(const Owner &o,uint64_t lease,Phase phase,unsigned finger,const TLinkJSSDK::Touch::Point &p,bool cleanup)override{
         if(phase==Phase::Down){down=true;++downs;@throw [NSException exceptionWithName:@"Fixture" reason:@"partial native DOWN" userInfo:nil];}
         return FakeDriver::emit(o,lease,phase,finger,p,cleanup);
     }
 };
+static void remoteCases(){
+    const auto original=nativeEndpointSnapshot();
+    @try {
+        nativeAuthorization=Code::OK;nativeNoClient=false;nativeRevokeAfterDown=false;nativeDowns=0;nativeUps=0;
+        installNativeEndpoint(numericEndpoint(NativePlatform::Rootfull,[]{return nativeAuthorization;},
+            [](double &w,double &h){w=200;h=300;return true;},fixtureNumericFrame));
+        NSDictionary *owner=RPC::identity(@"helper",@"session",@"run");
+        uint64_t now=TLinkHelperIO::nowMs();RPC::Window window{now,TLinkSaturatedTimeAdd(now,RPC::WindowMs)};
+        NSDictionary *snapshot=RPC::serve(RPC::snapshotMethod(),@[RPC::request(owner,window)],owner,[]{return Code::OK;});
+        assert([snapshot[@"value"][@"status"] isEqual:@"ok"]&&nativeDowns==0&&nativeUps==0);
+        unsigned effects=0,mode=0;Code stopped=Code::OK;
+        auto driver=std::make_shared<RPC::RemoteDriver>(owner,snapshot,[&](NSString *method,NSDictionary *body)->NSDictionary *{
+            ++effects;assert([method isEqual:RPC::effectMethod()]&&[body[@"owner"] isEqual:owner]);
+            if(mode==1)return nil; // Lost reply after publication: never send again.
+            if(mode==2)return @{@"ok":@YES,@"code":@"ok",@"value":@{
+                @"completedCommands":@1,@"injectedFrames":@99999,@"effect":@"injected",@"cleanupComplete":@YES,@"physicalCompletionVerified":@NO}};
+            return RPC::serve(method,@[body],owner,[&]{return stopped;});
+        },[&]{return stopped;});
+        NSDictionary *response=invoke(Operation::TouchBatch,@[tap(),tap()],driver);
+        assert([response[@"ok"] boolValue]&&effects==1&&nativeDowns==2&&nativeUps==2);
+        assert([response[@"value"][@"completedCommands"] intValue]==2&&[response[@"value"][@"injectedFrames"] intValue]==4);
+        assert(![response[@"value"][@"physicalCompletionVerified"] boolValue]);
+        // Whole batch must fit the same transport deadline before any call.
+        NSMutableDictionary *longTap=[tap() mutableCopy];longTap[@"durationMs"]=@5000;
+        assert([invoke(Operation::TouchTap,longTap,driver)[@"code"] isEqual:@"timeout"]&&effects==1&&nativeDowns==2);
+        mode=1;response=invoke(Operation::TouchTap,tap(),driver);
+        assert([response[@"code"] isEqual:@"outcome_uncertain"]&&! [response[@"progress"][@"cleanupComplete"] boolValue]&&effects==2);
+        mode=2;response=invoke(Operation::TouchTap,tap(),driver);
+        assert([response[@"code"] isEqual:@"outcome_uncertain"]&&effects==3);
+        mode=0;stopped=Code::Cancelled;
+        assert([invoke(Operation::TouchTap,tap(),driver)[@"code"] isEqual:@"cancelled"]&&effects==3);
+        stopped=Code::OK;
+        NSMutableDictionary *bad=[snapshot mutableCopy];NSMutableDictionary *meta=[snapshot[@"value"] mutableCopy];
+        meta[@"owner"]=RPC::identity(@"helper",@"other",@"run");bad[@"value"]=meta;
+        auto stranger=std::make_shared<RPC::RemoteDriver>(owner,bad,RPC::Send{},[]{return Code::OK;});
+        assert(stranger->availability()==Code::Unsupported);
+        // Receiver refuses wrong owner, unrelated revision, invalid op and expiry before any new frames.
+        now=TLinkHelperIO::nowMs();window=RPC::Window{now,TLinkSaturatedTimeAdd(now,RPC::WindowMs)};
+        NSMutableDictionary *body=[RPC::request(owner,window) mutableCopy];
+        body[@"operation"]=@(static_cast<unsigned>(Operation::TouchTap));body[@"value"]=tap();
+        body[@"geometry"]=@{@"width":@201,@"height":@300,@"space":@"native-pixels"};
+        assert([RPC::serve(RPC::effectMethod(),@[body],owner,[]{return Code::OK;})[@"code"] isEqual:@"context_changed"]);
+        assert([RPC::serve(RPC::effectMethod(),@[body],RPC::identity(@"helper",@"session",@"other"),[]{return Code::OK;})[@"code"] isEqual:@"owner_mismatch"]);
+        body[@"operation"]=@9999;
+        assert([RPC::serve(RPC::effectMethod(),@[body],owner,[]{return Code::OK;})[@"code"] isEqual:@"invalid_argument"]);
+        const auto expired=RPC::Window{now>1?now-2:0,now>1?now-1:1};
+        assert([RPC::serve(RPC::snapshotMethod(),@[RPC::request(owner,expired)],owner,[]{return Code::OK;})[@"code"] isEqual:@"timeout"]);
+        assert(nativeDowns==2&&nativeUps==2);
+        driver->close();assert(driver->availability()==Code::Cancelled);
+    }@finally{installNativeEndpoint(original);}
+}
 int main(){@autoreleasepool{
+    remoteCases();
     for(NSNumber *duration in @[@1,@10,@20,@21,@100,@300,@1000]){
         auto driver=std::make_shared<FakeDriver>();NSMutableDictionary *value=[tap() mutableCopy];value[@"durationMs"]=duration;
         NSDictionary *result=invoke(Operation::TouchTap,value,driver);
@@ -85,6 +153,40 @@ int main(){@autoreleasepool{
             assert([features[@"touch.tap"][@"apiAvailable"] boolValue]&&![features[@"touch.tap"][@"backendAvailable"] boolValue]);
             assert([features[@"touch.tap"][@"qualification"] isEqual:@"not_run"]);
         }
+        NativeEndpoint original=nativeEndpointSnapshot();
+        @try{
+            for(NSString *platform in @[@"rootfull",@"trollstore"]){
+                nativeAuthorization=Code::OK;nativeNoClient=false;nativeRevokeAfterDown=false;nativeDowns=0;nativeUps=0;
+                installNativeEndpoint(numericEndpoint([platform isEqual:@"rootfull"]?NativePlatform::Rootfull:NativePlatform::TrollStore,
+                    []{return nativeAuthorization;},[](double &w,double &h){w=200;h=300;return true;},fixtureNumericFrame));
+                JSContext *context=[[JSContext alloc] init];
+                assert(TLinkJSSDKRun(context,bundle,platform,@"native",@"registered-provider",^NSString *{return nil;},
+                    ^(NSString *level,NSString *message){(void)level;(void)message;},^BOOL{return YES;}));
+                assert([context[@"first"][@"ok"] toBool]&&[context[@"batch"][@"ok"] toBool]&&nativeDowns==3&&nativeUps==3);
+                JSValue *lateNative=[context[@"device"][@"touch"] invokeMethod:@"tap" withArguments:@[@{@"x":@1,@"y":@2}]];
+                assert([[lateNative[@"code"] toString] isEqual:@"cancelled"]);
+                assert(nativeDowns==3);
+                NSDictionary *feature=TLinkJSSDKCapabilities(platform,@"native")[@"features"][@"touch.tap"];
+                assert([feature[@"backendAvailable"] boolValue]&&[feature[@"authorized"] boolValue]&&[feature[@"qualification"] isEqual:@"not_run"]);
+                JSContext *helper=[[JSContext alloc] init];
+                assert(!TLinkJSSDKRun(helper,bundle,@"rootfull",@"helper",@"no-rpc-provider",^NSString *{return nil;},
+                    ^(NSString *level,NSString *message){(void)level;(void)message;},^BOOL{return YES;}));
+                assert(helper.exception&&nativeDowns==3);
+                nativeNoClient=true;nativeDowns=0;nativeUps=0;JSContext *missing=[[JSContext alloc] init];
+                assert(TLinkJSSDKRun(missing,bundle,platform,@"native",@"no-client",^NSString *{return nil;},
+                    ^(NSString *level,NSString *message){(void)level;(void)message;},^BOOL{return YES;}));
+                assert([[missing[@"first"][@"code"] toString] isEqual:@"backend_unavailable"]&&nativeDowns==0&&nativeUps==0);
+                nativeNoClient=false;nativeRevokeAfterDown=true;JSContext *revoked=[[JSContext alloc] init];
+                assert(TLinkJSSDKRun(revoked,bundle,platform,@"native",@"revoke",^NSString *{return nil;},
+                    ^(NSString *level,NSString *message){(void)level;(void)message;},^BOOL{return YES;}));
+                assert([[revoked[@"first"][@"code"] toString] isEqual:@"license_required"]&&nativeDowns==1&&nativeUps==1);
+                assert([revoked[@"first"][@"progress"][@"cleanupComplete"] toBool]);
+                JSContext *denied=[[JSContext alloc] init];
+                assert(!TLinkJSSDKRun(denied,bundle,platform,@"native",@"preflight-denied",^NSString *{return nil;},
+                    ^(NSString *level,NSString *message){(void)level;(void)message;},^BOOL{return YES;}));
+                assert(denied.exception&&[denied[@"first"] isUndefined]&&nativeDowns==1);
+            }
+        }@finally{installNativeEndpoint(original);}
     }@finally{[[NSFileManager defaultManager] removeItemAtPath:root error:nil];}
-    puts("SDK v2 touch Foundation/JSC decoder/broker fixtures PASS; production touch remains gated.");
+    puts("SDK v2 touch Foundation/JSC decoder/broker/native registration fixtures PASS; physical iOS dispatch not qualified.");
 }return 0;}

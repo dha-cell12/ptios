@@ -5,14 +5,14 @@ Design authority: [clean-break plan](PTIOS-JavaScript-SDK-v2-Rootfull-TrollStore
 
 **Implementation state: S0 is implemented. S1 now has staged v2 routes in all
 three production runners, shared bootstrap/console/modules, native millisecond
-sleep and shared UI project templates. S2a typed touch components are source
-implemented with production native admission still gated.** Only runtime/module/sleep
-backends are available in this route. See the [S2a checkpoint](js-sdk-v2-s2-touch-components.md).
-The [S2b checkpoint](js-sdk-v2-s2-input-broker.md) adds native input arbitration
-and a local broker driver; dispatch-aware physical providers remain uninstalled.
+sleep and shared UI project templates. S2c now connects broker-owned native touch
+providers in Root and TrollStore after native initialization.** Runtime/module/sleep
+remain common to all three routes. S2d adds the source-wired owner-mediated helper
+touch provider; physical and Apple qualification are pending.
+See [S2d](js-sdk-v2-s2-helper-touch-rpc.md), [S2c](js-sdk-v2-s2-native-dispatch.md) and their S2a/S2b predecessors.
 S1's Apple actual-runner exit gate, S2 exit, S3–S5, package
 builds and device qualification remain outstanding. No claim of full Core
-parity, native touch/vision/storage availability, hard-stop support or measured
+parity, physical touch qualification, vision/storage availability, hard-stop support or measured
 performance improvement is made. Existing v1 callers remain until their
 separate migration; this is not the final clean-break release.
 
@@ -206,9 +206,13 @@ It captures native readers, log sinks and stop checks lexically; no legacy or
 private callbacks become globals. The existing shared console formatter is
 reused with each runner's existing quota/retention sink. The v2 public device
 tree is frozen and contains `runtime`, `sleep` and five typed `touch` methods.
-Touch reports `apiAvailable:true` but `backendAvailable:false` and
-`authorized:false`, with `exclusive_input_owner_unavailable` until a qualified
-broker/driver is connected. Other omitted providers report `provider_not_migrated`.
+Touch reports `apiAvailable:true`; Root-native/TrollStore-native select their
+registered numeric endpoint and current native policy/geometry determines
+backend/authorization flags. Qualification stays `not_run`. Helper negotiates a
+read-only provider snapshot with its pinned Root owner before user modules. Missing
+owner, endpoint, config or native policy fails closed; unsupported helpers do not
+inherit the in-process endpoint. Other omitted
+providers report `provider_not_migrated`. Registry presence never grants authority.
 The auxiliary `module.require` capability is available. The hard-stop
 capability stays unavailable and `not_run` even where a watchdog is installed.
 

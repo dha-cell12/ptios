@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {restoreSDKV2Adoption} from './lib/js-sdk-v2-adoption-baseline.mjs';
 import {readFile,mkdtemp,rm} from 'node:fs/promises';
 import {dirname,basename,join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -11,7 +12,10 @@ const a=ui.indexOf('- (void)showProjectDiagnosticsForSelection:'),b=ui.indexOf('
 assert.ok(a>=0&&b>a);
 const inserted=ui.slice(a,b),include='#include "../../shared/TLinkProjectDiagnosticsNative.h"\n';
 assert.equal(ui.split(include).length,2);
-assert.equal(createHash('sha256').update((ui.slice(0,a)+ui.slice(b)).replace(include,'')).digest('hex'),'33b796ff1b8c1980b05b4bb6849a3bab8b6d3acf11b54e7df5349f63cbbdd2be','complete previous scripts UI preserved');
+const historicalUI=restoreSDKV2Adoption(ui,'stream-app/app/ScriptsViewController.mm');
+const ha=historicalUI.indexOf('- (void)showProjectDiagnosticsForSelection:'),hb=historicalUI.indexOf('- (UISwipeActionsConfiguration *)tableView:(UITableView *)tableView trailingSwipeActionsConfigurationForRowAtIndexPath:',ha);
+assert.ok(ha>=0&&hb>ha);assert.equal(historicalUI.slice(ha,hb),inserted,'Current project diagnostic UI is unchanged by SDK v2 adoption');
+assert.equal(createHash('sha256').update((historicalUI.slice(0,ha)+historicalUI.slice(hb)).replace(include,'')).digest('hex'),'33b796ff1b8c1980b05b4bb6849a3bab8b6d3acf11b54e7df5349f63cbbdd2be','complete previous scripts UI preserved');
 assert.match(inserted,/leadingSwipeActionsConfigurationForRowAtIndexPath/);
 assert.match(inserted,/!entry\.directory\|\|!entry\.scriptBundle\|\|!SCProjectDiagnosticSelection\(entry\.path,selection\)/);
 assert.match(inserted,/NSString \*selectedPath=\[entry\.path copy\]/);

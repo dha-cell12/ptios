@@ -28,7 +28,6 @@ for(const symbol of ['HIDInjectDispatchTouch','HIDInjectDispatchTap']){
 }
 const keyboard=diagnostic.slice(diagnostic.indexOf('HIDInjectResult HIDInjectDispatchKeyboardKey('),diagnostic.indexOf('HIDInjectResult HIDInjectDispatchTouch('));
 assert.doesNotMatch(keyboard,/InputBroker|processInputBroker/,'Touch leases do not gate hardware/keyboard events');
-const bootstrap=await readSource('shared/jsruntime/TLinkJSSDKBootstrap.mm');
-assert.match(bootstrap,/return TLinkJSSDKRunWithTouch\(context,bundle,platform,execution,runId,stopCode,log,mayLog,\{\}\)/,
-    'No physical provider is installed merely because a source broker exists');
+// S2c native provider/transport activation is checked independently against
+// current source in js-sdk-v2-native-touch-test.mjs; this remains the broker gate.
 console.log('SDK v2 input admission source wiring and exact historical inverses PASS; native contention/device evidence not claimed.');

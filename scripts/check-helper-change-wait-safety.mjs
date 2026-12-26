@@ -37,7 +37,7 @@ try{
     run(binary,[]);
     if(process.platform==='darwin'){
         const executable=join(temp,'helper-runtime-wait');
-        run(compiler,['-std=c++14','-Wall','-Wextra','-Werror','-fobjc-arc','-fsanitize=address,undefined','-fno-omit-frame-pointer','-framework','Foundation','-I',temp,
+        run(compiler,['-std=c++14','-Wall','-Wextra','-Werror','-fobjc-arc','-fsanitize=address,undefined','-fno-omit-frame-pointer','-framework','Foundation','-framework','CoreFoundation','-I',temp,
             join(root,'test/helper-runtime-wait-test.mm'),join(root,'pccontrol/TLinkTaskContext.mm'),join(root,'shared/TLinkHelperRPCFingerprint.mm'),'-o',executable]);
         run(executable,[temp]);
     }else console.log('macOS actual helper runtime loop fixture is included in CI; not run on this host.');

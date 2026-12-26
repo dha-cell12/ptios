@@ -1,0 +1,107 @@
+{
+  "sourceCommit": "c92f9b89142f7867487d66703a424d312c8f2c18",
+  "phase": "S2d-helper-owned-touch-rpc",
+  "files": {
+    "pccontrol/TLinkautoJSRuntime.mm": {
+      "marker": "TLinkJSTouchRPCBindings.h",
+      "beforeHash": "e507fca0fd7fa2c2b2a0f9d8d6b9881dd1647ffa3fdea94c1565138e665132e0",
+      "currentHash": "5e5438c6602635bbcf2e1138f1fda2ebb9290fffbe2175de55dd6d3771cc31a7",
+      "edits": [
+        {
+          "offset": 112,
+          "before": "",
+          "current": "#include \"../shared/jsruntime/TLinkJSTouchRPCBindings.h\"\n"
+        },
+        {
+          "offset": 39230,
+          "before": "",
+          "current": "    const BOOL sdkV2=[manifest[@\"apiVersion\"] isKindOfClass:NSNumber.class]&&[manifest[@\"apiVersion\"] isEqual:@2];\n"
+        },
+        {
+          "offset": 49262,
+          "before": "",
+          "current": "                    if(TLinkJSSDK::Touch::RPC::method(method)){\n                        using namespace TLinkJSSDK::Touch;\n                        if(!sdkV2||![TLinkautoJSHelperConfigSnapshot()[@\"enabled\"] boolValue])return reply(RPC::failure(Code::PermissionDenied));\n                        if(![statusPayload[@\"runId\"] isEqual:helperContext.ownerRunId])return reply(RPC::failure(Code::OwnerMismatch));\n                        if([method isEqual:RPC::effectMethod()]&&![state isEqual:@\"running\"])return reply(RPC::failure(Code::PermissionDenied));\n                        NSDictionary *owner=RPC::identity(helperInstanceId,helperContext.ownerSessionId,helperContext.ownerRunId);\n                        std::function<Code()> callerStop=[cancellationState,context,helperBudget,window]{\n                            if(cancellationState->aborted.load(std::memory_order_acquire)||[context.cancellationToken isCancelled])return Code::Cancelled;\n                            if(window.expired(TLinkHelperIO::nowMs()))return Code::Timeout;\n                            switch(helperBudget->reason()){\n                                case TLinkNativeStop::Cancelled:return Code::Cancelled;case TLinkNativeStop::Deadline:return Code::Timeout;\n                                case TLinkNativeStop::OutputLimit:return Code::OutputLimit;case TLinkNativeStop::None:return Code::OK;\n                            }return Code::Cancelled;\n                        };\n                        if([method isEqual:RPC::snapshotMethod()])return RPC::serve(method,arguments,owner,callerStop);\n                        NSDictionary *body=nil;RPC::Window requestWindow;\n                        if(!RPC::readRequest(method,arguments,owner,body,requestWindow))return reply(RPC::failure(Code::OwnerMismatch));\n                        RPC::PeerWatch peer([callerStop,requestWindow,helperInstanceId,helperContext,nativeRequestId]{\n                            @autoreleasepool {\n                                try{@try{\n                                    Code code=callerStop();if(code!=Code::OK)return code;\n                                    if(![TLinkautoJSHelperConfigSnapshot()[@\"enabled\"] boolValue])return Code::PermissionDenied;\n                                    const uint64_t now=TLinkHelperIO::nowMs();if(!requestWindow.live(now)||now>=requestWindow.executionEnd())return Code::Timeout;\n                                    TLinkJSHelperClient *probe=[[TLinkJSHelperClient alloc] init];\n                                    [probe setCancellationCheck:^BOOL{return callerStop()!=Code::OK;}];\n                                    NSDictionary *status=[probe statusForSessionId:helperContext.ownerSessionId timeoutMs:100];\n                                    code=callerStop();if(code!=Code::OK)return code;\n                                    if(![status[@\"ok\"] boolValue])return Code::BackendUnavailable;\n                                    NSDictionary *response=status[@\"response\"];\n                                    if(TLinkHelperRPCStatusError(response,helperInstanceId,helperContext.ownerSessionId))return Code::OwnerMismatch;\n                                    NSDictionary *payload=response[@\"payload\"];\n                                    if(![payload[@\"runId\"] isEqual:helperContext.ownerRunId])return Code::OwnerMismatch;\n                                    if(![payload[@\"state\"] isEqual:@\"running\"])return Code::Cancelled;\n                                    if(![payload[@\"nativeRPCRequest\"][@\"requestId\"] isEqual:nativeRequestId])return Code::OwnerMismatch;\n                                    return Code::OK;\n                                }@catch(__unused NSException *exception){return Code::BackendUnavailable;}}\n                                catch(...){return Code::BackendUnavailable;}\n                            }\n                        });\n                        if(peer.status()!=Code::OK)return reply(RPC::failure(peer.status()));\n                        return RPC::serve(method,arguments,owner,[callerStop,&peer]{const Code code=callerStop();return code==Code::OK?peer.status():code;});\n                    }\n"
+        }
+      ]
+    },
+    "tlinkauto-jsd/TLinkJSHelperServer.mm": {
+      "marker": "TLinkJSTouchRPCBindings.h",
+      "beforeHash": "b71b6b41236068dc1b7627c12ff28f15befac573b36aa5d17c3669517a87c6d4",
+      "currentHash": "c82c703ee2d0eadaa052914050a707f11ff202952f2b199c914fdda880f66c90",
+      "edits": [
+        {
+          "offset": 84,
+          "before": "",
+          "current": "#include \"../shared/jsruntime/TLinkJSTouchRPCBindings.h\"\n"
+        },
+        {
+          "offset": 3515,
+          "before": "",
+          "current": "@property(nonatomic, copy) NSString *sdkTouchOwnerSessionId; // rpcCondition; transport-admitted owner only\n"
+        },
+        {
+          "offset": 8348,
+          "before": "        self.activeSessionId=sessionId;self.activeRunId=runId;\n",
+          "current": "        self.activeSessionId=sessionId;self.activeRunId=runId;self.sdkTouchOwnerSessionId=nil;\n"
+        },
+        {
+          "offset": 13795,
+          "before": "        self.sessionWorkerActive=false;[self publishStatusChange];\n",
+          "current": "        self.sdkTouchOwnerSessionId=nil;self.sessionWorkerActive=false;[self publishStatusChange];\n"
+        },
+        {
+          "offset": 17518,
+          "before": "        const bool dispatchable=[self.activeState isEqualToString:kTLinkJSHelperStateRunning] && self.pendingNativeRequest != nil;\n",
+          "current": "        const bool sdkSnapshot=[self.pendingNativeRequest[@\"method\"] isEqual:TLinkJSSDK::Touch::RPC::snapshotMethod()];\n        const bool dispatchable=self.pendingNativeRequest!=nil&&([self.activeState isEqualToString:kTLinkJSHelperStateRunning]||\n            (sdkSnapshot&&[self.activeState isEqualToString:kTLinkJSHelperStateStarting]));\n"
+        },
+        {
+          "offset": 24816,
+          "before": "",
+          "current": "- (NSDictionary *)executeSDKTouchRPC:(NSString *)method body:(NSDictionary *)body sessionId:(NSString *)sessionId runId:(NSString *)runId\n{\n    using namespace TLinkJSSDK::Touch;\n    NSDictionary *owner=RPC::identity(self.helperInstanceId,sessionId,runId),*checked=nil;RPC::Window window;\n    const bool effect=[method isEqual:RPC::effectMethod()];\n    if(!RPC::readRequest(method,@[body?:@{}],owner,checked,window))return reply(RPC::failure(Code::InvalidArgument));\n    NSData *encoded=[NSJSONSerialization dataWithJSONObject:body options:0 error:nil];\n    if(!encoded||encoded.length>512*1024)return reply(RPC::failure(Code::OutputLimit));\n    NSString *requestId=NSUUID.UUID.UUIDString;\n    NSDictionary *request=@{@\"requestId\":requestId,@\"helperInstanceId\":self.helperInstanceId,@\"sessionId\":sessionId,\n        @\"method\":method,@\"arguments\":@[body]};\n    bool published=false;\n    const uint64_t started=TLinkHelperIO::nowMs();\n    for(;;){\n        NSDictionary *response=nil;bool done=false;Code failure=Code::OK;\n        [self.rpcCondition lock];\n        @try{\n            if(![self.activeSessionId isEqual:sessionId]||![self.activeRunId isEqual:runId]||!self.sessionWorkerActive||\n                self.sessionCompletionCommitted||![self.sdkTouchOwnerSessionId isEqual:sessionId]||\n                _cancelState->stopped.load(std::memory_order_acquire))failure=Code::Cancelled;\n            else if(![self.activeState isEqual:kTLinkJSHelperStateRunning]&&\n                (effect||![self.activeState isEqual:kTLinkJSHelperStateStarting]))failure=Code::Cancelled;\n            else if(!window.live(TLinkHelperIO::nowMs()))failure=Code::Timeout;\n            else if(!published&&!self.pendingNativeRequest){\n                self.nativeResponse=nil;self.pendingNativeRequest=request;published=true;self.nativeRPCCount++;\n                [self publishStatusChange];[self.rpcCondition broadcast];\n            }else if(published){\n                if(![self.pendingNativeRequest[@\"requestId\"] isEqual:requestId])failure=Code::OwnerMismatch;\n                else if(self.nativeResponse){response=self.nativeResponse;done=true;}\n            }\n            if(done||failure!=Code::OK){\n                if([self.pendingNativeRequest[@\"requestId\"] isEqual:requestId]){\n                    self.pendingNativeRequest=nil;self.nativeResponse=nil;[self publishStatusChange];[self.rpcCondition broadcast];\n                }\n                const double elapsed=double(TLinkHelperIO::nowMs()-started);self.nativeRPCTotalMs+=elapsed;\n                if(elapsed>self.nativeRPCMaxMs)self.nativeRPCMaxMs=elapsed;\n                if(failure!=Code::OK||![response[@\"ok\"] boolValue])self.nativeRPCFailedCount++;\n            }\n        }@finally{[self.rpcCondition unlock];}\n        if(done)return response;\n        if(failure!=Code::OK)return reply(RPC::failure(published&&effect?Code::OutcomeUncertain:failure,published&&effect));\n        // Monotonic, bounded polling of the existing slot; never republish or retry an effect.\n        const uint64_t now=TLinkHelperIO::nowMs();\n        if(window.live(now))std::this_thread::sleep_for(std::chrono::milliseconds(std::min<uint64_t>(10,window.expires-now)));\n    }\n}\n\n"
+        },
+        {
+          "offset": 43516,
+          "before": "        if(sdkV2)sdkBundle=TLinkJSSDKAdmitBundle(bundlePath,scriptPath,manifest,@\"rootfull\",@\"helper\",&sdkError);\n",
+          "current": "        if(sdkV2)sdkBundle=TLinkJSSDKOpenBundle(bundlePath,scriptPath,manifest,@\"rootfull\",&sdkError);\n"
+        },
+        {
+          "offset": 43979,
+          "before": "",
+          "current": "        TLinkJSSDK::Touch::DriverPtr sdkTouch;\n        if(sdkBundle){\n            [self.rpcCondition lock];\n            BOOL hasOwner=NO;@try{hasOwner=[self.sdkTouchOwnerSessionId isEqual:sessionId];}@finally{[self.rpcCondition unlock];}\n            using namespace TLinkJSSDK::Touch;\n            if(hasOwner){\n            __weak TLinkJSHelperServer *providerOwner=self;auto cancellation=_cancelState;\n            RPC::Send send=[providerOwner,sessionId,runId](NSString *method,NSDictionary *body)->NSDictionary *{\n                TLinkJSHelperServer *owner=providerOwner;\n                return owner?[owner executeSDKTouchRPC:method body:body sessionId:sessionId runId:runId]:reply(RPC::failure(Code::Cancelled));\n            };\n            auto stop=[providerOwner,sessionId,cancellation]{\n                TLinkJSHelperServer *owner=providerOwner;\n                return !owner||![owner ownsSessionId:sessionId]||cancellation->stopped.load(std::memory_order_acquire)?Code::Cancelled:Code::OK;\n            };\n            const uint64_t now=TLinkHelperIO::nowMs();RPC::Window window{now,TLinkSaturatedTimeAdd(now,RPC::WindowMs)};\n            NSDictionary *identity=RPC::identity(self.helperInstanceId,sessionId,runId);\n            NSDictionary *snapshot=send(RPC::snapshotMethod(),RPC::request(identity,window));\n            sdkTouch=std::make_shared<RPC::RemoteDriver>(identity,snapshot,send,stop);\n            }\n            if(!TLinkJSSDKPreflightWithTouch(sdkBundle.manifest,@\"rootfull\",@\"helper\",sdkTouch,&sdkError)){\n                [self finishSessionId:sessionId state:kTLinkJSHelperStateFailed reason:@\"sdk_preflight_failed\"\n                    errorText:sdkError.localizedDescription?:@\"Remote SDK preflight failed\" logPath:nil latestPath:nil];return;\n            }\n        }\n"
+        },
+        {
+          "offset": 47026,
+          "before": "                TLinkJSSDKRun(ctx,sdkBundle,@\"rootfull\",@\"helper\",runId,^NSString *{\n",
+          "current": "                TLinkJSSDKRunWithTouch(ctx,sdkBundle,@\"rootfull\",@\"helper\",runId,^NSString *{\n"
+        },
+        {
+          "offset": 47581,
+          "before": "                },^BOOL{return consoleOwner?consoleOwner->maySubmit():YES;});\n",
+          "current": "                },^BOOL{return consoleOwner?consoleOwner->maySubmit():YES;},sdkTouch);\n"
+        },
+        {
+          "offset": 70858,
+          "before": "    if(receipt){\n        [self.rpcCondition lock];\n        @try{_acceptedStartReceipt=receipt;}@finally{[self.rpcCondition unlock];}\n    }\n",
+          "current": "    [self.rpcCondition lock];\n    @try{\n        if(receipt)_acceptedStartReceipt=receipt;\n        // Existing Root client opts into accepted-start recovery; the standalone CLI does not\n        // broker native RPC. Do not block its runtime-only v2 bundles on an absent owner.\n        if(receipt&&TLinkJSSDKRequested(manifest))self.sdkTouchOwnerSessionId=sessionId;\n    }@finally{[self.rpcCondition unlock];}\n"
+        }
+      ]
+    },
+    "shared/TLinkHelperRPCIdentity.h": {
+      "marker": "const bool startingSnapshot=",
+      "beforeHash": "066d88cd0a4a04bd20e02109dd62b8ce833bccd890bd35c76654c0844ad45f95",
+      "currentHash": "03362fe272f4bc6e07c686f6f36a1a66a613dd3626e0a891bf57a27373b89171",
+      "edits": [
+        {
+          "offset": 4656,
+          "before": "        if(![payload[@\"state\"] isEqual:@\"running\"])return @\"inactive_native_rpc\";\n",
+          "current": ""
+        },
+        {
+          "offset": 4829,
+          "before": "",
+          "current": "        // Only the read-only v2 negotiation is eligible before user code starts.\n        const bool startingSnapshot=[payload[@\"state\"] isEqual:@\"starting\"]&&[pending[@\"method\"] isEqual:@\"sdkV2.touch.capabilities\"];\n        if(![payload[@\"state\"] isEqual:@\"running\"]&&!startingSnapshot)return @\"inactive_native_rpc\";\n"
+        }
+      ]
+    }
+  }
+}

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {restoreSDKV2TouchRPC} from './js-sdk-v2-touch-rpc-baseline.mjs';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 
@@ -9,6 +10,7 @@ const hash = source => createHash('sha256').update(source).digest('hex');
 // Actual SDK tests/builds always compile current production files/components.
 // This is deliberately not a marker stripper: any unrelated change must fail.
 export function restoreSDKV2Adoption(source, path) {
+  source = restoreSDKV2TouchRPC(source, path);
   const spec = sdkV2AdoptionSpecs.files[path];
   if (!spec) return source;
   source = source.replaceAll('\r\n', '\n');

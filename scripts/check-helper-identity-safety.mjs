@@ -48,10 +48,10 @@ try{
     run(binary,[]);
     if(process.platform==='darwin'){
         const executable=join(temp,'helper-identity-runtime');
-        run(compiler,['-std=c++14','-Wall','-Wextra','-Werror','-fobjc-arc','-fsanitize=address,undefined','-fno-omit-frame-pointer','-framework','Foundation','-I',temp,join(root,'test/helper-identity-runtime-test.mm'),join(root,'pccontrol/jsruntime/TLinkJSHelperProtocol.mm'),'-o',executable]);
+        run(compiler,['-std=c++14','-Wall','-Wextra','-Werror','-fobjc-arc','-fobjc-arc-exceptions','-fsanitize=address,undefined','-fno-omit-frame-pointer','-framework','Foundation','-framework','CoreFoundation','-I',temp,join(root,'test/helper-identity-runtime-test.mm'),join(root,'pccontrol/jsruntime/TLinkJSHelperProtocol.mm'),'-o',executable]);
         run(executable,[temp]);
         const sessionExecutable=join(temp,'helper-session-runtime');
-        run(compiler,['-std=c++14','-Wall','-Wextra','-Werror','-fobjc-arc','-fsanitize=address,undefined','-fno-omit-frame-pointer','-framework','Foundation','-I',temp,join(root,'test/helper-session-runtime-test.mm'),join(root,'pccontrol/jsruntime/TLinkJSHelperProtocol.mm'),'-o',sessionExecutable]);
+        run(compiler,['-std=c++14','-Wall','-Wextra','-Werror','-fobjc-arc','-fobjc-arc-exceptions','-fsanitize=address,undefined','-fno-omit-frame-pointer','-framework','Foundation','-framework','CoreFoundation','-I',temp,join(root,'test/helper-session-runtime-test.mm'),join(root,'pccontrol/jsruntime/TLinkJSHelperProtocol.mm'),join(root,'shared/jsruntime/TLinkJSManifest.mm'),join(root,'shared/jsruntime/TLinkJSSDKBootstrap.mm'),'-framework','JavaScriptCore','-o',sessionExecutable]);
         run(sessionExecutable,[temp]);
     }else console.log('macOS actual helper response slot/owner/condition integration is included in CI; not run on this host.');
 }finally{assert.equal(dirname(temp),tempRoot);assert.ok(basename(temp).startsWith('tlink-helper-identity-'));await rm(temp,{recursive:true,force:true});}

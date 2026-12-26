@@ -1,6 +1,7 @@
 #import <Foundation/Foundation.h>
 #include <dispatch/dispatch.h>
 #include "../shared/TLinkHelperRPCIdentity.h"
+#include "../shared/jsruntime/TLinkJSTouchRPCBindings.h"
 #include "../shared/TLinkHelperChangeWait.h"
 #import "../pccontrol/jsruntime/TLinkJSHelperProtocol.h"
 #include <atomic>
@@ -15,6 +16,11 @@ struct FixtureCancel {std::atomic<bool> stopped{false};};
 }
 @property(nonatomic, copy) NSString *helperInstanceId;
 @property(nonatomic, copy) NSString *activeSessionId;
+@property(nonatomic, copy) NSString *activeRunId;
+@property(nonatomic, copy) NSString *sdkTouchOwnerSessionId;
+@property(nonatomic, assign) BOOL sessionWorkerActive;
+@property(nonatomic, assign) BOOL sessionCompletionCommitted;
+@property(nonatomic, copy) NSString *activeState;
 @property(nonatomic, strong) NSCondition *rpcCondition;
 @property(nonatomic, copy) NSDictionary *pendingNativeRequest;
 @property(nonatomic, copy) NSDictionary *nativeResponse;
@@ -24,13 +30,14 @@ struct FixtureCancel {std::atomic<bool> stopped{false};};
 @property(nonatomic, assign) double nativeRPCTotalMs;
 @property(nonatomic, assign) double nativeRPCMaxMs;
 - (void)publishStatusChange;
+- (NSDictionary *)executeSDKTouchRPC:(NSString *)method body:(NSDictionary *)body sessionId:(NSString *)sessionId runId:(NSString *)runId;
 - (NSDictionary *)executeNativeRPCMethod:(NSString *)method arguments:(NSArray *)arguments sessionId:(NSString *)sessionId;
 - (NSDictionary *)acceptNativeRPCResponse:(NSDictionary *)request;
 - (void)clearNativeRPCForSessionId:(NSString *)sessionId;
 - (NSDictionary *)errorEnvelopeForRequest:(NSDictionary *)request message:(NSString *)message;
 @end
 @implementation FixtureHelper
-- (instancetype)init {self=[super init];if(self){_cancelState=new FixtureCancel();self.rpcCondition=[[NSCondition alloc] init];self.helperInstanceId=@"helper";self.activeSessionId=@"session";}return self;}
+- (instancetype)init {self=[super init];if(self){_cancelState=new FixtureCancel();self.rpcCondition=[[NSCondition alloc] init];self.helperInstanceId=@"helper";self.activeSessionId=@"session";self.activeRunId=@"run";self.sessionWorkerActive=YES;self.sdkTouchOwnerSessionId=@"session";self.activeState=kTLinkJSHelperStateStarting;}return self;}
 - (void)dealloc {delete _cancelState;}
 #include "HelperIdentityServerUnderTest.inc"
 @end
@@ -50,6 +57,16 @@ static void ownerCases(){
     payload[@"activeSessionId"]=@"other";assert([TLinkHelperRPCStatusError(changed,@"helper",@"session") isEqual:@"session_mismatch"]);
     payload[@"activeSessionId"]=@"session";payload[@"nativeRPCRequest"]=pending(@"other",@"native");assert([TLinkHelperRPCStatusError(changed,@"helper",@"session") isEqual:@"session_mismatch"]);
     payload[@"nativeRPCRequest"]=goodPending;payload[@"state"]=@"stopping";assert([TLinkHelperRPCStatusError(changed,@"helper",@"session") isEqual:@"inactive_native_rpc"]);
+    payload[@"state"]=@"starting";payload[@"runId"]=@"run";
+    assert([TLinkHelperRPCStatusError(changed,@"helper",@"session") isEqual:@"inactive_native_rpc"]);
+    using namespace TLinkJSSDK::Touch;
+    NSMutableDictionary *sdkPending=[goodPending mutableCopy];sdkPending[@"method"]=RPC::effectMethod();payload[@"nativeRPCRequest"]=sdkPending;
+    assert([TLinkHelperRPCStatusError(changed,@"helper",@"session") isEqual:@"inactive_native_rpc"]);
+    const uint64_t now=TLinkHelperIO::nowMs();RPC::Window window{now,TLinkSaturatedTimeAdd(now,RPC::WindowMs)};
+    sdkPending[@"method"]=RPC::snapshotMethod();sdkPending[@"arguments"]=@[RPC::request(RPC::identity(@"helper",@"session",@"run"),window)];
+    assert(!TLinkHelperRPCStatusError(changed,@"helper",@"session"));
+    sdkPending[@"sessionId"]=@"other";assert(TLinkHelperRPCStatusError(changed,@"helper",@"session"));sdkPending[@"sessionId"]=@"session";
+    payload[@"state"]=@"stopping";assert([TLinkHelperRPCStatusError(changed,@"helper",@"session") isEqual:@"inactive_native_rpc"]);
     payload[@"state"]=@"running";NSMutableDictionary *legacy=[goodPending mutableCopy];[legacy removeObjectForKey:@"helperInstanceId"];payload[@"nativeRPCRequest"]=legacy;assert(!TLinkHelperRPCStatusError(changed,@"helper",@"session"));
     legacy[@"helperInstanceId"]=@"other";assert([TLinkHelperRPCStatusError(changed,@"helper",@"session") isEqual:@"helper_instance_mismatch"]);
     legacy[@"helperInstanceId"]=@"helper";legacy[@"requestId"]=@7;assert([TLinkHelperRPCStatusError(changed,@"helper",@"session") isEqual:@"invalid_rpc_identity"]);
@@ -101,4 +118,26 @@ static void workerCases(){
     }}
     NSDictionary *denied=[server executeNativeRPCMethod:@"tap" arguments:@[] sessionId:@"old-session"];assert(![denied[@"ok"] boolValue]);assert(!server.pendingNativeRequest);
 }
-int main(){@autoreleasepool{ownerCases();responseCases();workerCases();puts("Helper identity Foundation passed: actual response admission/condition/worker/cleanup, first response wins, stale helper/session/request rejection, legacy omission, stop wakeup, 100 worker lifecycles and pre-dispatch status gate.");}return 0;}
+static void sdkSlotCases(){
+    using namespace TLinkJSSDK::Touch;
+    FixtureHelper *server=[[FixtureHelper alloc] init];
+    const auto owner=RPC::identity(@"helper",@"session",@"run");
+    const uint64_t now=TLinkHelperIO::nowMs();const RPC::Window window{now,TLinkSaturatedTimeAdd(now,RPC::WindowMs)};
+    NSDictionary *body=RPC::request(owner,window);
+    NSDictionary *denied=[server executeSDKTouchRPC:RPC::snapshotMethod() body:body sessionId:@"session" runId:@"other"];
+    assert(![denied[@"ok"] boolValue]&&!server.pendingNativeRequest);
+    NSDictionary *__strong result=nil;
+    std::thread worker([&]{@autoreleasepool{result=[server executeSDKTouchRPC:RPC::snapshotMethod() body:body sessionId:@"session" runId:@"run"];}});
+    NSDictionary *slot=waitPending(server);
+    assert([slot[@"method"] isEqual:RPC::snapshotMethod()]&&[slot[@"arguments"] isEqual:@[body]]&&server.nativeRPCCount==1);
+    rejection([server acceptNativeRPCResponse:envelope(@"other",slot[@"requestId"],@{@"ok":@YES})],@"session_mismatch");
+    NSDictionary *first=@{@"ok":@YES,@"value":@1};
+    assert(![server acceptNativeRPCResponse:envelope(@"session",slot[@"requestId"],first)][@"error"]);
+    worker.join();
+    assert([result isEqual:first]&&!server.pendingNativeRequest&&!server.nativeResponse&&server.nativeRPCCount==1);
+    rejection([server acceptNativeRPCResponse:envelope(@"session",slot[@"requestId"],first)],@"no_pending_native_rpc");
+    server->_cancelState->stopped.store(true);
+    denied=[server executeSDKTouchRPC:RPC::snapshotMethod() body:body sessionId:@"session" runId:@"run"];
+    assert(![denied[@"ok"] boolValue]&&!server.pendingNativeRequest&&server.nativeRPCCount==1);
+}
+int main(){@autoreleasepool{ownerCases();responseCases();workerCases();sdkSlotCases();puts("Helper identity Foundation passed: actual response admission/condition/worker/cleanup, first response wins, stale helper/session/request rejection, legacy omission, stop wakeup, 100 worker lifecycles and pre-dispatch status gate.");}return 0;}

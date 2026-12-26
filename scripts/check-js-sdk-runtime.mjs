@@ -19,6 +19,8 @@ run(process.execPath, ['test/js-sdk-v2-module-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-bootstrap-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-adoption-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-input-broker-test.mjs']);
+run(process.execPath, ['test/js-sdk-v2-native-touch-test.mjs']);
+run(process.execPath, ['test/js-sdk-v2-touch-rpc-test.mjs']);
 const requireApple=process.argv.includes('--require-apple');
 const requireNative=process.argv.includes('--require-native');
 if(process.argv.slice(2).some(arg=>!['--require-apple','--require-native'].includes(arg)))throw new Error('Usage: check-js-sdk-runtime.mjs [--require-apple] [--require-native]');
@@ -31,7 +33,7 @@ try {
   const touchCore=join(temp,windows?'touch-core.exe':'touch-core');
   function compileCore(fixture,binary,allowMissing){
     const sources=[resolve(root,fixture)];
-    if(fixture==='test/js-sdk-v2-touch-broker-test.cpp')sources.push(resolve(root,'test/js-sdk-v2-touch-broker-other.cpp'));
+    if(['test/js-sdk-v2-touch-broker-test.cpp','test/js-sdk-v2-touch-native-test.cpp'].includes(fixture))sources.push(resolve(root,'test/js-sdk-v2-touch-broker-other.cpp'));
     const args=msvc?['/nologo','/std:c++14','/W4','/WX','/EHsc',...sources,`/Fe${binary}`,`/Fo${temp}${sep}`]:
       [...(apple&&!process.env.CXX?['clang++']:[]),'-std=c++14','-Wall','-Wextra','-Werror','-pthread',
         '-fsanitize=address,undefined','-fno-omit-frame-pointer',...sources,'-o',binary];
@@ -42,7 +44,11 @@ try {
     run(touchCore,[]);
     const broker=join(temp,windows?'touch-broker.exe':'touch-broker');
     compileCore('test/js-sdk-v2-touch-broker-test.cpp',broker,false);run(broker,[]);
-  }else console.log(`SDK v2 native C++ touch core/broker fixtures SKIP: ${compiler} not found. Use CXX or --require-native to require compilation; no native PASS claimed.`);
+    const native=join(temp,windows?'touch-native.exe':'touch-native');
+    compileCore('test/js-sdk-v2-touch-native-test.cpp',native,false);run(native,[]);
+    const rpc=join(temp,windows?'touch-rpc.exe':'touch-rpc');
+    compileCore('test/js-sdk-v2-touch-rpc-test.cpp',rpc,false);run(rpc,[]);
+  }else console.log(`SDK v2 native C++ touch core/broker/endpoint fixtures SKIP: ${compiler} not found. Use CXX or --require-native to require compilation; no native PASS claimed.`);
   if(!apple){
     console.log('SDK v2 JavaScript/source Q0 PASS. Q1 Foundation/JSCore fixtures SKIP: require macOS/Xcode.');
   }else{
@@ -62,4 +68,4 @@ try {
     run(touchRuntime,[]);
   }
 } finally { await rm(temp, {recursive: true, force: true}); }
-console.log('S1 routes are wired; S2 typed touch components are gated. No production driver/RPC expansion or physical touch qualification is claimed; S2 exit and S3-S5 remain outstanding.');
+console.log('S2 Root/TrollStore native providers and helper one-RPC touch are source-wired. Apple/device evidence, app/device providers and S3-S5 remain outstanding; no physical qualification is claimed.');

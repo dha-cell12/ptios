@@ -13,6 +13,12 @@ public:
     explicit SafeDriver(Driver &target):target_(target){}
 #define TLINK_TOUCH_SAFE(expression) @try{return (expression);}@catch(__unused NSException *exception){throw std::runtime_error("native_touch_exception");}
     Code availability()override{TLINK_TOUCH_SAFE(target_.availability())}
+    Code beginOperation(Operation op)override{TLINK_TOUCH_SAFE(target_.beginOperation(op))}
+    void endOperation()override{TLINK_TOUCH_SAFE(target_.endOperation())}
+    void close()override{TLINK_TOUCH_SAFE(target_.close())}
+    Code rejectedCode()override{TLINK_TOUCH_SAFE(target_.rejectedCode())}
+    bool remoteOperations()override{TLINK_TOUCH_SAFE(target_.remoteOperations())}
+    Result invokeRemote(Operation op,const Plan &plan)override{TLINK_TOUCH_SAFE(target_.invokeRemote(op,plan))}
     Owner owner()override{TLINK_TOUCH_SAFE(target_.owner())}
     bool geometry(double &w,double &h)override{TLINK_TOUCH_SAFE(target_.geometry(w,h))}
     Code check(const Owner &o,double w,double h)override{TLINK_TOUCH_SAFE(target_.check(o,w,h))}
@@ -97,11 +103,12 @@ inline NSDictionary *invoke(Operation op,id value,const DriverPtr &driver){
         result.code=decode(op,value,commands);if(result.code!=Code::OK)return reply(result);
         if(!driver){result.code=Code::Unsupported;return reply(result);}
         SafeDriver safe(*driver);
-        result.code=safe.availability();if(result.code!=Code::OK)return reply(result);
+        result.code=safe.beginOperation(op);if(result.code!=Code::OK)return reply(result);
+        struct OperationScope {SafeDriver &driver;~OperationScope(){try{driver.endOperation();}catch(...){}}} operationScope{safe};
         double width=0,height=0;
         if(!safe.geometry(width,height)){result.code=Code::BackendUnavailable;return reply(result);}
         Plan plan;result.code=prepare(commands,width,height,plan);if(result.code!=Code::OK)return reply(result);
-        result=execute(plan,safe.owner(),safe);return reply(result);
+        result=safe.remoteOperations()?safe.invokeRemote(op,plan):execute(plan,safe.owner(),safe);return reply(result);
     }catch(...){result.code=Code::OutcomeUncertain;return reply(result);}}
     @catch(__unused NSException *exception){result.code=Code::OutcomeUncertain;return reply(result);}
 }
