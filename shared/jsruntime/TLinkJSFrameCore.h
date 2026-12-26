@@ -8,7 +8,8 @@
 namespace TLinkJSSDK { namespace Frame {
 using App::Code;using App::Platform;using App::Stop;using App::Clock;
 constexpr uint32_t DefaultTTL=1000,MaxTTL=5000;
-constexpr size_t MaxFrames=3,MaxPickPoints=512,MaxColorReplyBytes=64*1024;
+constexpr size_t MaxFrames=3,MaxPickPoints=512,MaxColorReplyBytes=64*1024,MaxFindSamples=8*1024*1024;
+constexpr int MaxFindStep=1024;
 constexpr uint64_t MaxToken=9007199254740991ULL,SequenceMask=(uint64_t(1)<<29)-1,MaxEpoch=MaxToken>>29;
 inline uint64_t nextEpoch(){
     static std::atomic<uint64_t> value{0};uint64_t current=value.load();
@@ -26,6 +27,40 @@ inline bool valid(const NativeValue &v){
 struct Point {int x=0,y=0;};
 struct Color {int x=0,y=0,red=0,green=0,blue=0;};
 inline bool pickOperation(Operation op){return op==Operation::FramePickColor||op==Operation::FramePickColors;}
+inline bool scanOperation(Operation op){return op==Operation::FrameFindColor||op==Operation::FrameIsColors;}
+struct RGB {int red=0,green=0,blue=0;};
+struct Region {int x=0,y=0,width=0,height=0;};
+struct FindPlan {Region region;RGB color;int tolerance=0,step=1;};
+struct ColorsPlan {std::vector<Color> points;int tolerance=0;};
+struct Match {bool matched=false;Color point;};
+inline bool channel(int v){return v>=0&&v<=255;}
+inline bool toleranceValid(int tolerance){return channel(tolerance);}
+inline bool rgbValid(int red,int green,int blue){return channel(red)&&channel(green)&&channel(blue);}
+inline uint64_t findSamples(const FindPlan &plan){
+    if(plan.step<1||plan.step>MaxFindStep||plan.region.width<1||plan.region.height<1)return 0;
+    const uint64_t step=uint64_t(plan.step);
+    return ((uint64_t(plan.region.width)+step-1)/step)*((uint64_t(plan.region.height)+step-1)/step);
+}
+inline bool validFindPlan(const NativeValue &frame,const FindPlan &plan){
+    const auto &r=plan.region;const auto &c=plan.color;
+    if(!valid(frame)||!rgbValid(c.red,c.green,c.blue)||!toleranceValid(plan.tolerance)||r.x<0||r.y<0||
+        r.x>=frame.width||r.y>=frame.height||r.width<1||r.height<1||r.width>frame.width-r.x||r.height>frame.height-r.y)return false;
+    const uint64_t samples=findSamples(plan);return samples&&samples<=MaxFindSamples;
+}
+inline bool validColorsPlan(const NativeValue &frame,const ColorsPlan &plan){
+    if(!valid(frame)||!toleranceValid(plan.tolerance)||plan.points.empty()||plan.points.size()>MaxPickPoints)return false;
+    for(const auto &p:plan.points)if(p.x<0||p.y<0||p.x>=frame.width||p.y>=frame.height||!rgbValid(p.red,p.green,p.blue))return false;
+    return true;
+}
+inline bool inTolerance(int actual,int target,int tolerance){return actual>=target-tolerance&&actual<=target+tolerance;}
+inline bool validFindMatch(const FindPlan &plan,const Match &value){
+    if(!value.matched)return true;
+    if(plan.step<1||plan.step>MaxFindStep||!toleranceValid(plan.tolerance)||plan.region.x<0||plan.region.y<0)return false;
+    const auto &p=value.point;const auto &r=plan.region;const auto &c=plan.color;
+    if(p.x<r.x||p.y<r.y||p.x-r.x>=r.width||p.y-r.y>=r.height||!rgbValid(p.red,p.green,p.blue))return false;
+    return (p.x-r.x)%plan.step==0&&(p.y-r.y)%plan.step==0&&inTolerance(p.red,c.red,plan.tolerance)&&
+        inTolerance(p.green,c.green,plan.tolerance)&&inTolerance(p.blue,c.blue,plan.tolerance);
+}
 inline bool validPoints(const NativeValue &frame,const std::vector<Point> &points){
     if(!valid(frame)||points.empty()||points.size()>MaxPickPoints)return false;
     for(const auto &point:points)if(point.x<0||point.y<0||point.x>=frame.width||point.y>=frame.height)return false;
@@ -48,9 +83,12 @@ struct Driver {
     std::function<Code(const NativeValue &,const std::vector<Point> &,std::vector<Color> &,const Stop &)> pick;
     // Rejoin the live native store at the final reply boundary; no pixel access.
     std::function<Code(const NativeValue &,const Stop &)> validatePick;
+    Stop authorizeScan;
+    std::function<Code(const NativeValue &,const FindPlan &,Match &,const Stop &)> find;
+    std::function<Code(const NativeValue &,const ColorsPlan &,bool &,const Stop &)> testColors;
 };
 using DriverPtr=std::shared_ptr<const Driver>;
-struct Endpoint {Platform platform=Platform::None;Stop authorize;std::function<DriverPtr(const std::string &)> makeRun;Stop authorizePick;};
+struct Endpoint {Platform platform=Platform::None;Stop authorize;std::function<DriverPtr(const std::string &)> makeRun;Stop authorizePick,authorizeScan;};
 using EndpointPtr=std::shared_ptr<const Endpoint>;
 inline std::mutex &endpointMutex(){static std::mutex value;return value;}
 inline EndpointPtr &endpointSlot(){static EndpointPtr value;return value;}
@@ -67,7 +105,9 @@ inline Code availability(const std::string &platform,const std::string &executio
         const auto endpoint=endpointSnapshot();const auto requested=platformFor(platform,execution);
         if(requested==Platform::None||!endpoint||endpoint->platform!=requested||!endpoint->authorize)return Code::Unsupported;
         if(pickOperation(op)&&!endpoint->authorizePick)return Code::Unsupported;
-        Code status=endpoint->authorize();if(status==Code::OK&&pickOperation(op))status=endpoint->authorizePick();
+        if(scanOperation(op)&&(!endpoint->authorizePick||!endpoint->authorizeScan))return Code::Unsupported;
+        Code status=endpoint->authorize();if(status==Code::OK&&(pickOperation(op)||scanOperation(op)))status=endpoint->authorizePick();
+        if(status==Code::OK&&scanOperation(op))status=endpoint->authorizeScan();
         return endpointSnapshot()==endpoint?status:Code::ContextChanged;
     }catch(...){return Code::BackendUnavailable;}
 }
@@ -91,6 +131,7 @@ inline DriverPtr nativeDriver(const std::string &platform,const std::string &exe
 struct Result {Code code=Code::BackendUnavailable;uint64_t token=0;NativeValue value;uint32_t ttl=0;};
 struct CloseResult {Code code=Code::BackendUnavailable;bool already=false;};
 struct ColorResult {Code code=Code::BackendUnavailable;std::vector<Color> colors;};
+struct ScanResult {Code code=Code::BackendUnavailable;Match value;};
 class Run {
     struct Entry {uint64_t token=0,created=0,expires=0;NativeValue value;};
     std::array<Entry,MaxFrames> items_{};
@@ -115,6 +156,11 @@ class Run {
         Code code=check(stop);if(code!=Code::OK)return code;
         if(!driver_->authorizePick||!driver_->pick||!driver_->validatePick)return Code::Unsupported;
         code=driver_->authorizePick();return code==Code::OK?stop():code;
+    }
+    Code checkScan(Operation op,const Stop &stop){
+        Code code=checkPick(stop);if(code!=Code::OK)return code;
+        if(!scanOperation(op)||!driver_->authorizeScan||(op==Operation::FrameFindColor?!bool(driver_->find):!bool(driver_->testColors)))return Code::Unsupported;
+        code=driver_->authorizeScan();return code==Code::OK?stop():code;
     }
     bool issued(uint64_t token)const{return epoch_&&(token>>29)==epoch_&&(token&SequenceMask)&&(token&SequenceMask)<=issued_;}
     Code localPick(uint64_t token,const Clock &clock,NativeValue *value=nullptr)const{
@@ -195,6 +241,41 @@ public:
             // Provider performs the last stop/authority checks and then rejoins its live store.
             // Do not invoke another arbitrary callback after that native identity check.
             code=driver_->validatePick(expected,check);return code==Code::OK?localPick(token,clock):code;
+        }catch(...){return Code::BackendUnavailable;}
+    }
+    ScanResult findColor(uint64_t token,const FindPlan &plan,const Stop &stop,const Clock &clock=App::nowMs){
+        ScanResult result;if(!owned()){result.code=Code::OwnerMismatch;return result;}
+        try{
+            result.code=checkScan(Operation::FrameFindColor,stop);if(result.code!=Code::OK)return result;
+            NativeValue expected;result.code=localPick(token,clock,&expected);if(result.code!=Code::OK)return result;
+            if(!validFindPlan(expected,plan)){result.code=Code::InvalidArgument;return result;}
+            const Stop check=[&]{const auto code=stop();return code==Code::OK?localPick(token,clock):code;};
+            Match found;result.code=driver_->find(expected,plan,found,check);if(result.code!=Code::OK)return result;
+            if(!validFindMatch(plan,found)){result.code=Code::BackendUnavailable;return result;}
+            result.code=admitScanPublication(Operation::FrameFindColor,token,stop,clock);
+            if(result.code==Code::OK){if(found.matched)result.value=found;}
+        }catch(...){result.code=Code::BackendUnavailable;}
+        return result;
+    }
+    ScanResult isColors(uint64_t token,const ColorsPlan &plan,const Stop &stop,const Clock &clock=App::nowMs){
+        ScanResult result;if(!owned()){result.code=Code::OwnerMismatch;return result;}
+        try{
+            result.code=checkScan(Operation::FrameIsColors,stop);if(result.code!=Code::OK)return result;
+            NativeValue expected;result.code=localPick(token,clock,&expected);if(result.code!=Code::OK)return result;
+            if(!validColorsPlan(expected,plan)){result.code=Code::InvalidArgument;return result;}
+            const Stop check=[&]{const auto code=stop();return code==Code::OK?localPick(token,clock):code;};
+            bool matched=false;result.code=driver_->testColors(expected,plan,matched,check);if(result.code!=Code::OK)return result;
+            result.code=admitScanPublication(Operation::FrameIsColors,token,stop,clock);
+            if(result.code==Code::OK)result.value.matched=matched;
+        }catch(...){result.code=Code::BackendUnavailable;}
+        return result;
+    }
+    Code admitScanPublication(Operation op,uint64_t token,const Stop &stop,const Clock &clock=App::nowMs){
+        if(!owned())return Code::OwnerMismatch;
+        try{
+            Code code=checkScan(op,stop);if(code!=Code::OK)return code;
+            // Same last native live-store admission as S3f, after scan authority/stop.
+            return admitPickPublication(token,stop,clock);
         }catch(...){return Code::BackendUnavailable;}
     }
     CloseResult close(uint64_t token)noexcept{

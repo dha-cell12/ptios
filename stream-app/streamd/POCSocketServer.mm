@@ -4639,6 +4639,47 @@ static TLinkJSSDK::Frame::Code TLinkSDKFramePixelFinal(TLinkScriptSession *sessi
         return TLinkFrameLifecycle::fresh(live.createdMonoMs,live.expiresMonoMs,TLinkFrameNowMs(),0)?Code::OK:Code::Expired;
     }
 }
+// BEGIN SDK v2 S3g TrollStore stored-frame scan.
+template<class Action>static TLinkJSSDK::Frame::Code TLinkSDKOwnedFrameScan(TLinkScriptSession *session,
+    const TLinkFrameLifecycle::Owner &owner,uint64_t generation,const TLinkJSSDK::Frame::Stop &authority,
+    const TLinkJSSDK::Frame::NativeValue &expected,const TLinkJSSDK::Frame::Stop &stop,Action action){
+    using namespace TLinkJSSDK::Frame;
+    @try{try{
+        if(!stop)return Code::Cancelled;
+        Code code=stop();if(code!=Code::OK)return code;
+        code=authority();if(code!=Code::OK)return code;
+        TLinkFrameRequestOwner request(session);
+        if(request.generation!=generation||!request.owner.matches(owner))return Code::ContextChanged;
+        if(request.stopped()){
+            code=stop();if(code!=Code::OK)return code;
+            code=authority();if(code!=Code::OK)return code;
+            code=nativeBudgetStop();return code==Code::OK?Code::Cancelled:code;
+        }
+        const auto previous=sTLinkFrameRequestOwner;sTLinkFrameRequestOwner=&request;
+        @try{
+            TLinkImageWork work(sTLinkVisionCompute);if(!work)return Code::Busy;
+            TLinkFrameObject *frame=nil;NSData *pixels=nil;int row=0;
+            code=TLinkSDKFramePixelSnapshot(owner,generation,expected,frame,pixels,row,stop);if(code!=Code::OK)return code;
+            TLinkFrameReadScope read(frame,0);
+            const Stop check=[&]{
+                Code status=stop();if(status!=Code::OK)return status;
+                if(!TLinkFrameStopped())return Code::OK;
+                if(read.expired)return Code::Expired;
+                status=authority();if(status!=Code::OK)return status;
+                status=nativeBudgetStop();return status==Code::OK?Code::Cancelled:status;
+            };
+            code=action(static_cast<const uint8_t *>(pixels.bytes),row,pixels.length,check);if(code!=Code::OK)return code;
+            TLinkFrameObject *current=nil;NSData *currentPixels=nil;int currentRow=0;
+            code=TLinkSDKFramePixelSnapshot(owner,generation,expected,current,currentPixels,currentRow,check);if(code!=Code::OK)return code;
+            if(current!=frame||currentPixels!=pixels||currentRow!=row)return Code::ContextChanged;
+            code=authority();if(code!=Code::OK)return code;
+            code=check();if(code!=Code::OK)return code;
+            return TLinkSDKFramePixelFinal(session,owner,generation,expected,frame,pixels,row);
+        }@finally{sTLinkFrameRequestOwner=previous;}
+    }catch(...){return Code::BackendUnavailable;}}
+    @catch(__unused NSException *exception){return Code::BackendUnavailable;}
+}
+// END SDK v2 S3g TrollStore stored-frame scan.
 static TLinkJSSDK::Frame::DriverPtr TLinkSDKFrameDriver(TLinkScriptSession *session){
     using namespace TLinkJSSDK::Frame;
     if(!session)return {};
@@ -4722,11 +4763,27 @@ static TLinkJSSDK::Frame::DriverPtr TLinkSDKFrameDriver(TLinkScriptSession *sess
         }catch(...){return Code::BackendUnavailable;}}
         @catch(__unused NSException *exception){return Code::BackendUnavailable;}
     };
+    driver->authorizeScan=authority;
+    driver->find=[session,owner,generation,authority](const NativeValue &expected,const FindPlan &plan,Match &out,const Stop &stop)->Code{
+        if(!validFindPlan(expected,plan))return Code::InvalidArgument;
+        Match pending;const auto code=TLinkSDKOwnedFrameScan(session,owner,generation,authority,expected,stop,
+            [&](const uint8_t *bytes,int row,size_t length,const Stop &check){return findPixels(expected,bytes,row,length,plan,pending,check);});
+        if(code==Code::OK){out=pending;}
+        return code;
+    };
+    driver->testColors=[session,owner,generation,authority](const NativeValue &expected,const ColorsPlan &plan,bool &out,const Stop &stop)->Code{
+        if(!validColorsPlan(expected,plan))return Code::InvalidArgument;
+        bool pending=false;const auto code=TLinkSDKOwnedFrameScan(session,owner,generation,authority,expected,stop,
+            [&](const uint8_t *bytes,int row,size_t length,const Stop &check){return testPixels(expected,bytes,row,length,plan,pending,check);});
+        if(code==Code::OK){out=pending;}
+        return code;
+    };
     return driver;
 }
 __attribute__((constructor)) static void TLinkRegisterSDKFrame(){
     using namespace TLinkJSSDK::Frame;
     Endpoint endpoint;endpoint.platform=Platform::TrollStore;endpoint.authorize=TLinkSDKFrameAuthority;endpoint.authorizePick=TLinkSDKFrameAuthority;
+    endpoint.authorizeScan=TLinkSDKFrameAuthority;
     installEndpoint(std::move(endpoint));
 }
 // END SDK v2 TrollStore typed capture adapter.

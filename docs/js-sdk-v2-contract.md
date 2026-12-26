@@ -386,11 +386,13 @@ and TTL before/after sampling and at reply. No recapture or prefix result on
 failure. Expired/evicted/closed handles are refused; helper remains unsupported.
 See [S3f](js-sdk-v2-s3-frame-colors.md).
 
+S3g adds `frame.findColor({region,color,tolerance?,step?})` and `frame.isColors(points,tolerance?)` on the same Root/TrollStore native handles. Region is an explicit contained integer `{x,y,width,height,space?:'frame-pixels'}` (positive size, no clamping), RGB is `{red,green,blue}` (integer 0..255). Tolerance is integer absolute deviation per channel, 0..255 (default 0). Step is the actual integer pixel stride 1..1024 (default 1), from the region origin. Find returns `{matched:true,point:{x,y,red,green,blue}}` for the first row-major match, or `{matched:false,point:null}` for a completed miss. isColors takes a dense 1..512 array of own `{x,y,red,green,blue,space?}` records and returns a boolean. Every point is validated before any sample, even if an earlier point mismatches. Search visits at most 8Mi verified samples, checking remaining TTL/stop at every row and at most 1024 comparisons, with 3s C01/inherited deadline and existing compute gates. No partial result or implicit recapture; both require explicit capture and operation manifest declaration and native authority. See [S3g](js-sdk-v2-s3-frame-scan.md).
+
 Future `image.open` takes a contained bundle asset and returns an opaque image
-(64-image native capacity). Stored-frame search, template and OCR queries must
+(64-image native capacity). Stored-frame multi-color, template and OCR queries must
 retain/revalidate that exact frame, enforce TTL/context/bounds and never recapture
 on failure. Those image/remaining vision and screenshot methods are not implemented
-in S3f. `crop` remains unavailable until a retained-frame crop provider exists;
+in S3g. `crop` remains unavailable until a retained-frame crop provider exists;
 old live `captureImage` is not that provider.
 
 S3b installs `storage.readText(path)`, `readJSON(path)` and `exists(path)` in all

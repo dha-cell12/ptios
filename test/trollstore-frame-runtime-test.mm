@@ -262,6 +262,14 @@ static void sdkFrameCases(){
         assert(run.pick(made.token,{{0,0},{2,0}},stop,clock).code==Code::InvalidArgument);
         NativeValue foreign=made.value;foreign.id=unrelated;std::vector<Color> withheld;
         assert(driver->pick(foreign,points,withheld,stop)==Code::OwnerMismatch&&withheld.empty());
+        FindPlan search;search.region={0,0,2,2};search.color={100,111,122};Match hit;
+        const auto found=run.findColor(made.token,search,stop,clock);assert(found.code==Code::OK&&found.value.matched&&found.value.point.x==1&&found.value.point.y==1);
+        search.step=2;const auto missing=run.findColor(made.token,search,stop,clock);assert(missing.code==Code::OK&&!missing.value.matched);
+        ColorsPlan sample;sample.points={{1,1,100,111,122},{0,0,11,22,33}};
+        auto confirmed=run.isColors(made.token,sample,stop,clock);assert(confirmed.code==Code::OK&&confirmed.value.matched);
+        sample.points[0].red=255;auto mismatch=run.isColors(made.token,sample,stop,clock);assert(mismatch.code==Code::OK&&!mismatch.value.matched);
+        sample.points.back().x=2;assert(run.isColors(made.token,sample,stop,clock).code==Code::InvalidArgument);
+        assert(driver->find(foreign,search,hit,stop)==Code::OwnerMismatch&&!hit.matched);
         assert(captureCalls==beforeReads&&renderCalls==beforeRender);
         sdkFrameLicensed=NO;const auto denied=run.capture(1000,stop,clock);assert(denied.code==Code::LicenseRequired);
         assert(run.pick(made.token,points,stop,clock).code==Code::LicenseRequired);
@@ -284,6 +292,12 @@ static void sdkFrameCases(){
             return Code::OK;
         });
         assert(finalStatus==Code::Expired&&TLinkFrameForId(unrelated));
+        const auto scanFrame=next.capture(1000,stop,clock);assert(scanFrame.code==Code::OK);
+        unsigned scanPolls=0;Match noHit;const auto scanStatus=nextDriver->find(scanFrame.value,search,noHit,[&]{
+            if(++scanPolls==4){sTLinkFrames.release(scanFrame.value.id,false);}
+            return Code::OK;
+        });
+        assert(scanStatus==Code::Expired&&!noHit.matched&&TLinkFrameForId(unrelated));
         next.closeAll();assert(sTLinkFrames.count()==1);run.closeAll();
         TLinkReleaseScriptFrameOwner(b,YES,NO);assert(sTLinkFrames.count()==0);
     }

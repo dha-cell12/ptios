@@ -82,8 +82,16 @@ static void sdkFramePickCases(const shared_ptr<ZXFrameObject> &frame){
     frame->bgra.resize(319);assert(readSDKOwnedRootFramePixels(owner,expected,points,withheld,stop)==Code::BackendUnavailable);frame->bgra.resize(320);
     {TLinkImageWork a(gImageCompute),b(gImageCompute);assert(readSDKOwnedRootFramePixels(owner,expected,points,withheld,stop)==Code::Busy);}
     eraseOnSnapshot=true;assert(readSDKOwnedRootFramePixels(owner,expected,points,withheld,stop)==Code::Expired&&withheld.empty());eraseOnSnapshot=false;gFrameStore[1]=frame;
+    FindPlan search;search.region={1,1,5,5};search.color={4,2,2};search.tolerance=1;search.step=2;Match found;
+    assert(findSDKOwnedRootFrameColor(owner,expected,search,found,stop)==Code::OK&&found.matched&&found.point.x==3&&found.point.y==1);
+    ColorsPlan selected;selected.points={{3,1,4,1,3},{1,3,4,3,1}};bool same=false;
+    assert(testSDKOwnedRootFrameColors(owner,expected,selected,same,stop)==Code::OK&&same);
+    selected.points[0].red=255;assert(testSDKOwnedRootFrameColors(owner,expected,selected,same,stop)==Code::OK&&!same);
+    selected.points.back().x=8;same=true;assert(testSDKOwnedRootFrameColors(owner,expected,selected,same,stop)==Code::InvalidArgument&&same);
+    search.color={255,0,255};search.tolerance=0;assert(findSDKOwnedRootFrameColor(owner,expected,search,found,stop)==Code::OK&&!found.matched);
+    search.color={4,2,2};search.tolerance=1;eraseOnSnapshot=true;assert(findSDKOwnedRootFrameColor(owner,expected,search,found,stop)==Code::Expired&&!found.matched);eraseOnSnapshot=false;gFrameStore[1]=frame;
     assert(captures==before);frame->createdAtMs=created;frame->expiresAtMs=expires;freezeColorClock=false;
-    puts("S3f Root actual retained BGRA runtime adapter: owner, stride, TTL, eviction and no recapture PASS.");
+    puts("S3f/g Root actual retained BGRA runtime adapter: owner, stride, ordered scans, TTL, eviction and no recapture PASS.");
 }
 static void numericFramePickCases(const shared_ptr<ZXFrameObject> &frame){
     const auto created=frame->createdAtMs,expires=frame->expiresAtMs;freezeColorClock=true;

@@ -87,10 +87,25 @@
                 if (typeof host.framePick !== 'function') return fail('unsupported', 'Owned frame color provider unavailable');
                 return host.framePick(token, many ? 32 : 31, plan.value);
             }
+            function scan(plan, operation, capability) {
+                if (!plan.ok) return plan;
+                var query = requireCapabilities([capability]);
+                if (!query.ok) return query;
+                if (typeof host.frameScan !== 'function') return fail('unsupported', 'Owned frame scan provider unavailable');
+                return host.frameScan(token, operation, plan.value);
+            }
             return ok(freezeFrame({width: data.width, height: data.height, pixelFormat: data.pixelFormat,
                 coordinateSpace: data.coordinateSpace, ttlMs: data.ttlMs, deviceQualified: data.deviceQualified,
                 pickColor: function (point) { return pick(point, false, arguments.length); },
                 pickColors: function (points) { return pick(points, true, arguments.length); },
+                findColor: function (options) {
+                    if (arguments.length !== 1) return fail('invalid_argument', 'findColor requires one options record');
+                    return scan(prepare.frameFind(options), 33, 'frame.findColor');
+                },
+                isColors: function (points, tolerance) {
+                    if (arguments.length < 1 || arguments.length > 2) return fail('invalid_argument', 'isColors requires points and optional tolerance');
+                    return scan(prepare.frameIsColors(points, tolerance, arguments.length === 2), 34, 'frame.isColors');
+                },
                 close: function () {
                     return arguments.length ? fail('invalid_argument', 'close takes no arguments') : host.frameClose(token);
                 }}));

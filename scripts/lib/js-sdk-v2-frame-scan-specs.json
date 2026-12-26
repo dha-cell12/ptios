@@ -1,0 +1,28 @@
+{
+  "sourceCommit": "4355bdcbc246c526face615bf97f3f9cfe12af3c",
+  "phase": "S3g-owned-frame-scan",
+  "files": {
+    "stream-app/streamd/POCSocketServer.mm": {
+      "marker": "// BEGIN SDK v2 S3g TrollStore stored-frame scan.",
+      "beforeHash": "98d7befa275d01b3108d8d74b9743c92d34b5f4bf21ed70769f6f8abb65188b5",
+      "currentHash": "f68f56ed3e667583bf9ff6aeb4457ea5c213735deadcbd1c8963e2257e983926",
+      "edits": [
+        {
+          "offset": 230522,
+          "before": "",
+          "current": "// BEGIN SDK v2 S3g TrollStore stored-frame scan.\ntemplate<class Action>static TLinkJSSDK::Frame::Code TLinkSDKOwnedFrameScan(TLinkScriptSession *session,\n    const TLinkFrameLifecycle::Owner &owner,uint64_t generation,const TLinkJSSDK::Frame::Stop &authority,\n    const TLinkJSSDK::Frame::NativeValue &expected,const TLinkJSSDK::Frame::Stop &stop,Action action){\n    using namespace TLinkJSSDK::Frame;\n    @try{try{\n        if(!stop)return Code::Cancelled;\n        Code code=stop();if(code!=Code::OK)return code;\n        code=authority();if(code!=Code::OK)return code;\n        TLinkFrameRequestOwner request(session);\n        if(request.generation!=generation||!request.owner.matches(owner))return Code::ContextChanged;\n        if(request.stopped()){\n            code=stop();if(code!=Code::OK)return code;\n            code=authority();if(code!=Code::OK)return code;\n            code=nativeBudgetStop();return code==Code::OK?Code::Cancelled:code;\n        }\n        const auto previous=sTLinkFrameRequestOwner;sTLinkFrameRequestOwner=&request;\n        @try{\n            TLinkImageWork work(sTLinkVisionCompute);if(!work)return Code::Busy;\n            TLinkFrameObject *frame=nil;NSData *pixels=nil;int row=0;\n            code=TLinkSDKFramePixelSnapshot(owner,generation,expected,frame,pixels,row,stop);if(code!=Code::OK)return code;\n            TLinkFrameReadScope read(frame,0);\n            const Stop check=[&]{\n                Code status=stop();if(status!=Code::OK)return status;\n                if(!TLinkFrameStopped())return Code::OK;\n                if(read.expired)return Code::Expired;\n                status=authority();if(status!=Code::OK)return status;\n                status=nativeBudgetStop();return status==Code::OK?Code::Cancelled:status;\n            };\n            code=action(static_cast<const uint8_t *>(pixels.bytes),row,pixels.length,check);if(code!=Code::OK)return code;\n            TLinkFrameObject *current=nil;NSData *currentPixels=nil;int currentRow=0;\n            code=TLinkSDKFramePixelSnapshot(owner,generation,expected,current,currentPixels,currentRow,check);if(code!=Code::OK)return code;\n            if(current!=frame||currentPixels!=pixels||currentRow!=row)return Code::ContextChanged;\n            code=authority();if(code!=Code::OK)return code;\n            code=check();if(code!=Code::OK)return code;\n            return TLinkSDKFramePixelFinal(session,owner,generation,expected,frame,pixels,row);\n        }@finally{sTLinkFrameRequestOwner=previous;}\n    }catch(...){return Code::BackendUnavailable;}}\n    @catch(__unused NSException *exception){return Code::BackendUnavailable;}\n}\n// END SDK v2 S3g TrollStore stored-frame scan.\n"
+        },
+        {
+          "offset": 238677,
+          "before": "",
+          "current": "    driver->authorizeScan=authority;\n    driver->find=[session,owner,generation,authority](const NativeValue &expected,const FindPlan &plan,Match &out,const Stop &stop)->Code{\n        if(!validFindPlan(expected,plan))return Code::InvalidArgument;\n        Match pending;const auto code=TLinkSDKOwnedFrameScan(session,owner,generation,authority,expected,stop,\n            [&](const uint8_t *bytes,int row,size_t length,const Stop &check){return findPixels(expected,bytes,row,length,plan,pending,check);});\n        if(code==Code::OK){out=pending;}\n        return code;\n    };\n    driver->testColors=[session,owner,generation,authority](const NativeValue &expected,const ColorsPlan &plan,bool &out,const Stop &stop)->Code{\n        if(!validColorsPlan(expected,plan))return Code::InvalidArgument;\n        bool pending=false;const auto code=TLinkSDKOwnedFrameScan(session,owner,generation,authority,expected,stop,\n            [&](const uint8_t *bytes,int row,size_t length,const Stop &check){return testPixels(expected,bytes,row,length,plan,pending,check);});\n        if(code==Code::OK){out=pending;}\n        return code;\n    };\n"
+        },
+        {
+          "offset": 240076,
+          "before": "",
+          "current": "    endpoint.authorizeScan=TLinkSDKFrameAuthority;\n"
+        }
+      ]
+    }
+  }
+}

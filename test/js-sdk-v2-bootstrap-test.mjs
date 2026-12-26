@@ -24,16 +24,16 @@ function create({platform = 'rootfull', execution = 'native', required, files, d
   features['screen.capture'] = {apiAvailable: !!capture&&execution==='native', backendAvailable: !!capture&&execution==='native', authorized: !!capture&&capture.authorized!==false,
     qualification: 'not_run', reason: 'owned_native_frame', authorizationCode:'license_required'};
   features['frame.close'] = {...features['screen.capture'],authorized:true};
-  for(const name of ['frame.pickColor','frame.pickColors'])features[name]={...features['screen.capture'],
+  for(const name of ['frame.pickColor','frame.pickColors','frame.findColor','frame.isColors'])features[name]={...features['screen.capture'],
     apiAvailable:!!capture?.pick&&execution==='native',backendAvailable:!!capture?.pick&&execution==='native',authorized:capture?.pickAuthorized!==false};
   const manifest = {...(selectedManifest ?? validManifest), requiredCapabilities: required ?? selectedManifest?.requiredCapabilities ?? validManifest.requiredCapabilities};
-  for(const name of ['storage.writeText','storage.writeJSON','screen.capture','frame.pickColor','frame.pickColors']){
+  for(const name of ['storage.writeText','storage.writeJSON','screen.capture','frame.pickColor','frame.pickColors','frame.findColor','frame.isColors']){
     const declared=(manifest.requiredCapabilities.includes(name)||manifest.optionalCapabilities.includes(name))&&
-      (!name.startsWith('frame.pick')||manifest.requiredCapabilities.includes('screen.capture')||manifest.optionalCapabilities.includes('screen.capture'));
+      (!name.startsWith('frame.')||manifest.requiredCapabilities.includes('screen.capture')||manifest.optionalCapabilities.includes('screen.capture'));
     if(!declared)features[name]={...features[name],authorized:false,authorizationCode:'permission_denied',reason:'manifest_declaration_required'};
     features[name]={...features[name],maxFileBytes:524288,maxCreateAttemptsPerRun:32};
   }
-  const calls = {reads: [], sleep: [], logs: [], touch: [], systemInfo: [], appRunning: [], appInfo: [], appState: [], appList: [], battery: [], screen: [], storage: [], file: [], create: [], capture: [], frameClose: [], framePick: []}, state = {stopCode: null, nowMs: 100};
+  const calls = {reads: [], sleep: [], logs: [], touch: [], systemInfo: [], appRunning: [], appInfo: [], appState: [], appList: [], battery: [], screen: [], storage: [], file: [], create: [], capture: [], frameClose: [], framePick: [], frameScan: []}, state = {stopCode: null, nowMs: 100};
   features['wait.app']={apiAvailable:true,backendAvailable:!!app&&execution==='native'&&app.available!==false,
     authorized:!!app&&app.stateAuthorized!==false&&app.authorized!==false,qualification:'not_run',reason:'bounded_running_observation_wait',authorizationCode:'license_required'};
   features['screen.size']={apiAvailable:true,backendAvailable:!!screen&&execution==='native'&&screen.available!==false,
@@ -83,6 +83,13 @@ function create({platform = 'rootfull', execution = 'native', required, files, d
     framePick:(token,op,points)=>{calls.framePick.push({token,op,points});if(!frames.has(token)||state.nowMs>=frames.get(token))return {ok:false,code:'expired'};
       if(points.some(p=>p.x<0||p.x>=1080||p.y<0||p.y>=1920))return {ok:false,code:'invalid_argument'};
       const colors=Array.from(points,({x,y})=>({x,y,red:(x+y)%256,green:y%256,blue:x%256}));return {ok:true,code:'ok',value:op===31?colors[0]:colors};},
+    frameScan:(token,op,plan)=>{calls.frameScan.push({token,op,plan});if(!frames.has(token)||state.nowMs>=frames.get(token))return {ok:false,code:'expired'};
+      const color=(x,y)=>({x,y,red:(x+y)%256,green:y%256,blue:x%256}),match=(pixel,want)=>Math.abs(pixel.red-want.red)<=plan.tolerance&&Math.abs(pixel.green-want.green)<=plan.tolerance&&Math.abs(pixel.blue-want.blue)<=plan.tolerance;
+      if(op===33){const r=plan.region;if(r.x+r.width>1080||r.y+r.height>1920)return {ok:false,code:'invalid_argument'};
+        for(let y=r.y;y<r.y+r.height;y+=plan.step)for(let x=r.x;x<r.x+r.width;x+=plan.step){const p=color(x,y);if(match(p,plan.color))return {ok:true,code:'ok',value:{matched:true,point:p}};}
+        return {ok:true,code:'ok',value:{matched:false,point:null}};}
+      if(plan.points.some(p=>p.x<0||p.x>=1080||p.y<0||p.y>=1920))return {ok:false,code:'invalid_argument'};
+      return {ok:true,code:'ok',value:plan.points.every(p=>match(color(p.x,p.y),p))};},
     frameClose:token=>{calls.frameClose.push(token);return {ok:true,code:'ok',value:{closed:true,alreadyClosed:!frames.delete(token)}};},
     screenSize:args=>{calls.screen.push(args);return {ok:true,code:'ok',value:{schema:'screen_size_v2',width:1080,height:1920,
       coordinateSpace:'native-pixels',reference:'native-display',orientation:'unknown',capturePixels:null,uiMapping:'unsupported',deviceQualified:false}};},
@@ -648,3 +655,31 @@ for(const platform of ['rootfull','trollstore']){
   assert.equal(example.calls.capture.length,1);assert.equal(example.calls.framePick.length,2);assert.deepEqual(example.calls.frameClose,[1]);
 }
 console.log('SDK v2 same stored-frame RGB example, strict own integer points, ordered batch, cap/expiry and declaration PASS (simulated hosts).');
+
+for(const platform of ['rootfull','trollstore']){
+  const manifest={...validManifest,optionalCapabilities:['screen.capture','frame.findColor','frame.isColors']};
+  const fixture=create({platform,capture:{pick:true},manifest,files:{'main.js':'module.exports=1;'}});fixture.install().run();
+  const frame=fixture.context.device.screen.capture({ttlMs:1000}).value;
+  const opt={region:{x:1,y:1,width:5,height:5,space:'frame-pixels'},color:{red:4,green:2,blue:2},tolerance:1,step:2};
+  let getters=0;const bad={...opt,get tolerance(){++getters;return 1;}};
+  for(const invalid of [null,[],bad,{...opt,extra:true},{...opt,step:0},{...opt,step:1025},{...opt,tolerance:1.5},{...opt,tolerance:256},{...opt,region:{...opt.region,width:0}},{...opt,region:{...opt.region,x:-1}},{...opt,color:{red:256,green:1,blue:1}}])assert.equal(frame.findColor(invalid).code,'invalid_argument');
+  const sample=[{x:3,y:1,red:4,green:1,blue:3},{x:1,y:3,red:4,green:3,blue:1}],sparse=Array(2);
+  const accessor=[sample[0]];Object.defineProperty(accessor,'0',{get(){++getters;return sample[0];},enumerable:true});
+  for(const invalid of [null,[],sparse,accessor,Array(513).fill(sample[0]),[{...sample[0],space:'native-pixels'}],[{...sample[0],red:-1}]])assert.equal(frame.isColors(invalid).code,'invalid_argument');
+  assert.equal(frame.isColors(sample,1.5).code,'invalid_argument');assert.equal(getters,0);assert.equal(fixture.calls.frameScan.length,0);
+  const found=frame.findColor(opt);assert.equal(found.ok,true);assert.deepEqual(found.value,{matched:true,point:{x:3,y:1,red:4,green:1,blue:3}});
+  assert.deepEqual(frame.findColor({...opt,color:{red:255,green:255,blue:255},tolerance:0}).value,{matched:false,point:null});
+  assert.equal(frame.findColor({...opt,region:{x:1079,y:0,width:2,height:1}}).code,'invalid_argument');
+  assert.equal(frame.isColors(sample).value,true);assert.equal(frame.isColors([{...sample[0],red:255},sample[1]]).value,false);
+  assert.equal(frame.isColors([{...sample[0],red:255},{...sample[1],x:1080}]).code,'invalid_argument');
+  assert.equal(fixture.calls.capture.length,1);fixture.state.nowMs+=1000;assert.equal(frame.findColor(opt).code,'expired');assert.equal(frame.close().ok,true);
+  const denied=create({platform,capture:{pick:true},files:{'main.js':'module.exports=1;'}});denied.install().run();assert.equal(denied.context.device.screen.capture().value.findColor(opt).code,'permission_denied');
+}
+const searchManifest=JSON.parse(await readSource('Examples-JavaScript-v2/FrameSearch.tl/manifest.json'));
+const searchSource=await readSource('Examples-JavaScript-v2/FrameSearch.tl/main.js');
+for(const platform of ['rootfull','trollstore']){
+  const example=create({platform,capture:{pick:true},manifest:searchManifest,files:{'main.js':searchSource}});
+  const result=example.install().run();assert.equal(result.found.matched,true);assert.equal(result.checked,true);
+  assert.equal(example.calls.capture.length,1);assert.equal(example.calls.framePick.length,1);assert.equal(example.calls.frameScan.length,2);assert.deepEqual(example.calls.frameClose,[1]);
+}
+console.log('SDK v2 S3g scan strict ROI/points/tolerance, row-major step, true/false/no-match and identical example PASS (simulated hosts).');

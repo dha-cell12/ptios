@@ -36,4 +36,67 @@ inline Code readPixels(const NativeValue &frame,const uint8_t *data,int stride,s
     if(work&&work->stopped())return Code::Timeout;
     out.swap(pending);return Code::OK;
 }
+// Shared legacy scan kernels, with an SDK-owned stop/TTL and bounded comparison window.
+class ScanWork {
+    const Stop &stop_;TLinkColorRequest *native_;uint64_t remaining_;unsigned interval_,since_=0;Code code_=Code::OK;
+public:
+    ScanWork(const Stop &stop,TLinkColorRequest *native,uint64_t maximum,unsigned interval):stop_(stop),native_(native),remaining_(maximum),interval_(interval){}
+    bool stopped(){
+        if(code_!=Code::OK)return true;
+        code_=stop_?stop_():Code::Cancelled;
+        if(code_==Code::OK&&native_&&native_->stopped()){
+            code_=nativeBudgetStop();if(code_==Code::OK)code_=Code::Timeout;
+        }
+        return code_!=Code::OK;
+    }
+    bool consume(){
+        if(code_!=Code::OK)return false;
+        if(!remaining_){code_=Code::Timeout;return false;}
+        --remaining_;
+        if(native_&&!native_->consume()){
+            code_=nativeBudgetStop();if(code_==Code::OK)code_=Code::Timeout;return false;
+        }
+        if(++since_>=interval_){since_=0;return !stopped();}
+        return true;
+    }
+    Code finish(){stopped();return code_;}
+};
+inline Code findPixels(const NativeValue &frame,const uint8_t *data,int stride,size_t length,const FindPlan &plan,
+    Match &out,const Stop &stop,TLinkColorRequest *native=nullptr){
+    if(!stop)return Code::Cancelled;
+    const auto initial=stop();if(initial!=Code::OK)return initial;
+    if(!validFindPlan(frame,plan))return Code::InvalidArgument;
+    if(!data||!colorGeometry(frame,stride,length))return Code::BackendUnavailable;
+    if(native&&!native->admitted())return Code::Busy;
+    const auto &r=plan.region;const auto &c=plan.color;const int t=plan.tolerance;
+    TLinkColorRect region;region.x=r.x;region.y=r.y;region.width=r.width;region.height=r.height;
+    const TLinkColorPoint low={0,0,std::max(0,c.red-t),std::max(0,c.green-t),std::max(0,c.blue-t)};
+    const TLinkColorPoint high={0,0,std::min(255,c.red+t),std::min(255,c.green+t),std::min(255,c.blue+t)};
+    ScanWork request(stop,native,findSamples(plan),1024);TLinkColorResult found;
+    const TLinkColorPixelView view(data,size_t(stride));
+    const auto state=frame.format==Format::BGRA?TLinkColorRangePixels<2,0,true>(view,region,plan.step-1,low,high,request,found):
+        TLinkColorRangePixels<0,2,true>(view,region,plan.step-1,low,high,request,found);
+    const auto status=request.finish();if(status!=Code::OK)return status;
+    if(state==TLinkColorScan::Stopped)return Code::Timeout;
+    Match value;if(state==TLinkColorScan::Match){value.matched=true;value.point=Color{found.x,found.y,found.r,found.g,found.b};}
+    out=value;return Code::OK;
+}
+inline Code testPixels(const NativeValue &frame,const uint8_t *data,int stride,size_t length,const ColorsPlan &plan,
+    bool &out,const Stop &stop,TLinkColorRequest *native=nullptr){
+    if(!stop)return Code::Cancelled;
+    const auto initial=stop();if(initial!=Code::OK)return initial;
+    if(!validColorsPlan(frame,plan))return Code::InvalidArgument;
+    if(!data||!colorGeometry(frame,stride,length))return Code::BackendUnavailable;
+    if(native&&!native->admitted())return Code::Busy;
+    std::vector<TLinkColorPoint> points;points.reserve(plan.points.size());
+    for(const auto &p:plan.points)points.push_back({p.x,p.y,p.red,p.green,p.blue});
+    const TLinkColorPixelView view(data,size_t(stride));ScanWork request(stop,native,points.size(),1);
+    const auto coordinate=[](const TLinkColorPoint &p,int &x,int &y){x=p.dx;y=p.dy;return true;};
+    bool matched=false;
+    const bool completed=frame.format==Format::BGRA?TLinkColorPointsPixels<2,0>(view,points,1,plan.tolerance,request,matched,coordinate):
+        TLinkColorPointsPixels<0,2>(view,points,1,plan.tolerance,request,matched,coordinate);
+    const auto status=request.finish();if(status!=Code::OK)return status;
+    if(!completed)return Code::Timeout;
+    out=matched;return Code::OK;
+}
 }}

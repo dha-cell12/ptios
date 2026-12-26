@@ -15,7 +15,7 @@ static BOOL kept=NO;
 + (BOOL)isKeeping{return kept;}
 @end
 static BOOL scriptLicensed=YES,automationLicensed=YES,colorLicensed=YES;
-static NSUInteger captureCalls=0,pickCalls=0;
+static NSUInteger captureCalls=0,pickCalls=0,scanCalls=0;
 static uint32_t lastId=0;
 #include "../shared/TLinkNativeFrameCapture.h"
 #include "../shared/TLinkNativeFrameRelease.h"
@@ -49,6 +49,25 @@ Code readSDKOwnedRootFramePixels(const TLinkNativeFrameCaptureRequest &owner,con
     ++pickCalls;std::vector<Color> pixels;
     for(const auto &p:points)pixels.push_back(Color{p.x,p.y,(p.x+p.y)%256,p.y%256,p.x%256});
     out.swap(pixels);return Code::OK;
+}
+Code findSDKOwnedRootFrameColor(const TLinkNativeFrameCaptureRequest &owner,const NativeValue &expected,const FindPlan &plan,Match &out,const Stop &stop){
+    const auto code=validateSDKOwnedRootFrame(owner,expected,stop);if(code!=Code::OK)return code;
+    assert(validFindPlan(expected,plan));++scanCalls;Match found;
+    for(int y=plan.region.y;y<plan.region.y+plan.region.height;y+=plan.step){
+        for(int x=plan.region.x;x<plan.region.x+plan.region.width;x+=plan.step){
+            Color p{x,y,(x+y)%256,y%256,x%256};
+            if(inTolerance(p.red,plan.color.red,plan.tolerance)&&inTolerance(p.green,plan.color.green,plan.tolerance)&&inTolerance(p.blue,plan.color.blue,plan.tolerance)){
+                found.matched=true;found.point=p;out=found;return Code::OK;
+            }
+        }
+    }
+    out=found;return Code::OK;
+}
+Code testSDKOwnedRootFrameColors(const TLinkNativeFrameCaptureRequest &owner,const NativeValue &expected,const ColorsPlan &plan,bool &out,const Stop &stop){
+    const auto code=validateSDKOwnedRootFrame(owner,expected,stop);if(code!=Code::OK)return code;
+    assert(validColorsPlan(expected,plan));++scanCalls;bool matched=true;
+    for(const auto &p:plan.points){if(!inTolerance((p.x+p.y)%256,p.red,plan.tolerance)||!inTolerance(p.y%256,p.green,plan.tolerance)||!inTolerance(p.x%256,p.blue,plan.tolerance)){matched=false;break;}}
+    out=matched;return Code::OK;
 }
 #include "../pccontrol/jsruntime/TLinkSDKFrameRoot.inc"
 static NSDictionary *manifest(){return @{@"name":@"Frame fixture",@"runtime":@"javascriptcore",@"apiVersion":@2,@"entry":@"main.js",
@@ -104,6 +123,17 @@ int main(){@autoreleasepool{
         colorLicensed=NO;JSContext *noLicense=[JSContext new];assert(!run(noLicense,colored,@"rootfull",@"native")&&noLicense.exception&&captureCalls==6&&pickCalls==2);colorLicensed=YES;
         JSContext *noReadIntent=[JSContext new];assert(run(noReadIntent,bundle(root,@"var f=device.screen.capture().value;this.result=f.pickColor({x:0,y:0});"),@"rootfull",@"native")&&
             [[noReadIntent[@"result"][@"code"] toString] isEqual:@"permission_denied"]&&pickCalls==2&&live.empty());
+        NSMutableDictionary *scanManifest=[manifest() mutableCopy];scanManifest[@"requiredCapabilities"]=@[@"screen.capture",@"frame.close",@"frame.findColor",@"frame.isColors"];
+        const NSUInteger beforeScan=captureCalls;
+        NSString *scanSource=@"var f=device.screen.capture().value;var o={region:{x:1,y:1,width:5,height:5},color:{red:4,green:2,blue:2},step:2,tolerance:1};"
+        @"var a=f.findColor(o);if(!a.ok||!a.value.matched||a.value.point.x!==3||a.value.point.y!==1)throw Error('find');"
+        @"o.color={red:255,green:255,blue:255};o.tolerance=0;var b=f.findColor(o);if(!b.ok||b.value.matched||b.value.point!==null)throw Error('no-match');"
+        @"var p=[{x:3,y:1,red:4,green:1,blue:3}];if(f.isColors(p).value!==true)throw Error('true');"
+        @"p[0].red=255;if(f.isColors(p).value!==false)throw Error('false');p.push({x:1080,y:0,red:0,green:0,blue:0});if(f.isColors(p).code!=='invalid_argument')throw Error('bounds');"
+        @"f.close();if(f.findColor(o).code!=='expired')throw Error('expire');this.done=true;";
+        TLinkJSManifest *scanning=bundle(root,scanSource,scanManifest);assert(scanning);
+        JSContext *scan=[JSContext new];assert(run(scan,scanning,@"rootfull",@"native")&&[scan[@"done"] toBool]&&live.empty()&&captureCalls==beforeScan+1&&scanCalls==4);
+        colorLicensed=NO;JSContext *scanDenied=[JSContext new];assert(!run(scanDenied,scanning,@"rootfull",@"native")&&scanDenied.exception&&captureCalls==beforeScan+1&&scanCalls==4);colorLicensed=YES;
         // Simulated TrollStore identity uses a bound driver, not the Root registration.
         auto troll=std::make_shared<Driver>();troll->platform=Platform::TrollStore;troll->authorize=[]{return Code::OK;};
         unsigned used=0;bool released=false;

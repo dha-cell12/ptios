@@ -46,3 +46,38 @@ TLinkJSSDK::Frame::Code readSDKOwnedRootFramePixels(const TLinkNativeFrameCaptur
     code=zx_sdkOwnedFrameFinal(expected,snapshot);if(code!=Code::OK)return code;
     colors.swap(pending);return Code::OK;
 }
+// S3g: one bounded scan of the same native snapshot and same two compute gates.
+template<class Read>static TLinkJSSDK::Frame::Code zx_sdkOwnedFrameScan(const TLinkNativeFrameCaptureRequest &owner,
+    const TLinkJSSDK::Frame::NativeValue &expected,const TLinkJSSDK::Frame::Stop &stop,Read action){
+    using namespace TLinkJSSDK::Frame;
+    if(!stop)return Code::Cancelled;
+    Code code=stop();if(code!=Code::OK)return code;
+    TLinkColorRequest work(TLinkCurrentNativeBudget(),TLinkNativeNowNs(),MaxFindSamples);if(!work.admitted())return Code::Busy;
+    TLinkImageWork imageWork(gImageCompute);if(!imageWork)return Code::Busy;
+    ZXFrameRef snapshot;code=zx_sdkOwnedFrame(owner,expected,snapshot,stop);if(code!=Code::OK)return code;
+    code=action(snapshot,work);if(code!=Code::OK)return code;
+    ZXFrameRef current;code=zx_sdkOwnedFrame(owner,expected,current,stop);if(code!=Code::OK)return code;
+    if(snapshot!=current)return Code::ContextChanged;
+    return zx_sdkOwnedFrameFinal(expected,snapshot);
+}
+TLinkJSSDK::Frame::Code findSDKOwnedRootFrameColor(const TLinkNativeFrameCaptureRequest &owner,
+    const TLinkJSSDK::Frame::NativeValue &expected,const TLinkJSSDK::Frame::FindPlan &plan,
+    TLinkJSSDK::Frame::Match &result,const TLinkJSSDK::Frame::Stop &stop){
+    using namespace TLinkJSSDK::Frame;
+    if(!validFindPlan(expected,plan))return Code::InvalidArgument;
+    Match pending;const auto code=zx_sdkOwnedFrameScan(owner,expected,stop,[&](const ZXFrameRef &frame,TLinkColorRequest &work){
+        return findPixels(expected,frame->bgra.data(),frame->bytesPerRow,frame->bgra.size(),plan,pending,stop,&work);
+    });
+    if(code==Code::OK){result=pending;}
+    return code;
+}
+TLinkJSSDK::Frame::Code testSDKOwnedRootFrameColors(const TLinkNativeFrameCaptureRequest &owner,
+    const TLinkJSSDK::Frame::NativeValue &expected,const TLinkJSSDK::Frame::ColorsPlan &plan,bool &result,const TLinkJSSDK::Frame::Stop &stop){
+    using namespace TLinkJSSDK::Frame;
+    if(!validColorsPlan(expected,plan))return Code::InvalidArgument;
+    bool pending=false;const auto code=zx_sdkOwnedFrameScan(owner,expected,stop,[&](const ZXFrameRef &frame,TLinkColorRequest &work){
+        return testPixels(expected,frame->bgra.data(),frame->bytesPerRow,frame->bgra.size(),plan,pending,stop,&work);
+    });
+    if(code==Code::OK){result=pending;}
+    return code;
+}

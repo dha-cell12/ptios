@@ -134,6 +134,56 @@
         }
         return {ok: true, code: 'ok', value: prepared};
     }
+    function frameData(value, allowed) {
+        if (value === null || typeof value !== 'object' || jsonArray(value) || (jsonSymbols && jsonSymbols(value).length)) return null;
+        var keys = jsonNames(value), result = {};
+        if (keys.length > allowed.length) return null;
+        for (var i = 0; i < keys.length; ++i) {
+            var key = keys[i], field = jsonDescriptor(value, key);
+            if (jsonIndex(allowed, key) < 0 || !field || !jsonOwn(field, 'value') || !field.enumerable) return null;
+            frameDefine(result, key, {value: field.value, enumerable: true, configurable: true, writable: true});
+        }
+        return result;
+    }
+    function scanInteger(value, min, max) {
+        return typeof value === 'number' && jsonFinite(value) && frameFloor(value) === value && value >= min && value <= max;
+    }
+    function frameField(value, key, fallback) { var field = jsonDescriptor(value, key); return field ? field.value : fallback; }
+    function frameRGB(value) {
+        return value && scanInteger(frameField(value, 'red'), 0, 255) && scanInteger(frameField(value, 'green'), 0, 255) &&
+            scanInteger(frameField(value, 'blue'), 0, 255) ? {red: value.red, green: value.green, blue: value.blue} : null;
+    }
+    function frameFind(options) {
+        var input = frameData(options, ['region', 'color', 'tolerance', 'step']);
+        if (!input) return invalid('Expected findColor data options');
+        var r = frameData(frameField(input, 'region'), ['x', 'y', 'width', 'height', 'space']);
+        var c = frameRGB(frameData(frameField(input, 'color'), ['red', 'green', 'blue']));
+        var tolerance = frameField(input, 'tolerance', 0), step = frameField(input, 'step', 1);
+        if (!r || !c || frameField(r, 'space', 'frame-pixels') !== 'frame-pixels' ||
+            !scanInteger(frameField(r, 'x'), 0, 2147483647) || !scanInteger(frameField(r, 'y'), 0, 2147483647) ||
+            !scanInteger(frameField(r, 'width'), 1, 2147483647) || !scanInteger(frameField(r, 'height'), 1, 2147483647) ||
+            !scanInteger(tolerance, 0, 255) || !scanInteger(step, 1, 1024)) return invalid('Expected integer frame-pixel region, RGB, tolerance and step');
+        return {ok: true, code: 'ok', value: {region: {x: r.x, y: r.y, width: r.width, height: r.height}, color: c, tolerance: tolerance, step: step}};
+    }
+    function frameIsColors(value, tolerance, provided) {
+        if (!provided) tolerance = 0;
+        if (!scanInteger(tolerance, 0, 255) || !jsonArray(value) || (jsonSymbols && jsonSymbols(value).length)) return invalid('Expected dense color points and integer tolerance');
+        var length = jsonDescriptor(value, 'length');
+        if (!length || !jsonOwn(length, 'value') || length.value < 1 || length.value > 512 || jsonNames(value).length !== length.value + 1)
+            return invalid('Expected 1..512 dense color points');
+        var points = [];
+        for (var i = 0; i < length.value; ++i) {
+            var item = jsonDescriptor(value, jsonIndexString(i));
+            if (!item || !jsonOwn(item, 'value') || !item.enumerable) return invalid('Expected own color-point data');
+            var p = frameData(item.value, ['x', 'y', 'space', 'red', 'green', 'blue']);
+            var rgb = frameRGB(p);
+            if (!p || !rgb || frameField(p, 'space', 'frame-pixels') !== 'frame-pixels' ||
+                !scanInteger(frameField(p, 'x'), 0, 2147483647) || !scanInteger(frameField(p, 'y'), 0, 2147483647)) return invalid('Expected integer frame-pixel RGB points');
+            var row = {x: p.x, y: p.y, red: rgb.red, green: rgb.green, blue: rgb.blue};
+            frameDefine(points, jsonIndexString(i), {value: row, enumerable: true, configurable: true, writable: true});
+        }
+        return {ok: true, code: 'ok', value: {points: points, tolerance: tolerance}};
+    }
     function appOptions(options, name) {
         options = options === undefined ? {} : options;
         if (!fields(options, ['limit'])) return invalid('Unknown ' + name + ' option');
@@ -266,7 +316,7 @@
         return {ok: true, code: 'ok', value: jsonJoin(chunks, '')};
     }
     // The host captures this object privately; it is not an SDK global.
-    var api = {touch: touch, batch: batch, milliseconds: milliseconds, wait: wait, frameCapture: frameCapture, framePick: framePick, appRunning: appRunning, appList: appList, bundleId: bundleId, storagePath: storagePath, storageText: storageText, storageJSON: storageJSON};
+    var api = {touch: touch, batch: batch, milliseconds: milliseconds, wait: wait, frameCapture: frameCapture, framePick: framePick, frameFind: frameFind, frameIsColors: frameIsColors, appRunning: appRunning, appList: appList, bundleId: bundleId, storagePath: storagePath, storageText: storageText, storageJSON: storageJSON};
     if (typeof module === 'object' && module.exports) module.exports = api;
     else global.__TLinkJSArguments = api;
 }(this));

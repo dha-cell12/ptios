@@ -11,6 +11,10 @@ extern TLinkJSSDK::Frame::Code validateSDKOwnedRootFrame(const TLinkNativeFrameC
 extern TLinkJSSDK::Frame::Code readSDKOwnedRootFramePixels(const TLinkNativeFrameCaptureRequest &,
     const TLinkJSSDK::Frame::NativeValue &,const std::vector<TLinkJSSDK::Frame::Point> &,
     std::vector<TLinkJSSDK::Frame::Color> &,const TLinkJSSDK::Frame::Stop &);
+extern TLinkJSSDK::Frame::Code findSDKOwnedRootFrameColor(const TLinkNativeFrameCaptureRequest &,
+    const TLinkJSSDK::Frame::NativeValue &,const TLinkJSSDK::Frame::FindPlan &,TLinkJSSDK::Frame::Match &,const TLinkJSSDK::Frame::Stop &);
+extern TLinkJSSDK::Frame::Code testSDKOwnedRootFrameColors(const TLinkNativeFrameCaptureRequest &,
+    const TLinkJSSDK::Frame::NativeValue &,const TLinkJSSDK::Frame::ColorsPlan &,bool &,const TLinkJSSDK::Frame::Stop &);
 static TLinkJSSDK::Frame::Code TLinkSDKRootFrameAuthority(){
     using TLinkJSSDK::Frame::Code;
     @try{
@@ -78,10 +82,34 @@ static TLinkJSSDK::Frame::DriverPtr TLinkSDKRootFrameDriver(const std::string &r
         }catch(...){return Code::BackendUnavailable;}}
         @catch(__unused NSException *exception){return Code::BackendUnavailable;}
     };
+    driver->authorizeScan=TLinkSDKRootFramePickAuthority;
+    driver->find=[owner](const NativeValue &expected,const FindPlan &plan,Match &out,const Stop &stop)->Code{
+        @try{try{
+            Code code=stop();if(code!=Code::OK)return code;
+            code=TLinkSDKRootFramePickAuthority();if(code!=Code::OK)return code;
+            Match pending;code=findSDKOwnedRootFrameColor(owner,expected,plan,pending,stop);if(code!=Code::OK)return code;
+            code=TLinkSDKRootFramePickAuthority();if(code==Code::OK)code=stop();
+            if(code==Code::OK){out=pending;}
+            return code;
+        }catch(...){return Code::BackendUnavailable;}}
+        @catch(__unused NSException *exception){return Code::BackendUnavailable;}
+    };
+    driver->testColors=[owner](const NativeValue &expected,const ColorsPlan &plan,bool &out,const Stop &stop)->Code{
+        @try{try{
+            Code code=stop();if(code!=Code::OK)return code;
+            code=TLinkSDKRootFramePickAuthority();if(code!=Code::OK)return code;
+            bool pending=false;code=testSDKOwnedRootFrameColors(owner,expected,plan,pending,stop);if(code!=Code::OK)return code;
+            code=TLinkSDKRootFramePickAuthority();if(code==Code::OK)code=stop();
+            if(code==Code::OK){out=pending;}
+            return code;
+        }catch(...){return Code::BackendUnavailable;}}
+        @catch(__unused NSException *exception){return Code::BackendUnavailable;}
+    };
     return driver;
 }
 __attribute__((constructor)) static void TLinkRegisterSDKRootFrame(){
     using namespace TLinkJSSDK::Frame;
     Endpoint endpoint;endpoint.platform=Platform::Rootfull;endpoint.authorize=TLinkSDKRootFrameAuthority;
-    endpoint.makeRun=TLinkSDKRootFrameDriver;endpoint.authorizePick=TLinkSDKRootFramePickAuthority;installEndpoint(std::move(endpoint));
+    endpoint.makeRun=TLinkSDKRootFrameDriver;endpoint.authorizePick=TLinkSDKRootFramePickAuthority;
+    endpoint.authorizeScan=TLinkSDKRootFramePickAuthority;installEndpoint(std::move(endpoint));
 }

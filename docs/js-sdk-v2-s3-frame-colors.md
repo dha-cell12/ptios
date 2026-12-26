@@ -39,3 +39,5 @@ node scripts/check-trollstore-frame-safety.mjs
 ```
 
 Windows verification: final one-pass full suite **111/111 PASS** in 323 seconds, 110 manifest checkers and one diagnostic runner unit, zero failures/retries. The SDK strict native invocation ran 15 C++ executables and recorded the direct stored RGB adversarial fixture PASS. Both same-example simulated native identities and 61 operation / 103/113/75 retained binding checks passed. Apple actual Q1/Q2/Q3 remain NOT RUN; no CI dispatch, package build, installation or device action performed.
+
+S3g continues the same owned handle with [bounded color search and point matching](js-sdk-v2-s3-frame-scan.md).

@@ -76,6 +76,8 @@ Apple/device qualification are still pending; this is not a device PASS.
 
 `FrameColors.tl` extends the native owned frame example with S3f `pickColor` and `pickColors`: one capture, one single RGB sample, one ordered batch with a duplicate point, then exact close in `finally`. It uses frame-pixel coordinates and the same bytes on Root/TrollStore native; helper and physical qualification remain unsupported/pending respectively.
 
+`FrameSearch.tl` demonstrates S3g on the same native frame: sample a stored center pixel, search a contained ROI for the first exact RGB match, check two point colors, then close in `finally`. Tolerance is an integer per-channel deviation and step is actual frame-pixel stride. One capture, no recapture or helper RPC; physical qualification remains pending.
+
 `Runtime.tl` is one source bundle for Root native, Root helper (when existing
 native configuration/license permits) and TrollStore. It exercises module/JSON
 loading, Unicode console output, runtime identity, optional capability denial
