@@ -1,5 +1,18 @@
 # SDK v2 staged runtime example
 
+`FrameMultiColor.tl` captures one owned native frame, samples two colors and
+searches a small explicit anchor ROI on that same frame using signed relative
+offsets. It closes the frame in `finally` and sends no touch/app effects. Its
+returned point has `space:'frame-pixels'`; no native-screen mapping is implied.
+The same native bundle runs on Root/TrollStore; helper remains unsupported.
+
+`WaitColor.tl` uses S3h `device.wait.color(scanOptions, timing)` on Rootfull/
+TrollStore native execution. It defaults to preview; choose the intended integer
+frame-pixel ROI/RGB in `scenario.json` before enabling. Each observation uses
+one owned frame and closes it before another poll. Errors stop the wait, and no
+frame/point is returned as a touch target. Its manifest declares wait, capture
+and findColor separately. Helper is unsupported; Apple/device execution pending.
+
 `StorageCreate.tl` exclusively creates `storage/result.txt` and `storage/result.json`
 in its own managed storage directory. Its manifest explicitly declares writes.
 On re-run it reports `destination_exists` without replacing either file. No remove,

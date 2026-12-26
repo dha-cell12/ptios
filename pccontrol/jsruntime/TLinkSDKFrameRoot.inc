@@ -15,6 +15,8 @@ extern TLinkJSSDK::Frame::Code findSDKOwnedRootFrameColor(const TLinkNativeFrame
     const TLinkJSSDK::Frame::NativeValue &,const TLinkJSSDK::Frame::FindPlan &,TLinkJSSDK::Frame::Match &,const TLinkJSSDK::Frame::Stop &);
 extern TLinkJSSDK::Frame::Code testSDKOwnedRootFrameColors(const TLinkNativeFrameCaptureRequest &,
     const TLinkJSSDK::Frame::NativeValue &,const TLinkJSSDK::Frame::ColorsPlan &,bool &,const TLinkJSSDK::Frame::Stop &);
+extern TLinkJSSDK::Frame::Code findSDKOwnedRootFrameMultiColor(const TLinkNativeFrameCaptureRequest &,
+    const TLinkJSSDK::Frame::NativeValue &,const TLinkJSSDK::Frame::MultiPlan &,TLinkJSSDK::Frame::MultiMatch &,const TLinkJSSDK::Frame::Stop &);
 static TLinkJSSDK::Frame::Code TLinkSDKRootFrameAuthority(){
     using TLinkJSSDK::Frame::Code;
     @try{
@@ -99,6 +101,17 @@ static TLinkJSSDK::Frame::DriverPtr TLinkSDKRootFrameDriver(const std::string &r
             Code code=stop();if(code!=Code::OK)return code;
             code=TLinkSDKRootFramePickAuthority();if(code!=Code::OK)return code;
             bool pending=false;code=testSDKOwnedRootFrameColors(owner,expected,plan,pending,stop);if(code!=Code::OK)return code;
+            code=TLinkSDKRootFramePickAuthority();if(code==Code::OK)code=stop();
+            if(code==Code::OK){out=pending;}
+            return code;
+        }catch(...){return Code::BackendUnavailable;}}
+        @catch(__unused NSException *exception){return Code::BackendUnavailable;}
+    };
+    driver->findMulti=[owner](const NativeValue &expected,const MultiPlan &plan,MultiMatch &out,const Stop &stop)->Code{
+        @try{try{
+            Code code=stop();if(code!=Code::OK)return code;
+            code=TLinkSDKRootFramePickAuthority();if(code!=Code::OK)return code;
+            MultiMatch pending;code=findSDKOwnedRootFrameMultiColor(owner,expected,plan,pending,stop);if(code!=Code::OK)return code;
             code=TLinkSDKRootFramePickAuthority();if(code==Code::OK)code=stop();
             if(code==Code::OK){out=pending;}
             return code;

@@ -24,15 +24,19 @@ function create({platform = 'rootfull', execution = 'native', required, files, d
   features['screen.capture'] = {apiAvailable: !!capture&&execution==='native', backendAvailable: !!capture&&execution==='native', authorized: !!capture&&capture.authorized!==false,
     qualification: 'not_run', reason: 'owned_native_frame', authorizationCode:'license_required'};
   features['frame.close'] = {...features['screen.capture'],authorized:true};
-  for(const name of ['frame.pickColor','frame.pickColors','frame.findColor','frame.isColors'])features[name]={...features['screen.capture'],
+  for(const name of ['frame.pickColor','frame.pickColors','frame.findColor','frame.isColors','frame.findMultiColor'])features[name]={...features['screen.capture'],
     apiAvailable:!!capture?.pick&&execution==='native',backendAvailable:!!capture?.pick&&execution==='native',authorized:capture?.pickAuthorized!==false};
+  features['wait.color']={...features['frame.findColor'],apiAvailable:true,
+    authorized:capture?.authorized!==false&&capture?.pickAuthorized!==false};
   const manifest = {...(selectedManifest ?? validManifest), requiredCapabilities: required ?? selectedManifest?.requiredCapabilities ?? validManifest.requiredCapabilities};
-  for(const name of ['storage.writeText','storage.writeJSON','screen.capture','frame.pickColor','frame.pickColors','frame.findColor','frame.isColors']){
+  for(const name of ['storage.writeText','storage.writeJSON','screen.capture','frame.pickColor','frame.pickColors','frame.findColor','frame.isColors','frame.findMultiColor']){
     const declared=(manifest.requiredCapabilities.includes(name)||manifest.optionalCapabilities.includes(name))&&
       (!name.startsWith('frame.')||manifest.requiredCapabilities.includes('screen.capture')||manifest.optionalCapabilities.includes('screen.capture'));
     if(!declared)features[name]={...features[name],authorized:false,authorizationCode:'permission_denied',reason:'manifest_declaration_required'};
     features[name]={...features[name],maxFileBytes:524288,maxCreateAttemptsPerRun:32};
   }
+  if(!['wait.color','screen.capture','frame.findColor'].every(name=>manifest.requiredCapabilities.includes(name)||manifest.optionalCapabilities.includes(name)))
+    features['wait.color']={...features['wait.color'],authorized:false,authorizationCode:'permission_denied',reason:'manifest_declaration_required'};
   const calls = {reads: [], sleep: [], logs: [], touch: [], systemInfo: [], appRunning: [], appInfo: [], appState: [], appList: [], battery: [], screen: [], storage: [], file: [], create: [], capture: [], frameClose: [], framePick: [], frameScan: []}, state = {stopCode: null, nowMs: 100};
   features['wait.app']={apiAvailable:true,backendAvailable:!!app&&execution==='native'&&app.available!==false,
     authorized:!!app&&app.stateAuthorized!==false&&app.authorized!==false,qualification:'not_run',reason:'bounded_running_observation_wait',authorizationCode:'license_required'};
@@ -87,6 +91,11 @@ function create({platform = 'rootfull', execution = 'native', required, files, d
       const color=(x,y)=>({x,y,red:(x+y)%256,green:y%256,blue:x%256}),match=(pixel,want)=>Math.abs(pixel.red-want.red)<=plan.tolerance&&Math.abs(pixel.green-want.green)<=plan.tolerance&&Math.abs(pixel.blue-want.blue)<=plan.tolerance;
       if(op===33){const r=plan.region;if(r.x+r.width>1080||r.y+r.height>1920)return {ok:false,code:'invalid_argument'};
         for(let y=r.y;y<r.y+r.height;y+=plan.step)for(let x=r.x;x<r.x+r.width;x+=plan.step){const p=color(x,y);if(match(p,plan.color))return {ok:true,code:'ok',value:{matched:true,point:p}};}
+        return {ok:true,code:'ok',value:{matched:false,point:null}};}
+      if(op===35){const r=plan.region,lastX=r.x+Math.floor((r.width-1)/plan.step)*plan.step,lastY=r.y+Math.floor((r.height-1)/plan.step)*plan.step;
+        if(r.x+r.width>1080||r.y+r.height>1920||plan.points.some(p=>r.x+p.dx<0||r.y+p.dy<0||lastX+p.dx>=1080||lastY+p.dy>=1920))return {ok:false,code:'invalid_argument'};
+        for(let y=r.y;y<r.y+r.height;y+=plan.step)for(let x=r.x;x<r.x+r.width;x+=plan.step)
+          if(plan.points.every(p=>match(color(x+p.dx,y+p.dy),p)))return {ok:true,code:'ok',value:{matched:true,point:{x,y,space:'frame-pixels'}}};
         return {ok:true,code:'ok',value:{matched:false,point:null}};}
       if(plan.points.some(p=>p.x<0||p.x>=1080||p.y<0||p.y>=1920))return {ok:false,code:'invalid_argument'};
       return {ok:true,code:'ok',value:plan.points.every(p=>match(color(p.x,p.y),p))};},
@@ -683,3 +692,58 @@ for(const platform of ['rootfull','trollstore']){
   assert.equal(example.calls.capture.length,1);assert.equal(example.calls.framePick.length,1);assert.equal(example.calls.frameScan.length,2);assert.deepEqual(example.calls.frameClose,[1]);
 }
 console.log('SDK v2 S3g scan strict ROI/points/tolerance, row-major step, true/false/no-match and identical example PASS (simulated hosts).');
+const waitColorBase='Examples-JavaScript-v2/WaitColor.tl/';
+const waitColorManifest=JSON.parse(await readSource(waitColorBase+'manifest.json'));
+const waitColorFiles=Object.fromEntries(await Promise.all(['main.js','scenario.json'].map(async path=>[path,await readSource(waitColorBase+path)])));
+for(const platform of ['rootfull','trollstore']){
+  const preview=create({platform,execution:'native',files:waitColorFiles,manifest:waitColorManifest,capture:{pick:true}});
+  assert.equal(preview.install().run().preview,true);assert.deepEqual(preview.calls.capture,[]);
+  const scenario=JSON.parse(waitColorFiles['scenario.json']);scenario.enabled=true;
+  const f=create({platform,execution:'native',files:{...waitColorFiles,'scenario.json':JSON.stringify(scenario)},manifest:waitColorManifest,capture:{pick:true}});
+  assert.equal(f.install().run().value.kind,'color');assert.equal(f.calls.capture.length,1);assert.equal(f.calls.frameScan.length,1);assert.equal(f.calls.frameClose.length,1);
+  assert.deepEqual(f.calls.sleep,[]);assert.deepEqual(f.calls.touch,[]);
+  const miss=create({platform,execution:'native',files:{'main.js':''},manifest:waitColorManifest,capture:{pick:true}});miss.install();
+  const absent={...scenario.scan,color:{red:255,green:255,blue:255}};
+  assert.equal(miss.context.device.wait.color(absent,{timeoutMs:25,intervalMs:20}).code,'timeout');
+  assert.equal(miss.calls.capture.length,2);assert.equal(miss.calls.frameClose.length,2);assert.deepEqual(miss.calls.sleep,[20,5]);
+}
+for(const missing of ['wait.color','screen.capture','frame.findColor']){
+  const manifest={...waitColorManifest,requiredCapabilities:waitColorManifest.requiredCapabilities.filter(name=>name!==missing)};
+  const f=create({manifest,files:{'main.js':''},capture:{pick:true}});
+  if(missing==='wait.color'){
+    f.install();assert.equal(f.context.device.wait.color(JSON.parse(waitColorFiles['scenario.json']).scan).code,'permission_denied');
+  }else assert.throws(()=>f.install(),/permission_denied/);
+  assert.deepEqual(f.calls.capture,[]);assert.deepEqual(f.calls.frameScan,[]);
+}
+for(const capture of [{pick:true,authorized:false},{pick:true,pickAuthorized:false}]){
+  const f=create({manifest:waitColorManifest,files:waitColorFiles,capture});assert.throws(()=>f.install(),/license_required/);assert.deepEqual(f.calls.reads,[]);assert.deepEqual(f.calls.capture,[]);
+}
+const helperColorWait=create({execution:'helper',manifest:{...waitColorManifest,execution:'auto'},files:waitColorFiles,capture:{pick:true}});
+assert.throws(()=>helperColorWait.install(),/unsupported/);assert.deepEqual(helperColorWait.calls.reads,[]);assert.deepEqual(helperColorWait.calls.capture,[]);
+console.log('SDK v2 color wait on-disk preview/enabled example, closed-frame misses, manifest dependencies and helper denial PASS (simulated hosts).');
+const multiBase='Examples-JavaScript-v2/FrameMultiColor.tl/';
+const multiManifest=JSON.parse(await readSource(multiBase+'manifest.json'));
+const multiFiles={'main.js':await readSource(multiBase+'main.js')};
+for(const platform of ['rootfull','trollstore']){
+  const f=create({platform,manifest:multiManifest,files:multiFiles,capture:{pick:true}});
+  assert.equal(f.install().run().matched,true);assert.equal(f.calls.capture.length,1);assert.equal(f.calls.frameScan.length,1);
+  assert.equal(f.calls.frameScan[0].op,35);assert.equal(f.calls.frameClose.length,1);assert.deepEqual(f.calls.touch,[]);
+  const frame=f.context.device.screen.capture().value;
+  const plan={region:{x:2,y:2,width:3,height:3},points:[{dx:0,dy:0,red:4,green:2,blue:2},{dx:-1,dy:1,red:4,green:3,blue:1}]};
+  assert.deepEqual(frame.findMultiColor(plan).value,{matched:true,point:{x:2,y:2,space:'frame-pixels'}});
+  assert.deepEqual(frame.findMultiColor({...plan,points:[{...plan.points[0],red:255},plan.points[1]]}).value,{matched:false,point:null});
+  const before=f.calls.frameScan.length;let getters=0;
+  for(const options of [null,{},[],{...plan,extra:1},{...plan,get points(){getters++;return plan.points;}},
+    {...plan,points:[{...plan.points[0],dx:1}]},{...plan,points:[plan.points[0],{...plan.points[1],dy:NaN}]}])
+    assert.equal(frame.findMultiColor(options).code,'invalid_argument');
+  assert.equal(getters,0);assert.equal(f.calls.frameScan.length,before);
+  assert.equal(frame.findMultiColor({...plan,points:[plan.points[0],{...plan.points[1],dx:-100}]}).code,'invalid_argument');
+  frame.close();assert.equal(frame.findMultiColor(plan).code,'expired');
+}
+const undeclaredMulti=create({manifest:{...multiManifest,requiredCapabilities:['screen.capture']},files:{'main.js':''},capture:{pick:true}});
+undeclaredMulti.install();const opaque=undeclaredMulti.context.device.screen.capture().value;
+assert.equal(opaque.findMultiColor({region:{x:0,y:0,width:1,height:1},points:[{dx:0,dy:0,red:0,green:0,blue:0}]}).code,'permission_denied');
+assert.deepEqual(undeclaredMulti.calls.frameScan,[]);opaque.close();
+const helperMulti=create({execution:'helper',manifest:{...multiManifest,execution:'auto'},files:multiFiles,capture:{pick:true}});
+assert.throws(()=>helperMulti.install(),/unsupported/);assert.deepEqual(helperMulti.calls.reads,[]);assert.deepEqual(helperMulti.calls.capture,[]);
+console.log('SDK v2 identical owned multi-color example, strict plans, match/miss, closed handle and declaration/helper refusals PASS (simulated hosts).');

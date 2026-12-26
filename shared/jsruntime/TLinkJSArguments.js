@@ -184,6 +184,27 @@
         }
         return {ok: true, code: 'ok', value: {points: points, tolerance: tolerance}};
     }
+    function frameMulti(options) {
+        var input = frameData(options, ['region', 'points', 'tolerance', 'step']);
+        if (!input) return invalid('Expected multi-color data options');
+        var raw = frameField(input, 'points');
+        if (!jsonArray(raw) || (jsonSymbols && jsonSymbols(raw).length)) return invalid('Expected dense offset-color array');
+        var length = jsonDescriptor(raw, 'length');
+        if (!length || length.value < 1 || length.value > 512 || jsonNames(raw).length !== length.value + 1) return invalid('Expected 1..512 offset colors');
+        var points = [];
+        for (var i = 0; i < length.value; ++i) {
+            var descriptor = jsonDescriptor(raw, jsonIndexString(i));
+            if (!descriptor || !jsonOwn(descriptor, 'value') || !descriptor.enumerable) return invalid('Expected own offset-color data');
+            var p = frameData(descriptor.value, ['dx', 'dy', 'red', 'green', 'blue']), rgb = frameRGB(p);
+            if (!p || !rgb || !scanInteger(frameField(p, 'dx'), -2147483647, 2147483647) ||
+                !scanInteger(frameField(p, 'dy'), -2147483647, 2147483647) || (i === 0 && (p.dx !== 0 || p.dy !== 0)))
+                return invalid('Expected integer offsets and first color at (0,0)');
+            frameDefine(points, jsonIndexString(i), {value: {dx: p.dx, dy: p.dy, red: rgb.red, green: rgb.green, blue: rgb.blue}, enumerable: true, configurable: true, writable: true});
+        }
+        var anchor = frameFind({region: frameField(input, 'region'), color: frameRGB(points[0]),
+            tolerance: frameField(input, 'tolerance', 0), step: frameField(input, 'step', 1)});
+        return anchor.ok ? {ok: true, code: 'ok', value: {region: anchor.value.region, points: points, tolerance: anchor.value.tolerance, step: anchor.value.step}} : anchor;
+    }
     function appOptions(options, name) {
         options = options === undefined ? {} : options;
         if (!fields(options, ['limit'])) return invalid('Unknown ' + name + ' option');
@@ -317,6 +338,7 @@
     }
     // The host captures this object privately; it is not an SDK global.
     var api = {touch: touch, batch: batch, milliseconds: milliseconds, wait: wait, frameCapture: frameCapture, framePick: framePick, frameFind: frameFind, frameIsColors: frameIsColors, appRunning: appRunning, appList: appList, bundleId: bundleId, storagePath: storagePath, storageText: storageText, storageJSON: storageJSON};
+    api.frameMulti = frameMulti;
     if (typeof module === 'object' && module.exports) module.exports = api;
     else global.__TLinkJSArguments = api;
 }(this));

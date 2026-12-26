@@ -4778,6 +4778,15 @@ static TLinkJSSDK::Frame::DriverPtr TLinkSDKFrameDriver(TLinkScriptSession *sess
         if(code==Code::OK){out=pending;}
         return code;
     };
+    // BEGIN SDK v2 S3i TrollStore stored-frame multi-color.
+    driver->findMulti=[session,owner,generation,authority](const NativeValue &expected,const MultiPlan &plan,MultiMatch &out,const Stop &stop)->Code{
+        if(!validMultiPlan(expected,plan))return Code::InvalidArgument;
+        MultiMatch pending;const auto code=TLinkSDKOwnedFrameScan(session,owner,generation,authority,expected,stop,
+            [&](const uint8_t *bytes,int row,size_t length,const Stop &check){return multiPixels(expected,bytes,row,length,plan,pending,check);});
+        if(code==Code::OK){out=pending;}
+        return code;
+    };
+    // END SDK v2 S3i TrollStore stored-frame multi-color.
     return driver;
 }
 __attribute__((constructor)) static void TLinkRegisterSDKFrame(){

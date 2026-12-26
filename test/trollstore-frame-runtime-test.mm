@@ -270,6 +270,12 @@ static void sdkFrameCases(){
         sample.points[0].red=255;auto mismatch=run.isColors(made.token,sample,stop,clock);assert(mismatch.code==Code::OK&&!mismatch.value.matched);
         sample.points.back().x=2;assert(run.isColors(made.token,sample,stop,clock).code==Code::InvalidArgument);
         assert(driver->find(foreign,search,hit,stop)==Code::OwnerMismatch&&!hit.matched);
+        MultiPlan multi;multi.region={1,1,1,1};multi.points={{0,0,100,111,122},{-1,-1,11,22,33}};
+        const auto anchor=run.findMultiColor(made.token,multi,stop,clock);
+        assert(anchor.code==Code::OK&&anchor.value.matched&&anchor.value.point.x==1&&anchor.value.point.y==1);
+        multi.points[1].red=255;const auto multiMiss=run.findMultiColor(made.token,multi,stop,clock);assert(multiMiss.code==Code::OK&&!multiMiss.value.matched);
+        multi.points[1].dx=-2;assert(run.findMultiColor(made.token,multi,stop,clock).code==Code::InvalidArgument);
+        MultiMatch withheldMulti;multi.points[1].dx=-1;assert(driver->findMulti(foreign,multi,withheldMulti,stop)==Code::OwnerMismatch&&!withheldMulti.matched);
         assert(captureCalls==beforeReads&&renderCalls==beforeRender);
         sdkFrameLicensed=NO;const auto denied=run.capture(1000,stop,clock);assert(denied.code==Code::LicenseRequired);
         assert(run.pick(made.token,points,stop,clock).code==Code::LicenseRequired);

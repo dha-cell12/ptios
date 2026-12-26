@@ -18,6 +18,7 @@ run(process.execPath, ['test/js-sdk-v2-contract-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-module-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-bootstrap-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-wait-test.mjs']);
+run(process.execPath, ['test/js-sdk-v2-wait-color-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-adoption-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-input-broker-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-native-touch-test.mjs']);
@@ -25,6 +26,7 @@ run(process.execPath, ['test/js-sdk-v2-touch-rpc-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-frame-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-frame-color-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-frame-scan-test.mjs']);
+run(process.execPath, ['test/js-sdk-v2-frame-multi-test.mjs']);
 const requireApple=process.argv.includes('--require-apple');
 const requireNative=process.argv.includes('--require-native');
 if(process.argv.slice(2).some(arg=>!['--require-apple','--require-native'].includes(arg)))throw new Error('Usage: check-js-sdk-runtime.mjs [--require-apple] [--require-native]');
@@ -78,6 +80,8 @@ try {
     compileCore('test/js-sdk-v2-frame-color-core-test.cpp',colorCore,false);run(colorCore,[]);
     const scanCore=join(temp,windows?'frame-scan-core.exe':'frame-scan-core');
     compileCore('test/js-sdk-v2-frame-scan-core-test.cpp',scanCore,false);run(scanCore,[]);
+    const multiCore=join(temp,windows?'frame-multi-core.exe':'frame-multi-core');
+    compileCore('test/js-sdk-v2-frame-multi-core-test.cpp',multiCore,false);run(multiCore,[]);
   }else console.log(`SDK v2 native C++ touch/system/app fixtures SKIP: ${compiler} not found. Use CXX or --require-native to require compilation; no native PASS claimed.`);
   if(!apple){
     console.log('SDK v2 JavaScript/source Q0 PASS. Q1 Foundation/JSCore fixtures SKIP: require macOS/Xcode.');
@@ -154,4 +158,4 @@ try {
     run(deviceRuntime,[]);
   }
 } finally { await rm(temp, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}); }
-console.log('S2 typed providers, S3a-d waits/storage and S3e-g native owned capture/close, stored frame RGB picks and bounded color scans are source-wired. Apple/device evidence, image/remaining vision methods, helper capture, overwrite/remove/writable handles, remaining providers and S4-S5 remain outstanding; no physical qualification is claimed.');
+console.log('S2 typed providers, S3a-d waits/storage and S3e-i owned capture, RGB/multi-color scans and color wait are source-wired. Apple/device evidence, image/remaining vision methods, helper capture, overwrite/remove/writable handles, remaining providers and S4-S5 remain outstanding; no physical qualification is claimed.');

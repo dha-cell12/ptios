@@ -91,6 +91,13 @@ static void sdkFramePickCases(const shared_ptr<ZXFrameObject> &frame){
     search.color={255,0,255};search.tolerance=0;assert(findSDKOwnedRootFrameColor(owner,expected,search,found,stop)==Code::OK&&!found.matched);
     search.color={4,2,2};search.tolerance=1;eraseOnSnapshot=true;assert(findSDKOwnedRootFrameColor(owner,expected,search,found,stop)==Code::Expired&&!found.matched);eraseOnSnapshot=false;gFrameStore[1]=frame;
     assert(captures==before);frame->createdAtMs=created;frame->expiresAtMs=expires;freezeColorClock=false;
+    // The same actual Root owner/snapshot boundary feeds the shared multi kernel.
+    freezeColorClock=true;frame->createdAtMs=colorClock-10;frame->expiresAtMs=colorClock+5000;
+    MultiPlan multi;multi.region={2,2,3,3};multi.points={{0,0,4,2,2},{-1,1,4,3,1}};MultiMatch anchor;
+    assert(findSDKOwnedRootFrameMultiColor(owner,expected,multi,anchor,stop)==Code::OK&&anchor.matched&&anchor.point.x==2&&anchor.point.y==2);
+    multi.points[1].red=255;assert(findSDKOwnedRootFrameMultiColor(owner,expected,multi,anchor,stop)==Code::OK&&!anchor.matched);
+    multi.points[1].dx=-3;assert(findSDKOwnedRootFrameMultiColor(owner,expected,multi,anchor,stop)==Code::InvalidArgument);
+    assert(captures==before);frame->createdAtMs=created;frame->expiresAtMs=expires;freezeColorClock=false;
     puts("S3f/g Root actual retained BGRA runtime adapter: owner, stride, ordered scans, TTL, eviction and no recapture PASS.");
 }
 static void numericFramePickCases(const shared_ptr<ZXFrameObject> &frame){

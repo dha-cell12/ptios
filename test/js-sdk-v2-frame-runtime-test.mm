@@ -69,6 +69,15 @@ Code testSDKOwnedRootFrameColors(const TLinkNativeFrameCaptureRequest &owner,con
     for(const auto &p:plan.points){if(!inTolerance((p.x+p.y)%256,p.red,plan.tolerance)||!inTolerance(p.y%256,p.green,plan.tolerance)||!inTolerance(p.x%256,p.blue,plan.tolerance)){matched=false;break;}}
     out=matched;return Code::OK;
 }
+Code findSDKOwnedRootFrameMultiColor(const TLinkNativeFrameCaptureRequest &owner,const NativeValue &expected,const MultiPlan &plan,MultiMatch &out,const Stop &stop){
+    const auto code=validateSDKOwnedRootFrame(owner,expected,stop);if(code!=Code::OK)return code;
+    assert(validMultiPlan(expected,plan));++scanCalls;MultiMatch found;
+    for(int y=plan.region.y;y<plan.region.y+plan.region.height;y+=plan.step)for(int x=plan.region.x;x<plan.region.x+plan.region.width;x+=plan.step){
+        bool all=true;for(const auto &p:plan.points){const int a=x+p.dx,b=y+p.dy;
+            if(!inTolerance((a+b)%256,p.red,plan.tolerance)||!inTolerance(b%256,p.green,plan.tolerance)||!inTolerance(a%256,p.blue,plan.tolerance)){all=false;break;}}
+        if(all){found.matched=true;found.point={x,y};out=found;return Code::OK;}
+    }out=found;return Code::OK;
+}
 #include "../pccontrol/jsruntime/TLinkSDKFrameRoot.inc"
 static NSDictionary *manifest(){return @{@"name":@"Frame fixture",@"runtime":@"javascriptcore",@"apiVersion":@2,@"entry":@"main.js",
     @"coordinateSpace":@"native-pixels",@"execution":@"auto",@"profile":@"core",
@@ -134,6 +143,42 @@ int main(){@autoreleasepool{
         TLinkJSManifest *scanning=bundle(root,scanSource,scanManifest);assert(scanning);
         JSContext *scan=[JSContext new];assert(run(scan,scanning,@"rootfull",@"native")&&[scan[@"done"] toBool]&&live.empty()&&captureCalls==beforeScan+1&&scanCalls==4);
         colorLicensed=NO;JSContext *scanDenied=[JSContext new];assert(!run(scanDenied,scanning,@"rootfull",@"native")&&scanDenied.exception&&captureCalls==beforeScan+1&&scanCalls==4);colorLicensed=YES;
+        NSMutableDictionary *waitManifest=[manifest() mutableCopy];
+        waitManifest[@"requiredCapabilities"]=@[@"wait.color",@"screen.capture",@"frame.findColor"];
+        NSString *waitSource=@"this.result=device.wait.color({region:{x:1,y:1,width:5,height:5},color:{red:4,green:2,blue:2},step:2,tolerance:1},{timeoutMs:0});";
+        const NSUInteger beforeWait=captureCalls,beforeWaitScan=scanCalls;
+        TLinkJSManifest *waiting=bundle(root,waitSource,waitManifest);assert(waiting);
+        JSContext *wait=[JSContext new];assert(run(wait,waiting,@"rootfull",@"native")&&[wait[@"result"][@"ok"] toBool]&&live.empty());
+        assert(captureCalls==beforeWait+1&&scanCalls==beforeWaitScan+1);
+        JSValue *lateScan=[wait evaluateScript:@"({region:{x:0,y:0,width:1,height:1},color:{red:0,green:0,blue:0}})"];
+        JSValue *lateWait=[wait[@"device"][@"wait"] invokeMethod:@"color" withArguments:@[lateScan]];
+        assert([[lateWait[@"code"] toString] isEqual:@"cancelled"]&&captureCalls==beforeWait+1);
+        for(NSString *missing in @[@"screen.capture",@"frame.findColor"]){
+            NSMutableDictionary *incomplete=[waitManifest mutableCopy];NSMutableArray *required=[waitManifest[@"requiredCapabilities"] mutableCopy];
+            [required removeObject:missing];incomplete[@"requiredCapabilities"]=required;JSContext *deniedWait=[JSContext new];
+            assert(!run(deniedWait,bundle(root,waitSource,incomplete),@"rootfull",@"native")&&deniedWait.exception&&captureCalls==beforeWait+1);
+        }
+        colorLicensed=NO;JSContext *waitDenied=[JSContext new];
+        assert(!run(waitDenied,waiting,@"rootfull",@"native")&&waitDenied.exception&&captureCalls==beforeWait+1);colorLicensed=YES;
+        JSContext *helperWait=[JSContext new];assert(!run(helperWait,waiting,@"rootfull",@"helper")&&helperWait.exception&&captureCalls==beforeWait+1);
+        NSMutableDictionary *multiManifest=[manifest() mutableCopy];multiManifest[@"requiredCapabilities"]=@[@"screen.capture",@"frame.findMultiColor"];
+        NSString *multiSource=@"var f=device.screen.capture().value;var p={region:{x:2,y:2,width:3,height:3},points:[{dx:0,dy:0,red:4,green:2,blue:2},{dx:-1,dy:1,red:4,green:3,blue:1}]};"
+        @"var a=f.findMultiColor(p);if(!a.ok||!a.value.matched||a.value.point.x!==2||a.value.point.y!==2||a.value.point.red!==undefined)throw Error('multi');"
+        @"p.points[1].red=255;var b=f.findMultiColor(p);if(!b.ok||b.value.matched||b.value.point!==null)throw Error('multi-miss');"
+        @"p.points[1].dx=-3;if(f.findMultiColor(p).code!=='invalid_argument')throw Error('multi-bounds');f.close();this.done=true;";
+        const NSUInteger capturesBeforeMulti=captureCalls;JSContext *multi=[JSContext new];
+        assert(run(multi,bundle(root,multiSource,multiManifest),@"rootfull",@"native")&&[multi[@"done"] toBool]&&live.empty()&&captureCalls==capturesBeforeMulti+1);
+        {auto driver=TLinkSDKRootFrameDriver("native-multi-validation");auto nativeRun=std::make_shared<Run>(driver);
+            const auto captured=nativeRun->capture(5000,[]{return Code::OK;});assert(captured.code==Code::OK);
+            NSDictionary *point=@{@"dx":@0,@"dy":@0,@"red":@4,@"green":@2,@"blue":@2};
+            NSDictionary *valid=@{@"region":@{@"x":@2,@"y":@2,@"width":@3,@"height":@3},@"points":@[point],@"tolerance":@0,@"step":@1};
+            for(id badPoint in @[@{@"dx":@YES,@"dy":@0,@"red":@4,@"green":@2,@"blue":@2},
+                @{@"dx":@0.5,@"dy":@0,@"red":@4,@"green":@2,@"blue":@2},NSNull.null]){
+                NSMutableDictionary *invalid=[valid mutableCopy];invalid[@"points"]=@[point,badPoint];
+                assert([invokeMulti(nativeRun,@(captured.token),invalid,[]{return Code::OK;})[@"code"] isEqual:@"invalid_argument"]);
+            }
+            assert([invokeMulti(nativeRun,@(captured.token),valid,[]{return Code::OK;})[@"ok"] boolValue]);
+            assert(nativeRun->close(captured.token).code==Code::OK&&live.empty());}
         // Simulated TrollStore identity uses a bound driver, not the Root registration.
         auto troll=std::make_shared<Driver>();troll->platform=Platform::TrollStore;troll->authorize=[]{return Code::OK;};
         unsigned used=0;bool released=false;
@@ -143,6 +188,28 @@ int main(){@autoreleasepool{
         JSContext *unbound=[JSContext new];assert(!run(unbound,one,@"trollstore",@"native")&&unbound.exception&&!used);
         {DriverScope scope(troll);JSContext *t=[JSContext new];assert(run(t,one,@"trollstore",@"native")&&[[t[@"result"][@"value"][@"pixelFormat"] toString] isEqual:@"RGBA"]);}
         assert(used==1&&released);
+        // A controlled TrollStore driver exercises real shared JSCore polling:
+        // all native leases must be gone before the following capture starts.
+        auto visual=std::make_shared<Driver>();visual->platform=Platform::TrollStore;visual->authorize=[]{return Code::OK;};
+        visual->authorizePick=visual->authorize;visual->authorizeScan=visual->authorize;
+        unsigned captured=0,queried=0,retired=0;std::map<uint32_t,NativeValue> observed;Code visualCode=Code::OK;
+        visual->capture=[&](uint32_t,NativeValue &out,const Stop &check){assert(observed.empty()&&check()==Code::OK);
+            out.id=++captured;out.width=8;out.height=8;out.format=Format::RGBA;observed[out.id]=out;return Code::OK;};
+        visual->release=[&](uint32_t id){++retired;return int(observed.erase(id));};
+        visual->pick=[](const NativeValue &,const std::vector<Point> &,std::vector<Color> &,const Stop &){return Code::Unsupported;};
+        visual->validatePick=[&](const NativeValue &v,const Stop &check){const auto code=check();return code!=Code::OK?code:observed.count(v.id)?Code::OK:Code::Expired;};
+        visual->find=[&](const NativeValue &,const FindPlan &plan,Match &out,const Stop &check){++queried;const auto code=check();if(code!=Code::OK)return code;
+            if(visualCode!=Code::OK)return visualCode;
+            if(queried==3){out.matched=true;out.point={plan.region.x,plan.region.y,plan.color.red,plan.color.green,plan.color.blue};}return Code::OK;};
+        Endpoint visualEndpoint;visualEndpoint.platform=Platform::TrollStore;visualEndpoint.authorize=visual->authorize;
+        visualEndpoint.authorizePick=visual->authorize;visualEndpoint.authorizeScan=visual->authorize;installEndpoint(std::move(visualEndpoint));
+        NSString *repeatSource=@"this.result=device.wait.color({region:{x:0,y:0,width:8,height:8},color:{red:4,green:2,blue:2}},{timeoutMs:1000,intervalMs:1});";
+        {DriverScope scope(visual);JSContext *ctx=[JSContext new];assert(run(ctx,bundle(root,repeatSource,waitManifest),@"trollstore",@"native"));
+            assert([ctx[@"result"][@"ok"] toBool]&&[ctx[@"result"][@"value"][@"attempts"] toInt32]==3);}
+        assert(captured==3&&retired==3&&observed.empty());visualCode=Code::Expired;
+        {DriverScope scope(visual);JSContext *ctx=[JSContext new];assert(run(ctx,bundle(root,repeatSource,waitManifest),@"trollstore",@"native"));
+            assert([[ctx[@"result"][@"code"] toString] isEqual:@"expired"]);}
+        assert(captured==4&&retired==4&&observed.empty());
     }@finally{[[NSFileManager defaultManager] removeItemAtPath:root error:nil];}
     std::puts("SDK v2 Foundation/JSCore owned frame fixture PASS (synthetic capture, not physical qualification).");
 }}

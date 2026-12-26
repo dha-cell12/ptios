@@ -1,0 +1,5 @@
+{
+  "enabled": false,
+  "scan": {"region":{"x":0,"y":0,"width":8,"height":8,"space":"frame-pixels"},"color":{"red":4,"green":2,"blue":2},"tolerance":0,"step":1},
+  "timing": {"timeoutMs":1000,"intervalMs":100}
+}

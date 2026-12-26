@@ -27,11 +27,14 @@ inline bool valid(const NativeValue &v){
 struct Point {int x=0,y=0;};
 struct Color {int x=0,y=0,red=0,green=0,blue=0;};
 inline bool pickOperation(Operation op){return op==Operation::FramePickColor||op==Operation::FramePickColors;}
-inline bool scanOperation(Operation op){return op==Operation::FrameFindColor||op==Operation::FrameIsColors;}
+inline bool scanOperation(Operation op){return op==Operation::FrameFindColor||op==Operation::FrameIsColors||op==Operation::FrameFindMultiColor;}
 struct RGB {int red=0,green=0,blue=0;};
 struct Region {int x=0,y=0,width=0,height=0;};
 struct FindPlan {Region region;RGB color;int tolerance=0,step=1;};
 struct ColorsPlan {std::vector<Color> points;int tolerance=0;};
+struct OffsetColor {int dx=0,dy=0,red=0,green=0,blue=0;};
+struct MultiPlan {Region region;std::vector<OffsetColor> points;int tolerance=0,step=1;};
+struct MultiMatch {bool matched=false;Point point;};
 struct Match {bool matched=false;Color point;};
 inline bool channel(int v){return v>=0&&v<=255;}
 inline bool toleranceValid(int tolerance){return channel(tolerance);}
@@ -53,6 +56,29 @@ inline bool validColorsPlan(const NativeValue &frame,const ColorsPlan &plan){
     return true;
 }
 inline bool inTolerance(int actual,int target,int tolerance){return actual>=target-tolerance&&actual<=target+tolerance;}
+inline uint64_t multiSamples(const MultiPlan &plan){
+    if(plan.points.empty()||plan.points.size()>MaxPickPoints)return 0;
+    FindPlan anchors;anchors.region=plan.region;anchors.step=plan.step;
+    const uint64_t count=findSamples(anchors);
+    return count&&count<=MaxFindSamples/plan.points.size()?count*plan.points.size():0;
+}
+inline bool validMultiPlan(const NativeValue &frame,const MultiPlan &plan){
+    FindPlan anchors;anchors.region=plan.region;anchors.step=plan.step;anchors.tolerance=plan.tolerance;
+    if(!validFindPlan(frame,anchors)||!multiSamples(plan)||plan.points[0].dx||plan.points[0].dy)return false;
+    const auto &r=plan.region;
+    const int64_t lastX=int64_t(r.x)+(int64_t(r.width)-1)/plan.step*plan.step;
+    const int64_t lastY=int64_t(r.y)+(int64_t(r.height)-1)/plan.step*plan.step;
+    for(const auto &p:plan.points){
+        if(!rgbValid(p.red,p.green,p.blue)||int64_t(r.x)+p.dx<0||int64_t(r.y)+p.dy<0||
+            lastX+p.dx>=frame.width||lastY+p.dy>=frame.height)return false;
+    }return true;
+}
+inline bool validMultiMatch(const MultiPlan &plan,const MultiMatch &value){
+    if(!value.matched)return true;
+    const auto &p=value.point;const auto &r=plan.region;
+    return plan.step>=1&&plan.step<=MaxFindStep&&r.x>=0&&r.y>=0&&r.width>=1&&r.height>=1&&p.x>=r.x&&p.y>=r.y&&int64_t(p.x)-r.x<r.width&&int64_t(p.y)-r.y<r.height&&
+        (p.x-r.x)%plan.step==0&&(p.y-r.y)%plan.step==0;
+}
 inline bool validFindMatch(const FindPlan &plan,const Match &value){
     if(!value.matched)return true;
     if(plan.step<1||plan.step>MaxFindStep||!toleranceValid(plan.tolerance)||plan.region.x<0||plan.region.y<0)return false;
@@ -86,6 +112,7 @@ struct Driver {
     Stop authorizeScan;
     std::function<Code(const NativeValue &,const FindPlan &,Match &,const Stop &)> find;
     std::function<Code(const NativeValue &,const ColorsPlan &,bool &,const Stop &)> testColors;
+    std::function<Code(const NativeValue &,const MultiPlan &,MultiMatch &,const Stop &)> findMulti;
 };
 using DriverPtr=std::shared_ptr<const Driver>;
 struct Endpoint {Platform platform=Platform::None;Stop authorize;std::function<DriverPtr(const std::string &)> makeRun;Stop authorizePick,authorizeScan;};
@@ -132,6 +159,7 @@ struct Result {Code code=Code::BackendUnavailable;uint64_t token=0;NativeValue v
 struct CloseResult {Code code=Code::BackendUnavailable;bool already=false;};
 struct ColorResult {Code code=Code::BackendUnavailable;std::vector<Color> colors;};
 struct ScanResult {Code code=Code::BackendUnavailable;Match value;};
+struct MultiResult {Code code=Code::BackendUnavailable;MultiMatch value;};
 class Run {
     struct Entry {uint64_t token=0,created=0,expires=0;NativeValue value;};
     std::array<Entry,MaxFrames> items_{};
@@ -159,7 +187,8 @@ class Run {
     }
     Code checkScan(Operation op,const Stop &stop){
         Code code=checkPick(stop);if(code!=Code::OK)return code;
-        if(!scanOperation(op)||!driver_->authorizeScan||(op==Operation::FrameFindColor?!bool(driver_->find):!bool(driver_->testColors)))return Code::Unsupported;
+        if(!scanOperation(op)||!driver_->authorizeScan||
+            (op==Operation::FrameFindColor?!bool(driver_->find):op==Operation::FrameFindMultiColor?!bool(driver_->findMulti):!bool(driver_->testColors)))return Code::Unsupported;
         code=driver_->authorizeScan();return code==Code::OK?stop():code;
     }
     bool issued(uint64_t token)const{return epoch_&&(token>>29)==epoch_&&(token&SequenceMask)&&(token&SequenceMask)<=issued_;}
@@ -267,6 +296,20 @@ public:
             bool matched=false;result.code=driver_->testColors(expected,plan,matched,check);if(result.code!=Code::OK)return result;
             result.code=admitScanPublication(Operation::FrameIsColors,token,stop,clock);
             if(result.code==Code::OK)result.value.matched=matched;
+        }catch(...){result.code=Code::BackendUnavailable;}
+        return result;
+    }
+    MultiResult findMultiColor(uint64_t token,const MultiPlan &plan,const Stop &stop,const Clock &clock=App::nowMs){
+        MultiResult result;if(!owned()){result.code=Code::OwnerMismatch;return result;}
+        try{
+            result.code=checkScan(Operation::FrameFindMultiColor,stop);if(result.code!=Code::OK)return result;
+            NativeValue expected;result.code=localPick(token,clock,&expected);if(result.code!=Code::OK)return result;
+            if(!validMultiPlan(expected,plan)){result.code=Code::InvalidArgument;return result;}
+            const Stop check=[&]{const auto code=stop();return code==Code::OK?localPick(token,clock):code;};
+            MultiMatch found;result.code=driver_->findMulti(expected,plan,found,check);if(result.code!=Code::OK)return result;
+            if(!validMultiMatch(plan,found)){result.code=Code::BackendUnavailable;return result;}
+            result.code=admitScanPublication(Operation::FrameFindMultiColor,token,stop,clock);
+            if(result.code==Code::OK&&found.matched)result.value=found;
         }catch(...){result.code=Code::BackendUnavailable;}
         return result;
     }

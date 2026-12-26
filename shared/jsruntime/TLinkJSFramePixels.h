@@ -81,6 +81,24 @@ inline Code findPixels(const NativeValue &frame,const uint8_t *data,int stride,s
     Match value;if(state==TLinkColorScan::Match){value.matched=true;value.point=Color{found.x,found.y,found.r,found.g,found.b};}
     out=value;return Code::OK;
 }
+inline Code multiPixels(const NativeValue &frame,const uint8_t *data,int stride,size_t length,const MultiPlan &plan,
+    MultiMatch &out,const Stop &stop,TLinkColorRequest *native=nullptr){
+    if(!stop)return Code::Cancelled;
+    const auto initial=stop();if(initial!=Code::OK)return initial;
+    if(!validMultiPlan(frame,plan))return Code::InvalidArgument;
+    if(!data||!colorGeometry(frame,stride,length))return Code::BackendUnavailable;
+    if(native&&!native->admitted())return Code::Busy;
+    std::vector<TLinkColorPoint> points;points.reserve(plan.points.size());
+    for(const auto &p:plan.points)points.push_back({p.dx,p.dy,p.red,p.green,p.blue});
+    const auto &r=plan.region;TLinkColorRect anchors;anchors.x=r.x;anchors.y=r.y;anchors.width=r.width;anchors.height=r.height;
+    const TLinkColorPixelView view(data,size_t(stride));ScanWork request(stop,native,multiSamples(plan),1024);TLinkColorResult found;
+    const auto state=frame.format==Format::BGRA?TLinkColorMultiPixels<2,0,true>(view,anchors,points,1,plan.tolerance,plan.step-1,request,found):
+        TLinkColorMultiPixels<0,2,true>(view,anchors,points,1,plan.tolerance,plan.step-1,request,found);
+    const auto status=request.finish();if(status!=Code::OK)return status;
+    if(state==TLinkColorScan::Stopped)return Code::Timeout;
+    MultiMatch value;if(state==TLinkColorScan::Match){value.matched=true;value.point={found.x,found.y};}
+    out=value;return Code::OK;
+}
 inline Code testPixels(const NativeValue &frame,const uint8_t *data,int stride,size_t length,const ColorsPlan &plan,
     bool &out,const Stop &stop,TLinkColorRequest *native=nullptr){
     if(!stop)return Code::Cancelled;

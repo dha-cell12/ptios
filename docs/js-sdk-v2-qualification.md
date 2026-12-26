@@ -29,10 +29,12 @@ Contract/evidence: [SDK v2 contract](js-sdk-v2-contract.md).
 | S3e owned capture/FrameHandle | Root/TrollStore native source wired | One typed native capture, manifest intent and existing script+automation gates, actual BGRA/RGBA metadata, 3 leases/run, exact owned close/expiry/terminal cleanup. Helper, image and frame vision methods remain unsupported; Apple/device pending. |
 | S3f stored-frame RGB picks | Root/TrollStore native source wired | Exact owner/TTL/live store verification; integer frame-pixels; one or up to 512 ordered RGB samples, no conversion, pixel copy, recapture or helper RPC. Apple/device pending; remaining vision/image deferred. |
 | S3g bounded findColor/isColors | Root/TrollStore native source wired | Explicit contained integer frame ROI and RGB deviation, first row-major step 1..1024, dense 512-point all-match, max 8Mi samples, TTL/live identity and terminal stop for match/miss/false. Apple/device pending; multi-color/image/remaining vision deferred. |
+| S3h owned color wait | Shared Root/TrollStore native composition | One fresh owned frame per observation, close before sleep/recapture, stop/deadline recheck before scan, explicit dependency intent and immediate typed/cleanup failures. Helper unsupported; Apple/device pending. |
+| S3i owned multi-color | Root/TrollStore native source wired | Signed offset patterns, full candidate-footprint prevalidation, 512-point/8Mi comparison limits, shared legacy BGRA/RGBA kernel and existing owner/TTL/live-store/gates. Helper unsupported; Apple/device pending. |
 | S4 | Outstanding | Runtime capability snapshots/preflight and proven Rich subset still required. |
 | S5 | Outstanding | Common packaged v2 example suite and complete regression still required. |
 | Q0 components | PASS on Windows/Node | Contract, arguments, actual ES5 module/bootstrap code, same on-disk example across three simulated identities, exact inverse/source-wiring gates. |
-| Native C++ SDK fixtures | PASS on Windows MSVC | Visual Studio 2019 BuildTools x64 enabled; `check-js-sdk-runtime.mjs --require-native` now executes sixteen C++ executables, including owned FileHandle, create-publication fence/attempt quota, native frame leases, stored RGB picks and bounded frame scans. Actual Darwin writer and iOS behavior remain pending. |
+| Native C++ SDK fixtures | PASS on Windows MSVC | Visual Studio 2019 BuildTools x64 enabled; `check-js-sdk-runtime.mjs --require-native` now executes seventeen C++ executables, including owned FileHandle, create-publication fence/attempt quota, native frame leases, stored RGB/scans and a multi-color scalar oracle. Actual Darwin writer and iOS behavior remain pending. |
 | Q1 components | NOT RUN locally | Requires macOS Foundation/JavaScriptCore and Clang; CI is wired, not dispatched. Includes registered default-native endpoint, revoke/missing-client/terminal fixtures with fakes. |
 | Q1 actual three runners | NOT RUN | Production v2 branches are source-wired, but full actual runner execution has not run on Apple. |
 | Q2 Root/helper and TrollStore observe/enforced packages | NOT RUN | No exact-candidate Apple builds or artifacts produced. |
@@ -112,6 +114,20 @@ S3e Windows regression: the single full suite ran 109/111 PASS (321s), with two 
 S3f full Windows regression: **111/111 exit PASS** (323s) in one pass on the final production/fixture candidate: 110 independent workflow checkers plus diagnostic runner unit, zero failures/retries. SDK runtime executed 15 native C++ fixtures, including stored BGRA/RGBA RGB picks; retained 61 operations and 103/113/75 legacy bindings. Apple-only Foundation/JSCore and actual iOS build/device Q1/Q2/Q3 NOT RUN locally. See [S3f](js-sdk-v2-s3-frame-colors.md).
 
 S3g full Windows regression: **111/111 exit PASS** (334s) in one pass on the final production/fixture candidate: 110 independent workflow checkers plus diagnostic runner unit, zero failures/retries. Strict SDK native ran 16 C++ executables including the bounded BGRA/RGBA scan, and the identical FrameSearch example passed both simulated native identities. Retained 61 operations and 103/113/75 legacy binding inventory. Apple-only Foundation/JSCore and actual iOS build/device Q1/Q2/Q3 NOT RUN locally. See [S3g](js-sdk-v2-s3-frame-scan.md).
+
+The [S3h owned color wait continuation](js-sdk-v2-s3-color-wait.md) passes SDK
+contract/Node/source, sixteen retained C++ fixtures and targeted Smart Wait v1,
+modern image/color and TrollStore frame lifecycle regressions on Windows. It
+executes the actual ES5 composition and common example with controlled native
+hosts. Current Root registration/controlled TrollStore JSCore lease-cleanup
+fixtures are wired and NOT RUN locally; no new Apple/device PASS is claimed.
+
+The [S3i multi-color continuation](js-sdk-v2-s3-multi-color.md) passes SDK
+contract/Node/source, seventeen C++ executables and targeted modern image/color
+and TrollStore frame regressions on Windows. It adds an independent scalar
+oracle and a common multi-color example in both simulated native identities.
+Current Root/TS native-store and JSCore fixtures are wired and NOT RUN locally;
+earlier historical source hashes remain protected by the exact S3i inverse.
 
 The baseline inventories 121 pre-existing checkers. This batch verifies their
 presence and the selected unchanged native/protocol source boundaries, not

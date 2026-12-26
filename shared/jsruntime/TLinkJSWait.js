@@ -1,5 +1,5 @@
 // Private ES5 synchronous composition. The host clock is monotonic, never Date.now.
-(function (host, prepare, requireCapabilities) {
+(function (host, prepare, requireCapabilities, device) {
     'use strict';
     var deadlines = [], previous = null;
     function fail(code, message) { return {ok: false, code: code, error: message, retryable: false}; }
@@ -31,6 +31,11 @@
             return matched ? {ok: true, code: 'ok', value: value} :
                 {ok: false, code: 'timeout', error: 'Wait deadline elapsed', retryable: false, value: value};
         }
+        function boundary() {
+            var stop = stopped(); if (stop) return stop;
+            var stamp = clock(); if (!stamp.ok) return stamp;
+            return (parent !== null && stamp.value >= parent) || (options.timeoutMs !== 0 && stamp.value >= deadline) ? finish(false, stamp.value) : null;
+        }
         deadlines.push(deadline);
         try {
             for (;;) {
@@ -42,7 +47,7 @@
                 if ((parent !== null && now >= parent) ||
                     (now >= deadline && (options.timeoutMs !== 0 || attempts !== 0))) return finish(false, now);
                 attempts++;
-                var observed = predicate(attempts); // Programming exceptions propagate unchanged.
+                var observed = predicate(attempts, boundary); // Programming exceptions propagate unchanged.
                 stop = stopped(); if (stop) return stop;
                 stamp = clock(); if (!stamp.ok) return stamp;
                 now = stamp.value;
@@ -65,7 +70,7 @@
             return fail('invalid_argument', 'wait.until requires a predicate and optional timing');
         var prepared = prepare.wait(options); if (!prepared.ok) return prepared;
         var admission = requireCapabilities(['wait.until']);
-        return admission.ok ? run(predicate, prepared.value, 'until') : admission;
+        return admission.ok ? run(function (attempt) { return predicate(attempt); }, prepared.value, 'until') : admission;
     }
     function app(bundleId, options) {
         if (arguments.length < 1 || arguments.length > 2) return fail('invalid_argument', 'wait.app requires a bundle identifier and optional timing');
@@ -80,5 +85,30 @@
             return observation.value.running === true;
         }, prepared.value, 'app');
     }
-    return {until: until, app: app};
+    function color(options, timing) {
+        if (arguments.length < 1 || arguments.length > 2) return fail('invalid_argument', 'wait.color requires scan options and optional timing');
+        var scan = prepare.frameFind(options); if (!scan.ok) return scan;
+        var prepared = prepare.wait(timing); if (!prepared.ok) return prepared;
+        var admission = requireCapabilities(['wait.color', 'screen.capture', 'frame.findColor']); if (!admission.ok) return admission;
+        if (!device || !device.screen || typeof device.screen.capture !== 'function') return fail('unsupported', 'Owned capture provider unavailable');
+        return run(function (attempt, boundary) {
+            var before = boundary(); if (before) return before;
+            var captured = device.screen.capture({format: 'native', ttlMs: 5000});
+            if (!captured || captured.ok !== true) return captured || fail('backend_unavailable', 'Invalid capture result');
+            var frame = captured.value, result, cleanup, primary, thrown = false;
+            // Native FrameHandles are frozen. Preserve the original query exception
+            // even if cleanup itself throws; native run cleanup still owns the lease.
+            try { result = boundary() || frame.findColor(scan.value); }
+            catch (error) { primary = error; thrown = true; }
+            try { cleanup = frame.close(); }
+            catch (closeError) { if (!thrown && !(result && result.ok === false)) throw closeError; }
+            if (thrown) throw primary;
+            if (result && result.ok === false) return result;
+            if (!cleanup || cleanup.ok !== true) return cleanup || fail('backend_unavailable', 'Frame cleanup unavailable');
+            if (!result || result.ok !== true || !result.value || typeof result.value.matched !== 'boolean')
+                return fail('backend_unavailable', 'Invalid color observation');
+            return result.value.matched;
+        }, prepared.value, 'color');
+    }
+    return {until: until, app: app, color: color};
 })

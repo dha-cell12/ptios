@@ -451,7 +451,22 @@ misses without proving absence/inactivity/foreground state. Invalid state or
 foreground options are rejected. Required preflight follows the existing
 app.state backend and license gate; helper is unsupported. No app effect occurs.
 
-Visual waits remain unavailable until their owned-resource providers exist.
+S3h adds `device.wait.color(scanOptions, timing?)` over the owned native capture
+and stored `findColor` providers. Scan arguments exactly reuse `frame.findColor`;
+timing reuses the Wait timing row. It returns `wait_v2` with `kind:'color'` and
+no point/frame/token. Every observation captures at most one native frame with
+TTL 5000ms, scans once, and attempts owned close before sleeping/recapturing.
+Stop/local positive deadline after capture prevents a new scan but still closes
+the frame. A successful miss can be polled again; any capture/query/cleanup error
+ends the wait without recapture. Cleanup errors cannot turn into successful misses.
+Original query errors/exceptions take precedence if cleanup also fails, with
+unretired resources still tracked by the native run owner for terminal cleanup.
+Required/optional manifest intent must separately declare `wait.color`,
+`screen.capture` and `frame.findColor`. Required wait also checks the actual
+run-bound driver before modules. Helper stays unsupported; existing capture,
+scan authorization and native owner/TTL/compute/budget boundaries remain intact.
+
+Image/text/element visual waits remain unavailable until their providers exist.
 Every future visual observation must own and close its temporary frame.
 Unsupported/permission/expired/context failures must not become retryable
 misses. No action retries.
@@ -462,6 +477,22 @@ has no new trusted foreground context; settings mutation stays gated closed.
 Extensions are not implicitly Core. Helper admin remains false by default and
 no raw task tunnel is added. Watchdog availability must be measured on the
 actual context; TrollStore hard-stop remains unqualified.
+
+S3i adds owned `FrameHandle.findMultiColor({region,points,tolerance?,step?})`.
+`region` is the contained integer frame-pixel anchor rectangle; stride is 1..1024
+from its origin (default 1). The dense 1..512 point table contains own integer
+`{dx,dy,red,green,blue}` records, first at `(0,0)`. Signed offsets range from
+-2147483647 to 2147483647; RGB and absolute per-channel tolerance are 0..255,
+with tolerance default 0. Every stride-aligned anchor plus every offset must
+stay in the frame before any sample; offset samples may leave the anchor ROI.
+No anchor clipping/rephasing occurs. Worst-case anchors times points is bounded
+to 8Mi comparisons. First row-major match returns
+`{matched:true,point:{x,y,space:'frame-pixels'}}`; completed miss returns
+`{matched:false,point:null}`. It provides no observed RGB or touch transform.
+Native BGRA/RGBA multi-color kernels, compute/3s budget, owner/TTL/live-store
+rejoin and output checks are retained. Both capture and operation manifest
+declarations are required; helper is unsupported. No recapture or retry occurs.
+See [S3i](js-sdk-v2-s3-multi-color.md) for validation and Apple gate limits.
 
 ## Independent consumers and retirement blocker
 

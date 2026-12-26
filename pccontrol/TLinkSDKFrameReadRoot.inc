@@ -81,3 +81,14 @@ TLinkJSSDK::Frame::Code testSDKOwnedRootFrameColors(const TLinkNativeFrameCaptur
     if(code==Code::OK){result=pending;}
     return code;
 }
+TLinkJSSDK::Frame::Code findSDKOwnedRootFrameMultiColor(const TLinkNativeFrameCaptureRequest &owner,
+    const TLinkJSSDK::Frame::NativeValue &expected,const TLinkJSSDK::Frame::MultiPlan &plan,
+    TLinkJSSDK::Frame::MultiMatch &result,const TLinkJSSDK::Frame::Stop &stop){
+    using namespace TLinkJSSDK::Frame;
+    if(!validMultiPlan(expected,plan))return Code::InvalidArgument;
+    MultiMatch pending;const auto code=zx_sdkOwnedFrameScan(owner,expected,stop,[&](const ZXFrameRef &frame,TLinkColorRequest &work){
+        return multiPixels(expected,frame->bgra.data(),frame->bytesPerRow,frame->bgra.size(),plan,pending,stop,&work);
+    });
+    if(code==Code::OK){result=pending;}
+    return code;
+}

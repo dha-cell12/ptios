@@ -1,0 +1,11 @@
+{
+  "name": "SDK v2 stored-frame multi-color search",
+  "runtime": "javascriptcore",
+  "apiVersion": 2,
+  "entry": "main.js",
+  "coordinateSpace": "native-pixels",
+  "execution": "native",
+  "profile": "core",
+  "requiredCapabilities": ["screen.capture", "frame.pickColors", "frame.findMultiColor", "frame.close"],
+  "optionalCapabilities": []
+}

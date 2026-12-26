@@ -1,4 +1,4 @@
-import {readFile, writeFile} from 'node:fs/promises';
+import {readFile, writeFile, rename, rm} from 'node:fs/promises';
 import {root} from './lib/js-sdk-v2-contract.mjs';
 import {resolve} from 'node:path';
 
@@ -19,6 +19,11 @@ if (process.argv.includes('--check')) {
   if ((await readFile(target, 'utf8')).replaceAll('\r\n', '\n') !== output) throw new Error('Stale SDK sources: run node scripts/generate-js-sdk-v2-sources.mjs');
   console.log('SDK v2 embedded ES5 sources are current.');
 } else {
-  await writeFile(target, output, 'utf8');
+  // Stage beside the target so an interrupted write cannot truncate the header.
+  const staged = `${target}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    await writeFile(staged, output, {encoding:'utf8',flag:'wx'});
+    await rename(staged,target);
+  } finally { await rm(staged,{force:true}); }
   console.log('Generated shared/jsruntime/TLinkJSSources.h');
 }

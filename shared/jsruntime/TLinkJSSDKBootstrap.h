@@ -10,6 +10,7 @@
 // system.battery uses a licensed native read-only observer; helper is unsupported.
 // screen.size observes native-display pixels; capture/UI mapping is unverified.
 // wait.until is shared ES5 composition; wait.app requires the app.state provider.
+// wait.color owns/closes each temporary frame and requires capture/findColor intent.
 // storage.readText/readJSON/exists read only the pinned bundle/storage descriptor.
 FOUNDATION_EXPORT NSDictionary *TLinkJSSDKCapabilities(NSString *platform, NSString *execution);
 FOUNDATION_EXPORT BOOL TLinkJSSDKRequested(NSDictionary *manifest);

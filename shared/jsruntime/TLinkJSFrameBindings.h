@@ -82,7 +82,7 @@ inline bool readScanRGB(id value,RGB &rgb){
 }
 inline NSDictionary *invokeScan(const std::shared_ptr<Run> &run,Operation op,id tokenValue,id arguments,const Stop &stop){
     @try{try{
-        double token=0;if(!run||!scanOperation(op)||!Storage::integerNumber(tokenValue,1,double(MaxToken),token)||![arguments isKindOfClass:NSDictionary.class])return failure(Code::InvalidArgument);
+        double token=0;if(!run||(op!=Operation::FrameFindColor&&op!=Operation::FrameIsColors)||!Storage::integerNumber(tokenValue,1,double(MaxToken),token)||![arguments isKindOfClass:NSDictionary.class])return failure(Code::InvalidArgument);
         auto parent=TLinkCurrentNativeBudget();
         auto budget=parent?std::make_shared<TLinkNativeBudget>(TLinkNativeDeadline(3),parent):
             std::make_shared<TLinkNativeBudget>(nullptr,TLinkNativeDeadline(3),1024);
@@ -125,6 +125,35 @@ inline NSDictionary *invokeScan(const std::shared_ptr<Run> &run,Operation op,id 
         code=run->admitScanPublication(op,uint64_t(token),check);return code==Code::OK?reply:failure(code);
     }catch(...){return failure(Code::BackendUnavailable);}}
     @catch(__unused NSException *exception){return failure(Code::BackendUnavailable);}
+}
+inline NSDictionary *invokeMulti(const std::shared_ptr<Run> &run,id tokenValue,id arguments,const Stop &stop){
+    @autoreleasepool { @try{try{
+        double token=0;if(!run||!Storage::integerNumber(tokenValue,1,double(MaxToken),token)||![arguments isKindOfClass:NSDictionary.class]||[arguments count]!=4)return failure(Code::InvalidArgument);
+        MultiPlan plan;id region=arguments[@"region"],points=arguments[@"points"];
+        if(![region isKindOfClass:NSDictionary.class]||[region count]!=4||
+            !readScanInt(region[@"x"],0,INT_MAX,plan.region.x)||!readScanInt(region[@"y"],0,INT_MAX,plan.region.y)||
+            !readScanInt(region[@"width"],1,INT_MAX,plan.region.width)||!readScanInt(region[@"height"],1,INT_MAX,plan.region.height)||
+            ![points isKindOfClass:NSArray.class]||![points count]||[points count]>MaxPickPoints||
+            !readScanInt(arguments[@"tolerance"],0,255,plan.tolerance)||!readScanInt(arguments[@"step"],1,MaxFindStep,plan.step))return failure(Code::InvalidArgument);
+        for(id raw in (NSArray *)points){
+            OffsetColor p;if(![raw isKindOfClass:NSDictionary.class]||[raw count]!=5||
+                !readScanInt(raw[@"dx"],-INT_MAX,INT_MAX,p.dx)||!readScanInt(raw[@"dy"],-INT_MAX,INT_MAX,p.dy)||
+                !readScanInt(raw[@"red"],0,255,p.red)||!readScanInt(raw[@"green"],0,255,p.green)||!readScanInt(raw[@"blue"],0,255,p.blue))return failure(Code::InvalidArgument);
+            plan.points.push_back(p);
+        }
+        auto parent=TLinkCurrentNativeBudget();auto budget=parent?std::make_shared<TLinkNativeBudget>(TLinkNativeDeadline(3),parent):
+            std::make_shared<TLinkNativeBudget>(nullptr,TLinkNativeDeadline(3),1024);
+        TLinkNativeBudgetScope scope(budget);const Stop check=[&]{return budgetCode(stop,budget);};
+        Code code=check();if(code!=Code::OK)return failure(code);
+        if(!budget->outputAllowed(512))return failure(Code::OutputLimit);
+        const auto found=run->findMultiColor(uint64_t(token),plan,check);if(found.code!=Code::OK)return failure(found.code);
+        id point=found.value.matched?(id)@{@"x":@(found.value.point.x),@"y":@(found.value.point.y),@"space":@"frame-pixels"}:NSNull.null;
+        NSDictionary *reply=@{@"ok":@YES,@"code":@"ok",@"value":@{@"matched":@(found.value.matched),@"point":point}};
+        NSData *encoded=[NSJSONSerialization dataWithJSONObject:reply options:0 error:nil];
+        if(!encoded||encoded.length>512||!budget->outputAllowed(encoded.length))return failure(Code::OutputLimit);
+        code=run->admitScanPublication(Operation::FrameFindMultiColor,uint64_t(token),check);return code==Code::OK?reply:failure(code);
+    }catch(...){return failure(Code::BackendUnavailable);}}
+    @catch(__unused NSException *exception){return failure(Code::BackendUnavailable);}}
 }
 inline NSDictionary *invokeClose(const std::shared_ptr<Run> &run,id value){
     @try{try{

@@ -102,6 +102,10 @@
                     if (arguments.length !== 1) return fail('invalid_argument', 'findColor requires one options record');
                     return scan(prepare.frameFind(options), 33, 'frame.findColor');
                 },
+                findMultiColor: function (options) {
+                    if (arguments.length !== 1) return fail('invalid_argument', 'findMultiColor requires one options record');
+                    return scan(prepare.frameMulti(options), 35, 'frame.findMultiColor');
+                },
                 isColors: function (points, tolerance) {
                     if (arguments.length < 1 || arguments.length > 2) return fail('invalid_argument', 'isColors requires points and optional tolerance');
                     return scan(prepare.frameIsColors(points, tolerance, arguments.length === 2), 34, 'frame.isColors');
@@ -261,7 +265,7 @@
         };
     }
     if (typeof waitFactory === 'function' && typeof host.waitClock === 'function' && typeof host.sleep === 'function') {
-        device.wait = waitFactory(host, prepare, requireCapabilities);
+        device.wait = waitFactory(host, prepare, requireCapabilities, device);
     }
     freeze(device);
     // Run preflight before creating/evaluating any user module, including main.

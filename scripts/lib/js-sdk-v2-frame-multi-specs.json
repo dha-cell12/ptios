@@ -1,0 +1,18 @@
+{
+  "sourceCommit": "4d2297419c3523cdae7087e9a3d1170829efbcdf",
+  "phase": "S3i-owned-frame-multi-color",
+  "files": {
+    "stream-app/streamd/POCSocketServer.mm": {
+      "marker": "// BEGIN SDK v2 S3i TrollStore stored-frame multi-color.",
+      "beforeHash": "f68f56ed3e667583bf9ff6aeb4457ea5c213735deadcbd1c8963e2257e983926",
+      "currentHash": "38f88f669d9a16dbb86f7bc84bb3f08e63a85918cf5885a6bd19df650e252edc",
+      "edits": [
+        {
+          "offset": 239800,
+          "before": "",
+          "current": "    // BEGIN SDK v2 S3i TrollStore stored-frame multi-color.\n    driver->findMulti=[session,owner,generation,authority](const NativeValue &expected,const MultiPlan &plan,MultiMatch &out,const Stop &stop)->Code{\n        if(!validMultiPlan(expected,plan))return Code::InvalidArgument;\n        MultiMatch pending;const auto code=TLinkSDKOwnedFrameScan(session,owner,generation,authority,expected,stop,\n            [&](const uint8_t *bytes,int row,size_t length,const Stop &check){return multiPixels(expected,bytes,row,length,plan,pending,check);});\n        if(code==Code::OK){out=pending;}\n        return code;\n    };\n    // END SDK v2 S3i TrollStore stored-frame multi-color.\n"
+        }
+      ]
+    }
+  }
+}
