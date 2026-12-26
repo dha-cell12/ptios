@@ -23,13 +23,19 @@ try{
  assert.equal(specs.scope,'ptios_control_app_only');for(const key of ['systemWide','remote','stream','crashReports'])assert.equal(specs[key],false);
  assert.match(source,/snapshot=\[\[self.lines subarrayWithRange:NSMakeRange\(start,count\)\] copy\]/);
  assert.match(source,/TLinkNativeDispatchSync\(dispatch_get_main_queue\(\),capture\)/);assert.match(source,/TLinkNativeDeadline\(double\(options.timeoutMs\)\/1000\),parent/);
+ assert.match(source,/auto fail=\[&\]\(NSString \*code\)->TLinkDiagnosticLogStream \* _Nullable\s*\{[^\n]*return nil;/);
+ assert.match(source,/auto stopped=\[&\]\(\)->NSString \* _Nullable\s*\{[\s\S]*?default:return nil;/);
+ assert.match(header,/- \(nullable TLinkDiagnosticLogStream \*\)streamWithOptions:/);
  assert.match(source,/json.length>options.maxBytes\|\|!budget->outputAllowed/);assert.match(source,/@"severity":@"unknown"/);
  assert.doesNotMatch(source+native,/os_log_create|OSLogStore|NSPredicate|NSRegularExpression|NSFileHandle|contentsOfDirectory|dataWithContentsOfFile|posix_spawn|system\(|NSLog\(/);
  assert.match(native,/@"systemWideSupported":@NO,@"remoteTransportSupported":@NO/);assert.match(native,/CFBooleanGetTypeID/);assert.match(native,/TLinkConsoleLogPrefix/);
  assert.match(native,/NSDecimalIsNotANumber\(&actual\)/);assert.match(native,/NSDecimalCompare\(&actual,&exact\)!=NSOrderedSame/);
  const ui=await read('stream-app/app/ServiceLogViewController.mm');
  const begin=ui.indexOf('- (void)logStoreDidChange:'),end=ui.indexOf('- (void)clearLog',begin);assert.ok(begin>=0&&end>begin);
- assert.match(ui.slice(begin,end),/if\(_reloadScheduled\)return/);assert.match(ui.slice(begin,end),/__weak[\s\S]*if\(!strongSelf\)return/);
+ const view=ui.slice(begin,end);
+ assert.match(view,/if\(_reloadScheduled\)return/);assert.match(view,/__weak TLinkServiceLogViewController \*weakSelf=self;/);
+ assert.match(view,/TLinkServiceLogViewController \*strongSelf=weakSelf;if\(!strongSelf\)return/);
+ assert.doesNotMatch(view,/\btypeof\s*\(/);
  assert.match(ui,/queryWithOptions:/);assert.doesNotMatch(ui,/\[\[TLinkLogStore sharedStore\] allLines\]/);
  assert.match(await read('stream-app/app/Makefile'),/-fobjc-arc-exceptions/);
  const current=strip(source).replaceAll('[NSDate date]','fixtureLogDate()')
@@ -42,9 +48,23 @@ try{
  const stream=strip(await read('stream-app/app/TLinkDiagnosticLogStreamNative.inc'));
  const currentWithStream=current.replace(streamMarker,streamMarker+'\n#include "DiagnosticLogStreamUnderTest.inc"');
  assert.notEqual(currentWithStream,current);
- const legacy=strip(oldHeader+oldSource).replaceAll('TLinkLogStore','LegacyLogStore').replaceAll('[NSDate date]','fixtureLogDate()');
- await writeFile(join(temp,'DiagnosticLogStoreUnderTest.inc'),currentWithStream);await writeFile(join(temp,'DiagnosticLogStreamUnderTest.inc'),stream);await writeFile(join(temp,'DiagnosticLogStoreLegacy.inc'),legacy);
- await writeFile(join(temp,'DiagnosticLogViewUnderTest.inc'),ui.slice(begin,end));
+ // Preserve the historical header/implementation file boundary. Clang's
+ // completeness check is per included file: merging the audited header with
+ // its unaudited implementation manufactures warnings the original files
+ // never had. Keep both frozen bodies, namespaced and with the clock seam only.
+ const legacyHeader=strip(oldHeader).replaceAll('TLinkLogStore','LegacyLogStore');
+ const legacyImplementation=strip(oldSource).replaceAll('TLinkLogStore','LegacyLogStore').replaceAll('[NSDate date]','fixtureLogDate()');
+ assert.match(legacyHeader,/NS_ASSUME_NONNULL_BEGIN[\s\S]*@interface LegacyLogStore[\s\S]*NS_ASSUME_NONNULL_END/);
+ assert.doesNotMatch(legacyHeader,/@implementation/);
+ assert.match(legacyImplementation,/@implementation LegacyLogStore/);
+ assert.doesNotMatch(legacyImplementation,/NS_ASSUME_NONNULL_(?:BEGIN|END)|#pragma clang diagnostic/);
+ const runtime=await read('test/diagnostic-log-query-runtime-test.mm');
+ assert.match(runtime,/#include "DiagnosticLogStoreLegacyHeader.inc"\n#include "DiagnosticLogStoreLegacy.inc"/);
+ await writeFile(join(temp,'DiagnosticLogStoreUnderTest.inc'),currentWithStream);
+ await writeFile(join(temp,'DiagnosticLogStreamUnderTest.inc'),stream);
+ await writeFile(join(temp,'DiagnosticLogStoreLegacyHeader.inc'),legacyHeader);
+ await writeFile(join(temp,'DiagnosticLogStoreLegacy.inc'),legacyImplementation);
+ await writeFile(join(temp,'DiagnosticLogViewUnderTest.inc'),view);
  if(process.platform==='darwin'){
   const executable=join(temp,'native');run(compiler,['-std=c++14','-Wall','-Wextra','-Werror','-Wno-unused-function','-UNDEBUG','-fobjc-arc','-fobjc-arc-exceptions','-fsanitize=address,undefined','-fno-sanitize-recover=all','-fno-omit-frame-pointer','-framework','Foundation','-framework','CoreFoundation','-I',temp,join(root,'test/diagnostic-log-query-runtime-test.mm'),'-o',executable]);run(executable,[]);
  }else console.log('L2a actual Foundation store/query/frozen parity/main-queue concurrency and production UI reload methods NOT RUN on Windows; UIKit/package/device outstanding.');

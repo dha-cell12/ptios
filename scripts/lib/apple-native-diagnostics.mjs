@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFile,open,writeFile} from 'node:fs/promises';
-import {join} from 'node:path';
+import {join,posix} from 'node:path';
 import {spawn} from 'node:child_process';
 import {performance} from 'node:perf_hooks';
 
@@ -41,6 +41,38 @@ export async function discoverAppleChecks(root){
   assert.ok(found>0,`${workflow}:${job}: no checker declarations found`);
  }
  return {checks:[...checks.values()].sort((a,b)=>a.name.localeCompare(b.name)),unsupported};
+}
+
+// The absolute Xcode clang++ is not the /usr/bin shim: on some runners the
+// executable will not select a macOS SDK by itself. Use xcrun's exact path
+// for discovery, explicit probe, and inherited SDKROOT for every checker.
+const otherDeploymentTargets=['IPHONEOS_DEPLOYMENT_TARGET','IPHONESIMULATOR_DEPLOYMENT_TARGET','TVOS_DEPLOYMENT_TARGET',
+ 'WATCHOS_DEPLOYMENT_TARGET','XROS_DEPLOYMENT_TARGET','DRIVERKIT_DEPLOYMENT_TARGET'];
+export function prepareAppleDiagnosticHost({command,probe,metadata,baseEnv=process.env}){
+ const discoveryEnv={...baseEnv};
+ delete discoveryEnv.SDKROOT;
+ for(const key of otherDeploymentTargets)delete discoveryEnv[key];
+ metadata.sha=command('git',['rev-parse','HEAD'],undefined,discoveryEnv);
+ metadata.dirty=!!command('git',['status','--porcelain'],undefined,discoveryEnv);
+ metadata.os=command('sw_vers',[],undefined,discoveryEnv);
+ metadata.sdk=command('xcrun',['--sdk','macosx','--show-sdk-version'],undefined,discoveryEnv);
+ metadata.sdkPath=command('xcrun',['--sdk','macosx','--show-sdk-path'],undefined,discoveryEnv);
+ assert.ok(posix.isAbsolute(metadata.sdkPath)&&/^MacOSX(?:\d+(?:\.\d+)*)?\.sdk$/.test(posix.basename(metadata.sdkPath)),
+  `xcrun did not select an absolute macOS SDK path: ${metadata.sdkPath}`);
+ const compiler=command('xcrun',['--sdk','macosx','--find','clang++'],undefined,discoveryEnv);
+ assert.ok(posix.isAbsolute(compiler)&&posix.basename(compiler)==='clang++',`xcrun did not select an absolute clang++ path: ${compiler}`);
+ metadata.compiler=compiler;
+ const env={...discoveryEnv,SDKROOT:metadata.sdkPath,CXX:compiler,PYTHON:'python3',PYTHONDONTWRITEBYTECODE:'1'};
+ metadata.clang=command(compiler,['--version'],undefined,env);
+ metadata.python=command('python3',['--version'],undefined,env);
+ const args=['-x','objective-c++','-std=c++14','-Wall','-Wextra','-Werror','-fobjc-arc','-fobjc-arc-exceptions',
+  '-fsanitize=address,undefined','-fno-sanitize-recover=all','-framework','Foundation','-framework','JavaScriptCore','-o',probe,'-'];
+ const source='#import <Foundation/Foundation.h>\n#import <JavaScriptCore/JavaScriptCore.h>\nint main(){@autoreleasepool{JSContext *context=[JSContext new];return [[context evaluateScript:@"1+1"] toInt32]==2?0:1;}}\n';
+ // First prove the selected SDK is usable, then prove the environment-only
+ // invocation used by existing checker scripts. Both link AND execute.
+ command(compiler,['-isysroot',metadata.sdkPath,...args],source,env);command(probe,[],undefined,env);
+ command(compiler,args,source,env);command(probe,[],undefined,env);
+ return env;
 }
 
 const hostSkip=/\b(?:Foundation|JavaScriptCore|JSCore|Objective-C\+\+|Apple native|macOS actual|macOS complete)\b[^\r\n]*\b(?:not run|skipped)\b[^\r\n]*(?:on Windows|on this host|non-macOS|requires macOS|(?:SDK|compiler) (?:missing|unavailable))/i;

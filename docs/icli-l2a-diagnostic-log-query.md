@@ -113,3 +113,39 @@ Windows L2a query, L2b stream and L2c crash checker portable/source guards
 passed. This is preventive evidence, not a reported L2 Apple CI failure or
 passing Apple execution. Foundation/GCD/Apple/package/device checks remain
 outstanding.
+
+## Apple compiler follow-up (c2faab74)
+
+The user-provided macOS CI log reported eleven compile errors in the L2a
+Foundation fixture (the check had not yet reached native execution). Two
+current-store lambdas in the extracted implementation legitimately return nil:
+stream admission failure (the public stream API is nullable) and the query
+budget stop selector when no stop is active. Give those local lambda return
+types explicit _Nullable annotations in the production TLinkLogStore.mm.
+L2a and L2b compile the same store source, and both checkers guard these types.
+
+The generated legacy .inc had merged an audited NS_ASSUME_NONNULL header
+and its separate, historically unannotated implementation into one include
+file. Clang checks nullability completeness per included file. Restore their
+separate generated header and implementation boundaries, with only the existing
+legacy-name and fixed-clock transformations. Both frozen source files, the
+contract hash/spec and frozen behavior assertions remain unchanged. No warning
+is disabled. The current UI reload method also replaces GNU typeof(self) with
+the explicit weak TLinkServiceLogViewController pointer valid in strict C++14,
+preserving the existing weak capture/strong promotion and nil guard.
+
+A Windows Clang 12 frontend syntax probe (clang-tidy, ARC, -std=c++14,
+-Werror, minimal Objective-C++ class stubs) reproduced the merged-file
+nullability-completeness and strict typeof errors; separate files and the
+explicit weak type/nullable lambdas compiled in that probe. This is not Apple
+Foundation compilation. The local normal L2a query, L2b stream and L2c crash
+checkers passed portable/source guards; no Apple native execution was available
+on Windows. A complete 106/106 local checker regression passed in one run,
+log `%TEMP%/ptios-l2-sdk-diagnostics-local-106.log`.
+
+The automatic Apple diagnostic artifact for run #459 was produced but its
+preflight failed before any declared checker could run (106 NOT_RUN).
+The separate [diagnostics follow-up](icli-apple-native-diagnostics.md) fixes
+that confirmed SDK-selection blocker. No further Apple checker results can
+be inferred from this artifact. The production API/gates/permissions, store
+behavior and device qualification remain unchanged.

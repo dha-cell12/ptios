@@ -23,6 +23,7 @@ static NSArray *fixtureQuerySnapshot(NSArray *lines,NSRange range){
     return [[lines subarrayWithRange:range] copy];
 }
 #include "DiagnosticLogStoreUnderTest.inc"
+#include "DiagnosticLogStoreLegacyHeader.inc"
 #include "DiagnosticLogStoreLegacy.inc"
 @interface DiagnosticTextView:NSObject
 @property(nonatomic,copy) NSString *text;

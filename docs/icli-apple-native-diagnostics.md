@@ -126,3 +126,44 @@ condition and production build dependency. No Apple checkers were executed by
 this synthetic test. The existing StreamControl triggers, normal validation
 step and build dependency remain identical. No Actions service parsed or
 executed the new automatic steps in this batch. Actual Apple batch is NOT RUN.
+
+## SDK-preflight repair after run #459
+
+The user's artifact from public StreamControl run
+[#459](https://github.com/dha-cell12/ptios/actions/runs/51869738720)
+identified exact candidate c2faab74afde4dc0b777d304606ab87f0b977b46, macOS
+(Darwin arm64), Xcode 26.6 / SDK 26.5 and Clang 21.0.0. The automatic
+after-failure collection, summary and upload steps executed; the artifact's
+preflight failed with Foundation/Foundation.h not found before spawning any
+checker. Its counts were 0 OK, 0 FAIL, 0 TIMEOUT, 106 NOT_RUN, exit 1. Thus it
+does not establish any further checker failures or successes. The original
+sanity step's reported L2a compiler errors are independent of this preflight
+failure.
+
+The preflight had found the absolute Xcode clang++ and macOS SDK using xcrun,
+but invoked that absolute compiler without a sysroot. The corrected runner
+uses the absolute macOS SDK path returned by xcrun (not an ambient iPhone SDK),
+pins SDKROOT and CXX in the environment for every child, and removes conflicting
+other-platform deployment-target variables from that local environment copy.
+It runs the same real ARC/Foundation/JSCore/ASan/UBSan SDK probe twice:
+first with explicit -isysroot, then using only SDKROOT, as existing checker
+scripts do. Both must compile, link and exit successfully. A missing SDK or
+failure of either preflight still marks all declared checkers NOT_RUN and the
+aggregate exits nonzero. No check is skipped to claim success.
+
+The synthetic runner regression invokes the actual preflight orchestrator with
+a command double, verifies xcrun macOS discovery, both compiler argument
+lists and both execution calls, rejects failed compilation before execution,
+and launches a real child to check the selected SDKROOT/CXX values were
+forwarded and the old iPhone deployment target removed. It also retains
+failure/timeout/skip/nonzero-report coverage. Windows synthetic PASS, 106
+unique manifest entries and zero unsupported declarations, and real Windows
+Apple runner refusal exit 1. Apple execution of the repaired preflight is
+NOT RUN here. Existing automatic-after-sanity-failure logic, 20-minute
+overall budget and 25-minute hard limit are unchanged.
+
+Clang's Darwin driver derives a default -isysroot from the absolute, existing
+SDKROOT path when no explicit sysroot is supplied; see
+[LLVM Darwin toolchain source](https://github.com/llvm/llvm-project/blob/main/clang/lib/Driver/ToolChains/Darwin.cpp).
+The extra environment-only real probe ensures the selected Apple toolchain
+actually honors that configuration before the batch proceeds.

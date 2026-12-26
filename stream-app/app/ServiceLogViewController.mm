@@ -52,7 +52,7 @@
     (void)notification;
     if(_reloadScheduled)return;
     _reloadScheduled=YES;
-    __weak typeof(self) weakSelf=self;
+    __weak TLinkServiceLogViewController *weakSelf=self;
     dispatch_async(dispatch_get_main_queue(), ^{
         TLinkServiceLogViewController *strongSelf=weakSelf;if(!strongSelf)return;
         strongSelf->_reloadScheduled=NO;[strongSelf reloadLog:YES];

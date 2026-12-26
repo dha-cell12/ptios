@@ -106,7 +106,7 @@ NSNotificationName const TLinkLogStoreDidAppendNotification = @"TLinkLogStoreDid
 
 - (TLinkDiagnosticLogStream *)streamWithOptions:(NSDictionary *)input handler:(TLinkDiagnosticLogStreamHandler)handler error:(NSDictionary **)error
 {
-    auto fail=[&](NSString *code)->TLinkDiagnosticLogStream *{if(error)*error=TLinkDiagnosticStreamError(code);return nil;};
+    auto fail=[&](NSString *code)->TLinkDiagnosticLogStream * _Nullable {if(error)*error=TLinkDiagnosticStreamError(code);return nil;};
     @try{try{
         TLinkDiagnosticLogStreamCore::Options options;TLinkDiagnosticLogQuery::Options filter;
         NSString *subsystem=nil,*category=nil,*invalid=nil;
@@ -148,7 +148,7 @@ NSNotificationName const TLinkLogStoreDidAppendNotification = @"TLinkLogStoreDid
         auto budget=parent?std::make_shared<TLinkNativeBudget>(TLinkNativeDeadline(double(options.timeoutMs)/1000),parent):
             std::make_shared<TLinkNativeBudget>(nullptr,TLinkNativeDeadline(double(options.timeoutMs)/1000),options.maxBytes);
         TLinkNativeBudgetScope scope(budget);
-        auto stopped=[&]()->NSString *{switch(budget->reason()){
+        auto stopped=[&]()->NSString * _Nullable {switch(budget->reason()){
             case TLinkNativeStop::Deadline:return @"log_query_timeout";case TLinkNativeStop::Cancelled:return @"log_query_cancelled";
             case TLinkNativeStop::OutputLimit:return @"log_query_output_limit";default:return nil;}};
         if(NSString *code=stopped())return TLinkDiagnosticLogError(code);

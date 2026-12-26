@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import {performance} from 'node:perf_hooks';
-import {discoverAppleChecks,runDiagnosticBatch,writeDiagnosticSummary} from './lib/apple-native-diagnostics.mjs';
+import {discoverAppleChecks,prepareAppleDiagnosticHost,runDiagnosticBatch,writeDiagnosticSummary} from './lib/apple-native-diagnostics.mjs';
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const started=performance.now(),args=process.argv.slice(2),options={jobs:2,timeoutSeconds:360,totalTimeoutSeconds:null,out:null};
@@ -33,30 +33,18 @@ if(args.length===1&&args[0]==='--list'){
   const metadata={platform:process.platform,arch:process.arch,node:process.version,startedAt:new Date().toISOString(),jobs:options.jobs,
    timeoutSeconds:options.timeoutSeconds,totalTimeoutSeconds:options.totalTimeoutSeconds};
   const preflightLog=[];
-  function command(name,argv,input){
+  function command(name,argv,input,commandEnv){
    const remaining=deadlineMs==null?120000:Math.floor(deadlineMs-performance.now());
    if(remaining<=0)throw new Error('Preflight: overall diagnostic time budget exhausted');
-   const r=spawnSync(name,argv,{cwd:root,encoding:'utf8',timeout:Math.min(120000,remaining),input,maxBuffer:4*1024*1024});
-   preflightLog.push(`$ ${name} ${argv.join(' ')}\n${r.stdout||''}${r.stderr||''}${r.error||''}`);
+   const r=spawnSync(name,argv,{cwd:root,encoding:'utf8',timeout:Math.min(120000,remaining),input,env:commandEnv,maxBuffer:4*1024*1024});
+   preflightLog.push(`$ ${name} ${argv.join(' ')}\n${commandEnv.SDKROOT?'SDKROOT='+commandEnv.SDKROOT+'\n':''}${r.stdout||''}${r.stderr||''}${r.error||''}`);
    if(r.error||r.status!==0)throw new Error(`Preflight failed: ${name} ${argv[0]||''} (status=${r.status}, signal=${r.signal})`);
    return (r.stdout||'').trim();
   }
   let prerequisiteFailure,env=process.env;
   const probe=join(out,'sdk-probe');
   try{
-   metadata.sha=command('git',['rev-parse','HEAD']);metadata.dirty=!!command('git',['status','--porcelain']);
-   metadata.os=command('sw_vers',[]);
-   metadata.sdk=command('xcrun',['--sdk','macosx','--show-sdk-version']);
-   metadata.sdkPath=command('xcrun',['--sdk','macosx','--show-sdk-path']);
-   const compiler=command('xcrun',['--sdk','macosx','--find','clang++']);assert.ok(compiler);
-   metadata.clang=command(compiler,['--version']);
-   metadata.python=command('python3',['--version']);
-   // A real SDK/ARC/ASan/UBSan/Foundation/JSCore link and execution, not a
-   // platform-string override or portable-only success.
-   command(compiler,['-x','objective-c++','-std=c++14','-Wall','-Wextra','-Werror','-fobjc-arc','-fobjc-arc-exceptions','-fsanitize=address,undefined','-fno-sanitize-recover=all','-framework','Foundation','-framework','JavaScriptCore','-o',probe,'-'],
-    '#import <Foundation/Foundation.h>\n#import <JavaScriptCore/JavaScriptCore.h>\nint main(){@autoreleasepool{JSContext *context=[JSContext new];return [[context evaluateScript:@"1+1"] toInt32]==2?0:1;}}\n');
-   command(probe,[]);
-   env={...process.env,CXX:compiler,PYTHON:'python3',PYTHONDONTWRITEBYTECODE:'1'};
+   env=prepareAppleDiagnosticHost({command,probe,metadata,baseEnv:process.env});
   }catch(error){prerequisiteFailure=String(error);preflightLog.push(prerequisiteFailure);}
   finally{try{await unlink(probe);}catch(error){if(error.code!=='ENOENT')throw error;}}
   await writeFile(join(out,'preflight.log'),preflightLog.join('\n')+'\n',{flag:'wx'});

@@ -17,6 +17,9 @@ try{
  const source=await read('stream-app/app/TLinkLogStore.mm'),pump=await read('stream-app/app/TLinkDiagnosticLogStreamNative.inc');
  assert.match(source,/for\(TLinkDiagnosticLogPump \*pump in self.streams.allObjects\)\[pump offerLine:entry.line/);
  assert.match(source,/Reason::SourceCleared/);assert.match(source,/Reason::OwnerClosed/);assert.match(source,/handle.armed=YES/);
+ // L2a/L2b Apple fixtures compile both methods from this current source.
+ assert.match(source,/auto fail=\[&\]\(NSString \*code\)->TLinkDiagnosticLogStream \* _Nullable\s*\{[^\n]*return nil;/);
+ assert.match(source,/auto stopped=\[&\]\(\)->NSString \* _Nullable\s*\{[\s\S]*?default:return nil;/);
  assert.match(source,/removeAllObjects\];[\s\S]*isFinished[\s\S]*self.streams.count>=2/);
  assert.match(pump,/TLinkDiagnosticStreamQueue::Reservation reservation/);assert.match(pump,/if\(!reservation\)return/);
  assert.match(pump,/dispatch_queue_create\("com.tlinkauto.service-log-stream",DISPATCH_QUEUE_SERIAL\)/);
