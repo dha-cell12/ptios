@@ -4,10 +4,11 @@ import {join,resolve,dirname} from 'node:path';
 import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
+import {performance} from 'node:perf_hooks';
 import {discoverAppleChecks,runDiagnosticBatch,writeDiagnosticSummary} from './lib/apple-native-diagnostics.mjs';
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
-const args=process.argv.slice(2),options={jobs:2,timeoutSeconds:360,out:null};
+const started=performance.now(),args=process.argv.slice(2),options={jobs:2,timeoutSeconds:360,totalTimeoutSeconds:null,out:null};
 const manifest=await discoverAppleChecks(root);
 if(args.length===1&&args[0]==='--list'){
  for(const c of manifest.checks)console.log(`${c.name}\t${c.discoveryIssue?'NOT RUN: '+c.discoveryIssue:c.appleExpected?'APPLE PATH':'PORTABLE/STATIC'}\t${c.origins.join(',')}`);
@@ -18,8 +19,9 @@ if(args.length===1&&args[0]==='--list'){
   const flag=args[i],value=args[++i];assert.ok(value,`Missing value for ${flag}`);
   if(flag==='--jobs'){options.jobs=Number(value);assert.ok(Number.isInteger(options.jobs)&&options.jobs>=1&&options.jobs<=4);}
   else if(flag==='--timeout-seconds'){options.timeoutSeconds=Number(value);assert.ok(Number.isInteger(options.timeoutSeconds)&&options.timeoutSeconds>=60&&options.timeoutSeconds<=1800);}
+  else if(flag==='--total-timeout-seconds'){assert.equal(options.totalTimeoutSeconds,null);options.totalTimeoutSeconds=Number(value);assert.ok(Number.isInteger(options.totalTimeoutSeconds)&&options.totalTimeoutSeconds>=60&&options.totalTimeoutSeconds<=21600);}
   else if(flag==='--out'){assert.equal(options.out,null);options.out=resolve(value);}
-  else throw new Error('Usage: --list or [--jobs 1..4] [--timeout-seconds 60..1800] [--out new-directory]');
+  else throw new Error('Usage: --list or [--jobs 1..4] [--timeout-seconds 60..1800] [--total-timeout-seconds 60..21600] [--out new-directory]');
  }
  if(process.platform!=='darwin'){
   console.error('Apple checker diagnostics NOT RUN: macOS/Xcode is required; refusing portable-only success.');
@@ -27,10 +29,14 @@ if(args.length===1&&args[0]==='--list'){
  }else{
   const out=options.out||join(tmpdir(),`ptios-apple-native-diagnostics-${Date.now()}-${process.pid}`);
   await mkdir(out); // Never overwrite an existing diagnostic directory.
-  const metadata={platform:process.platform,arch:process.arch,node:process.version,startedAt:new Date().toISOString(),jobs:options.jobs,timeoutSeconds:options.timeoutSeconds};
+  const deadlineMs=options.totalTimeoutSeconds==null?null:started+options.totalTimeoutSeconds*1000;
+  const metadata={platform:process.platform,arch:process.arch,node:process.version,startedAt:new Date().toISOString(),jobs:options.jobs,
+   timeoutSeconds:options.timeoutSeconds,totalTimeoutSeconds:options.totalTimeoutSeconds};
   const preflightLog=[];
   function command(name,argv,input){
-   const r=spawnSync(name,argv,{cwd:root,encoding:'utf8',timeout:120000,input,maxBuffer:4*1024*1024});
+   const remaining=deadlineMs==null?120000:Math.floor(deadlineMs-performance.now());
+   if(remaining<=0)throw new Error('Preflight: overall diagnostic time budget exhausted');
+   const r=spawnSync(name,argv,{cwd:root,encoding:'utf8',timeout:Math.min(120000,remaining),input,maxBuffer:4*1024*1024});
    preflightLog.push(`$ ${name} ${argv.join(' ')}\n${r.stdout||''}${r.stderr||''}${r.error||''}`);
    if(r.error||r.status!==0)throw new Error(`Preflight failed: ${name} ${argv[0]||''} (status=${r.status}, signal=${r.signal})`);
    return (r.stdout||'').trim();
@@ -58,7 +64,7 @@ if(args.length===1&&args[0]==='--list'){
   console.log(`Apple checker diagnostics: ${manifest.checks.length} declared checkers on ${metadata.sha||'unverified SHA'}; output: ${out}`);
   const results=prerequisiteFailure
    ?manifest.checks.map(c=>({name:c.name,origins:c.origins,appleExpected:c.appleExpected,status:'NOT_RUN',durationMs:0,reason:prerequisiteFailure}))
-   :await runDiagnosticBatch(manifest.checks,{directory:logs,cwd:root,env,jobs:options.jobs,timeoutMs:options.timeoutSeconds*1000,report:console.log});
+   :await runDiagnosticBatch(manifest.checks,{directory:logs,cwd:root,env,jobs:options.jobs,timeoutMs:options.timeoutSeconds*1000,deadlineMs,report:console.log});
   for(const pending of manifest.unsupported)results.push({name:pending.name,appleExpected:false,status:'NOT_RUN',durationMs:0,reason:pending.reason+' '+pending.command});
   const summary=await writeDiagnosticSummary(out,metadata,results,manifest.unsupported);
   console.log(`TOTAL ${summary.total}; OK ${summary.counts.OK}; FAIL ${summary.counts.FAIL}; TIMEOUT ${summary.counts.TIMEOUT}; NOT RUN ${summary.counts.NOT_RUN}`);

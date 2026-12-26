@@ -5,7 +5,7 @@ import {basename,dirname,join,resolve} from 'node:path';
 import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
-import {restoreUnicodeLogTail,unicodeLogTailSpec} from './lib/unicode-log-tail-baseline.mjs';
+import {restoreUnicodeLogTail,restoreStrictUnicodeSuffix,unicodeLogTailSpec} from './lib/unicode-log-tail-baseline.mjs';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..'),read=async path=>(await readFile(join(root,path),'utf8')).replaceAll('\r\n','\n');
 const tempRoot=resolve(tmpdir()),temp=await mkdtemp(join(tempRoot,'tlink-unicode-tail-'));
 const hash=source=>createHash('sha256').update(source).digest('hex');
@@ -18,9 +18,14 @@ try{
  assert.notEqual(before,current);assert.equal(restoreUnicodeLogTail(before),before);
  assert.throws(()=>restoreUnicodeLogTail(current+'\n// unrelated edit\n'),/complete .*L1 unicode/);
  assert.equal(hash(before),unicodeLogTailSpec.beforeHash);
+ const beforeStrict=restoreStrictUnicodeSuffix(current);
+ assert.equal(hash(beforeStrict),unicodeLogTailSpec.currentHash,'unchanged exact L1 predecessor source');
+ assert.equal(restoreStrictUnicodeSuffix(beforeStrict),beforeStrict);
  const start='static NSArray<NSString *> *TLinkRunHistoryTailFromConsoleFile(',end='static BOOL TLinkRunHistoryRemoveArtifact(';
  const body=current.slice(current.indexOf(start),current.indexOf(end,current.indexOf(start)));
  assert.match(body,/TLinkUTF8TailWindow::align\(\(const uint8_t \*\)data.bytes, data.length, start > 0\)/);
+ assert.match(body,/if \(!TLinkUTF8TailWindow::validUTF8\(\(const uint8_t \*\)data.bytes \+ window.offset, window.length\)\) return @\[\];/);
+ assert.ok(body.indexOf('TLinkUTF8TailWindow::align(')<body.indexOf('TLinkUTF8TailWindow::validUTF8(')&&body.indexOf('TLinkUTF8TailWindow::validUTF8(')<body.indexOf('initWithBytes:'));
  assert.match(body,/initWithBytes:\(const uint8_t \*\)data.bytes \+ window.offset[\s\S]*length:window.length encoding:NSUTF8StringEncoding/);
  assert.doesNotMatch(body,/initWithBytesNoCopy|subdataWithRange|replaceBytes|readDataToEndOfFile|NSISOLatin|lossy|NSUTF16/);
  assert.equal((body.match(/pread\(/g)||[]).length,1);assert.match(body,/kTLinkFailureConsoleLogMaxBytes[\s\S]*MIN\(data.length - offset, \(NSUInteger\)65536\)/);
@@ -29,6 +34,13 @@ try{
  assert.match(fixture,/#define Current BeforeUnicode\n#include "history-console-tail-runtime-fixture.inc"\n#undef Current/);
  assert.match(fixture,/#include "unicode-log-tail-runtime-fixture.inc"/);assert.match(fixture,/historyUnicodeLogTailCases\(\)/);
  const frozen=await read('test/history-console-tail-runtime-fixture.inc');assert.equal(hash(frozen),unicodeLogTailSpec.frozenFixtureHash,'unchanged complete C03x runtime oracle');
+ const unicodeFixture=await read('test/unicode-log-tail-runtime-fixture.inc');
+ assert.match(unicodeFixture,/\{0xc3,0xa9\}/);assert.match(unicodeFixture,/\{0xe1,0xba,0xbf\}/);assert.match(unicodeFixture,/\{0xf0,0x9f,0x9a,0xa6\}/);
+ assert.match(unicodeFixture,/\[written isEqual:data\]/);assert.match(unicodeFixture,/validUTF8\(bytes,raw.length\)==!split/);
+ assert.match(unicodeFixture,/\[previous isEqual:rawExpected\]&&\[legacy isEqual:legacyExpected\]/);
+ assert.match(unicodeFixture,/\[legacyRaw isEqual:raw\]&&\[rawMutable isEqual:raw\]/);
+ assert.match(unicodeFixture,/\[actual isEqual:previous\]&&\[actual isEqual:legacy\]/);
+ assert.match(unicodeFixture,/\[actual isEqual:alignedExpected\]/);
  if(process.platform==='darwin')run(process.execPath,['scripts/check-run-history-safety.mjs']);
  else console.log('L1 actual current Foundation/POSIX fallback, persisted empty-memory-tail failures, descriptor races and frozen C03x runtime NOT RUN on Windows; Apple build/device outstanding.');
 }finally{assert.equal(dirname(temp),tempRoot);assert.ok(basename(temp).startsWith('tlink-unicode-tail-'));await rm(temp,{recursive:true,force:true,maxRetries:5,retryDelay:100});}

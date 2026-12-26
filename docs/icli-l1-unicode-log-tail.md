@@ -59,3 +59,61 @@ Host Windows x64/PowerShell, MSVC 19.29, Node 20.20.2; CXX=cl, vcvars64.bat và 
 **Q2 build/package NOT RUN**, không reuse build PASS trước đó cho S1+L1 working tree; Rootfull/rootless/roothide/TrollStore matrix chưa có evidence mới. **Q3 outstanding**, không chạy device hoặc đo IO latency/RSS/soak; reviewer có thể quyết định Q3 không áp dụng kèm lý do nếu chỉ cần file-format qualification, không tự đánh dấu ở đây.
 
 Đề nghị reviewer xem incremental L1 và toàn bộ candidate S1 chưa commit, xác nhận intentional UTF-8 boundary policy, chạy Apple fixture/build đúng candidate và cập nhật gate theo bằng chứng. Rollback L1 chỉ bỏ helper include/aligned decode và wiring/docs riêng, không reset working tree hay làm mất S1. Chưa chuyển L2.
+
+## Apple CI regression follow-up (user log, December 26)
+
+The later user-provided macOS log reached L1 portable PASS and then failed
+inside the native history fixture at the assertion that the exact pre-L1
+`BeforeUnicode` tail must be empty for a split scalar. The current fallback
+had already satisfied the marker, redaction and 262,144-byte read assertions
+before that failure. The supplied log does not identify the precise scalar,
+cut or checked-out SHA. The original C03x fixture and its frozen hash remain
+unchanged.
+
+The revised L1 fixture writes canonical 2/3/4-byte scalars as raw bytes (no
+encoder-provided prefix), reads the actual file back, checks the exact fixed
+window and continuation count, and prints each scalar/cut/raw byte and
+decoded/result state. It keeps both frozen implementations against the
+actual unaligned Foundation decoder + frozen formatter on the same bytes
+(mutable buffer and file-handle data, respectively), rather than requiring
+an unconditional nil from that OS decoder for malformed leading bytes.
+Valid unsplit cases still require current/preceding/legacy equality; current
+split cases must match the independently aligned text and retain marker,
+redaction and exact read cap. Explicit malformed whole/truncated/interior/end
+refusals and valid BOM/U+FFFD cases remain distinct.
+
+The existing L1 contract already required strict UTF-8 throughout the aligned
+suffix. Because the native pre-L1 decoder assertion demonstrated a dependence
+on Foundation behavior, the current fallback now explicitly validates the
+aligned byte span before calling NSString. The compact C++ byte grammar
+rejects overlong encodings, surrogates, > U+10FFFF, missing/invalid continuations,
+invalid leaders and an incomplete final scalar; literal U+FEFF/BOM, U+FFFD,
+NUL and other valid scalars are accepted by this validator. It scans at most
+the existing 256-KiB in-memory window, with no new IO, allocation, copy or
+repair. NSString text conversion, valid formatting, read/line/redaction
+caps and evidence error handling are unchanged. This is a preventive
+contract hardening; the reported assertion did not demonstrate that current
+initWithBytes accepted malformed suffixes.
+
+A new exact single-line reverse layer validates the whole current source and
+restores the original L1 hash
+`6a6386177accfd1961776c21b9883aeca67ae342de214bf2b5ea10ca574602ab`
+before the untouched earlier reversal. All older source/fixture hashes
+continue to be checked. Expanded portable tests compare the byte grammar with
+an independent code-point oracle over 100k scalar/cut and 100k arbitrary-byte
+cases, plus explicit boundary/UTF-8 fault and valid BOM/U+FFFD/NUL cases.
+
+Windows L1 normal and /O2, native macro preprocessing, history checker and
+runner synthetic tests passed. No actual macOS Foundation runtime was
+available on this host; the revised L1 native fixture and the automatic
+post-failure Apple batch remain NOT RUN here. Q2/Q3 are not advanced.
+
+Public GitHub run #458 (HEAD efdbc385) separately showed failed sanity,
+skipped diagnostic collection and zero artifacts; this is run metadata, not
+proof that the user excerpt came from that exact SHA. The StreamControl
+diagnostic step now runs by default after a sanity failure unless the repo
+variable PTIOS_APPLE_NATIVE_DIAGNOSTICS is explicitly false; 20-minute
+overall budget and 25-minute hard step timeout, with unstarted results
+NOT_RUN and nonzero aggregate. See [diagnostic handoff](icli-apple-native-diagnostics.md).
+
+Final full workflow-discovered Windows regression after the L1 and diagnostics source changes: 106/106 checkers passed in one run; `%TEMP%/ptios-l1-byte-validator-auto-diagnostics-local-106.log`. This does not qualify the Apple fixture.

@@ -986,26 +986,30 @@ jobs:
           grep -q 'trailingSwipeActionsConfigurationForRowAtIndexPath' stream-app/app/ScriptsViewController.mm
           grep -q 'requestTask:20' stream-app/app/ScriptsViewController.mm
 
-      # Explicit troubleshooting only: preserve the original fail-fast result
-      # and production build gate, but collect all checker failures on demand.
-      - name: Collect all Apple checker failures (opt-in after validation fails)
+      # Keep the original fail-fast result and production build gate. On a
+      # sanity failure only, collect independent checker failures by default.
+      # Set PTIOS_APPLE_NATIVE_DIAGNOSTICS=false to opt out of extra macOS time.
+      - name: Collect Apple checker failures after validation fails
         id: apple_native_diagnostics
-        if: ${{ failure() && steps.streamcontrol_validation.outcome == 'failure' && vars.PTIOS_APPLE_NATIVE_DIAGNOSTICS == 'true' }}
+        if: ${{ failure() && steps.streamcontrol_validation.outcome == 'failure' && vars.PTIOS_APPLE_NATIVE_DIAGNOSTICS != 'false' }}
+        timeout-minutes: 25
         shell: bash
         run: |
           set -euo pipefail
-          node scripts/run-apple-native-diagnostics.mjs --jobs 2 --timeout-seconds 360 --out "${RUNNER_TEMP}/ptios-apple-native-diagnostics"
+          node scripts/run-apple-native-diagnostics.mjs --jobs 2 --timeout-seconds 360 --total-timeout-seconds 1200 --out "${RUNNER_TEMP}/ptios-apple-native-diagnostics"
 
-      - name: Write opt-in diagnostic summary
-        if: ${{ always() && (steps.apple_native_diagnostics.outcome == 'success' || steps.apple_native_diagnostics.outcome == 'failure') }}
+      - name: Write Apple diagnostic summary
+        if: ${{ always() && (steps.apple_native_diagnostics.outcome == 'success' || steps.apple_native_diagnostics.outcome == 'failure' || steps.apple_native_diagnostics.outcome == 'cancelled') }}
         shell: bash
         run: |
           if [[ -f "${RUNNER_TEMP}/ptios-apple-native-diagnostics/summary.md" ]]; then
             cat "${RUNNER_TEMP}/ptios-apple-native-diagnostics/summary.md" >> "${GITHUB_STEP_SUMMARY}"
+          else
+            echo 'Apple diagnostics interrupted before final summary; any uploaded logs are partial and unreported checks are not PASS.' >> "${GITHUB_STEP_SUMMARY}"
           fi
 
-      - name: Upload opt-in diagnostic logs
-        if: ${{ always() && (steps.apple_native_diagnostics.outcome == 'success' || steps.apple_native_diagnostics.outcome == 'failure') }}
+      - name: Upload Apple diagnostic logs
+        if: ${{ always() && (steps.apple_native_diagnostics.outcome == 'success' || steps.apple_native_diagnostics.outcome == 'failure' || steps.apple_native_diagnostics.outcome == 'cancelled') }}
         uses: actions/upload-artifact@v4
         with:
           name: apple-native-diagnostics-${{ github.sha }}-${{ github.run_attempt }}

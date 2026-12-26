@@ -1,6 +1,6 @@
 # Apple native checker batch diagnostics
 
-2026-12-26. **Opt-in checker diagnostics; not Apple build/device qualification.**
+2026-12-26. **Automatic checker diagnostics after StreamControl validation failure; not Apple build/device qualification.**
 The ordinary Root/StreamControl validation commands, triggers and build
 gates remain intact. The batch separately runs each declared checker,
 collects failures instead of stopping at the first one, and returns nonzero
@@ -9,29 +9,38 @@ installation, signing, device operation or release is performed.
 
 ## Next failing run on the existing feature branch
 
-The current feature branch StreamControl workflow has an optional
-**after-validation-failure** diagnostic step. No default-branch merge or new
-workflow registration is required for this particular route.
+The current feature branch StreamControl workflow automatically collects
+diagnostics **after an actual sanity-check failure**, unless explicitly
+disabled. No default-branch merge, new workflow registration or repository
+variable setup is required for this particular route.
 
-1. In the GitHub repository, open **Settings > Secrets and variables >
-   Actions > Variables** and create repository variable
-   `PTIOS_APPLE_NATIVE_DIAGNOSTICS` with value `true`.
-2. Commit/push the candidate containing the opt-in addition on the existing
-   feature branch (the user chooses if/when to push).
-3. The normal StreamControl validation still runs exactly as before. Only
-   if its sanity-check step actually fails does the opt-in batch rerun all
-   declared independent checkers. In the failed job, consult the diagnostic
-   summary and the `apple-native-diagnostics-<sha>-<attempt>` artifact.
-4. Remove the variable or set it to `false` after troubleshooting to avoid
-   the extra macOS time on future failures.
+1. Commit/push the candidate containing this addition on the existing feature
+   branch (the user chooses if/when to push).
+2. The normal StreamControl validation still runs exactly as before. Only if
+   its sanity-check step actually fails does the batch rerun the independent
+   checkers. In the failed job, consult the diagnostic summary and the
+   `apple-native-diagnostics-<sha>-<attempt>` artifact.
+3. To avoid extra macOS time on failures, set repository variable
+   `PTIOS_APPLE_NATIVE_DIAGNOSTICS=false` in GitHub **Settings > Secrets and
+   variables > Actions > Variables**. Absent or `true` leaves diagnostics enabled.
 
-The optional step does not execute if the original sanity-check step
-succeeds, did not run, or the variable is absent/false. No
-`continue-on-error` is used. The original check's failure remains the
-job's failure even if the diagnostic batch passes; package build still
-depends on successful validation. No variable was set by the agent.
-The additional step is only in StreamControl, whose batch includes the
-Root checkers too, to avoid redundant diagnostics in two workflows.
+The step runs on the existing macOS validation job, with a 20-minute overall
+diagnostic budget (including preflight) and 25-minute Actions step hard
+timeout. The normal per-check limit is six minutes. If the overall budget is
+exhausted while a checker is active, that checker times out; queued checks
+are reported NOT_RUN, keeping the aggregate nonzero. The remaining time before
+the Actions hard timeout allows summary generation and log collection. If
+the hard timeout interrupts finalization, the job summary explicitly says
+the uploaded logs are partial and unreported checkers are not PASS. No
+`continue-on-error` is used. The original sanity failure remains the job's
+failure even if diagnostics pass; package build still needs successful
+validation. No variable was set by the agent. The additional step is only in
+StreamControl, whose batch includes Root checkers too.
+
+The earlier opt-in version was skipped in public runs #457 and #458 despite
+failed sanity validation; both had zero artifacts. This default-after-failure
+version is a local candidate change addressing that friction; it has not been
+dispatched or executed on Apple by the agent.
 
 ## Standalone macOS command
 
@@ -53,7 +62,10 @@ existing report directory; otherwise a unique OS temp directory is printed.
 
 Default runner uses two concurrent workers and a separate six-minute
 timeout for each checker; `--jobs 1..4` and
-`--timeout-seconds 60..1800` can be adjusted for a particular host.
+`--timeout-seconds 60..1800` can be adjusted for a particular host. Optional
+`--total-timeout-seconds 60..21600` bounds the complete diagnostic execution
+including preflight. The standalone command remains unlimited overall unless
+this option is supplied. The StreamControl failure step supplies 1200 seconds.
 On Darwin a timed-out checker process group is terminated, including
 compiler/subprocess children, before other checkers continue. All logs
 are kept separately; summary JSON and Markdown include the checked SHA,
@@ -94,8 +106,8 @@ Run workflow**, select the candidate branch, or use an authenticated CLI:
 gh workflow run apple-native-diagnostics.yml --ref codex/consolidate-legacy-implementations
 ```
 
-The existing StreamControl opt-in route above is a separate way to collect
-failures on the feature branch without waiting for manual registration.
+The automatic StreamControl after-failure route above is a separate way to
+collect failures on the feature branch without waiting for manual registration.
 The direct macOS command is also independent of Actions. Check report SHA
 against the exact candidate and never use a portable-only result as Q1.
 
@@ -108,8 +120,9 @@ individual timeout, unexpected Apple skip, missing executable, and a
 subsequent successful child; verified log capture, summary and nonzero
 aggregate. Run it locally with
 `node test/apple-native-diagnostics-runner-test.mjs`.
-No Apple checkers were executed by this synthetic test. Existing
-StreamControl workflow text is identical to its previous version when
-removing only the explicit validation step ID and appended opt-in steps;
-same triggers, same native checks, same build dependency. No Actions service
-parsed/executed the new steps in this batch. Actual Apple batch is NOT RUN.
+The synthetic follow-up also verifies the overall deadline, active TIMEOUT,
+queued NOT_RUN, nonzero summary, the default-on-failure/explicit opt-out
+condition and production build dependency. No Apple checkers were executed by
+this synthetic test. The existing StreamControl triggers, normal validation
+step and build dependency remain identical. No Actions service parsed or
+executed the new automatic steps in this batch. Actual Apple batch is NOT RUN.

@@ -326,6 +326,7 @@ static NSArray<NSString *> *TLinkRunHistoryTailFromConsoleFile(NSString *path)
         }
         const auto window = TLinkUTF8TailWindow::align((const uint8_t *)data.bytes, data.length, start > 0);
         if (!window.valid || !window.length) return @[];
+        if (!TLinkUTF8TailWindow::validUTF8((const uint8_t *)data.bytes + window.offset, window.length)) return @[];
         NSString *text = [[NSString alloc] initWithBytes:(const uint8_t *)data.bytes + window.offset
                                                  length:window.length encoding:NSUTF8StringEncoding] ?: @"";
         return TLinkRunHistoryTailFromText(text);

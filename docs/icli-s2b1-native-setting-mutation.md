@@ -281,8 +281,10 @@ externally by the user while work was underway in
 `codex/consolidate-legacy-implementations`. The later opted-in existing
 StreamControl workflow addition and handoff are separate working-tree edits.
 See [Apple checker batch diagnostics](icli-apple-native-diagnostics.md) for the
-direct macOS command, feature-branch troubleshooting opt-in and default-branch
-registration caveat. The normal production gate/triggers are retained.
+direct macOS command, feature-branch troubleshooting and default-branch
+registration caveat. The original opt-in was later changed to automatic on
+sanity failure with an explicit opt-out and overall time budget; see that
+handoff for current behavior. The normal production gate/triggers are retained.
 
 Local Windows validation: S2b1 default and /O2 portable/checker extraction PASS;
 fresh full **106/106 local checkers PASS**, exit 0 without retry after the

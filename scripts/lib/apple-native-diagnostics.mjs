@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFile,open,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {spawn} from 'node:child_process';
+import {performance} from 'node:perf_hooks';
 
 const declarations=[
  ['.github/workflows/build.yml','validate'],
@@ -49,7 +50,7 @@ function stopGroup(child,signal){
   else if(child.pid)child.kill(signal);
  }catch(error){if(error.code!=='ESRCH')try{child.kill(signal);}catch{}}
 }
-export async function runDiagnosticTask(task,{directory,cwd,env,timeoutMs}){
+export async function runDiagnosticTask(task,{directory,cwd,env,timeoutMs,timeoutReason}){
  const log=join(directory,task.name+'.log'),started=Date.now();
  if(task.discoveryIssue)return {name:task.name,origins:task.origins||[],appleExpected:!!task.appleExpected,status:'NOT_RUN',durationMs:0,reason:task.discoveryIssue};
  let handle;
@@ -65,7 +66,7 @@ export async function runDiagnosticTask(task,{directory,cwd,env,timeoutMs}){
     clearTimeout(timer);clearTimeout(killTimer);
     if(timedOut)stopGroup(child,'SIGKILL');
     resolve({status:timedOut?'TIMEOUT':launchError?'NOT_RUN':code===0?'OK':'FAIL',code,signal,
-     reason:timedOut?`per-check timeout after ${timeoutMs}ms`:launchError||undefined});
+     reason:timedOut?(timeoutReason||`per-check timeout after ${timeoutMs}ms`):launchError||undefined});
    });
    timer=setTimeout(()=>{
     timedOut=true;stopGroup(child,'SIGTERM');killTimer=setTimeout(()=>stopGroup(child,'SIGKILL'),2000);
@@ -84,12 +85,23 @@ export async function runDiagnosticTask(task,{directory,cwd,env,timeoutMs}){
 export async function runDiagnosticBatch(tasks,options){
  assert.ok(Number.isInteger(options.jobs)&&options.jobs>0);
  assert.ok(Number.isInteger(options.timeoutMs)&&options.timeoutMs>0);
+ assert.ok(options.deadlineMs==null||Number.isFinite(options.deadlineMs));
  const results=new Array(tasks.length);let next=0;
  const worker=async()=>{
   while(next<tasks.length){
    const index=next++,task=tasks[index];
-   options.report?.(`[${index+1}/${tasks.length}] RUN ${task.name}`);
-   const result=await runDiagnosticTask(task,options);results[index]=result;
+   const remaining=options.deadlineMs==null?options.timeoutMs:Math.floor(options.deadlineMs-performance.now());
+   let result;
+   if(remaining<=0){
+    result={name:task.name,origins:task.origins||[],appleExpected:!!task.appleExpected,status:'NOT_RUN',durationMs:0,
+     reason:'overall diagnostic time budget exhausted before checker start'};
+   }else{
+    options.report?.(`[${index+1}/${tasks.length}] RUN ${task.name}`);
+    const limited=remaining<options.timeoutMs;
+    result=await runDiagnosticTask(task,{...options,timeoutMs:Math.min(options.timeoutMs,remaining),
+     timeoutReason:limited?'overall diagnostic time budget exhausted while checker was running':undefined});
+   }
+   results[index]=result;
    options.report?.(`[${index+1}/${tasks.length}] ${result.status} ${task.name} (${result.durationMs}ms)${result.reason?' - '+result.reason:''}${result.signal?' signal='+result.signal:''}${result.code!=null?' exit='+result.code:''}`);
   }
  };

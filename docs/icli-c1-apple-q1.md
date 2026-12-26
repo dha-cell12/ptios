@@ -1,6 +1,6 @@
 # C1 Apple Q1 - Foundation / JavaScriptCore qualification
 
-**Status: PREPARED - APPLE Q1 NOT RUN.** Candidate based on
+**Status: Apple Q1 fixture PASS reported in user-provided macOS log; exact SHA/run metadata not attached. Q2/Q3 NOT RUN.** Original harness candidate based on
 `d082bfad38e9b19abc0014dc13a2c410b67c9bbc`, branch
 `codex/consolidate-legacy-implementations`. This is test-harness work, not
 C1c: production Root and TrollStore remain closed to clipboard metadata and
@@ -109,6 +109,17 @@ for the committed baseline d082bfad failed its native safety validation job
 with exit 1; detailed logs require sign-in. Its failed checker and whether
 it reached C1 are unverified. It is not accepted Q1 evidence for this patch.
 
-**Apple Q1 remains NOT RUN; Q2/Q3 remain outstanding.** No CI was dispatched,
-no device accessed, no production source, entitlement or clipboard path
-changed, and this preparation was not committed or pushed.
+At the original Windows preparation checkpoint Apple Q1 had not run;
+no CI was dispatched, no device accessed, no production source, entitlement
+or clipboard path changed, and this preparation was not committed or pushed.
+
+## Subsequent macOS log evidence (user-provided)
+
+The user's later CI log explicitly reports `C1 Apple Q1 PASS`: both macOS
+Foundation/JSCore executables completed with sanitizers. The same log states
+Q2 iOS builds and Q3 device qualification NOT RUN. This establishes a
+reported successful Q1 fixture execution, even though a later history checker
+failed the broader CI job. The supplied excerpt does not contain checked-out
+SHA, run ID or complete OS/SDK/tool versions. Do not assign this marker to a
+specific commit, infer a green overall job, or treat it as Q2/Q3 evidence.
+No C1c work or production clipboard metadata/content access is enabled.

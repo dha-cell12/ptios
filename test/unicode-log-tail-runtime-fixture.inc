@@ -1,27 +1,81 @@
 // L1 intentional policy: execute the actual current Foundation/POSIX fallback.
 // C03x remains a separate unchanged oracle for the exact preceding function.
-static NSMutableData *historyUnicodeWindow(NSString *prefix,NSUInteger cut,NSString *suffix){
+static NSMutableData *historyUnicodeWindow(const uint8_t *head,NSUInteger width,NSUInteger cut,NSString *suffix){
     const NSUInteger length=262144+cut;
-    NSData *head=[prefix dataUsingEncoding:NSUTF8StringEncoding],*tail=[suffix dataUsingEncoding:NSUTF8StringEncoding];
-    assert(head.length+tail.length<length);
+    NSData *tail=[suffix dataUsingEncoding:NSUTF8StringEncoding];
+    assert(head&&width&&width+tail.length<length);
     NSMutableData *data=[NSMutableData dataWithLength:length];memset(data.mutableBytes,'x',length);
-    memcpy(data.mutableBytes,head.bytes,head.length);memcpy((uint8_t *)data.mutableBytes+length-tail.length,tail.bytes,tail.length);
+    memcpy(data.mutableBytes,head,width);memcpy((uint8_t *)data.mutableBytes+length-tail.length,tail.bytes,tail.length);
     return data;
+}
+static NSMutableData *historyUnicodeWindow(NSString *prefix,NSUInteger cut,NSString *suffix){
+    NSData *head=[prefix dataUsingEncoding:NSUTF8StringEncoding];
+    return historyUnicodeWindow((const uint8_t *)head.bytes,head.length,cut,suffix);
+}
+static NSArray *historyUnicodeReference(NSString *text){
+    return Legacy::TLinkRunHistoryBoundedLogTail([(text?:@"") componentsSeparatedByCharactersInSet:[NSCharacterSet newlineCharacterSet]]);
 }
 static void historyUnicodeLogTailCases(){
     fputs("L1 Unicode console tail Foundation: current fallback and intentional pre-L1 difference\n",stderr);
     NSString *path=[historyTestRoot stringByAppendingPathComponent:@"unicode-console.log"];
     NSString *marker=@"Lỗi thử nghiệm 🚦",*suffix=[@"\r\nlicense_key=l1-hidden\nBearer l1-token\n" stringByAppendingString:marker];
-    for(NSString *scalar in @[@"é",@"ế",@"🚦"]){
-        const NSUInteger width=[scalar lengthOfBytesUsingEncoding:NSUTF8StringEncoding];
+    struct ScalarCase {const char *label;std::vector<uint8_t> bytes;};
+    for(const auto &scalar:std::vector<ScalarCase>{
+        {"U+00E9",{0xc3,0xa9}},{"U+1EBF",{0xe1,0xba,0xbf}},{"U+1F6A6",{0xf0,0x9f,0x9a,0xa6}}}){
+        const NSUInteger width=scalar.bytes.size();
         for(NSUInteger cut=0;cut<=width;++cut){
-            NSData *data=historyUnicodeWindow(scalar,cut,suffix);assert([data writeToFile:path atomically:YES]);
-            const uint64_t before=historyConsoleBytes;
+            // Raw canonical scalar bytes make width, every cut, and absence of
+            // any encoder-added prefix/BOM unambiguous. Read back actual file.
+            NSData *data=historyUnicodeWindow(scalar.bytes.data(),width,cut,suffix);
+            assert([data writeToFile:path atomically:YES]);NSData *written=[NSData dataWithContentsOfFile:path];
+            fprintf(stderr,"L1 %s cut=%zu/%zu raw window first=0x%02x\n",
+                scalar.label,size_t(cut),size_t(width),unsigned(((const uint8_t *)data.bytes)[cut]));fflush(stderr);
+            assert(written&&[written isEqual:data]&&written.length==262144+cut);
+            assert(!memcmp(written.bytes,scalar.bytes.data(),width));
+            NSData *raw=[written subdataWithRange:NSMakeRange(cut,262144)];
+            const auto *bytes=(const uint8_t *)raw.bytes;
+            const bool split=cut>0&&cut<width;
+            const NSUInteger skip=split?width-cut:0;
+            if(cut){
+                for(NSUInteger n=0;n<skip;++n)assert((bytes[n]&0xc0)==0x80);
+                assert(bytes[skip]=='x');
+            }
+            assert(TLinkUTF8TailWindow::validUTF8(bytes,raw.length)==!split);
+            const auto range=TLinkUTF8TailWindow::align(bytes,raw.length,cut>0);
+            assert(range.valid&&range.offset==skip&&range.length==262144-skip);
+
+            // Legacy Foundation initWithData behavior on a malformed leading
+            // byte can vary by OS. Keep both frozen implementations against
+            // the exact raw decoder/formatter behavior; don't demand nil from
+            // that platform API. Current MUST match the independently aligned
+            // bytes and retain marker, bounded redaction, and exact read cap.
+            // Mirror the two frozen entry points' actual NSData kinds and
+            // verify the legacy file-handle read addresses the same window.
+            NSMutableData *rawMutable=[NSMutableData dataWithLength:raw.length];
+            memcpy(rawMutable.mutableBytes,raw.bytes,raw.length);
+            NSFileHandle *handle=[NSFileHandle fileHandleForReadingAtPath:path];assert(handle);
+            [handle seekToFileOffset:cut];NSData *legacyRaw=[handle readDataToEndOfFile];[handle closeFile];
+            assert([legacyRaw isEqual:raw]&&[rawMutable isEqual:raw]);
+            NSString *rawText=[[NSString alloc] initWithData:rawMutable encoding:NSUTF8StringEncoding];
+            NSString *legacyText=[[NSString alloc] initWithData:legacyRaw encoding:NSUTF8StringEncoding];
+            NSString *alignedText=[[NSString alloc] initWithBytes:bytes+skip length:raw.length-skip encoding:NSUTF8StringEncoding];
+            assert(alignedText);
+            NSArray *rawExpected=historyUnicodeReference(rawText),*legacyExpected=historyUnicodeReference(legacyText),*alignedExpected=historyUnicodeReference(alignedText);
+            uint64_t before=historyConsoleBytes;
             NSArray *actual=Current::TLinkRunHistoryTailFromConsoleFile(path);
-            assert([actual.lastObject isEqual:marker]&&historyConsoleBytes-before==262144);
+            assert(historyConsoleBytes-before==262144);
+            before=historyConsoleBytes;NSArray *previous=BeforeUnicode::TLinkRunHistoryTailFromConsoleFile(path);
+            assert(historyConsoleBytes-before==262144);
+            NSArray *legacy=Legacy::TLinkRunHistoryTailFromConsoleFile(path);
+            fprintf(stderr,"L1 %s cut=%zu: skip=%zu raw mutable/file Foundation=%s/%s frozen rows=%zu/%zu expected=%zu/%zu current rows=%zu expected=%zu\n",
+                scalar.label,size_t(cut),size_t(skip),rawText?"decoded":"nil",legacyText?"decoded":"nil",
+                size_t(previous.count),size_t(legacy.count),size_t(rawExpected.count),size_t(legacyExpected.count),size_t(actual.count),size_t(alignedExpected.count));fflush(stderr);
+            assert([previous isEqual:rawExpected]&&[legacy isEqual:legacyExpected]);
+            if([rawExpected isEqual:legacyExpected])assert([previous isEqual:legacy]);
+            assert([actual isEqual:alignedExpected]&&[actual.lastObject isEqual:marker]);
+            if(!split)assert(rawText&&legacyText&&[actual isEqual:previous]&&[actual isEqual:legacy]);
+            else {if(!rawText)assert(!previous.count);if(!legacyText)assert(!legacy.count);}
             for(NSString *line in actual)assert(line.length<=1000&&![line containsString:@"l1-hidden"]&&![line containsString:@"l1-token"]);
-            if(cut&&cut<width){assert(!BeforeUnicode::TLinkRunHistoryTailFromConsoleFile(path).count);assert(!Legacy::TLinkRunHistoryTailFromConsoleFile(path).count);}
-            else assert([actual isEqual:BeforeUnicode::TLinkRunHistoryTailFromConsoleFile(path)]);
             assert(historyConsoleFds.empty()&&historyLocks.empty());
         }
     }
@@ -31,14 +85,34 @@ static void historyUnicodeLogTailCases(){
         {0x80},{0xbf,0x80},{0x80,0x80,0x80,0x80},{0xc0,0xaf},{0xff},
         {0xed,0xa0,0x80},{0xf4,0x90,0x80,0x80},{'a',0x80,'b'},{0xe1,0xba},{0xf0,0x9f,0x9a}}){
         NSMutableData *data=[NSMutableData dataWithBytes:bad.data() length:bad.size()];
+        fprintf(stderr,"L1 malformed whole file first=0x%02x length=%zu\n",unsigned(bad[0]),bad.size());fflush(stderr);
         assert([data writeToFile:path atomically:YES]);assert(!Current::TLinkRunHistoryTailFromConsoleFile(path).count);
         // Put the same malformed suffix/window prefix after an excluded byte.
         // Pure continuation prefixes of <=3 bytes are the explicit L1 allowance.
         if((bad[0]!=0x80&&bad[0]!=0xbf)||bad.size()>3){
             NSMutableData *window=historyUnicodeWindow(@"x",1,@"\nmarker");
             memcpy((uint8_t *)window.mutableBytes+1,bad.data(),bad.size());
+            fprintf(stderr,"L1 malformed truncated prefix first=0x%02x length=%zu\n",unsigned(bad[0]),bad.size());fflush(stderr);
             assert([window writeToFile:path atomically:YES]);assert(!Current::TLinkRunHistoryTailFromConsoleFile(path).count);
         }
+    }
+    // The left-edge policy alone may discard 1..3 continuations from a
+    // truncated window (no lookbehind is needed to prove the excluded scalar).
+    for(NSUInteger n=1;n<=3;++n){
+        NSMutableData *window=historyUnicodeWindow(@"x",1,@"\nmarker");
+        memset((uint8_t *)window.mutableBytes+1,0x80,n);
+        assert([window writeToFile:path atomically:YES]);
+        assert([Current::TLinkRunHistoryTailFromConsoleFile(path).lastObject isEqual:@"marker"]);
+    }
+    // A real BOM (U+FEFF) and literal U+FFFD are VALID UTF-8, not malformed
+    // placeholders. Keep all valid whole-file formatting on the same OS.
+    for(const auto &bytes:std::vector<std::vector<uint8_t>>{{0xef,0xbb,0xbf},{0xef,0xbf,0xbd}}){
+        NSMutableData *data=[NSMutableData dataWithBytes:bytes.data() length:bytes.size()];
+        [data appendData:[@"first\nmarker" dataUsingEncoding:NSUTF8StringEncoding]];
+        assert(TLinkUTF8TailWindow::validUTF8((const uint8_t *)data.bytes,data.length));
+        assert([data writeToFile:path atomically:YES]);
+        NSArray *actual=Current::TLinkRunHistoryTailFromConsoleFile(path);
+        assert([actual.lastObject isEqual:@"marker"]&&[actual isEqual:BeforeUnicode::TLinkRunHistoryTailFromConsoleFile(path)]);
     }
     for(NSString *text in @[@"",@"\r\n\n",@"first\r\nlast",@"\nế\n🚦\n",@"incomplete final line"]){
         assert([[text dataUsingEncoding:NSUTF8StringEncoding] writeToFile:path atomically:YES]);
@@ -47,6 +121,7 @@ static void historyUnicodeLogTailCases(){
     // Incomplete UTF-8 at the right edge is never repaired, even with a valid
     // marker earlier in the file or a permitted left-edge alignment.
     NSMutableData *end=historyUnicodeWindow(@"ế",1,suffix);((uint8_t *)end.mutableBytes)[end.length-1]=0xe1;
+    fputs("L1 malformed final byte after allowed left alignment\n",stderr);fflush(stderr);
     assert([end writeToFile:path atomically:YES]);assert(!Current::TLinkRunHistoryTailFromConsoleFile(path).count);
 
     NSData *ordinary=[@"first\nlicense_key=l1-hidden\nlast\n" dataUsingEncoding:NSUTF8StringEncoding];
@@ -116,5 +191,5 @@ static void historyUnicodeLogTailCases(){
     assert(Current::TLinkRunHistoryFinish(@"unicode-supplied",@"failed",@"failure",@[@"supplied"],path,@"",nil,@{}).count&&historyConsoleReads==reads);
     Current::fixtureRoot=savedRoot;Current::sTLinkRunHistoryRecovered=savedReady;
     assert(historyConsoleFds.empty()&&historyLocks.empty());
-    puts("L1 current Foundation passed: 2/3/4-byte left cuts including 262144+0/1/2/3 Vietnamese marker, strict malformed/interior/end refusal, unchanged limits/redaction/original failure, <=256-KiB same-descriptor IO, EINTR/short/EOF/exception cleanup, append/replace/truncate and special-leaf refusal. Device IO unqualified.");
+    puts("L1 current Foundation passed: exact raw 2/3/4-byte cuts and host Foundation frozen parity, strict malformed/interior/end refusal, valid BOM/U+FFFD, unchanged limits/redaction/original failure, <=256-KiB same-descriptor IO, EINTR/short/EOF/exception cleanup, append/replace/truncate and special-leaf refusal. Device IO unqualified.");
 }
