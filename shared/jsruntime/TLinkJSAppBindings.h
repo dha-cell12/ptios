@@ -65,13 +65,16 @@ inline NSDictionary *invoke(id input,const ProviderPtr &provider,const Stop &sto
 inline id fieldValue(const InfoField &field){
     return field.known?(id)[[NSString alloc] initWithBytes:field.value.data() length:field.value.size() encoding:NSUTF8StringEncoding]:NSNull.null;
 }
+inline bool readBundleId(id input,std::string &out){
+    out.clear();
+    if(![input isKindOfClass:NSString.class]||[input length]<1||[input length]>TLinkAppQueries::MaxBundle)return false;
+    NSData *bytes=[input dataUsingEncoding:NSASCIIStringEncoding allowLossyConversion:NO];
+    if(!bytes||bytes.length<1||bytes.length>TLinkAppQueries::MaxBundle)return false;
+    out.assign(static_cast<const char *>(bytes.bytes),bytes.length);return TLinkAppQueries::bundle(out);
+}
 inline NSDictionary *invokeInfo(id input,const ProviderPtr &provider,const Stop &stop){
     @try{try{
-        if(![input isKindOfClass:NSString.class]||[input length]<1||[input length]>TLinkAppQueries::MaxBundle)return failure(Code::InvalidArgument);
-        NSData *bytes=[input dataUsingEncoding:NSASCIIStringEncoding allowLossyConversion:NO];
-        if(!bytes||bytes.length<1||bytes.length>TLinkAppQueries::MaxBundle)return failure(Code::InvalidArgument);
-        const std::string bundleId(static_cast<const char *>(bytes.bytes),bytes.length);
-        if(!TLinkAppQueries::bundle(bundleId))return failure(Code::InvalidArgument);
+        std::string bundleId;if(!readBundleId(input,bundleId))return failure(Code::InvalidArgument);
         return invokePrepared(Operation::AppInfo,provider,stop,[&](const Stop &check,const TLinkAppQueries::BindingAdmission &binding){
             return provider->infoUnderBinding(bundleId,check,nowMs,binding);
         },[](const Result &result)->NSDictionary *{
@@ -80,6 +83,23 @@ inline NSDictionary *invokeInfo(id input,const ProviderPtr &provider,const Stop 
                 @"bundleId":[NSString stringWithUTF8String:result.info.bundleId.c_str()],@"name":fieldValue(result.info.name),
                 @"shortVersion":fieldValue(result.info.shortVersion),@"bundleVersion":fieldValue(result.info.bundleVersion),
                 @"startedMonoMs":@(result.startedMs),@"completedMonoMs":@(result.completedMs)};
+        });
+    }catch(...){return failure(Code::BackendUnavailable);}}
+    @catch(__unused NSException *exception){return failure(Code::BackendUnavailable);}
+}
+inline NSDictionary *invokeState(id input,const ProviderPtr &provider,const Stop &stop){
+    @try{try{
+        std::string bundleId;if(!readBundleId(input,bundleId))return failure(Code::InvalidArgument);
+        return invokePrepared(Operation::AppState,provider,stop,[&](const Stop &check,const TLinkAppQueries::BindingAdmission &binding){
+            return provider->stateUnderBinding(bundleId,check,nowMs,binding);
+        },[](const Result &result)->NSDictionary *{
+            const auto &state=result.state;
+            return @{@"schema":@"app_state_v2",@"status":@"partial",@"complete":@NO,@"verified":@NO,@"deviceQualified":@NO,
+                @"atomic":@NO,@"cache":@"none",@"source":@"corroborated_registered_process_observation",
+                @"bundleId":[NSString stringWithUTF8String:state.bundleId.c_str()],
+                @"state":state.runningObserved?@"running_observed":@"unknown",@"running":state.runningObserved?(id)@YES:NSNull.null,
+                @"pid":state.runningObserved?(id)@(state.pid):NSNull.null,@"startedMonoMs":@(result.startedMs),@"completedMonoMs":@(result.completedMs),
+                @"warnings":@[@"unobserved_is_not_stopped",@"device_qualification_pending"]};
         });
     }catch(...){return failure(Code::BackendUnavailable);}}
     @catch(__unused NSException *exception){return failure(Code::BackendUnavailable);}

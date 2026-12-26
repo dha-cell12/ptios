@@ -55,6 +55,8 @@ try {
     compileCore('test/js-sdk-v2-app-test.cpp',app,false);run(app,[]);
     const appInfo=join(temp,windows?'app-info.exe':'app-info');
     compileCore('test/js-sdk-v2-app-info-test.cpp',appInfo,false);run(appInfo,[]);
+    const appState=join(temp,windows?'app-state.exe':'app-state');
+    compileCore('test/js-sdk-v2-app-state-test.cpp',appState,false);run(appState,[]);
   }else console.log(`SDK v2 native C++ touch/system.info/app fixtures SKIP: ${compiler} not found. Use CXX or --require-native to require compilation; no native PASS claimed.`);
   if(!apple){
     console.log('SDK v2 JavaScript/source Q0 PASS. Q1 Foundation/JSCore fixtures SKIP: require macOS/Xcode.');
@@ -96,4 +98,4 @@ try {
     run(appInfoDarwin,[]);
   }
 } finally { await rm(temp, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}); }
-console.log('S2 native/helper touch, shared system.info and local app.running/app.info are source-wired. Apple/device evidence, remaining app/device providers and S3-S5 remain outstanding; no physical qualification is claimed.');
+console.log('S2 native/helper touch, shared system.info and local app.running/app.info/app.state are source-wired. Apple/device evidence, remaining app/device providers and S3-S5 remain outstanding; no physical qualification is claimed.');

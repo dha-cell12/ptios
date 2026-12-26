@@ -1,5 +1,11 @@
 # SDK v2 staged runtime example
 
+`AppState.tl` performs one S2h `device.app.state(bundleId)` query on Root/
+TrollStore native execution. `bundle.json` initially selects Settings.
+`running:true` reports a corroborated registered process; `running:null`
+means unknown and does not establish that an app stopped or is in foreground.
+The example launches/kills nothing. Helper fails required preflight.
+
 `AppInfo.tl` exercises S2g `device.app.info(bundleId)` once on Root/TrollStore
 native execution. `bundle.json` selects the registered bundle, initially
 `com.apple.Preferences`. Names/versions may be `null`; the observation makes

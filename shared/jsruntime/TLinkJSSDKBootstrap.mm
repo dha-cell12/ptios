@@ -55,13 +55,19 @@ NSDictionary *TLinkJSSDKCapabilitiesWithTouch(NSString *platform,NSString *execu
             [name isEqual:@"system.info"]?@"process_local_foundation_metadata":available?@"shared_runtime_component":@"provider_not_migrated";
         features[name]=@{@"apiAvailable":@(available),@"backendAvailable":@(backend),@"authorized":@(authorized),
             @"qualification":@"not_run",@"reason":reason,@"authorizationCode":touch?denial:@"permission_denied"};
-        if(contracts[i].operation==TLinkJSSDK::Operation::AppRunning||contracts[i].operation==TLinkJSSDK::Operation::AppInfo){
+        if(contracts[i].operation==TLinkJSSDK::Operation::AppRunning||contracts[i].operation==TLinkJSSDK::Operation::AppInfo||contracts[i].operation==TLinkJSSDK::Operation::AppState){
             using AppCode=TLinkJSSDK::App::Code;
             const auto appAuthorization=TLinkJSSDK::App::availability(appProvider,contracts[i].operation);
             NSString *appCode=[NSString stringWithUTF8String:TLinkJSSDK::App::name(appAuthorization)];
+            NSString *appReason=appCode;
+            if(appAuthorization==AppCode::OK){
+                if(contracts[i].operation==TLinkJSSDK::Operation::AppInfo)appReason=@"dynamic_registration_metadata";
+                else if(contracts[i].operation==TLinkJSSDK::Operation::AppState)appReason=@"dynamic_registered_process_observation";
+                else appReason=@"dynamic_partial_app_observation";
+            }
             features[name]=@{@"apiAvailable":@YES,@"backendAvailable":@(appProvider&&appAuthorization!=AppCode::Unsupported&&appAuthorization!=AppCode::BackendUnavailable),
                 @"authorized":@(appAuthorization==AppCode::OK),@"authorizationCode":appCode,@"qualification":@"not_run",
-                @"reason":appAuthorization==AppCode::OK?(contracts[i].operation==TLinkJSSDK::Operation::AppInfo?@"dynamic_registration_metadata":@"dynamic_partial_app_observation"):appCode};
+                @"reason":appReason};
         }
     }
     features[@"module.require"]=@{@"apiAvailable":@YES,@"backendAvailable":@YES,@"authorized":@YES,
@@ -175,6 +181,12 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
     host[@"appInfo"]=^NSDictionary *(JSValue *bundleId){
         if(!active->load(std::memory_order_acquire))return SDKFailure(@"cancelled");
         return TLinkJSSDK::App::invokeInfo([bundleId toObject],appProvider,[active,stop]{
+            return active->load(std::memory_order_acquire)?TLinkJSSDK::App::stopped(stop()):TLinkJSSDK::App::Code::Cancelled;
+        });
+    };
+    host[@"appState"]=^NSDictionary *(JSValue *bundleId){
+        if(!active->load(std::memory_order_acquire))return SDKFailure(@"cancelled");
+        return TLinkJSSDK::App::invokeState([bundleId toObject],appProvider,[active,stop]{
             return active->load(std::memory_order_acquire)?TLinkJSSDK::App::stopped(stop()):TLinkJSSDK::App::Code::Cancelled;
         });
     };

@@ -1,6 +1,7 @@
 #pragma once
 #include "TLinkJSContract.h"
 #include "TLinkJSAppInfo.h"
+#include "TLinkJSAppState.h"
 #include "../TLinkAppQueries.h"
 #include <chrono>
 #include <functional>
@@ -31,8 +32,11 @@ struct Endpoint {
     Platform platform=Platform::None;
     Stop authorize;
     Stop authorizeInfo;
+    Stop authorizeState;
+    std::function<Code(Operation)> support;
     std::function<void(TLinkAppQueries::RunningObservation &,const std::function<bool()> &)> running;
     std::function<Code(const std::string &,Info &,const std::function<bool()> &)> info;
+    std::function<Code(const std::string &,State &,const std::function<bool()> &)> state;
 };
 using EndpointPtr=std::shared_ptr<const Endpoint>;
 inline std::mutex &endpointMutex(){static std::mutex mutex;return mutex;}
@@ -46,6 +50,7 @@ struct Result {
     Code code=Code::BackendUnavailable;
     TLinkAppQueries::Inventory inventory;
     Info info;
+    State state;
     uint64_t startedMs=0,completedMs=0;
 };
 class Provider {
@@ -57,11 +62,14 @@ public:
     Code availability(Operation operation=Operation::AppRunning)const{
         if(closed_.load(std::memory_order_acquire))return Code::Cancelled;
         if(!endpoint_)return Code::Unsupported;
-        const bool metadata=operation==Operation::AppInfo;
-        if(operation!=Operation::AppRunning&&!metadata)return Code::Unsupported;
-        if(metadata?(!endpoint_->info||!endpoint_->authorizeInfo):(!endpoint_->running||!endpoint_->authorize))return Code::Unsupported;
+        const Stop *authorize=nullptr;
+        if(operation==Operation::AppRunning&&endpoint_->running)authorize=&endpoint_->authorize;
+        else if(operation==Operation::AppInfo&&endpoint_->info)authorize=&endpoint_->authorizeInfo;
+        else if(operation==Operation::AppState&&endpoint_->state)authorize=&endpoint_->authorizeState;
+        if(!authorize||!*authorize)return Code::Unsupported;
         if(endpointSnapshot()!=endpoint_)return Code::ContextChanged;
-        const Code code=metadata?endpoint_->authorizeInfo():endpoint_->authorize();
+        if(endpoint_->support){const Code support=endpoint_->support(operation);if(support!=Code::OK)return support;}
+        const Code code=(*authorize)();
         if(closed_.load(std::memory_order_acquire))return Code::Cancelled;
         return endpointSnapshot()==endpoint_?code:Code::ContextChanged;
     }
@@ -91,6 +99,18 @@ public:
             if(value.bundleId!=bundleId)return Code::ContextChanged;
             if(!valid(value))return Code::BackendUnavailable;
             result.info=std::move(value);return Code::OK;
+        });
+    }
+    Result state(const std::string &bundleId,const Stop &stop,const Clock &clock=nowMs){
+        TLinkAppQueries::BindingAdmission binding;return stateUnderBinding(bundleId,stop,clock,binding);
+    }
+    Result stateUnderBinding(const std::string &bundleId,const Stop &stop,const Clock &clock,const TLinkAppQueries::BindingAdmission &binding){
+        if(!TLinkAppQueries::bundle(bundleId)){Result result;result.code=Code::InvalidArgument;return result;}
+        return observeUnderBinding(Operation::AppState,stop,clock,binding,[&](Result &result,const std::function<bool()> &stopped){
+            State value;const Code code=endpoint_->state(bundleId,value,stopped);if(code!=Code::OK)return code;
+            if(value.bundleId!=bundleId)return Code::ContextChanged;
+            if(!valid(value))return Code::BackendUnavailable;
+            result.state=std::move(value);return Code::OK;
         });
     }
 private:

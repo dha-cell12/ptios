@@ -22,7 +22,7 @@ function create({platform = 'rootfull', execution = 'native', required, files, d
   features['screen.capture'] = {apiAvailable: false, backendAvailable: false, authorized: false,
     qualification: 'not_run', reason: 'provider_not_migrated'};
   const manifest = {...(selectedManifest ?? validManifest), requiredCapabilities: required ?? selectedManifest?.requiredCapabilities ?? validManifest.requiredCapabilities};
-  const calls = {reads: [], sleep: [], logs: [], touch: [], systemInfo: [], appRunning: [], appInfo: []}, state = {stopCode: null};
+  const calls = {reads: [], sleep: [], logs: [], touch: [], systemInfo: [], appRunning: [], appInfo: [], appState: []}, state = {stopCode: null};
   const host = {info: {apiVersion: 2, engine: 'JavaScriptCore', runtime: platform, execution, runId: 'fixture', manifest},
     capabilities: {contractVersion: 2, runtime: platform, execution, features},
     stopCode: () => state.stopCode,
@@ -49,6 +49,10 @@ function create({platform = 'rootfull', execution = 'native', required, files, d
     features['app.info']={...features['app.running'],authorized:app.infoAuthorized!==false&&app.authorized!==false};
     host.appInfo=bundleId=>{calls.appInfo.push(bundleId);return {ok:true,code:'ok',value:{schema:'app_info_v2',bundleId,
       name:'Fixture',shortVersion:'1.2',bundleVersion:null,complete:false,verified:false,deviceQualified:false}};};
+    features['app.state']={...features['app.running'],authorized:app.stateAuthorized!==false&&app.authorized!==false};
+    host.appState=bundleId=>{calls.appState.push(bundleId);return {ok:true,code:'ok',value:{schema:'app_state_v2',bundleId,
+      running:app.observed===false?null:true,pid:app.observed===false?null:12,state:app.observed===false?'unknown':'running_observed',
+      status:'partial',complete:false,verified:false,deviceQualified:false}};};
   }
   const prepare = vm.runInContext(`(function(){var module={exports:{}};${argumentSource};return module.exports;})()`, context);
   const consoleFactory = vm.runInContext(`(function(_tlinkautoLog,_tlinkautoLogCanAccept){${consoleSource};return this.console;})`, context);
@@ -124,7 +128,7 @@ for(const platform of ['rootfull','trollstore']){
   assert.equal(f.context.device.app.running({},{}).code,'invalid_argument');
   assert.equal(getters,0);assert.equal(f.calls.appRunning.length,before,'Invalid options never query the native app backend');
   assert.equal(Object.isFrozen(f.context.device.app),true);
-  for(const name of ['state','frontmost','list','open','canHandleURL'])assert.equal(f.context.device.app[name],undefined);
+  for(const name of ['frontmost','list','open','canHandleURL'])assert.equal(f.context.device.app[name],undefined);
   f.state.stopCode='cancelled';assert.equal(f.context.device.app.running().code,'cancelled');assert.equal(f.calls.appRunning.length,before);
 }
 for(const app of [{available:false},{authorized:false}]){
@@ -169,6 +173,37 @@ for(const platform of ['rootfull','trollstore']){
   assert.equal(f.install().run().bundleId,JSON.parse(infoFiles['bundle.json']).bundleId);
   assert.equal(f.calls.appInfo.length,1);assert.deepEqual(f.calls.appRunning,[]);assert.deepEqual(f.calls.touch,[]);
   assert.equal(f.context.device.appInfo,undefined);
+}
+for(const platform of ['rootfull','trollstore']){
+  const f=create({platform,files:{'main.js':''},app:{}});f.install();
+  const reply=f.context.device.app.state('test.fixture');assert.equal(reply.value.running,true);assert.equal(reply.value.pid,12);
+  assert.deepEqual(f.calls.appState,['test.fixture']);assert.deepEqual(f.calls.appInfo,[]);assert.deepEqual(f.calls.appRunning,[]);
+  let coerced=0;
+  for(const value of [undefined,null,1,true,{},[],{toString(){++coerced;return 'test.fixture';}},'',
+    '../fixture','test..fixture','test\u0000fixture','test.é','x'.repeat(256)])
+    assert.equal(f.context.device.app.state(value).code,'invalid_argument');
+  assert.equal(f.context.device.app.state().code,'invalid_argument');
+  assert.equal(f.context.device.app.state('test.fixture',{}).code,'invalid_argument');
+  assert.equal(coerced,0);assert.equal(f.calls.appState.length,1);
+  f.state.stopCode='cancelled';assert.equal(f.context.device.app.state('test.fixture').code,'cancelled');assert.equal(f.calls.appState.length,1);
+  assert.equal(f.context.device.appState,undefined);
+  const unknown=create({platform,files:{'main.js':''},app:{observed:false}});unknown.install();
+  const value=unknown.context.device.app.state('test.fixture').value;
+  assert.equal(value.running,null);assert.equal(value.pid,null);assert.equal(value.state,'unknown');assert.equal(value.complete,false);
+}
+const stateDenied=create({required:['app.state'],files:{'main.js':''},app:{stateAuthorized:false}});
+assert.throws(()=>stateDenied.install(),/license_required/);assert.deepEqual(stateDenied.calls.reads,[]);assert.deepEqual(stateDenied.calls.appState,[]);
+const helperState=create({execution:'helper',required:['app.state'],files:{'main.js':''},app:{}});
+assert.throws(()=>helperState.install(),/unsupported/);assert.deepEqual(helperState.calls.reads,[]);assert.deepEqual(helperState.calls.appState,[]);
+assert.equal(optionalHelperApp.context.device.app.state('test.fixture').code,'unsupported');assert.deepEqual(optionalHelperApp.calls.appState,[]);
+const stateExample='Examples-JavaScript-v2/AppState.tl/';
+const stateManifest=JSON.parse(await readSource(stateExample+'manifest.json'));
+const stateFiles=Object.fromEntries(await Promise.all(['main.js','bundle.json'].map(async path=>[path,await readSource(stateExample+path)])));
+for(const platform of ['rootfull','trollstore'])for(const observed of [true,false]){
+  const f=create({platform,manifest:stateManifest,files:stateFiles,app:{observed}});
+  assert.equal(f.install().run().running,observed?true:null);assert.equal(f.calls.appState.length,1);
+  assert.deepEqual(f.calls.appInfo,[]);assert.deepEqual(f.calls.appRunning,[]);assert.deepEqual(f.calls.touch,[]);
+  if(!observed)assert.match(f.calls.logs[0].message,/unknown/);
 }
 for (const capability of ['screen.capture', 'unknown.feature', 'runtime.stop.hard']) {
   const fixture = create({required: [capability], files: {'main.js': "throw new Error('must not execute');"}});

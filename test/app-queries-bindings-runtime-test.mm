@@ -1,5 +1,6 @@
 #include "../shared/TLinkAppQueriesJS.h"
 #include "../shared/jsruntime/TLinkJSAppInfoDarwin.h"
+#include "../shared/jsruntime/TLinkJSAppStateDarwin.h"
 #include "../shared/TLinkFrameLifecycle.h"
 #include "../shared/TLinkRootfullLicensePolicy.h"
 #include "../shared/TLinkLicenseVerifier.h"
@@ -22,6 +23,8 @@ static void running(void *,TLinkAppQueries::RunningObservation &out,const std::f
 TLinkAppQueryProvider TLinkDarwinAppQueryProvider(void){TLinkAppQueryProvider p;p.runningSupport=TLinkAppQueries::Support::Reported;p.running=running;return p;}
 namespace TLinkJSSDK { namespace App { namespace Darwin {
 Code readInfo(const std::string &,Info &,const std::function<bool()> &){return Code::Unsupported;}
+Code readState(const std::string &,State &,const std::function<bool()> &){return Code::Unsupported;}
+Code support(Operation){return Code::OK;}
 }}}
 #include "../pccontrol/jsruntime/TLinkAppQueriesRoot.inc"
 @interface TLinkFixtureAppSession:NSObject

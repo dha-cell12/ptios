@@ -1,5 +1,6 @@
 #include "TLinkAppQueriesDarwin.h"
 #include "jsruntime/TLinkJSAppInfoDarwin.h"
+#include "jsruntime/TLinkJSAppStateDarwin.h"
 #import <objc/message.h>
 #include <sys/sysctl.h>
 #include <sys/proc.h>
@@ -202,5 +203,57 @@ Code readInfoWithProxyClass(Class proxyClass,const std::string &bundleId,Info &o
 }
 Code readInfo(const std::string &bundleId,Info &out,const std::function<bool()> &stop){
     return readInfoWithProxyClass(NSClassFromString(@"LSApplicationProxy"),bundleId,out,stop);
+}
+class StateBackend {
+    Class proxy_;
+    StatePIDReader pids_;
+    StateProcessReader process_;
+public:
+    StateBackend(Class proxy,StatePIDReader pids,StateProcessReader process):proxy_(proxy),pids_(pids),process_(process){}
+    TLinkAppQueries::Support registration(const std::string &bundleId,TLinkAppQueriesBackend::Registration &out,const std::function<bool()> &stop){
+        using S=TLinkAppQueries::Support;
+        if(stop())return S::Unavailable;
+        if(!TLinkAppQueriesDarwin::objectMethod(proxy_,NSSelectorFromString(@"applicationProxyForIdentifier:"),true))return S::Unsupported;
+        NSString *identifier=[[NSString alloc] initWithBytes:bundleId.data() length:bundleId.size() encoding:NSASCIIStringEncoding];
+        id value=TLinkAppQueriesDarwin::object(proxy_,@"applicationProxyForIdentifier:",identifier);
+        return !stop()&&value&&TLinkAppQueriesDarwin::ReadProxyRegistration(value,out,stop)&&out.bundleId==bundleId?S::Reported:S::Unavailable;
+    }
+    bool pids(std::vector<int64_t> &out,const std::function<bool()> &stop){return pids_(out,stop);}
+    bool process(int64_t pid,TLinkAppQueriesBackend::Process &out,const std::function<bool()> &stop){return process_(pid,out,stop);}
+};
+Code supportWithClasses(Operation operation,Class proxy,Class workspace,bool processPathAvailable){
+    // Selector metadata only: no workspace/proxy factory or process query runs.
+    if(!TLinkAppQueriesDarwin::objectMethod(proxy,NSSelectorFromString(@"applicationProxyForIdentifier:"),true)||
+        ![proxy instancesRespondToSelector:NSSelectorFromString(@"bundleIdentifier")]||
+        ![proxy instancesRespondToSelector:NSSelectorFromString(@"bundleURL")])return Code::Unsupported;
+    if(operation==Operation::AppInfo)return Code::OK;
+    if(operation==Operation::AppState)return processPathAvailable?Code::OK:Code::Unsupported;
+    if(operation!=Operation::AppRunning||!processPathAvailable||
+        !TLinkAppQueriesDarwin::objectMethod(workspace,NSSelectorFromString(@"defaultWorkspace"),false))return Code::Unsupported;
+    return [workspace instancesRespondToSelector:NSSelectorFromString(@"allApplications")]||
+        [workspace instancesRespondToSelector:NSSelectorFromString(@"allInstalledApplications")]?Code::OK:Code::Unsupported;
+}
+Code support(Operation operation){
+    return supportWithClasses(operation,NSClassFromString(@"LSApplicationProxy"),NSClassFromString(@"LSApplicationWorkspace"),
+        dlsym(RTLD_DEFAULT,"proc_pidpath")!=nullptr);
+}
+Code readStateWithProxyClass(Class proxy,const std::string &bundleId,State &out,const std::function<bool()> &stop,
+    StatePIDReader pids,StateProcessReader process){
+    @autoreleasepool {
+        out={};if(!TLinkAppQueries::bundle(bundleId))return Code::InvalidArgument;
+        if(!stop||stop())return Code::Cancelled;
+        if(!pids||!process)return Code::BackendUnavailable;
+        StateBackend backend(proxy,pids,process);
+        switch(observeState(backend,bundleId,out,stop)){
+            case StateOutcome::Observed:case StateOutcome::Unobserved:return Code::OK;
+            case StateOutcome::Invalid:return Code::InvalidArgument;case StateOutcome::Unsupported:return Code::Unsupported;
+            case StateOutcome::Unavailable:return Code::BackendUnavailable;case StateOutcome::Changed:return Code::ContextChanged;
+            case StateOutcome::Stopped:return Code::Cancelled;
+        }return Code::BackendUnavailable;
+    }
+}
+Code readState(const std::string &bundleId,State &out,const std::function<bool()> &stop){
+    return readStateWithProxyClass(NSClassFromString(@"LSApplicationProxy"),bundleId,out,stop,
+        TLinkAppQueriesDarwin::ReadPIDs,TLinkAppQueriesDarwin::ReadProcess);
 }
 }}}

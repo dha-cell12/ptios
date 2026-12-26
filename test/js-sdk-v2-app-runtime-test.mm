@@ -11,11 +11,14 @@
 #include <stdexcept>
 namespace A=TLinkJSSDK::App;
 namespace Q=TLinkAppQueries;
-static unsigned queries=0,infoQueries=0,licenseCalls=0,mode=0;
+static unsigned queries=0,infoQueries=0,stateQueries=0,licenseCalls=0,supportChecks=0,mode=0;
 static bool licensed=true;
 static bool infoLicensed=true;
+static bool stateLicensed=true;
+static bool nativeSupport=true;
 static A::Code callerStop=A::Code::OK;
-BOOL TLinkRootfullLicenseTaskAllowed(NSInteger task,NSString **error){assert(task==25||task==33);(void)error;++licenseCalls;return licensed&&(task==25||infoLicensed);}
+BOOL TLinkRootfullLicenseTaskAllowed(NSInteger task,NSString **error){assert(task==25||task==33||task==32);(void)error;++licenseCalls;
+    return licensed&&(task!=33||infoLicensed)&&(task!=32||stateLicensed);}
 BOOL TLinkLicenseFeatureAllowed(NSString *feature,NSString **error){assert([feature isEqual:@"automation"]);(void)error;++licenseCalls;return licensed;}
 static void collect(void *,Q::RunningObservation &out,const std::function<bool()> &stop){
     ++queries;assert(TLinkCurrentNativeBudget());assert(!stop());
@@ -32,6 +35,7 @@ static void collect(void *,Q::RunningObservation &out,const std::function<bool()
 }
 TLinkAppQueryProvider TLinkDarwinAppQueryProvider(){TLinkAppQueryProvider provider;provider.runningSupport=Q::Support::Reported;provider.running=collect;return provider;}
 namespace TLinkJSSDK { namespace App { namespace Darwin {
+Code support(Operation){++supportChecks;return nativeSupport?Code::OK:Code::Unsupported;}
 Code readInfo(const std::string &bundleId,Info &out,const std::function<bool()> &stop){
     ++infoQueries;if(stop())return Code::Cancelled;
     if(mode==2)@throw [NSException exceptionWithName:@"fixture" reason:@"metadata" userInfo:nil];
@@ -39,6 +43,14 @@ Code readInfo(const std::string &bundleId,Info &out,const std::function<bool()> 
     if(mode==4){callerStop=Code::Cancelled;return Code::OK;}
     if(mode==5){licensed=false;return Code::OK;}
     out.bundleId=bundleId;out.name={true,"Fixture"};out.shortVersion={true,"1.2"};return Code::OK;
+}
+Code readState(const std::string &bundleId,State &out,const std::function<bool()> &stop){
+    ++stateQueries;if(stop())return Code::Cancelled;
+    if(mode==2)@throw [NSException exceptionWithName:@"fixture" reason:@"state" userInfo:nil];
+    if(mode==3)throw std::runtime_error("fixture");
+    if(mode==4){callerStop=Code::Cancelled;return Code::OK;}
+    if(mode==5){licensed=false;return Code::OK;}
+    out.bundleId=bundleId;out.runningObserved=mode!=1;out.pid=out.runningObserved?12:0;return Code::OK;
 }
 }}}
 // Generated from the current production registration blocks, not predecessors.
@@ -48,9 +60,18 @@ static NSDictionary *query(const A::ProviderPtr &provider,id options=@{@"limit":
     return A::invoke(options,provider,[]{return callerStop;});
 }
 int main(){@autoreleasepool{
-    assert(!queries&&!infoQueries&&!licenseCalls); // Static registration must never discover/probe apps.
+    assert(!queries&&!infoQueries&&!stateQueries&&!licenseCalls&&!supportChecks); // Static registration must never discover/probe apps.
     TLinkRegisterSDKAppRunningRoot();
     auto provider=A::nativeProvider("rootfull","native");assert(provider);
+    NSDictionary *state=A::invokeState(@"test.fixture",provider,[]{return callerStop;});
+    assert([state[@"ok"] boolValue]&&[state[@"value"][@"running"] boolValue]&&[state[@"value"][@"pid"] intValue]==12&&stateQueries==1);
+    assert(!state[@"raw"]&&!state[@"parts"]&&!state[@"value"][@"path"]&&![state[@"value"][@"complete"] boolValue]);
+    for(id bid in @[@1,@YES,@{},NSNull.null,@"../fixture",@"test..fixture",@"test.é"])
+        assert([A::invokeState(bid,provider,[]{return callerStop;})[@"code"] isEqual:@"invalid_argument"]);
+    assert(stateQueries==1);stateLicensed=false;
+    assert([A::invokeState(@"test.fixture",provider,[]{return callerStop;})[@"code"] isEqual:@"license_required"]&&stateQueries==1);stateLicensed=true;
+    mode=1;state=A::invokeState(@"test.fixture",provider,[]{return callerStop;});mode=0;
+    assert([state[@"ok"] boolValue]&&state[@"value"][@"running"]==NSNull.null&&state[@"value"][@"pid"]==NSNull.null);
     NSDictionary *metadata=A::invokeInfo(@"test.fixture",provider,[]{return callerStop;});
     assert([metadata[@"ok"] boolValue]&&[metadata[@"value"][@"schema"] isEqual:@"app_info_v2"]&&infoQueries==1);
     assert(metadata[@"value"][@"bundleVersion"]==NSNull.null&&!metadata[@"raw"]&&!metadata[@"parts"]&&!metadata[@"value"][@"state"]);
@@ -61,6 +82,8 @@ int main(){@autoreleasepool{
     assert(provider->availability()==A::Code::OK);infoLicensed=true;
     {auto parent=std::make_shared<TLinkNativeBudget>(nullptr,TLinkNativeDeadline(5),32);TLinkNativeBudgetScope scope(parent);
         assert([A::invokeInfo(@"test.fixture",provider,[]{return callerStop;})[@"code"] isEqual:@"output_limit"]);assert(TLinkCurrentNativeBudget()==parent);}
+    {auto parent=std::make_shared<TLinkNativeBudget>(nullptr,TLinkNativeDeadline(5),32);TLinkNativeBudgetScope scope(parent);
+        assert([A::invokeState(@"test.fixture",provider,[]{return callerStop;})[@"code"] isEqual:@"output_limit"]);assert(TLinkCurrentNativeBudget()==parent);}
     NSDictionary *reply=query(provider,@{@"limit":@1});
     assert([reply[@"ok"] boolValue]&&queries==1&&[reply[@"value"][@"items"] count]==1);
     assert([reply[@"value"][@"truncated"] boolValue]&&![reply[@"value"][@"complete"] boolValue]);
@@ -86,6 +109,12 @@ int main(){@autoreleasepool{
         assert([metadata[@"code"] isEqual:fault==4?@"cancelled":fault==5?@"license_required":@"backend_unavailable"]);
         assert(!Q::pending()&&!Q::bindingPending()&&!TLinkCurrentNativeBudget());
     }
+    for(unsigned fault:{2u,3u,4u,5u}){
+        mode=fault;callerStop=A::Code::OK;licensed=true;
+        state=A::invokeState(@"test.fixture",provider,[]{return callerStop;});
+        assert([state[@"code"] isEqual:fault==4?@"cancelled":fault==5?@"license_required":@"backend_unavailable"]);
+        assert(!Q::pending()&&!Q::bindingPending()&&!TLinkCurrentNativeBudget());
+    }
     licensed=true;callerStop=A::Code::OK;mode=1;reply=query(provider);
     assert([reply[@"ok"] boolValue]&&![reply[@"value"][@"complete"] boolValue]&&[reply[@"value"][@"items"] count]==0);
     TLinkRegisterSDKAppRunningRoot();assert([query(provider)[@"code"] isEqual:@"context_changed"]);
@@ -93,26 +122,33 @@ int main(){@autoreleasepool{
     @try{
         [[NSFileManager defaultManager] createDirectoryAtPath:root withIntermediateDirectories:YES attributes:nil error:nil];
         NSDictionary *manifest=@{@"name":@"App fixture",@"runtime":@"javascriptcore",@"apiVersion":@2,@"entry":@"main.js",
-            @"coordinateSpace":@"native-pixels",@"execution":@"auto",@"profile":@"rich",@"requiredCapabilities":@[@"app.running",@"app.info"],@"optionalCapabilities":@[]};
+            @"coordinateSpace":@"native-pixels",@"execution":@"auto",@"profile":@"rich",@"requiredCapabilities":@[@"app.running",@"app.info",@"app.state"],@"optionalCapabilities":@[]};
         [[NSJSONSerialization dataWithJSONObject:manifest options:0 error:nil] writeToFile:[root stringByAppendingPathComponent:@"manifest.json"] atomically:YES];
-        [@"this.reply=device.app.running({limit:1}); this.metadata=device.app.info('test.fixture'); this.invalid=device.app.running({limit:true});" writeToFile:[root stringByAppendingPathComponent:@"main.js"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        [@"this.reply=device.app.running({limit:1}); this.metadata=device.app.info('test.fixture'); this.state=device.app.state('test.fixture'); this.invalid=device.app.running({limit:true});" writeToFile:[root stringByAppendingPathComponent:@"main.js"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
         NSError *error=nil;TLinkJSManifest *bundle=[TLinkJSManifest openBundle:root error:&error];assert(bundle);
         for(NSString *platform in @[@"rootfull",@"trollstore"]){
             if([platform isEqual:@"rootfull"])TLinkRegisterSDKAppRunningRoot();else TLinkRegisterSDKAppRunningTroll();
-            mode=0;licensed=true;const unsigned initial=queries,initialInfo=infoQueries;JSContext *context=[JSContext new];
+            mode=0;licensed=true;const unsigned initial=queries,initialInfo=infoQueries,initialState=stateQueries;JSContext *context=[JSContext new];
             assert(TLinkJSSDKRun(context,bundle,platform,@"native",@"fixture",^NSString *{return nil;},
                 ^(NSString *level,NSString *message){(void)level;(void)message;},^BOOL{return YES;}));
             assert([context[@"reply"][@"ok"] toBool]&&queries==initial+1&&[[context[@"invalid"][@"code"] toString] isEqual:@"invalid_argument"]);
             assert([context[@"metadata"][@"ok"] toBool]&&infoQueries==initialInfo+1&&[context[@"metadata"][@"value"][@"bundleVersion"] isNull]);
+            assert([context[@"state"][@"ok"] toBool]&&[context[@"state"][@"value"][@"running"] toBool]&&stateQueries==initialState+1);
             JSValue *late=[context[@"device"][@"app"] invokeMethod:@"running" withArguments:@[]];
             assert([[late[@"code"] toString] isEqual:@"cancelled"]&&queries==initial+1);
             JSValue *lateInfo=[context[@"device"][@"app"] invokeMethod:@"info" withArguments:@[@"test.fixture"]];
             assert([[lateInfo[@"code"] toString] isEqual:@"cancelled"]&&infoQueries==initialInfo+1);
+            JSValue *lateState=[context[@"device"][@"app"] invokeMethod:@"state" withArguments:@[@"test.fixture"]];
+            assert([[lateState[@"code"] toString] isEqual:@"cancelled"]&&stateQueries==initialState+1);
             if([platform isEqual:@"rootfull"]){
                 infoLicensed=false;JSContext *infoDenied=[JSContext new];
                 assert(!TLinkJSSDKRun(infoDenied,bundle,platform,@"native",@"info-denied",^NSString *{return nil;},
                     ^(NSString *level,NSString *message){(void)level;(void)message;},^BOOL{return YES;}));
                 assert(infoDenied.exception&&[infoDenied[@"reply"] isUndefined]&&queries==initial+1&&infoQueries==initialInfo+1);infoLicensed=true;
+                stateLicensed=false;JSContext *stateDenied=[JSContext new];
+                assert(!TLinkJSSDKRun(stateDenied,bundle,platform,@"native",@"state-denied",^NSString *{return nil;},
+                    ^(NSString *level,NSString *message){(void)level;(void)message;},^BOOL{return YES;}));
+                assert(stateDenied.exception&&[stateDenied[@"reply"] isUndefined]&&stateQueries==initialState+1);stateLicensed=true;
             }
             licensed=false;JSContext *denied=[JSContext new];
             assert(!TLinkJSSDKRun(denied,bundle,platform,@"native",@"denied",^NSString *{return nil;},
@@ -120,9 +156,16 @@ int main(){@autoreleasepool{
             assert(denied.exception&&[denied[@"reply"] isUndefined]&&queries==initial+1);licensed=true;
         }
         TLinkRegisterSDKAppRunningRoot();const unsigned initial=queries;
+        nativeSupport=false;const unsigned initialInfo=infoQueries,initialState=stateQueries;
+        JSContext *missing=[JSContext new];
+        assert(!TLinkJSSDKRun(missing,bundle,@"rootfull",@"native",@"missing-classes",^NSString *{return nil;},
+            ^(NSString *level,NSString *message){(void)level;(void)message;},^BOOL{return YES;}));
+        assert(missing.exception&&[missing[@"reply"] isUndefined]&&queries==initial&&infoQueries==initialInfo&&stateQueries==initialState);
+        nativeSupport=true;
         NSDictionary *feature=TLinkJSSDKCapabilities(@"rootfull",@"helper")[@"features"][@"app.running"];
         assert([feature[@"apiAvailable"] boolValue]&&![feature[@"backendAvailable"] boolValue]&&[feature[@"qualification"] isEqual:@"not_run"]);
         assert(![TLinkJSSDKCapabilities(@"rootfull",@"helper")[@"features"][@"app.info"][@"backendAvailable"] boolValue]);
+        assert(![TLinkJSSDKCapabilities(@"rootfull",@"helper")[@"features"][@"app.state"][@"backendAvailable"] boolValue]);
         JSContext *helper=[JSContext new];
         assert(!TLinkJSSDKRun(helper,bundle,@"rootfull",@"helper",@"no-app-rpc",^NSString *{return nil;},
             ^(NSString *level,NSString *message){(void)level;(void)message;},^BOOL{return YES;}));

@@ -86,6 +86,16 @@
             return admission.ok ? host.appInfo(prepared.value) : admission;
         };
     }
+    if (typeof host.appState === 'function') {
+        device.app = device.app || {};
+        device.app.state = function (bundleId) {
+            if (arguments.length !== 1) return fail('invalid_argument', 'app.state requires one bundle identifier');
+            var prepared = prepare.bundleId(bundleId);
+            if (!prepared.ok) return prepared;
+            var admission = requireCapabilities(['app.state']);
+            return admission.ok ? host.appState(prepared.value) : admission;
+        };
+    }
     freeze(device);
     // Run preflight before creating/evaluating any user module, including main.
     var admission = requireCapabilities(info.manifest.requiredCapabilities);

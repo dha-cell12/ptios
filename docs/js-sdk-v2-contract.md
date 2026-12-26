@@ -115,7 +115,23 @@ state or private paths. Root uses its existing task-33 gate independently of
 the running-app gate; TrollStore retains automation authorization. The shared
 500ms cooperative ceiling, admission and 32KiB output caps apply. Helper
 remains unsupported, including at required-capability preflight. App
-frontmost/state/list/open and URL handling remain unavailable.
+frontmost/list/open and URL handling remain unavailable after S2g.
+
+S2h adds `device.app.state(bundleId)` on Root/TrollStore native execution.
+It uses the same strict one-identifier input schema as app.info. The
+`app_state_v2` value reports `state:'running_observed', running:true, pid`
+only when one process matches the requested primary registration with stable
+PID, birth token and executable identity across repeated reads. Otherwise a
+successful incomplete observation reports `state:'unknown', running:null,
+pid:null`; it never infers `running:false` from a missing process. A changed
+registration/process or multiple matching processes fails `context_changed`.
+Missing/filtered registration and failed/oversized PID inventory fail
+`backend_unavailable`. Results remain partial, non-atomic, uncached and
+unverified, with no foreground claim or private path/birth token exposed.
+Task-32/automation authorization, caller stop, 500ms cooperative ceiling,
+shared admission and output limits apply. Helper remains unsupported.
+Known missing native class/selector/process-path support is checked through
+read-only metadata at app capability preflight, without app/process queries.
 
 Stable failure codes: `invalid_argument`, `unsupported`, `permission_denied`,
 `license_required`, `busy`, `cancelled`, `timeout`, `outcome_uncertain`,
