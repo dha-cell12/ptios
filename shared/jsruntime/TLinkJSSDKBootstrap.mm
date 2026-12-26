@@ -39,7 +39,7 @@ NSDictionary *TLinkJSSDKCapabilities(NSString *platform, NSString *execution) {
     return TLinkJSSDKCapabilitiesWithTouch(platform,execution,SDKNativeTouch(platform,execution,nil));
 }
 NSDictionary *TLinkJSSDKCapabilitiesWithTouch(NSString *platform,NSString *execution,const TLinkJSSDK::Touch::DriverPtr &driver){
-    NSSet *supported=[NSSet setWithArray:@[@"runtime.info",@"runtime.capabilities",@"runtime.require",@"runtime.shouldStop",@"sleep",@"module.require",@"system.info"]];
+    NSSet *supported=[NSSet setWithArray:@[@"runtime.info",@"runtime.capabilities",@"runtime.require",@"runtime.shouldStop",@"sleep",@"module.require",@"system.info",@"wait.until"]];
     NSMutableDictionary *features=[NSMutableDictionary dictionary];
     size_t count=0;const auto contracts=TLinkJSSDK::Contracts(count);
     using namespace TLinkJSSDK::Touch;
@@ -80,6 +80,13 @@ NSDictionary *TLinkJSSDKCapabilitiesWithTouch(NSString *platform,NSString *execu
             features[name]=@{@"apiAvailable":@YES,@"backendAvailable":@(deviceProvider&&status!=DeviceCode::Unsupported&&status!=DeviceCode::BackendUnavailable),
                 @"authorized":@(status==DeviceCode::OK),@"authorizationCode":code,@"qualification":@"not_run",
                 @"reason":status==DeviceCode::OK?(contracts[i].operation==TLinkJSSDK::Operation::ScreenSize?@"native_display_size_observer":@"read_only_battery_observer"):code};
+        }
+        if(contracts[i].operation==TLinkJSSDK::Operation::WaitApp){
+            using AppCode=TLinkJSSDK::App::Code;const auto status=TLinkJSSDK::App::availability(appProvider,TLinkJSSDK::Operation::AppState);
+            NSString *code=[NSString stringWithUTF8String:TLinkJSSDK::App::name(status)];
+            features[name]=@{@"apiAvailable":@YES,@"backendAvailable":@(appProvider&&status!=AppCode::Unsupported&&status!=AppCode::BackendUnavailable),
+                @"authorized":@(status==AppCode::OK),@"authorizationCode":code,@"qualification":@"not_run",
+                @"reason":status==AppCode::OK?@"bounded_running_observation_wait":code};
         }
     }
     features[@"module.require"]=@{@"apiAvailable":@YES,@"backendAvailable":@YES,@"authorized":@YES,
@@ -221,7 +228,20 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
             return active->load(std::memory_order_acquire)?TLinkJSSDK::App::stopped(stop()):TLinkJSSDK::App::Code::Cancelled;
         });
     };
-    host[@"stopCode"]=^NSString *{return active->load(std::memory_order_acquire)?stop():@"cancelled";};
+    NSString *(^pollStop)(void)=^NSString *{
+        if(!active->load(std::memory_order_acquire))return @"cancelled";
+        NSString *code=stop();if(code)return code;
+        const auto budget=TLinkCurrentNativeBudget();
+        switch(budget?budget->reason():TLinkNativeStop::None){
+            case TLinkNativeStop::Cancelled:return @"cancelled";case TLinkNativeStop::Deadline:return @"timeout";
+            case TLinkNativeStop::OutputLimit:return @"output_limit";case TLinkNativeStop::None:return nil;
+        }return @"cancelled";
+    };
+    host[@"stopCode"]=pollStop;
+    host[@"waitClock"]=^NSDictionary *{
+        NSString *code=pollStop();if(code)return SDKFailure(code);
+        return @{@"ok":@YES,@"code":@"ok",@"value":@(SDKNowMs())};
+    };
     host[@"readModule"]=^NSDictionary *(NSString *path){
         if(!active->load(std::memory_order_acquire))return SDKFailure(@"cancelled");
         NSString *code=stop?stop():@"cancelled";
@@ -234,7 +254,7 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
             return @{@"ok":@NO,@"code":@"invalid_argument",@"error":@"Invalid milliseconds",@"retryable":@NO};
         uint64_t start=SDKNowMs();
         for(;;){
-            NSString *code=stop?stop():@"cancelled";if(code)return SDKFailure(code);
+            NSString *code=pollStop();if(code)return SDKFailure(code);
             uint64_t elapsed=SDKNowMs()-start;
             if(elapsed>=(uint64_t)ms)return @{@"ok":@YES,@"code":@"ok",@"value":@{@"requestedMs":@(ms),@"elapsedMs":@(elapsed)}};
             [NSThread sleepForTimeInterval:(double)std::min<uint64_t>(50,(uint64_t)ms-elapsed)/1000.0];
@@ -248,10 +268,11 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
     JSValue *arguments=[context evaluateScript:[NSString stringWithFormat:
         @"(function(){var module={exports:{}};%@;return module.exports;})()",TLinkJSArgumentsSource()]];
     JSValue *moduleFactory=[context evaluateScript:TLinkJSModuleLoaderSource()];
+    JSValue *waitFactory=[context evaluateScript:TLinkJSWaitSource()];
     JSValue *bootstrap=[context evaluateScript:TLinkJSSDKBootstrapSource()];
     if(context.exception)return NO;
-    JSValue *loader=[bootstrap callWithArguments:@[context.globalObject,host,arguments,moduleFactory,consoleObject]];
+    JSValue *loader=[bootstrap callWithArguments:@[context.globalObject,host,arguments,moduleFactory,consoleObject,waitFactory]];
     if(context.exception)return NO;
     [loader invokeMethod:@"run" withArguments:@[]];
-    return context.exception == nil && stop() == nil;
+    return context.exception == nil && pollStop() == nil;
 }

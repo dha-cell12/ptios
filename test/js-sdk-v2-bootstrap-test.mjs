@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readSource, parseRegistry} from '../scripts/lib/js-sdk-v2-contract.mjs';
 
-const [bootstrapSource, argumentSource, moduleSource, consoleHeader] = await Promise.all([
+const [bootstrapSource, argumentSource, moduleSource, consoleHeader, waitSource] = await Promise.all([
   'shared/jsruntime/TLinkJSSDKBootstrap.js', 'shared/jsruntime/TLinkJSArguments.js',
-  'shared/jsruntime/TLinkJSModuleLoader.js', 'shared/TLinkJSConsolePrelude.h',
+  'shared/jsruntime/TLinkJSModuleLoader.js', 'shared/TLinkJSConsolePrelude.h', 'shared/jsruntime/TLinkJSWait.js',
 ].map(readSource));
 const consoleBody = consoleHeader.slice(consoleHeader.indexOf('return @'), consoleHeader.lastIndexOf(';\n}'));
 const consoleSource = [...consoleBody.matchAll(/@?"(?:\\.|[^"\\])*"/g)].map(m => JSON.parse(m[0].replace(/^@/, ''))).join('');
-const available = ['runtime.info', 'runtime.capabilities', 'runtime.require', 'runtime.shouldStop', 'sleep', 'module.require', 'system.info'];
+const available = ['runtime.info', 'runtime.capabilities', 'runtime.require', 'runtime.shouldStop', 'sleep', 'module.require', 'system.info', 'wait.until'];
 const touchOperations = parseRegistry(await readSource('shared/jsruntime/TLinkJSContract.def'))
   .filter(op => ['touch.tap','touch.swipe','touch.longPress','touch.gesture','touch.batch'].includes(op.name))
   .map(op => ({id:op.id,name:op.name.slice(6),capability:op.capability}));
@@ -22,7 +22,9 @@ function create({platform = 'rootfull', execution = 'native', required, files, d
   features['screen.capture'] = {apiAvailable: false, backendAvailable: false, authorized: false,
     qualification: 'not_run', reason: 'provider_not_migrated'};
   const manifest = {...(selectedManifest ?? validManifest), requiredCapabilities: required ?? selectedManifest?.requiredCapabilities ?? validManifest.requiredCapabilities};
-  const calls = {reads: [], sleep: [], logs: [], touch: [], systemInfo: [], appRunning: [], appInfo: [], appState: [], appList: [], battery: [], screen: []}, state = {stopCode: null};
+  const calls = {reads: [], sleep: [], logs: [], touch: [], systemInfo: [], appRunning: [], appInfo: [], appState: [], appList: [], battery: [], screen: []}, state = {stopCode: null, nowMs: 100};
+  features['wait.app']={apiAvailable:true,backendAvailable:!!app&&execution==='native'&&app.available!==false,
+    authorized:!!app&&app.stateAuthorized!==false&&app.authorized!==false,qualification:'not_run',reason:'bounded_running_observation_wait',authorizationCode:'license_required'};
   features['screen.size']={apiAvailable:true,backendAvailable:!!screen&&execution==='native'&&screen.available!==false,
     authorized:!!screen&&screen.authorized!==false,qualification:'not_run',reason:'native_display_size_observer',authorizationCode:'license_required'};
   features['system.battery']={apiAvailable:true,backendAvailable:!!battery&&execution==='native'&&battery.available!==false,
@@ -30,6 +32,7 @@ function create({platform = 'rootfull', execution = 'native', required, files, d
   const host = {info: {apiVersion: 2, engine: 'JavaScriptCore', runtime: platform, execution, runId: 'fixture', manifest},
     capabilities: {contractVersion: 2, runtime: platform, execution, features},
     stopCode: () => state.stopCode,
+    waitClock:()=>({ok:true,code:'ok',value:state.nowMs}),
     screenSize:args=>{calls.screen.push(args);return {ok:true,code:'ok',value:{schema:'screen_size_v2',width:1080,height:1920,
       coordinateSpace:'native-pixels',reference:'native-display',orientation:'unknown',capturePixels:null,uiMapping:'unsupported',deviceQualified:false}};},
     systemBattery: args=>{calls.battery.push(args);return {ok:true,code:'ok',value:{schema:'battery_v2',status:'partial',
@@ -38,7 +41,7 @@ function create({platform = 'rootfull', execution = 'native', required, files, d
     systemInfo: args => {calls.systemInfo.push(args);return {ok:true,code:'ok',value:{schema:'system_info_v2',
       source:'NSProcessInfo',atomic:false,startedMonoMs:1,completedMonoMs:2,osVersion:{major:26,minor:1,patch:0},
       cpu:{logicalCount:8,activeCount:6},physicalMemoryBytes:'18446744073709551615'}};},
-    sleep: ms => {calls.sleep.push(ms);return {ok: true, code: 'ok', value: {requestedMs: ms, elapsedMs: ms}};},
+    sleep: ms => {calls.sleep.push(ms);state.nowMs+=ms;return {ok: true, code: 'ok', value: {requestedMs: ms, elapsedMs: ms}};},
     readModule: path => {
       calls.reads.push(path);
       return Object.hasOwn(files ?? {}, path) ? {ok: true, id: path, source: files[path]} : {ok: false, code: 'not_found'};
@@ -71,7 +74,8 @@ function create({platform = 'rootfull', execution = 'native', required, files, d
   const consoleObject = consoleFactory((level, message) => calls.logs.push({level, message}), () => true);
   const bootstrap = vm.runInContext(bootstrapSource, context);
   const moduleFactory = vm.runInContext(moduleSource, context);
-  return {context, calls, state, install: () => bootstrap(vm.runInContext('this', context), host, prepare, moduleFactory, consoleObject)};
+  const waitFactory = vm.runInContext(waitSource, context);
+  return {context, calls, state, install: () => bootstrap(vm.runInContext('this', context), host, prepare, moduleFactory, consoleObject, waitFactory)};
 }
 for (const [platform, execution] of [['rootfull', 'native'], ['rootfull', 'helper'], ['trollstore', 'native']]) {
   const fixture = create({platform, execution, files: {
@@ -379,4 +383,32 @@ for(const platform of ['rootfull','trollstore']){
 }
 const helperTouchExample=create({platform:'rootfull',execution:'helper',files:touchFiles,manifest:touchManifest,touch:{available:false}});
 assert.throws(()=>helperTouchExample.install(),/unsupported/);assert.deepEqual(helperTouchExample.calls.reads,[]);
+const waitExample='Examples-JavaScript-v2/Wait.tl/';
+const waitManifest=JSON.parse(await readSource(waitExample+'manifest.json'));
+const waitFiles={'main.js':await readSource(waitExample+'main.js')};
+for(const [platform,execution] of [['rootfull','native'],['rootfull','helper'],['trollstore','native']]){
+  const f=create({platform,execution,files:waitFiles,manifest:waitManifest});
+  assert.equal(f.install().run().attempts,3);assert.deepEqual(f.calls.sleep,[1,1]);
+  assert.equal(Object.isFrozen(f.context.device.wait),true);assert.equal(f.context.waitUntil,undefined);
+  for(const key of ['touch','appRunning','appInfo','appState','appList','battery','screen'])assert.deepEqual(f.calls[key],[]);
+  f.state.stopCode='cancelled';let probes=0;
+  assert.equal(f.context.device.wait.until(()=>{probes++;return true;}).code,'cancelled');assert.equal(probes,0);
+}
+const waitDenied=create({required:['wait.until'],denied:['wait.until'],files:waitFiles});
+assert.throws(()=>waitDenied.install(),/permission_denied/);assert.deepEqual(waitDenied.calls.reads,[]);assert.deepEqual(waitDenied.calls.sleep,[]);
+const waitAppExample='Examples-JavaScript-v2/WaitApp.tl/';
+const waitAppManifest=JSON.parse(await readSource(waitAppExample+'manifest.json'));
+const waitAppFiles={'main.js':await readSource(waitAppExample+'main.js')};
+for(const platform of ['rootfull','trollstore'])for(const observed of [true,false]){
+  const f=create({platform,files:waitAppFiles,manifest:waitAppManifest,app:{observed}});
+  assert.equal(f.install().run().code,observed?'ok':'timeout');assert.deepEqual(f.calls.appState,['com.apple.Preferences']);
+  assert.deepEqual(f.calls.sleep,[]);assert.deepEqual(f.calls.touch,[]);
+}
+for(const app of [{available:false},{stateAuthorized:false}]){
+  const f=create({required:['wait.app'],files:waitAppFiles,app});
+  assert.throws(()=>f.install(),app.available===false?/unsupported/:/license_required/);
+  assert.deepEqual(f.calls.reads,[]);assert.deepEqual(f.calls.appState,[]);
+}
+const helperWaitApp=create({execution:'helper',required:['wait.app'],files:waitAppFiles,app:{}});
+assert.throws(()=>helperWaitApp.install(),/unsupported/);assert.deepEqual(helperWaitApp.calls.reads,[]);assert.deepEqual(helperWaitApp.calls.appState,[]);
 console.log('SDK v2 bootstrap behavior PASS across three simulated host identities; actual runner/device qualification not claimed.');

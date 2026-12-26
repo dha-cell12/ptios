@@ -17,6 +17,7 @@ run(process.execPath, ['scripts/generate-js-sdk-v2-sources.mjs', '--check']);
 run(process.execPath, ['test/js-sdk-v2-contract-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-module-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-bootstrap-test.mjs']);
+run(process.execPath, ['test/js-sdk-v2-wait-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-adoption-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-input-broker-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-native-touch-test.mjs']);
@@ -112,4 +113,4 @@ try {
     run(deviceRuntime,[]);
   }
 } finally { await rm(temp, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}); }
-console.log('S2 native/helper touch, shared system.info and local app/battery/screen-size observers are source-wired. Apple/device evidence, remaining app/device providers and S3-S5 remain outstanding; no physical qualification is claimed.');
+console.log('S2 typed providers and S3a shared predicate/app waits are source-wired. Apple/device evidence, owned resources/storage, remaining providers and S4-S5 remain outstanding; no physical qualification is claimed.');

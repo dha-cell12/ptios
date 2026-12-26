@@ -1,0 +1,11 @@
+{
+  "name": "SDK v2 running app observation wait",
+  "runtime": "javascriptcore",
+  "apiVersion": 2,
+  "entry": "main.js",
+  "coordinateSpace": "native-pixels",
+  "execution": "native",
+  "profile": "core",
+  "requiredCapabilities": ["wait.app", "app.state"],
+  "optionalCapabilities": []
+}

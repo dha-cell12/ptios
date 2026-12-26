@@ -150,9 +150,9 @@ int main(){@autoreleasepool{
     @try{
         [[NSFileManager defaultManager] createDirectoryAtPath:root withIntermediateDirectories:YES attributes:nil error:nil];
         NSDictionary *manifest=@{@"name":@"App fixture",@"runtime":@"javascriptcore",@"apiVersion":@2,@"entry":@"main.js",
-            @"coordinateSpace":@"native-pixels",@"execution":@"auto",@"profile":@"rich",@"requiredCapabilities":@[@"app.running",@"app.info",@"app.state",@"app.list"],@"optionalCapabilities":@[]};
+            @"coordinateSpace":@"native-pixels",@"execution":@"auto",@"profile":@"rich",@"requiredCapabilities":@[@"app.running",@"app.info",@"app.state",@"app.list",@"wait.app"],@"optionalCapabilities":@[]};
         [[NSJSONSerialization dataWithJSONObject:manifest options:0 error:nil] writeToFile:[root stringByAppendingPathComponent:@"manifest.json"] atomically:YES];
-        [@"this.reply=device.app.running({limit:1}); this.metadata=device.app.info('test.fixture'); this.state=device.app.state('test.fixture'); this.catalog=device.app.list({limit:1}); this.invalid=device.app.running({limit:true});" writeToFile:[root stringByAppendingPathComponent:@"main.js"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        [@"this.reply=device.app.running({limit:1}); this.metadata=device.app.info('test.fixture'); this.state=device.app.state('test.fixture'); this.catalog=device.app.list({limit:1}); this.invalid=device.app.running({limit:true}); this.wait=device.wait.app('test.fixture',{timeoutMs:0});" writeToFile:[root stringByAppendingPathComponent:@"main.js"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
         NSError *error=nil;TLinkJSManifest *bundle=[TLinkJSManifest openBundle:root error:&error];assert(bundle);
         for(NSString *platform in @[@"rootfull",@"trollstore"]){
             if([platform isEqual:@"rootfull"])TLinkRegisterSDKAppRunningRoot();else TLinkRegisterSDKAppRunningTroll();
@@ -161,14 +161,17 @@ int main(){@autoreleasepool{
                 ^(NSString *level,NSString *message){(void)level;(void)message;},^BOOL{return YES;}));
             assert([context[@"reply"][@"ok"] toBool]&&queries==initial+1&&[[context[@"invalid"][@"code"] toString] isEqual:@"invalid_argument"]);
             assert([context[@"metadata"][@"ok"] toBool]&&infoQueries==initialInfo+1&&[context[@"metadata"][@"value"][@"bundleVersion"] isNull]);
-            assert([context[@"state"][@"ok"] toBool]&&[context[@"state"][@"value"][@"running"] toBool]&&stateQueries==initialState+1);
+            assert([context[@"state"][@"ok"] toBool]&&[context[@"state"][@"value"][@"running"] toBool]&&stateQueries==initialState+2);
+            assert([context[@"wait"][@"ok"] toBool]&&[context[@"wait"][@"value"][@"attempts"] toInt32]==1);
             assert([context[@"catalog"][@"ok"] toBool]&&listQueries==initialList+1);
             JSValue *late=[context[@"device"][@"app"] invokeMethod:@"running" withArguments:@[]];
             assert([[late[@"code"] toString] isEqual:@"cancelled"]&&queries==initial+1);
             JSValue *lateInfo=[context[@"device"][@"app"] invokeMethod:@"info" withArguments:@[@"test.fixture"]];
             assert([[lateInfo[@"code"] toString] isEqual:@"cancelled"]&&infoQueries==initialInfo+1);
             JSValue *lateState=[context[@"device"][@"app"] invokeMethod:@"state" withArguments:@[@"test.fixture"]];
-            assert([[lateState[@"code"] toString] isEqual:@"cancelled"]&&stateQueries==initialState+1);
+            assert([[lateState[@"code"] toString] isEqual:@"cancelled"]&&stateQueries==initialState+2);
+            JSValue *lateWait=[context[@"device"][@"wait"] invokeMethod:@"app" withArguments:@[@"test.fixture"]];
+            assert([[lateWait[@"code"] toString] isEqual:@"cancelled"]&&stateQueries==initialState+2);
             JSValue *lateList=[context[@"device"][@"app"] invokeMethod:@"list" withArguments:@[]];
             assert([[lateList[@"code"] toString] isEqual:@"cancelled"]&&listQueries==initialList+1);
             if([platform isEqual:@"rootfull"]){
@@ -179,7 +182,7 @@ int main(){@autoreleasepool{
                 stateLicensed=false;JSContext *stateDenied=[JSContext new];
                 assert(!TLinkJSSDKRun(stateDenied,bundle,platform,@"native",@"state-denied",^NSString *{return nil;},
                     ^(NSString *level,NSString *message){(void)level;(void)message;},^BOOL{return YES;}));
-                assert(stateDenied.exception&&[stateDenied[@"reply"] isUndefined]&&stateQueries==initialState+1);stateLicensed=true;
+                assert(stateDenied.exception&&[stateDenied[@"reply"] isUndefined]&&stateQueries==initialState+2);stateLicensed=true;
                 listLicensed=false;JSContext *listDenied=[JSContext new];
                 assert(!TLinkJSSDKRun(listDenied,bundle,platform,@"native",@"list-denied",^NSString *{return nil;},
                     ^(NSString *level,NSString *message){(void)level;(void)message;},^BOOL{return YES;}));

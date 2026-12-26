@@ -1,0 +1,11 @@
+{
+  "name": "SDK v2 bounded predicate wait",
+  "runtime": "javascriptcore",
+  "apiVersion": 2,
+  "entry": "main.js",
+  "coordinateSpace": "native-pixels",
+  "execution": "auto",
+  "profile": "core",
+  "requiredCapabilities": ["wait.until"],
+  "optionalCapabilities": []
+}

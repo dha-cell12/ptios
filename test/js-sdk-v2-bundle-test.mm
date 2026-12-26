@@ -104,9 +104,9 @@ int main(){@autoreleasepool{
         check(![TLinkJSManifest openBundle:[alias stringByAppendingPathComponent:@"Demo.tl"] underRoot:root error:&error],"project ancestor symlink refused");
         for(NSArray *identity in @[@[@"rootfull",@"native"],@[@"rootfull",@"helper"],@[@"trollstore",@"native"]]){
             NSString *project=[root stringByAppendingPathComponent:[NSString stringWithFormat:@"%@-%@.tl",identity[0],identity[1]]];
-            NSMutableDictionary *manifest=[validManifest() mutableCopy];manifest[@"requiredCapabilities"]=@[@"runtime.info",@"module.require",@"sleep",@"system.info"];
+            NSMutableDictionary *manifest=[validManifest() mutableCopy];manifest[@"requiredCapabilities"]=@[@"runtime.info",@"module.require",@"sleep",@"system.info",@"wait.until"];
             saveManifest(project,manifest);
-            text(project,@"main.js",@"this.fixtureInfo=device.runtime.info().value; this.fixtureSleep=device.sleep(1); this.fixtureSystem=device.system.info(); this.invalidSystem=device.system.info({}); console.log('Unicode',require('./unicode.json').text,{n:2});");
+            text(project,@"main.js",@"this.fixtureInfo=device.runtime.info().value; this.fixtureSleep=device.sleep(1); this.fixtureSystem=device.system.info(); this.invalidSystem=device.system.info({}); this.fixtureWait=device.wait.until(function(attempt){return attempt===3;},{timeoutMs:1000,intervalMs:1}); this.zeroWait=device.wait.until(function(){return false;},{timeoutMs:0}); var marker={bug:true}; try{device.wait.until(function(){throw marker;});}catch(e){this.predicateError=(e===marker);} this.afterError=device.wait.until(function(){return true;},{timeoutMs:0}); console.log('Unicode',require('./unicode.json').text,{n:2});");
             text(project,@"unicode.json",@"{\"text\":\"Tiếng Việt 👩🏽‍💻\"}");
             TLinkJSManifest *fixture=[TLinkJSManifest openBundle:project underRoot:root error:&error];
             check(fixture!=nil,"matrix project admission");
@@ -119,6 +119,12 @@ int main(){@autoreleasepool{
             check([ctx[@"fixtureSleep"][@"ok"] toBool] && [ctx[@"fixtureSleep"][@"value"][@"requestedMs"] toInt32]==1,"native millisecond sleep");
             check([ctx[@"fixtureSystem"][@"ok"] toBool]&&[[ctx[@"fixtureSystem"][@"value"][@"schema"] toString] isEqual:@"system_info_v2"],"actual JSCore system.info matrix");
             check([[ctx[@"invalidSystem"][@"code"] toString] isEqual:@"invalid_argument"],"JSCore rejects arguments before query");
+            check([ctx[@"fixtureWait"][@"ok"] toBool]&&[ctx[@"fixtureWait"][@"value"][@"attempts"] toInt32]==3,"actual native monotonic wait and millisecond polling");
+            check([[ctx[@"zeroWait"][@"code"] toString] isEqual:@"timeout"]&&[ctx[@"zeroWait"][@"value"][@"attempts"] toInt32]==1,"zero timeout probes once");
+            check([ctx[@"predicateError"] toBool]&&[ctx[@"afterError"][@"ok"] toBool],"predicate exception identity propagates and wait scope unwinds");
+            JSValue *latePredicate=[ctx evaluateScript:@"(function(){this.lateProbed=true;return true;})"];
+            JSValue *lateWait=[ctx[@"device"][@"wait"] invokeMethod:@"until" withArguments:@[latePredicate]];
+            check([[lateWait[@"code"] toString] isEqual:@"cancelled"]&&[ctx[@"lateProbed"] isUndefined],"wait late callback never invokes predicate");
             JSValue *lateSystem=[ctx[@"device"][@"system"] invokeMethod:@"info" withArguments:@[]];
             check([[lateSystem[@"code"] toString] isEqual:@"cancelled"],"system.info closes at run terminal");
             for(NSString *name in @[@"manifest",@"sleep",@"include",@"TLinkauto",@"vpnconf",@"_tlinkautoLog",@"__TLinkJSArguments"])
@@ -128,6 +134,8 @@ int main(){@autoreleasepool{
                 [caps[@"features"][@"system.info"][@"qualification"] isEqual:@"not_run"],"local metadata availability does not imply device qualification");
             check(![caps[@"features"][@"screen.capture"][@"apiAvailable"] boolValue],"unmigrated capture not advertised");
             check(![caps[@"features"][@"runtime.stop.hard"][@"backendAvailable"] boolValue],"hard-stop not falsely qualified");
+            check([caps[@"features"][@"wait.until"][@"backendAvailable"] boolValue]&&
+                [caps[@"features"][@"wait.until"][@"qualification"] isEqual:@"not_run"],"shared wait support is independent of physical qualification");
             JSContext *cancelContext=[[JSContext alloc] init];
             __block BOOL entryCompleted=NO;
             BOOL cancelled=TLinkJSSDKRun(cancelContext,fixture,identity[0],identity[1],@"late-cancel",^NSString *{
@@ -135,6 +143,22 @@ int main(){@autoreleasepool{
             },^(NSString *level,NSString *message){(void)level;(void)message;entryCompleted=YES;},^BOOL{return YES;});
             check(!cancelled && entryCompleted && !cancelContext.exception,"stop after entry is failure without a JS exception");
         }
+        NSString *budgetProject=[root stringByAppendingPathComponent:@"wait-budget.tl"];
+        NSMutableDictionary *waitManifest=[validManifest() mutableCopy];waitManifest[@"requiredCapabilities"]=@[@"wait.until"];
+        saveManifest(budgetProject,waitManifest);
+        text(budgetProject,@"main.js",@"this.entered=true; this.waitResult=device.wait.until(function(){console.log('cancel-parent');return true;});");
+        TLinkJSManifest *budgetBundle=[TLinkJSManifest openBundle:budgetProject error:&error];check(budgetBundle!=nil,"wait budget bundle");
+        {auto budget=std::make_shared<TLinkNativeBudget>(nullptr,1,2048);TLinkNativeBudgetScope scope(budget);JSContext *expired=[JSContext new];
+            check(!TLinkJSSDKRun(expired,budgetBundle,@"rootfull",@"native",@"expired-wait",^NSString *{return nil;},
+                ^(NSString *level,NSString *message){(void)level;(void)message;},^BOOL{return YES;}),"inherited timeout refuses wait run");
+            check(expired.exception&&[expired[@"entered"] isUndefined],"expired native budget fails before entry");}
+        {auto cancellation=std::make_shared<TLinkNativeCancellation>();
+            auto budget=std::make_shared<TLinkNativeBudget>(cancellation,TLinkNativeDeadline(5),2048);TLinkNativeBudgetScope scope(budget);
+            JSContext *cancelled=[JSContext new];
+            check(!TLinkJSSDKRun(cancelled,budgetBundle,@"rootfull",@"helper",@"cancelled-wait",^NSString *{return nil;},
+                ^(NSString *level,NSString *message){(void)level;(void)message;cancellation->cancel();},^BOOL{return YES;}),"inherited native cancellation refuses run completion");
+            check(!cancelled.exception&&[[cancelled[@"waitResult"][@"code"] toString] isEqual:@"cancelled"],"cancellation after predicate overrides its true result");}
+        check(!TLinkCurrentNativeBudget(),"native wait polling restores caller scope");
         NSMutableDictionary *missing=[validManifest() mutableCopy];missing[@"requiredCapabilities"]=@[@"screen.capture"];
         check(!TLinkJSSDKPreflight(missing,@"rootfull",@"native",&error),"required capability rejected natively");
         check([error.userInfo[@"code"] isEqual:@"unsupported"],"typed native preflight error");

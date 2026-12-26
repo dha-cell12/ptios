@@ -1,5 +1,12 @@
 # SDK v2 staged runtime example
 
+`Wait.tl` uses shared S3a `device.wait.until()` with three probes and two 1ms
+sleeps on Root native/helper and TrollStore. `WaitApp.tl` performs one native
+`device.wait.app()` probe for Settings; unknown/timeout does not prove absence
+or foreground state. It launches nothing. Helper app wait is unsupported.
+Both waits use monotonic milliseconds; predicates must return boolean or a
+typed boolean result, and programming exceptions propagate.
+
 `ScreenSize.tl` performs one S2k `device.screen.size()` query on Rootfull/
 TrollStore native execution. Width/height describe native-display pixels from
 `UIScreen.nativeBounds`; orientation and frame mapping remain unverified.

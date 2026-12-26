@@ -379,10 +379,33 @@ write a second native filesystem engine. Storage/FileHandle adapters and
 native handle/generation bindings are S3 work, not supplied by the module
 reader in this checkpoint.
 
-Waits are bounded synchronous compositions over advertised capabilities.
-Every observation owns and closes its temporary frame. Predicate/programming
-exceptions propagate. Expected unsupported/permission/expired/context failures
-are not swallowed as retryable misses. No action retries.
+S3a installs `device.wait.until(predicate, options?)` in all three identities
+from one shared ES5 factory. Timing uses the existing Wait timing row and a
+private native monotonic clock. A predicate receives a 1-based attempt number
+and returns boolean or `Result<boolean>`; other values throw `TypeError`.
+Programming exceptions propagate unchanged, and typed failures return immediately.
+Success contains `{schema:'wait_v2',kind:'until',matched:true,attempts,elapsedMs,
+timeoutMs}` in `value`; deadline exhaustion is nonretryable `code:'timeout'`
+with the same schema and `matched:false`. No predicate value is returned.
+Positive timeouts reject matches completed at/after deadline. Timeout zero
+allows one probe without sleeping. Stop is checked before/after each probe and
+sleep; the last sleep is clipped. Unsafe/regressing clocks or no clock progress
+after a successful sleep fail `backend_unavailable`. At most four nested waits
+share the earliest enclosing deadline; nesting state unwinds on all exits.
+Native clock/sleep polling and run completion respect inherited native budgets.
+This is cooperative composition: a running predicate can overrun the local wait
+deadline, which is not a native watchdog or a new budget around arbitrary JS.
+
+`device.wait.app(bundleId, options?)` uses the same engine with `kind:'app'`
+and waits only for typed `app.state` `running:true`. Unknown observations remain
+misses without proving absence/inactivity/foreground state. Invalid state or
+foreground options are rejected. Required preflight follows the existing
+app.state backend and license gate; helper is unsupported. No app effect occurs.
+
+Visual waits remain unavailable until their owned-resource providers exist.
+Every future visual observation must own and close its temporary frame.
+Unsupported/permission/expired/context failures must not become retryable
+misses. No action retries.
 
 Geometry, screen description, app running queries, AX, system status and
 settings remain the existing read-only/partial contracts. Clipboard metadata

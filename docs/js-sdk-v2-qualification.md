@@ -22,6 +22,7 @@ Contract/evidence: [SDK v2 contract](js-sdk-v2-contract.md).
 | S2k screen.size | Root/TrollStore native source wired | Actual G1 sampler, repeated valid native-display observations, independent metadata support, shared Device lifecycle/admission and task-25/automation gates. Capture/orientation unverified; Apple/device pending. |
 | S2 exit | Outstanding | Typed app/device providers and actual Apple runner/build/device/legacy-contention evidence still required. |
 | S3 | Outstanding | Opaque native-backed frame/image/file objects and descriptor-bounded storage adapters still required. |
+| S3a predicate/app waits | Shared source implemented | One ES5 factory, strict timing, private monotonic clock, clipped sleeps, error/exception propagation and nested deadlines. wait.app retains app.state gates; helper app wait unsupported. Owned visual resources and Apple/device evidence pending. |
 | S4 | Outstanding | Runtime capability snapshots/preflight and proven Rich subset still required. |
 | S5 | Outstanding | Common packaged v2 example suite and complete regression still required. |
 | Q0 components | PASS on Windows/Node | Contract, arguments, actual ES5 module/bootstrap code, same on-disk example across three simulated identities, exact inverse/source-wiring gates. |
@@ -81,6 +82,13 @@ S1 and A2 portable/TestHost gates also pass. The Apple fixture uses controlled
 UIScreen objects with the actual G1 sampler and current native registrations;
 it is NOT RUN locally. Native-display dimensions do not establish capture
 mapping or orientation. Q1–Q3 and S2 exit remain outstanding.
+
+The [S3a wait continuation](js-sdk-v2-s3-waits.md) passes SDK contract,
+Node/source and eleven existing C++ fixtures on Windows MSVC, plus the retained
+Smart Wait v1 regression. The actual shared ES5 wait and on-disk examples run
+against controlled clocks/providers. Native-clock JSCore and current-registration
+app wait fixtures are wired but NOT RUN locally. S3 resources/storage and visual
+waits, S2 exit, Apple runner/build/device gates and S4–S5 remain open.
 
 The baseline inventories 121 pre-existing checkers. This batch verifies their
 presence and the selected unchanged native/protocol source boundaries, not

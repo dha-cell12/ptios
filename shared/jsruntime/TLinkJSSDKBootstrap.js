@@ -1,5 +1,5 @@
 // Private factory shared by all three JSC runners. No native task tunnel.
-(function (global, host, prepare, moduleFactory, consoleObject) {
+(function (global, host, prepare, moduleFactory, consoleObject, waitFactory) {
     'use strict';
     var own = Object.prototype.hasOwnProperty;
     function freeze(value) {
@@ -122,6 +122,9 @@
             var admission = requireCapabilities(['app.list']);
             return admission.ok ? host.appList(prepared.value) : admission;
         };
+    }
+    if (typeof waitFactory === 'function' && typeof host.waitClock === 'function' && typeof host.sleep === 'function') {
+        device.wait = waitFactory(host, prepare, requireCapabilities);
     }
     freeze(device);
     // Run preflight before creating/evaluating any user module, including main.
