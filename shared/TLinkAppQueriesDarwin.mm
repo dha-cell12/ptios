@@ -1,4 +1,5 @@
 #include "TLinkAppQueriesDarwin.h"
+#include "jsruntime/TLinkJSAppInfoDarwin.h"
 #import <objc/message.h>
 #include <sys/sysctl.h>
 #include <sys/proc.h>
@@ -154,3 +155,52 @@ TLinkAppQueryProvider TLinkDarwinAppQueryProvider(void){
     // A lookup must remain unsupported rather than launching an app to probe.
     return provider;
 }
+
+namespace TLinkJSSDK { namespace App { namespace Darwin {
+static bool infoField(id proxy,NSString *selector,size_t limit,InfoField &out){
+    out={};id value=TLinkAppQueriesDarwin::object(proxy,selector);
+    if(!value)return true;
+    if(![value isKindOfClass:NSString.class]||[value length]>limit)return false;
+    NSData *bytes=[value dataUsingEncoding:NSUTF8StringEncoding allowLossyConversion:NO];
+    if(!bytes||bytes.length>limit)return false;
+    NSString *roundTrip=[[NSString alloc] initWithData:bytes encoding:NSUTF8StringEncoding];
+    if(![roundTrip isEqual:value])return false;
+    out.known=true;
+    if(bytes.length)out.value.assign(static_cast<const char *>(bytes.bytes),bytes.length);
+    return valid(out,limit);
+}
+static bool metadata(id proxy,const std::string &bundleId,Info &out,const std::function<bool()> &stop){
+    out={};out.bundleId=bundleId;
+    return !stop()&&infoField(proxy,@"localizedName",1024,out.name)&&!stop()&&
+        infoField(proxy,@"shortVersionString",256,out.shortVersion)&&!stop()&&
+        infoField(proxy,@"bundleVersion",256,out.bundleVersion)&&!stop();
+}
+Code readInfoWithProxyClass(Class proxyClass,const std::string &bundleId,Info &out,const std::function<bool()> &stop){
+    @autoreleasepool {
+    out={};
+    if(!TLinkAppQueries::bundle(bundleId))return Code::InvalidArgument;
+    if(!stop||stop())return Code::Cancelled;
+    const auto reject=[&](Code code){return stop()?Code::Cancelled:code;};
+    if(!TLinkAppQueriesDarwin::objectMethod(proxyClass,NSSelectorFromString(@"applicationProxyForIdentifier:"),true))return Code::Unsupported;
+    NSString *identifier=[[NSString alloc] initWithBytes:bundleId.data() length:bundleId.size() encoding:NSASCIIStringEncoding];
+    id beforeProxy=TLinkAppQueriesDarwin::object(proxyClass,@"applicationProxyForIdentifier:",identifier);
+    if(stop())return Code::Cancelled;
+    // A missing/filtered registration cannot establish that an app is absent.
+    if(!beforeProxy)return reject(Code::BackendUnavailable);
+    TLinkAppQueriesBackend::Registration before,after;
+    if(!TLinkAppQueriesDarwin::ReadProxyRegistration(beforeProxy,before,stop)||before.bundleId!=bundleId)return reject(Code::BackendUnavailable);
+    Info first,second;if(!metadata(beforeProxy,bundleId,first,stop))return reject(Code::BackendUnavailable);
+    id afterProxy=TLinkAppQueriesDarwin::object(proxyClass,@"applicationProxyForIdentifier:",identifier);
+    if(stop())return Code::Cancelled;
+    if(!afterProxy||!TLinkAppQueriesDarwin::ReadProxyRegistration(afterProxy,after,stop)||
+        !TLinkAppQueriesBackend::sameRegistration(before,after))return reject(Code::ContextChanged);
+    if(!metadata(afterProxy,bundleId,second,stop))return reject(Code::BackendUnavailable);
+    if(!equal(first,second))return Code::ContextChanged;
+    if(stop())return Code::Cancelled;
+    out=std::move(first);return Code::OK;
+    }
+}
+Code readInfo(const std::string &bundleId,Info &out,const std::function<bool()> &stop){
+    return readInfoWithProxyClass(NSClassFromString(@"LSApplicationProxy"),bundleId,out,stop);
+}
+}}}

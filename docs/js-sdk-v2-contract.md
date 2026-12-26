@@ -98,6 +98,25 @@ The caller stop and registered endpoint identity are checked throughout;
 stale/closed callbacks fail. Helper has no provider/RPC and fails required
 preflight before modules. Other app operations remain unavailable.
 
+S2g adds `device.app.info(bundleId)` for native Root/TrollStore execution.
+Exactly one ASCII bundle identifier is required (`1..255` characters,
+alphanumeric/underscore/hyphen labels separated by single dots), with no
+coercion. Native validation independently checks the identifier. The
+`app_info_v2` value includes `bundleId`, nullable `name`, `shortVersion` and
+`bundleVersion`, `registrationStatus:'corroborated_observation'`, source and
+observation times. Names are bounded to 1024 UTF-8 bytes; versions to 256 each.
+Unknown values are `null`; empty reported strings stay empty strings.
+Identity/metadata are rechecked against the existing bounded primary-app
+registration reader. A changed registration/value returns `context_changed`;
+a missing/filtered registration is `backend_unavailable`, not proof of absence.
+This is an uncached, non-atomic partial observation with `complete:false`,
+`verified:false` and `deviceQualified:false`. It supplies no running/foreground
+state or private paths. Root uses its existing task-33 gate independently of
+the running-app gate; TrollStore retains automation authorization. The shared
+500ms cooperative ceiling, admission and 32KiB output caps apply. Helper
+remains unsupported, including at required-capability preflight. App
+frontmost/state/list/open and URL handling remain unavailable.
+
 Stable failure codes: `invalid_argument`, `unsupported`, `permission_denied`,
 `license_required`, `busy`, `cancelled`, `timeout`, `outcome_uncertain`,
 `not_found`, `expired`, `owner_mismatch`, `context_changed`, `output_limit`,

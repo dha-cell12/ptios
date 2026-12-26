@@ -1,5 +1,11 @@
 # SDK v2 staged runtime example
 
+`AppInfo.tl` exercises S2g `device.app.info(bundleId)` once on Root/TrollStore
+native execution. `bundle.json` selects the registered bundle, initially
+`com.apple.Preferences`. Names/versions may be `null`; the observation makes
+no running, foreground or absence claim. Helper fails required preflight.
+No app is launched by this example. Apple/device execution is not qualified.
+
 `RunningApps.tl` uses S2f `device.app.running({limit:16})` on Root/TrollStore
 native execution under the existing A2 license gates. Its list is partial:
 an empty list does not establish absence and no foreground state is inferred.

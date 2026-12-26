@@ -1,5 +1,6 @@
 #pragma once
 #include "TLinkJSContract.h"
+#include "TLinkJSAppInfo.h"
 #include "../TLinkAppQueries.h"
 #include <chrono>
 #include <functional>
@@ -29,7 +30,9 @@ inline uint64_t nowMs(){return uint64_t(std::chrono::duration_cast<std::chrono::
 struct Endpoint {
     Platform platform=Platform::None;
     Stop authorize;
+    Stop authorizeInfo;
     std::function<void(TLinkAppQueries::RunningObservation &,const std::function<bool()> &)> running;
+    std::function<Code(const std::string &,Info &,const std::function<bool()> &)> info;
 };
 using EndpointPtr=std::shared_ptr<const Endpoint>;
 inline std::mutex &endpointMutex(){static std::mutex mutex;return mutex;}
@@ -42,6 +45,7 @@ inline EndpointPtr endpointSnapshot(){std::lock_guard<std::mutex> lock(endpointM
 struct Result {
     Code code=Code::BackendUnavailable;
     TLinkAppQueries::Inventory inventory;
+    Info info;
     uint64_t startedMs=0,completedMs=0;
 };
 class Provider {
@@ -50,11 +54,14 @@ class Provider {
 public:
     explicit Provider(EndpointPtr endpoint):endpoint_(std::move(endpoint)){}
     void close(){closed_.store(true,std::memory_order_release);}
-    Code availability()const{
+    Code availability(Operation operation=Operation::AppRunning)const{
         if(closed_.load(std::memory_order_acquire))return Code::Cancelled;
-        if(!endpoint_||!endpoint_->running||!endpoint_->authorize)return Code::Unsupported;
+        if(!endpoint_)return Code::Unsupported;
+        const bool metadata=operation==Operation::AppInfo;
+        if(operation!=Operation::AppRunning&&!metadata)return Code::Unsupported;
+        if(metadata?(!endpoint_->info||!endpoint_->authorizeInfo):(!endpoint_->running||!endpoint_->authorize))return Code::Unsupported;
         if(endpointSnapshot()!=endpoint_)return Code::ContextChanged;
-        const Code code=endpoint_->authorize();
+        const Code code=metadata?endpoint_->authorizeInfo():endpoint_->authorize();
         if(closed_.load(std::memory_order_acquire))return Code::Cancelled;
         return endpointSnapshot()==endpoint_?code:Code::ContextChanged;
     }
@@ -67,8 +74,29 @@ public:
     // The Foundation adapter retains this real binding admission through
     // serialization/output checks, so the complete API operation stays bounded.
     Result runningUnderBinding(size_t limit,const Stop &stop,const Clock &clock,const TLinkAppQueries::BindingAdmission &binding){
+        if(limit<1||limit>TLinkAppQueries::MaxItems){Result result;result.code=Code::InvalidArgument;return result;}
+        return observeUnderBinding(Operation::AppRunning,stop,clock,binding,[&](Result &result,const std::function<bool()> &stopped){
+            TLinkAppQueries::RunningObservation raw;endpoint_->running(raw,stopped);
+            if(raw.support!=TLinkAppQueries::Support::Reported)return raw.support==TLinkAppQueries::Support::Unsupported?Code::Unsupported:Code::BackendUnavailable;
+            result.inventory=TLinkAppQueries::running(raw,limit);return Code::OK;
+        });
+    }
+    Result info(const std::string &bundleId,const Stop &stop,const Clock &clock=nowMs){
+        TLinkAppQueries::BindingAdmission binding;return infoUnderBinding(bundleId,stop,clock,binding);
+    }
+    Result infoUnderBinding(const std::string &bundleId,const Stop &stop,const Clock &clock,const TLinkAppQueries::BindingAdmission &binding){
+        if(!TLinkAppQueries::bundle(bundleId)){Result result;result.code=Code::InvalidArgument;return result;}
+        return observeUnderBinding(Operation::AppInfo,stop,clock,binding,[&](Result &result,const std::function<bool()> &stopped){
+            Info value;const Code code=endpoint_->info(bundleId,value,stopped);if(code!=Code::OK)return code;
+            if(value.bundleId!=bundleId)return Code::ContextChanged;
+            if(!valid(value))return Code::BackendUnavailable;
+            result.info=std::move(value);return Code::OK;
+        });
+    }
+private:
+    template<class Read>Result observeUnderBinding(Operation operation,const Stop &stop,const Clock &clock,
+        const TLinkAppQueries::BindingAdmission &binding,Read read){
         Result result;
-        if(limit<1||limit>TLinkAppQueries::MaxItems){result.code=Code::InvalidArgument;return result;}
         if(!stop){result.code=Code::Cancelled;return result;}
         if(!clock)return result;
         try{
@@ -76,7 +104,7 @@ public:
             const uint64_t started=clock();uint64_t previous=started;
             if(started>maxExact)return result;
             uint32_t ceiling=500;size_t count=0;const auto contracts=Contracts(count);
-            for(size_t i=0;i<count;++i)if(contracts[i].operation==Operation::AppRunning)ceiling=std::min(ceiling,contracts[i].deadlineMs);
+            for(size_t i=0;i<count;++i)if(contracts[i].operation==operation)ceiling=std::min(ceiling,contracts[i].deadlineMs);
             Code latched=Code::OK;
             const auto check=[&]()->Code{
                 if(latched!=Code::OK)return latched;
@@ -84,7 +112,7 @@ public:
                 const uint64_t now=clock();
                 if(now<previous||now>maxExact)return latched=Code::BackendUnavailable;
                 previous=now;if(now-started>=ceiling)return latched=Code::Timeout;
-                latched=availability();
+                latched=availability(operation);
                 if(latched==Code::OK)latched=stop();
                 if(latched==Code::OK){
                     const uint64_t after=clock();
@@ -97,15 +125,10 @@ public:
             if(!binding){result.code=Code::Busy;return result;}
             TLinkAppQueries::Admission admission;if(!admission){result.code=Code::Busy;return result;}
             result.code=check();if(result.code!=Code::OK)return result;
-            TLinkAppQueries::RunningObservation raw;
-            endpoint_->running(raw,[&]{return check()!=Code::OK;});
+            const Code observed=read(result,[&]{return check()!=Code::OK;});
             result.code=check();if(result.code!=Code::OK)return result;
-            if(raw.support!=TLinkAppQueries::Support::Reported){
-                result.code=raw.support==TLinkAppQueries::Support::Unsupported?Code::Unsupported:Code::BackendUnavailable;return result;
-            }
-            auto inventory=TLinkAppQueries::running(raw,limit);
-            result.code=check();if(result.code!=Code::OK)return result;
-            result.inventory=std::move(inventory);result.startedMs=started;result.completedMs=previous;return result;
+            if(observed!=Code::OK){result.code=observed;return result;}
+            result.startedMs=started;result.completedMs=previous;return result;
         }catch(...){result.code=Code::BackendUnavailable;return result;}
     }
 };

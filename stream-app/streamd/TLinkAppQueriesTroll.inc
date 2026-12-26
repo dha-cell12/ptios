@@ -6,6 +6,8 @@ __attribute__((constructor)) static void TLinkRegisterSDKAppRunningTroll(){
     using namespace TLinkJSSDK::App;
     registerDarwinEndpoint(Platform::TrollStore,[]{
         NSString *error=nil;return TLinkLicenseFeatureAllowed(@"automation",&error)?Code::OK:Code::LicenseRequired;
+    },[]{
+        NSString *error=nil;return TLinkLicenseFeatureAllowed(@"automation",&error)?Code::OK:Code::LicenseRequired;
     });
 }
 // END SDK v2 TrollStore app observation registration.

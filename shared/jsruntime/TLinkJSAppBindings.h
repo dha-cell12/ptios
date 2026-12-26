@@ -11,14 +11,12 @@ inline Code stopped(NSString *code){
         Code::OwnerMismatch,Code::ContextChanged,Code::BackendUnavailable})if([code isEqual:[NSString stringWithUTF8String:name(value)]])return value;
     return Code::Cancelled;
 }
-inline Code availability(const ProviderPtr &provider){
-    @try{try{return provider?provider->availability():Code::Unsupported;}catch(...){return Code::BackendUnavailable;}}
+inline Code availability(const ProviderPtr &provider,Operation operation=Operation::AppRunning){
+    @try{try{return provider?provider->availability(operation):Code::Unsupported;}catch(...){return Code::BackendUnavailable;}}
     @catch(__unused NSException *exception){return Code::BackendUnavailable;}
 }
-inline NSDictionary *invoke(id input,const ProviderPtr &provider,const Stop &stop){
+template<class Query,class Box>inline NSDictionary *invokePrepared(Operation operation,const ProviderPtr &provider,const Stop &stop,Query query,Box box){
     @try{try{
-        size_t limit=0;
-        if(![input isKindOfClass:NSDictionary.class]||[input count]!=1||!TLinkAppQueryLimit(input[@"limit"],limit))return failure(Code::InvalidArgument);
         if(!stop)return failure(Code::Cancelled);
         Code code=stop();if(code!=Code::OK)return failure(code);
         if(!provider)return failure(Code::Unsupported);
@@ -34,23 +32,55 @@ inline NSDictionary *invoke(id input,const ProviderPtr &provider,const Stop &sto
             }return Code::Cancelled;
         };
         TLinkAppQueries::BindingAdmission binding;if(!binding)return failure(Code::Busy);
-        const Result result=provider->runningUnderBinding(limit,check,nowMs,binding);if(result.code!=Code::OK)return failure(result.code);
-        NSMutableArray *items=[NSMutableArray arrayWithCapacity:result.inventory.apps.size()];
-        for(const auto &app:result.inventory.apps)[items addObject:@{
-            @"bundleId":[NSString stringWithUTF8String:app.bundleId.c_str()],@"pid":@(app.pid),@"state":@"unknown"}];
-        // Rebox only typed public observations, never private paths or old envelopes.
-        NSDictionary *reply=@{@"ok":@YES,@"code":@"ok",@"value":@{
-            @"schema":@"app_running_v2",@"status":@"partial",@"complete":@NO,@"verified":@NO,@"deviceQualified":@NO,
-            @"atomic":@NO,@"cache":@"none",@"source":@"corroborated_registry_process_observation",
-            @"startedMonoMs":@(result.startedMs),@"completedMonoMs":@(result.completedMs),@"items":items,
-            @"rejectedCount":@(result.inventory.rejected),@"ambiguousCount":@(result.inventory.ambiguous),
-            @"truncated":@(result.inventory.truncated),@"warnings":@[@"incomplete_observation_not_absence",@"device_qualification_pending"]}};
+        const Result result=query(check,binding);if(result.code!=Code::OK)return failure(result.code);
+        NSDictionary *reply=@{@"ok":@YES,@"code":@"ok",@"value":box(result)};
         code=check();if(code!=Code::OK)return failure(code);
-        code=availability(provider);if(code!=Code::OK)return failure(code);
+        code=availability(provider,operation);if(code!=Code::OK)return failure(code);
         NSData *encoded=[NSJSONSerialization dataWithJSONObject:reply options:0 error:nil];
         if(!encoded||encoded.length>32768||!budget->outputAllowed(encoded.length))return failure(Code::OutputLimit);
-        code=availability(provider);if(code!=Code::OK)return failure(code);
+        code=availability(provider,operation);if(code!=Code::OK)return failure(code);
         code=check();return code==Code::OK?reply:failure(code);
+    }catch(...){return failure(Code::BackendUnavailable);}}
+    @catch(__unused NSException *exception){return failure(Code::BackendUnavailable);}
+}
+inline NSDictionary *invoke(id input,const ProviderPtr &provider,const Stop &stop){
+    @try{try{
+        size_t limit=0;
+        if(![input isKindOfClass:NSDictionary.class]||[input count]!=1||!TLinkAppQueryLimit(input[@"limit"],limit))return failure(Code::InvalidArgument);
+        return invokePrepared(Operation::AppRunning,provider,stop,[&](const Stop &check,const TLinkAppQueries::BindingAdmission &binding){
+            return provider->runningUnderBinding(limit,check,nowMs,binding);
+        },[](const Result &result)->NSDictionary *{
+            NSMutableArray *items=[NSMutableArray arrayWithCapacity:result.inventory.apps.size()];
+            for(const auto &app:result.inventory.apps)[items addObject:@{
+                @"bundleId":[NSString stringWithUTF8String:app.bundleId.c_str()],@"pid":@(app.pid),@"state":@"unknown"}];
+            return @{@"schema":@"app_running_v2",@"status":@"partial",@"complete":@NO,@"verified":@NO,@"deviceQualified":@NO,
+                @"atomic":@NO,@"cache":@"none",@"source":@"corroborated_registry_process_observation",
+                @"startedMonoMs":@(result.startedMs),@"completedMonoMs":@(result.completedMs),@"items":items,
+                @"rejectedCount":@(result.inventory.rejected),@"ambiguousCount":@(result.inventory.ambiguous),
+                @"truncated":@(result.inventory.truncated),@"warnings":@[@"incomplete_observation_not_absence",@"device_qualification_pending"]};
+        });
+    }catch(...){return failure(Code::BackendUnavailable);}}
+    @catch(__unused NSException *exception){return failure(Code::BackendUnavailable);}
+}
+inline id fieldValue(const InfoField &field){
+    return field.known?(id)[[NSString alloc] initWithBytes:field.value.data() length:field.value.size() encoding:NSUTF8StringEncoding]:NSNull.null;
+}
+inline NSDictionary *invokeInfo(id input,const ProviderPtr &provider,const Stop &stop){
+    @try{try{
+        if(![input isKindOfClass:NSString.class]||[input length]<1||[input length]>TLinkAppQueries::MaxBundle)return failure(Code::InvalidArgument);
+        NSData *bytes=[input dataUsingEncoding:NSASCIIStringEncoding allowLossyConversion:NO];
+        if(!bytes||bytes.length<1||bytes.length>TLinkAppQueries::MaxBundle)return failure(Code::InvalidArgument);
+        const std::string bundleId(static_cast<const char *>(bytes.bytes),bytes.length);
+        if(!TLinkAppQueries::bundle(bundleId))return failure(Code::InvalidArgument);
+        return invokePrepared(Operation::AppInfo,provider,stop,[&](const Stop &check,const TLinkAppQueries::BindingAdmission &binding){
+            return provider->infoUnderBinding(bundleId,check,nowMs,binding);
+        },[](const Result &result)->NSDictionary *{
+            return @{@"schema":@"app_info_v2",@"status":@"partial",@"complete":@NO,@"verified":@NO,@"deviceQualified":@NO,
+                @"atomic":@NO,@"cache":@"none",@"source":@"launchservices_registration",@"registrationStatus":@"corroborated_observation",
+                @"bundleId":[NSString stringWithUTF8String:result.info.bundleId.c_str()],@"name":fieldValue(result.info.name),
+                @"shortVersion":fieldValue(result.info.shortVersion),@"bundleVersion":fieldValue(result.info.bundleVersion),
+                @"startedMonoMs":@(result.startedMs),@"completedMonoMs":@(result.completedMs)};
+        });
     }catch(...){return failure(Code::BackendUnavailable);}}
     @catch(__unused NSException *exception){return failure(Code::BackendUnavailable);}
 }

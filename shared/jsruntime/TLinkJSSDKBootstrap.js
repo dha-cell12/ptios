@@ -76,6 +76,16 @@
             }
         };
     }
+    if (typeof host.appInfo === 'function') {
+        device.app = device.app || {};
+        device.app.info = function (bundleId) {
+            if (arguments.length !== 1) return fail('invalid_argument', 'app.info requires one bundle identifier');
+            var prepared = prepare.bundleId(bundleId);
+            if (!prepared.ok) return prepared;
+            var admission = requireCapabilities(['app.info']);
+            return admission.ok ? host.appInfo(prepared.value) : admission;
+        };
+    }
     freeze(device);
     // Run preflight before creating/evaluating any user module, including main.
     var admission = requireCapabilities(info.manifest.requiredCapabilities);

@@ -6,6 +6,8 @@ __attribute__((constructor)) static void TLinkRegisterSDKAppRunningRoot(){
     using namespace TLinkJSSDK::App;
     registerDarwinEndpoint(Platform::Rootfull,[]{
         NSString *denial=nil;return TLinkRootfullLicenseTaskAllowed(25,&denial)?Code::OK:Code::LicenseRequired;
+    },[]{
+        NSString *denial=nil;return TLinkRootfullLicenseTaskAllowed(33,&denial)?Code::OK:Code::LicenseRequired;
     });
 }
 // END SDK v2 Root app observation registration.
