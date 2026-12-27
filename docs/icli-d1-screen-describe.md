@@ -92,3 +92,7 @@ Host Windows x64/PowerShell, MSVC 19.29, Node 20.20.2. Native shell dùng vcvars
 `test-host/DescribeScreen.js` là companion opt-in riêng: foreground TestHost, lấy ground truth, describe với retained frame, đổi marker A→B rồi OCR lại cùng handle, ghi per-component status và release đúng own frame. TTL có thể khiến case chậm fail; không recapture để che lỗi. Report giữ PARTIAL/device_verified=false/qualification_complete=false khi G1/atomicity/Q3 matrix chưa nghiệm thu. Không được tự install/run script trên iPhone.
 
 Đề nghị reviewer đọc toàn bộ tracked/untracked diff, đặc biệt stop-parent forks, capture adoption/object-identity cleanup, retained handoff và exception flags. Chạy Apple fixtures/build đúng candidate, sau đó qualification có mục tiêu được phép. Dừng ở D1, chưa tự đánh dấu VERIFIED hoặc chuyển S1.
+
+## SDK v2 manual observation subset (S5h)
+
+The separate lab-only DescribeScreen and DescribeScreenOCR projects run the existing typed private-frame description, without OCR by default or explicitly requesting a fixed small ROI in a separate native project. They save only exact partial metadata and OCR status, no content/identifiers/markers/AX or independent device claim. Historical TestHost D1 companion and qualification remain unchanged. See [S5h](js-sdk-v2-s5-describe-observations.md).

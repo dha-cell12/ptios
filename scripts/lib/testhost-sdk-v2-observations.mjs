@@ -7,7 +7,7 @@ import {createRequire} from 'node:module';
 import {root} from './js-sdk-v2-contract.mjs';
 
 export const sourceRoot=join(root,'Qualification-JavaScript-v2');
-export const cases=Object.freeze(['DeviceSettings','SystemStatus','AppQueries','ScreenGeometry']);
+export const cases=Object.freeze(['DeviceSettings','SystemStatus','AppQueries','ScreenGeometry','DescribeScreen','DescribeScreenOCR']);
 export const contract=createRequire(import.meta.url)(join(sourceRoot,'common','observation.js'));
 const maxSource=65536,decoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true});
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
@@ -57,7 +57,7 @@ export function strictJSON(bytes){
 function expectedManifest(name){
   return {name:'TestHost SDK v2 '+name+' observation',runtime:'javascriptcore',apiVersion:2,entry:'main.js',
     coordinateSpace:'native-pixels',execution:'native',profile:'rich',
-    requiredCapabilities:['runtime.info',contract.configuration(name).capability,'storage.exists','storage.writeJSON'],optionalCapabilities:[]};
+    requiredCapabilities:['runtime.info',contract.configuration(name).capability,...(contract.configuration(name).additionalCapabilities||[]),'storage.exists','storage.writeJSON'],optionalCapabilities:[]};
 }
 export async function sourceFiles(){
   const common=await readBounded(join(sourceRoot,'common','observation.js'),maxSource),

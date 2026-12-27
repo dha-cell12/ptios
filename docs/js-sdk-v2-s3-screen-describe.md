@@ -89,3 +89,7 @@ raw AX fallback; preserve this partial contract until their scope is qualified.
 Follow-up [S4f](js-sdk-v2-s4-screen-context.md) adds explicitly opted-in direct
 foreground endpoint context to the one-frame description; the default remains
 unsupported, and no foreground/pixel provenance or AX claim is introduced.
+
+## SDK v2 manual observation subset (S5h)
+
+The separate lab-only DescribeScreen and DescribeScreenOCR projects run the existing typed private-frame description, without OCR by default or explicitly requesting a fixed small ROI in a separate native project. They save only exact partial metadata and OCR status, no content/identifiers/markers/AX or independent device claim. Historical TestHost D1 companion and qualification remain unchanged. See [S5h](js-sdk-v2-s5-describe-observations.md).

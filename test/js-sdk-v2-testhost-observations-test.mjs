@@ -53,15 +53,28 @@ function geometry(){
     orientation:'unknown',orientationSource:'unavailable',rotationTracked:false,uiMapping:'unsupported',contextStable:false,
     verified:false,deviceQualified:false,atomic:false,cache:'none',consistency:'endpoint_samples_equal',startedMonoMs:100,completedMonoMs:101};
 }
-const fixture=(name,platform)=>({DeviceSettings:settings,SystemStatus:status,AppQueries:running,ScreenGeometry:geometry})[name](platform);
+function description(requested){
+  return {schema:'screen_describe_v2',version:2,status:'partial',atomic:false,uiStateVerified:false,deviceQualified:false,consistency:'unknown',
+    startedMonoMs:100,completedMonoMs:101,capture:{width:1170,height:2532,pixelFormat:'BGRA',retained:false,released:true},
+    geometry:{schema:'screen_geometry_v2',source:'stored_capture_snapshot',status:'partial',capturePixels:{width:1170,height:2532},
+      uiPoints:{width:390.5,height:844},referencePoints:{width:844,height:390.5},nativeDisplayPixels:{width:1170,height:2532},scale:3,nativeScale:2.5,
+      coordinateSpace:'frame-pixels',origin:'top_left',sampleAvailable:true,captureEndpointSamplesEqual:true,pixelsVerified:true,
+      verified:false,rotationTracked:false,orientation:'unknown',uiMapping:'unsupported',deviceQualified:false},
+    context:{status:'unsupported'},ax:{status:'unsupported'},ocr:requested?
+      {ok:true,status:'success',code:'ok',engine:'tesseract',text:'PRIVATE_OCR_CANARY\uFEFF\u{1f600}',confidence:81.25,source:'same_private_capture',boxesStatus:'unsupported'}:
+      {ok:true,status:'skipped',boxesStatus:'unsupported'},
+    warnings:['ui_state_not_atomic','ui_mapping_unverified','ax_context_unavailable'],truncated:false,inlineImageStatus:'unsupported'};
+}
+const fixture=(name,platform)=>({DeviceSettings:settings,SystemStatus:status,AppQueries:running,ScreenGeometry:geometry,
+  DescribeScreen:()=>description(false),DescribeScreenOCR:()=>description(true)})[name](platform);
 const temp=await realpath(await mkdtemp(join(tmpdir(),'ptios-testhost-v2-observations-')));
 const cli=(name,...args)=>spawnSync(process.execPath,['scripts/'+name,...args],{cwd:root,encoding:'utf8',timeout:30000});
 try{
   const stage=join(temp,'lab-projects'),built=cli('prepare-testhost-sdk-v2-observations.mjs',stage);
-  assert.equal(built.status,0,built.stderr);assert.match(built.stdout,/Prepared 4 manual-only SDK v2 TestHost observation projects, 16 files/);
+  assert.equal(built.status,0,built.stderr);assert.match(built.stdout,/Prepared 6 manual-only SDK v2 TestHost observation projects, 24 files/);
   const expected=await sourceFiles();assert.match(built.stdout,new RegExp(expected.evidence.sha256));
   for(const [relative,bytes] of expected.files)assert.deepEqual(await readFile(join(stage,...relative.split('/'))),bytes);
-  assert.deepEqual((await readdir(stage)).sort(),['AppQueries.tl','DeviceSettings.tl','ScreenGeometry.tl','SystemStatus.tl']);
+  assert.deepEqual((await readdir(stage)).sort(),['AppQueries.tl','DescribeScreen.tl','DescribeScreenOCR.tl','DeviceSettings.tl','ScreenGeometry.tl','SystemStatus.tl']);
   assert.notEqual(cli('prepare-testhost-sdk-v2-observations.mjs',stage).status,0);
   for(const [path,bytes] of expected.files)assert.deepEqual(await readFile(join(stage,...path.split('/'))),bytes);
   const linked=join(temp,'linked'),outside=join(temp,'outside');await mkdir(outside);
@@ -83,6 +96,9 @@ try{
     function observe(args){
       calls.observe.push(args);
       if(name==='AppQueries'){assert.deepEqual(Object.keys(args),['limit']);assert.equal(args.limit,64);}
+      else if(name==='DescribeScreen'||name==='DescribeScreenOCR')assert.deepEqual(JSON.parse(JSON.stringify(args)),{
+        timeoutMs:3000,maxOutputBytes:8192,ocrTimeoutMs:1500,ocr:name==='DescribeScreenOCR'?
+          {region:{x:0,y:0,width:64,height:32},language:'eng',psm:7,scaleUp:2,thresholdMode:0,whitelist:''}:null});
       else assert.deepEqual(Array.from(args),[]);
       if(throwQuery)throw Error('private diagnostic');
       return reply??{ok:true,code:'ok',value};
@@ -90,7 +106,7 @@ try{
     const host={info:{apiVersion:2,engine:'JavaScriptCore',runtime:platform,execution,runId:'fixture-run',manifest},
       capabilities:{features},stopCode:()=>null,
       readModule(path){calls.reads.push(path);return Object.hasOwn(files,path)?{ok:true,id:path,source:files[path]}:{ok:false,code:'not_found'};},
-      settingsRead:observe,systemStatus:observe,appRunning:observe,screenGeometry:observe,
+      settingsRead:observe,systemStatus:observe,appRunning:observe,screenGeometry:observe,screenDescribe:observe,
       storageRead(id,path){assert.equal(id,85);assert.equal(path,cfg.path);calls.exists.push(path);return {ok:true,code:'ok',value:exists};},
       storageCreate(id,path,data){assert.equal(id,83);assert.equal(path,cfg.path);calls.writes.push({path,data});
         if(writeOutcome)return writeOutcome;
@@ -119,6 +135,15 @@ try{
     }else if(name==='ScreenGeometry'){
       assert.equal(report.screenGeometry.uiPoints.width,390.5);assert.equal(report.screenGeometry.referencePoints.width,844);
       assert.equal(report.screenGeometry.nativeScale,2.5);assert.equal(report.screenGeometry.capturePixels,null);
+    }else if(name==='DescribeScreen'||name==='DescribeScreenOCR'){
+      const d=report.screenDescribe;
+      assert.equal(d.schema,'screen_describe_summary_v2');assert.equal(d.providerSchema,'screen_describe_v2');
+      assert.equal(d.deviceQualified,false);assert.equal(d.capture.released,true);assert.equal(d.capture.retained,false);
+      assert.equal(d.geometry.capturePixels.width,d.capture.width);assert.equal(d.geometry.pixelsVerified,true);
+      assert.equal(d.context.status,'unsupported');assert.equal(d.ax.status,'unsupported');assert.equal(d.ocr.textRetained,false);
+      assert.equal(d.ocr.requested,name==='DescribeScreenOCR');assert.equal(d.ocr.status,name==='DescribeScreenOCR'?'success':'skipped');
+      assert.ok(!Object.hasOwn(d.ocr,'text')&&!Object.hasOwn(d.ocr,'confidence')&&!f.stored.includes('PRIVATE_OCR_CANARY')&&!f.stored.includes('81.25'));
+      assert.ok(!JSON.stringify(f.calls.logs).includes('PRIVATE_OCR_CANARY'));
     }
     const reportPath=join(temp,name+'-'+platform+'.json');await writeFile(reportPath,f.stored,{flag:'wx'});
     const reviewed=await review(reportPath);assert.equal(reviewed.structuralValid,true);assert.equal(reviewed.status,'PARTIAL');
@@ -203,9 +228,66 @@ try{
   const accessorGeometry=geometry();
   Object.defineProperty(accessorGeometry.uiPoints,'width',{enumerable:true,get(){++identityGetters;return 390;}});bad('ScreenGeometry',accessorGeometry);
   assert.equal(identityGetters,0);
+  // D1: one controlled typed request, no foreground/AX, no raw pixels,
+  // frame handle or OCR content in the projected report.
+  for(const name of ['DescribeScreen','DescribeScreenOCR']){
+    const requested=name==='DescribeScreenOCR';
+    for(const mutate of [
+      v=>v.schema='screen_describe_v1',v=>v.status='context_changed',v=>v.consistency='atomic',v=>v.atomic=true,
+      v=>v.uiStateVerified=true,v=>v.deviceQualified=true,v=>v.inlineImageStatus='available',v=>v.completedMonoMs=3100,
+      v=>v.capture.retained=true,v=>v.capture.released=false,v=>v.capture.id=7,v=>v.capture.token=8,v=>v.capture.bytes='pixels',
+      v=>v.capture.pixelFormat='RGB',v=>v.capture.width=8193,v=>v.capture.width=1.5,v=>v.capture.height=0,
+      v=>{v.capture.width=8192;v.capture.height=8192;},v=>v.geometry.capturePixels.width=123,v=>v.geometry.pixelsVerified=false,
+      v=>v.geometry.sampleAvailable=false,v=>v.geometry.nativeScale=0,v=>v.geometry.orientation='portrait',v=>v.geometry.rotationTracked=true,
+      v=>v.geometry.uiMapping='verified',v=>v.geometry.verified=true,v=>v.geometry.deviceQualified=true,
+      v=>v.geometry.frameId=1,v=>v.geometry.generation=1,v=>v.context.status='observed',v=>v.context.bundleId='PRIVATE_APP',
+      v=>v.ax.status='partial',v=>v.ax.elements=['PRIVATE_AX'],v=>v.warnings.push('fake_warning'),v=>v.truncated=true
+    ]){const v=description(requested);mutate(v);const f=bad(name,v);assert.ok(!f.stored.includes('PRIVATE')&&!JSON.stringify(f.calls.logs).includes('PRIVATE'));}
+    const noSample=description(requested);Object.assign(noSample.geometry,{sampleAvailable:false,captureEndpointSamplesEqual:false,
+      uiPoints:null,referencePoints:null,nativeDisplayPixels:null,scale:null,nativeScale:null});
+    noSample.warnings.push('capture_context_unverified');assert.equal(actual(name,{value:noSample}).report.status,'PARTIAL');
+    const unstable=description(requested);unstable.geometry.captureEndpointSamplesEqual=false;unstable.warnings.push('capture_context_unverified');
+    assert.equal(actual(name,{value:unstable}).report.status,'PARTIAL');
+    const rgba=description(requested);rgba.capture.pixelFormat='RGBA';assert.equal(actual(name,{value:rgba}).report.status,'PARTIAL');
+    const raw=description(requested);let getters=0;
+    Object.defineProperty(raw.capture,'width',{enumerable:true,get(){++getters;return 1170;}});bad(name,raw);assert.equal(getters,0);
+    const summary=actual(name).report;
+    for(const mutate of [v=>v.screenDescribe.capture.id=2,v=>v.screenDescribe.ocr.text='PRIVATE',v=>v.screenDescribe.ocr.confidence=90,
+      v=>v.screenDescribe.ocr.textRetained=true,v=>v.screenDescribe.ocr.requested=!requested,v=>v.screenDescribe.ax.elements=[],
+      v=>v.screenDescribe.geometry.verified=true,v=>v.screenDescribe.providerSchema='legacy']){
+      const r=JSON.parse(JSON.stringify(summary));mutate(r);assert.throws(()=>contract.validateReport(name,r));
+    }
+  }
+  const noOCR=description(false);noOCR.ocr=description(true).ocr;bad('DescribeScreen',noOCR);
+  const skipped=description(true);skipped.ocr=description(false).ocr;bad('DescribeScreenOCR',skipped);
+  for(const code of ['busy','timeout','backend_unavailable','output_limit']){
+    const v=description(true);v.ocr={ok:false,status:'unavailable',code,text:null,confidence:null,boxesStatus:'unsupported'};
+    v.warnings.push('ocr_incomplete');const f=actual('DescribeScreenOCR',{value:v});
+    assert.equal(f.report.status,'PARTIAL');assert.equal(f.report.screenDescribe.ocr.code,code);assert.equal(f.report.screenDescribe.ocr.textRetained,false);
+  }
+  const dropped=description(true);dropped.ocr={ok:false,status:'unavailable',code:'output_limit',text:null,confidence:null,boxesStatus:'unsupported'};
+  dropped.truncated=true;dropped.warnings.push('output_truncated');
+  assert.equal(actual('DescribeScreenOCR',{value:dropped}).report.screenDescribe.truncated,true);
+  for(const mutate of [
+    v=>v.ocr.text=null,v=>v.ocr.text=true,v=>v.ocr.text='x'.repeat(8193),v=>v.ocr.text='\u00e9'.repeat(4097),
+    v=>v.ocr.text='\u0000',v=>v.ocr.text='\ud800',v=>v.ocr.text='\udc00',v=>v.ocr.text='\ud800a',
+    v=>v.ocr.confidence=101,v=>v.ocr.confidence=-1,v=>v.ocr.confidence='80',v=>v.ocr.source='recaptured_frame',
+    v=>v.ocr.engine='other',v=>v.ocr.boxesStatus='available',v=>v.ocr.boxes=[],v=>v.ocr.frameId=77,
+    v=>{v.ocr={ok:false,status:'unavailable',code:'license_required',text:null,confidence:null,boxesStatus:'unsupported'};v.warnings.push('ocr_incomplete');},
+    v=>{v.ocr={ok:false,status:'unavailable',code:'timeout',text:null,confidence:null,boxesStatus:'unsupported'};v.truncated=true;v.warnings.push('output_truncated');},
+    v=>{v.ocr={ok:false,status:'unavailable',code:'busy',text:'PRIVATE',confidence:null,boxesStatus:'unsupported'};v.warnings.push('ocr_incomplete');},
+    v=>{v.capture.width=63;v.geometry.capturePixels.width=63;},v=>{v.capture.height=31;v.geometry.capturePixels.height=31;}
+  ]){const v=description(true);mutate(v);bad('DescribeScreenOCR',v);}
+  for(const text of ['', 'PRIVATE_LONG_'+ 'x'.repeat(3000), '\uFEFF\u{1f600}', '\u{1f600}'.repeat(1024)]){
+    const v=description(true);v.ocr.text=text;v.ocr.confidence=null;const f=actual('DescribeScreenOCR',{value:v});
+    assert.equal(f.report.screenDescribe.ocr.confidenceReported,false);assert.ok(!f.stored.includes('PRIVATE_LONG')&&!f.stored.includes('\u{1f600}'));
+  }
+  let ocrGetters=0;const accessorOCR=description(true);
+  Object.defineProperty(accessorOCR.ocr,'text',{enumerable:true,get(){++ocrGetters;return 'PRIVATE';}});bad('DescribeScreenOCR',accessorOCR);
+  assert.equal(ocrGetters,0);
   for(const name of cases){
     let f=actual(name,{execution:'helper'});assert.match(f.error,/unsupported/);assert.deepEqual(f.calls.reads,[]);assert.deepEqual(f.calls.observe,[]);
-    for(const deny of [contract.configuration(name).capability,'storage.writeJSON']){
+    for(const deny of [contract.configuration(name).capability,...(contract.configuration(name).additionalCapabilities||[]),'storage.writeJSON']){
       f=actual(name,{deny});assert.match(f.error,/permission_denied/);assert.deepEqual(f.calls.reads,[]);assert.deepEqual(f.calls.writes,[]);
     }
     f=actual(name,{exists:true});assert.match(f.error,/report_exists/);assert.equal(f.calls.observe.length,0);assert.equal(f.calls.writes.length,0);
@@ -240,7 +322,7 @@ try{
   assert.doesNotMatch(packageSource,/Qualification-JavaScript-v2|prepare-testhost-sdk-v2-observations/);
   const oldRoot=await readSource('scripts/lib/js-sdk-v2-contract.mjs');
   assert.doesNotMatch(oldRoot,/Qualification-JavaScript-v2/);
-  console.log('S5f/g four actual staged ES5/SDK bootstrap companions, strict typed observation/fault/privacy/precision, exclusive report flow and offline review PASS (controlled source/host; no device).');
+  console.log('S5f/g/h six actual staged ES5/SDK bootstrap companions, strict typed observation/fault/privacy/precision, exclusive report flow and offline review PASS (controlled source/host; no device).');
 }finally{
   const rel=relative(resolve(await realpath(tmpdir())),resolve(temp));
   assert.ok(rel.startsWith('ptios-testhost-v2-observations-')&&!rel.includes(sep)&&!(await lstat(temp)).isSymbolicLink());

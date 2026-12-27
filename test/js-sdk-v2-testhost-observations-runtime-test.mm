@@ -2,6 +2,7 @@
 #import <JavaScriptCore/JavaScriptCore.h>
 #include "../shared/jsruntime/TLinkJSSDKBootstrap.h"
 #include "../shared/jsruntime/TLinkJSDeviceCore.h"
+#include "../shared/jsruntime/TLinkJSFrameCore.h"
 #include <cassert>
 #include <cstring>
 #include <iostream>
@@ -13,25 +14,28 @@ namespace A=TLinkJSSDK::App;
 namespace AQ=TLinkAppQueries;
 namespace S=TLinkSystemStatus;
 namespace Q=TLinkDeviceSettings;
+namespace F=TLinkJSSDK::Frame;
 
-static std::shared_ptr<unsigned> endpoint(NSString *platform,bool fail){
-    const auto reads=std::make_shared<unsigned>(0);
+struct FixtureState {unsigned reads=0,captures=0,geometries=0,ocrCalls=0,releases=0;uint32_t live=0;};
+static bool isDescription(NSString *name){return [name isEqual:@"DescribeScreen"]||[name isEqual:@"DescribeScreenOCR"];}
+static std::shared_ptr<FixtureState> endpoint(NSString *platform,bool fail,F::Code ocrFault=F::Code::OK,bool hugeOCR=false,bool denyOCR=false){
+    const auto state=std::make_shared<FixtureState>();
     D::Endpoint e;
     e.platform=[platform isEqual:@"rootfull"]?D::Platform::Rootfull:D::Platform::TrollStore;
     e.authorize=[]{return D::Code::OK;};
     e.statusSupport=e.authorize;e.settingsSupport=e.authorize;e.screenSupport=e.authorize;
-    e.screen=[reads,fail](D::Screen &out,const std::function<bool()> &stop){
-        assert(stop&&!stop());++*reads;if(fail)return D::Code::BackendUnavailable;
+    e.screen=[state,fail](D::Screen &out,const std::function<bool()> &stop){
+        assert(stop&&!stop());++state->reads;if(fail)return D::Code::BackendUnavailable;
         out.ui={390.5,844};out.fixed={844,390.5};out.nativePixels={1170,2532};out.scale=3;out.nativeScale=2.5;out.valid=true;
         return D::Code::OK;
     };
-    e.settings=[reads,fail](D::Settings &out,const std::function<bool()> &stop){
-        assert(stop&&!stop());++*reads;if(fail)return D::Code::BackendUnavailable;
+    e.settings=[state,fail](D::Settings &out,const std::function<bool()> &stop){
+        assert(stop&&!stop());++state->reads;if(fail)return D::Code::BackendUnavailable;
         out.brightnessSupport=Q::State::Available;out.brightnessBefore=0.25;out.brightnessAfter=0.25;
         out.powerSupport=Q::State::Available;out.powerBefore=false;out.powerAfter=false;return D::Code::OK;
     };
-    e.status=[reads,fail](D::Status &out,const std::function<bool()> &stop){
-        assert(stop&&!stop());++*reads;if(fail)return D::Code::BackendUnavailable;
+    e.status=[state,fail](D::Status &out,const std::function<bool()> &stop){
+        assert(stop&&!stop());++state->reads;if(fail)return D::Code::BackendUnavailable;
         out.os=true;out.major=17;out.minor=7;out.patch=2;
         out.machine=true;std::strcpy(out.hardwareMachine,"iPhone10,6");
         out.processors=true;out.processorsTotal=6;out.processorsActive=4;
@@ -45,15 +49,47 @@ static std::shared_ptr<unsigned> endpoint(NSString *platform,bool fail){
     A::Endpoint app;
     app.platform=[platform isEqual:@"rootfull"]?A::Platform::Rootfull:A::Platform::TrollStore;
     app.authorize=[]{return A::Code::OK;};
-    app.running=[reads,fail](AQ::RunningObservation &out,const std::function<bool()> &stop){
-        assert(stop&&!stop());++*reads;if(fail){out.support=AQ::Support::Unavailable;return;}
+    app.running=[state,fail](AQ::RunningObservation &out,const std::function<bool()> &stop){
+        assert(stop&&!stop());++state->reads;if(fail){out.support=AQ::Support::Unavailable;return;}
         AQ::Running row;row.kind=AQ::Kind::Application;row.before={"com.private.fixture",1234567,123};row.after=row.before;
         row.executableName="TestHostPrivate";row.registeredBefore="/fixture/TestHostPrivate";row.registeredAfter=row.registeredBefore;
         row.observedBefore=row.registeredBefore;row.observedAfter=row.observedBefore;
         assert(out.rows.add(row));
         AQ::Running rejected;assert(out.rows.add(rejected));
     };
-    A::installEndpoint(std::move(app));return reads;
+    A::installEndpoint(std::move(app));
+    auto driver=std::make_shared<F::Driver>();
+    driver->platform=[platform isEqual:@"rootfull"]?F::Platform::Rootfull:F::Platform::TrollStore;
+    driver->authorize=[]{return F::Code::OK;};driver->authorizeDescribe=driver->authorize;
+    driver->authorizeOCR=[denyOCR]{return denyOCR?F::Code::PermissionDenied:F::Code::OK;};
+    const auto format=driver->platform==F::Platform::Rootfull?F::Format::BGRA:F::Format::RGBA;
+    driver->capture=[state,fail,format](uint32_t ttl,F::NativeValue &out,const F::Stop &stop){
+        assert(ttl==F::MaxTTL&&stop&&stop()==F::Code::OK&&!state->live);
+        ++state->reads;++state->captures;if(fail)return F::Code::BackendUnavailable;
+        state->live=7;out={state->live,1170,2532,format};return F::Code::OK;
+    };
+    driver->release=[state](uint32_t id){assert(id==state->live&&id==7);state->live=0;++state->releases;return 1;};
+    driver->describeGeometry=[state](const F::NativeValue &f,TLinkScreenGeometry::Snapshot &out,const F::Stop &stop){
+        assert(stop&&stop()==F::Code::OK&&f.id==state->live);++state->geometries;
+        out.captured=true;out.pixels={1170,2532};out.generation=5;out.observedMs=100;out.contextStable=true;
+        out.sample.valid=true;out.sample.ui={390.5,844};out.sample.fixed={844,390.5};out.sample.nativePixels={1170,2532};
+        out.sample.scale=3;out.sample.nativeScale=2.5;return F::Code::OK;
+    };
+    driver->ocr=[state,ocrFault,hugeOCR](const F::NativeValue &f,const F::OCRPlan &plan,F::OCRValue &out,const F::Stop &stop){
+        assert(f.id==state->live&&stop&&stop()==F::Code::OK&&F::validOCRPlan(f,plan));
+        assert(plan.region.x==0&&plan.region.y==0&&plan.region.width==64&&plan.region.height==32&&
+            plan.language=="eng"&&plan.psm==7&&plan.scaleUp==2&&plan.thresholdMode==0&&plan.whitelist.empty());
+        ++state->ocrCalls;if(ocrFault!=F::Code::OK)return ocrFault;
+        out.text=hugeOCR?std::string(F::MaxOCRTextBytes,'\x01'):"\xef\xbb\xbfPRIVATE_OCR_CANARY";out.confidence=81.25;
+        return F::Code::OK;
+    };
+    driver->validateOCR=[state](const F::NativeValue &f,const F::Stop &stop){
+        const auto code=stop();return code!=F::Code::OK?code:f.id==state->live?F::Code::OK:F::Code::Expired;
+    };
+    F::Endpoint frame;frame.platform=driver->platform;frame.authorize=driver->authorize;
+    frame.authorizeDescribe=driver->authorizeDescribe;frame.authorizeOCR=driver->authorizeOCR;
+    frame.makeRun=[driver](const std::string &){return driver;};
+    F::installEndpoint(std::move(frame));return state;
 }
 static NSString *copyProject(NSString *source,NSString *root,NSString *name,NSString *suffix){
     NSString *from=[source stringByAppendingPathComponent:[name stringByAppendingString:@".tl"]];
@@ -63,7 +99,8 @@ static NSString *copyProject(NSString *source,NSString *root,NSString *name,NSSt
 }
 static NSString *reportPath(NSString *bundle,NSString *name){
     NSString *file=@{@"DeviceSettings":@"testhost-device-settings-v2.json",@"SystemStatus":@"testhost-system-status-v2.json",
-        @"AppQueries":@"testhost-app-queries-v2.json",@"ScreenGeometry":@"testhost-screen-geometry-v2.json"}[name];
+        @"AppQueries":@"testhost-app-queries-v2.json",@"ScreenGeometry":@"testhost-screen-geometry-v2.json",
+        @"DescribeScreen":@"testhost-screen-describe-v2.json",@"DescribeScreenOCR":@"testhost-screen-describe-ocr-v2.json"}[name];
     assert(file);return [bundle stringByAppendingPathComponent:[@"storage/qualification" stringByAppendingPathComponent:file]];
 }
 static NSDictionary *reportAt(NSString *path){
@@ -74,12 +111,13 @@ static BOOL execute(TLinkJSManifest *bundle,NSString *platform,NSString *executi
     return TLinkJSSDKRun(ctx,bundle,platform,execution,run,^NSString *{return nil;},
         ^(NSString *level,NSString *message){(void)level;[logs addObject:message];},^BOOL{return YES;});
 }
-static void checkReport(NSDictionary *report,NSString *platform,NSString *name,BOOL failed){
+static void checkReport(NSDictionary *report,NSString *platform,NSString *name,BOOL failed,NSString *ocrCode=@"ok",BOOL truncated=NO){
     assert([report[@"status"] isEqual:failed?@"FAIL":@"PARTIAL"]);
     NSString *schema=@{@"DeviceSettings":@"tlink_device_settings_qualification_v2",@"SystemStatus":@"tlink_system_status_qualification_v2",
-        @"AppQueries":@"tlink_app_queries_qualification_v2",@"ScreenGeometry":@"tlink_screen_geometry_qualification_v2"}[name];
+        @"AppQueries":@"tlink_app_queries_qualification_v2",@"ScreenGeometry":@"tlink_screen_geometry_qualification_v2",
+        @"DescribeScreen":@"tlink_screen_describe_qualification_v2",@"DescribeScreenOCR":@"tlink_screen_describe_ocr_qualification_v2"}[name];
     NSString *field=@{@"DeviceSettings":@"settings",@"SystemStatus":@"systemStatus",
-        @"AppQueries":@"appQueries",@"ScreenGeometry":@"screenGeometry"}[name];
+        @"AppQueries":@"appQueries",@"ScreenGeometry":@"screenGeometry",@"DescribeScreen":@"screenDescribe",@"DescribeScreenOCR":@"screenDescribe"}[name];
     assert(schema&&field&&[report[@"schema"] isEqual:schema]);
     assert([report[@"device_verified"] isEqual:@NO]&&[report[@"qualification_complete"] isEqual:@NO]&&
         [report[@"runtime_sha_verified"] isEqual:@NO]&&[report[@"testhost_ground_truth"] isEqual:@"not_observed"]&&
@@ -103,13 +141,33 @@ static void checkReport(NSDictionary *report,NSString *platform,NSString *name,B
             [value[@"complete"] isEqual:@NO]&&[value[@"verified"] isEqual:@NO]&&[value[@"urlHandler"] isEqual:@"not_run_unsupported_v2"]&&
             [value[@"foreground"] isEqual:@"not_observed"]&&!value[@"items"]);
         assert(!value[@"bundleId"]&&!value[@"pid"]);
-    }else{
-        assert([name isEqual:@"ScreenGeometry"]&&[value[@"schema"] isEqual:@"screen_geometry_v2"]&&
+    }else if([name isEqual:@"ScreenGeometry"]){
+        assert([value[@"schema"] isEqual:@"screen_geometry_v2"]&&
             [value[@"uiPoints"][@"width"] isEqual:@390.5]&&[value[@"referencePoints"][@"width"] isEqual:@844]&&
             [value[@"nativeDisplayPixels"][@"width"] isEqual:@1170]&&[value[@"nativeScale"] isEqual:@2.5]&&
             [value[@"capturePixels"] isEqual:NSNull.null]&&[value[@"capturePoints"] isEqual:NSNull.null]&&
             [value[@"pixelsVerified"] isEqual:@NO]&&[value[@"uiMapping"] isEqual:@"unsupported"]&&[value[@"orientation"] isEqual:@"unknown"]&&
             [value[@"rotationTracked"] isEqual:@NO]&&[value[@"contextStable"] isEqual:@NO]);
+    }else{
+        assert(isDescription(name)&&[value[@"schema"] isEqual:@"screen_describe_summary_v2"]&&
+            [value[@"providerSchema"] isEqual:@"screen_describe_v2"]&&[value[@"atomic"] isEqual:@NO]&&
+            [value[@"uiStateVerified"] isEqual:@NO]&&[value[@"truncated"] isEqual:@(truncated)]&&
+            [value[@"context"][@"status"] isEqual:@"unsupported"]&&[value[@"ax"][@"status"] isEqual:@"unsupported"]);
+        id capture=value[@"capture"],geometry=value[@"geometry"],ocr=value[@"ocr"];
+        assert([capture[@"width"] isEqual:@1170]&&[capture[@"height"] isEqual:@2532]&&[capture[@"retained"] isEqual:@NO]&&
+            [capture[@"released"] isEqual:@YES]&&[capture[@"pixelFormat"] isEqual:[platform isEqual:@"rootfull"]?@"BGRA":@"RGBA"]&&
+            !capture[@"id"]&&!capture[@"token"]&&[geometry[@"capturePixels"][@"width"] isEqual:@1170]&&[geometry[@"pixelsVerified"] isEqual:@YES]&&
+            [geometry[@"uiMapping"] isEqual:@"unsupported"]&&[geometry[@"verified"] isEqual:@NO]&&[geometry[@"orientation"] isEqual:@"unknown"]);
+        assert([ocr[@"textRetained"] isEqual:@NO]&&!ocr[@"text"]&&!ocr[@"confidence"]);
+        if([name isEqual:@"DescribeScreen"]){
+            assert([ocr[@"status"] isEqual:@"skipped"]&&[ocr[@"requested"] isEqual:@NO]&&[ocr[@"region"] isEqual:NSNull.null]&&
+                [ocr[@"confidenceReported"] isEqual:@NO]);
+        }else{
+            const bool success=[ocrCode isEqual:@"ok"];
+            assert([ocr[@"status"] isEqual:success?@"success":@"unavailable"]&&[ocr[@"ok"] isEqual:@(success)]&&[ocr[@"code"] isEqual:ocrCode]&&
+                [ocr[@"requested"] isEqual:@YES]&&[ocr[@"region"][@"width"] isEqual:@64]&&[ocr[@"region"][@"height"] isEqual:@32]&&
+                [ocr[@"confidenceReported"] isEqual:@(success)]&&[ocr[@"source"] isEqual:success?(id)@"same_private_capture":NSNull.null]);
+        }
     }
 }
 int main(int argc,char **argv){@autoreleasepool{
@@ -120,7 +178,7 @@ int main(int argc,char **argv){@autoreleasepool{
     assert([fm createDirectoryAtPath:temp withIntermediateDirectories:NO attributes:nil error:nullptr]);
     temp=[temp stringByResolvingSymlinksInPath];
     @try{
-        for(NSString *platform in @[@"rootfull",@"trollstore"])for(NSString *name in @[@"DeviceSettings",@"SystemStatus",@"AppQueries",@"ScreenGeometry"]){
+        for(NSString *platform in @[@"rootfull",@"trollstore"])for(NSString *name in @[@"DeviceSettings",@"SystemStatus",@"AppQueries",@"ScreenGeometry",@"DescribeScreen",@"DescribeScreenOCR"]){
             for(NSNumber *fault in @[@NO,@YES]){
                 BOOL failed=[fault boolValue];
                 NSString *suffix=[NSString stringWithFormat:@"%@-%@",platform,failed?@"failed":@"partial"];
@@ -128,11 +186,15 @@ int main(int argc,char **argv){@autoreleasepool{
                 NSString *path=reportPath(project,name);
                 assert(![fm fileExistsAtPath:path]);
                 TLinkJSManifest *bundle=[TLinkJSManifest openBundle:project underRoot:temp error:nullptr];assert(bundle);
-                auto reads=endpoint(platform,failed);
+                auto state=endpoint(platform,failed);
                 JSContext *ctx=[JSContext new];NSMutableArray *logs=[NSMutableArray array];
                 BOOL ok=execute(bundle,platform,@"native",@"component-fixture",ctx,logs);
                 if(ok==failed)fprintf(stderr,"unexpected %s %s: %s\n",name.UTF8String,platform.UTF8String,([ctx.exception toString].UTF8String?:"<no JS exception>"));
-                assert(ok!=failed&&*reads==1);
+                assert(ok!=failed&&state->reads==1);
+                if(isDescription(name)){
+                    assert(state->captures==1&&state->live==0&&state->releases==(failed?0U:1U)&&state->geometries==(failed?0U:2U)&&
+                        state->ocrCalls==(!failed&&[name isEqual:@"DescribeScreenOCR"]?1U:0U));
+                }else assert(!state->captures&&!state->releases&&!state->ocrCalls&&!state->geometries);
                 NSDictionary *report=reportAt(path);checkReport(report,platform,name,failed);
                 NSData *before=[NSData dataWithContentsOfFile:path];assert(before);
                 if([name isEqual:@"AppQueries"]){
@@ -141,20 +203,47 @@ int main(int argc,char **argv){@autoreleasepool{
                         assert(![text containsString:privateField]);
                     for(NSString *message in logs)assert(![message containsString:@"com.private.fixture"]);
                 }
+                if(isDescription(name)){
+                    NSString *text=[[NSString alloc] initWithData:before encoding:NSUTF8StringEncoding];assert(text);
+                    for(NSString *privateField in @[@"PRIVATE_OCR_CANARY",@"\"text\"",@"\"confidence\"",@"\"frameId\"",@"\"token\"",@"\"bundleId\""])
+                        assert(![text containsString:privateField]);
+                    for(NSString *message in logs)assert(![message containsString:@"PRIVATE_OCR_CANARY"]);
+                }
                 JSContext *repeat=[JSContext new];
                 assert(!execute(bundle,platform,@"native",@"repeat-fixture",repeat,[NSMutableArray array]));
-                assert([[repeat.exception toString] containsString:@"report_exists_use_fresh_bundle"]&&*reads==1);
+                assert([[repeat.exception toString] containsString:@"report_exists_use_fresh_bundle"]&&state->reads==1);
                 assert([[NSData dataWithContentsOfFile:path] isEqual:before]);
+                if(isDescription(name))assert(state->captures==1&&state->releases==(failed?0U:1U)&&!state->live);
             }
         }
+        // Actual Apple adapter optional OCR failure and native output truncation
+        // still release exactly the private capture, and never expose content.
+        for(NSString *platform in @[@"rootfull",@"trollstore"]){
+            for(NSNumber *large in @[@NO,@YES]){
+                const bool huge=[large boolValue];NSString *name=@"DescribeScreenOCR";
+                NSString *project=copyProject(source,temp,name,[NSString stringWithFormat:@"%@-%@",platform,huge?@"truncated":@"busy"]);
+                TLinkJSManifest *bundle=[TLinkJSManifest openBundle:project underRoot:temp error:nullptr];assert(bundle);
+                auto state=endpoint(platform,false,huge?F::Code::OK:F::Code::Busy,huge);
+                JSContext *ctx=[JSContext new];NSMutableArray *logs=[NSMutableArray array];
+                assert(execute(bundle,platform,@"native",@"component-fixture",ctx,logs)&&!ctx.exception);
+                checkReport(reportAt(reportPath(project,name)),platform,name,NO,huge?@"output_limit":@"busy",huge);
+                assert(state->reads==1&&state->captures==1&&state->geometries==2&&state->ocrCalls==1&&state->releases==1&&!state->live);
+            }
+            NSString *name=@"DescribeScreenOCR";
+            NSString *project=copyProject(source,temp,name,[platform stringByAppendingString:@"-ocr-denied"]);
+            TLinkJSManifest *bundle=[TLinkJSManifest openBundle:project underRoot:temp error:nullptr];assert(bundle);
+            auto state=endpoint(platform,false,F::Code::OK,false,true);JSContext *ctx=[JSContext new];
+            assert(!execute(bundle,platform,@"native",@"denied-ocr",ctx,[NSMutableArray array]));
+            assert(!state->reads&&!state->captures&&!state->ocrCalls&&!state->releases&&![fm fileExistsAtPath:reportPath(project,name)]);
+        }
         // Root helper profile is not admitted: no query and no report publication.
-        for(NSString *name in @[@"DeviceSettings",@"SystemStatus",@"AppQueries",@"ScreenGeometry"]){
+        for(NSString *name in @[@"DeviceSettings",@"SystemStatus",@"AppQueries",@"ScreenGeometry",@"DescribeScreen",@"DescribeScreenOCR"]){
             NSString *project=copyProject(source,temp,name,@"helper-denied");
             TLinkJSManifest *bundle=[TLinkJSManifest openBundle:project underRoot:temp error:nullptr];assert(bundle);
-            auto reads=endpoint(@"rootfull",false);JSContext *ctx=[JSContext new];
+            auto state=endpoint(@"rootfull",false);JSContext *ctx=[JSContext new];
             assert(!execute(bundle,@"rootfull",@"helper",@"denied-helper",ctx,[NSMutableArray array]));
-            assert(*reads==0&&![fm fileExistsAtPath:reportPath(project,name)]);
+            assert(state->reads==0&&!state->captures&&!state->ocrCalls&&!state->releases&&![fm fileExistsAtPath:reportPath(project,name)]);
         }
     }@finally{[fm removeItemAtPath:temp error:nullptr];}
-    std::cout<<"S5f/g four actual typed v2 Foundation/JSCore/native storage companion fixtures PASS (controlled endpoint, no device qualification).\n";
+    std::cout<<"S5f/g/h six actual typed v2 Foundation/JSCore/native storage companion fixtures PASS (controlled endpoint, no device qualification).\n";
 }}

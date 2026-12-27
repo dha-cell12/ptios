@@ -10,7 +10,11 @@ var CASES={
     AppQueries:{schema:'tlink_app_queries_qualification_v2',field:'appQueries',
         capability:'app.running',path:'qualification/testhost-app-queries-v2.json'},
     ScreenGeometry:{schema:'tlink_screen_geometry_qualification_v2',field:'screenGeometry',
-        capability:'screen.geometry',path:'qualification/testhost-screen-geometry-v2.json'}
+        capability:'screen.geometry',path:'qualification/testhost-screen-geometry-v2.json'},
+    DescribeScreen:{schema:'tlink_screen_describe_qualification_v2',field:'screenDescribe',
+        capability:'screen.describe',additionalCapabilities:Object.freeze(['screen.capture']),path:'qualification/testhost-screen-describe-v2.json'},
+    DescribeScreenOCR:{schema:'tlink_screen_describe_ocr_qualification_v2',field:'screenDescribe',
+        capability:'screen.describe',additionalCapabilities:Object.freeze(['screen.capture','ocr.tesseract']),path:'qualification/testhost-screen-describe-ocr-v2.json'}
 };
 Object.keys(CASES).forEach(function(name){Object.freeze(CASES[name]);});Object.freeze(CASES);
 var ERRORS=['contract_mismatch','observation_exception','unsupported','invalid_argument','license_required',
@@ -45,12 +49,37 @@ function divide20(value){
     for(var i=0;i<value.length;++i){n=carry*10+value.charCodeAt(i)-48;result+=String(Math.floor(n/20));carry=n%20;}
     return result.replace(/^0+(?=[0-9])/,'');
 }
-function clean(value,maxArray){
+// The explicit lab OCR profile caps the entire native reply at 8 KiB. Check
+// the raw OCR string's Unicode scalar/UTF-8 byte bounds without serializing or
+// copying its content into a report; only the fact of valid data is retained.
+function validOCRText(v){
+    if(typeof v!=='string'||v.length>8192)return false;
+    var bytes=0;
+    for(var i=0;i<v.length;++i){
+        var c=v.charCodeAt(i);
+        if(c===0)return false;
+        if(c<128)bytes+=1;
+        else if(c<2048)bytes+=2;
+        else if(c>=55296&&c<=56319){
+            if(i+1>=v.length)return false;
+            var low=v.charCodeAt(++i);if(low<56320||low>57343)return false;
+            bytes+=4;
+        }else if(c>=56320&&c<=57343)return false;
+        else bytes+=3;
+        if(bytes>8192)return false;
+    }
+    return true;
+}
+function clean(value,maxArray,redactOCR){
     // Copy only bounded own data into fresh values; never invoke a getter,
     // inherited toJSON or coerce an unexpected provider field.
     var nodes=0;
-    function walk(v,depth){
+    function walk(v,depth,path){
         need(++nodes<=1024&&depth<=16,'data_bounds');
+        if(redactOCR&&path==='/ocr/text'){
+            if(v===null)return null;
+            need(validOCRText(v),'describe.ocr.text');return true; // sentinel, never the original string
+        }
         if(v===null||typeof v==='boolean')return v;
         if(typeof v==='number'){need(isFinite(v),'data_number');return v;}
         if(typeof v==='string'){need(v.length<=256,'data_string');return v;}
@@ -59,17 +88,17 @@ function clean(value,maxArray){
         var out,keys=Object.keys(v),all=Object.getOwnPropertyNames(v),i,k;
         if(Array.isArray(v)){
             need(integer(v.length,0,maxArray||32)&&keys.length===v.length&&all.length===v.length+1,'data_array');
-            out=[];for(i=0;i<v.length;++i)out.push(walk(descriptor(v,String(i),'data_array'),depth+1));
+            out=[];for(i=0;i<v.length;++i)out.push(walk(descriptor(v,String(i),'data_array'),depth+1,path+'/'+i));
         }else{
             need(keys.length<=32&&all.length===keys.length,'data_object');out=Object.create(null);
             for(i=0;i<keys.length;++i){k=keys[i];
                 need(/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(k)&&k!=='constructor'&&k!=='prototype'&&k!=='toJSON','data_key');
-                out[k]=walk(descriptor(v,k,'data_descriptor'),depth+1);
+                out[k]=walk(descriptor(v,k,'data_descriptor'),depth+1,path+'/'+k);
             }
         }
         return out;
     }
-    return walk(value,0);
+    return walk(value,0,'');
 }
 function runtime(value,platform){
     exact(value,['platform','execution','source','deviceQualified'],'payload.runtime');
@@ -226,6 +255,98 @@ function geometry(v){
         v.orientationSource==='unavailable'&&v.rotationTracked===false&&v.uiMapping==='unsupported'&&v.contextStable===false&&
         v.verified===false&&v.deviceQualified===false,'screenGeometry.unverifiedMapping');
 }
+var describeFields=['version','status','atomic','uiStateVerified','deviceQualified','consistency','startedMonoMs','completedMonoMs',
+    'capture','geometry','context','ax','ocr','warnings','truncated','inlineImageStatus'];
+var optionalOCRErrors=['busy','timeout','backend_unavailable','output_limit'];
+function describeCase(name){return name==='DescribeScreen'||name==='DescribeScreenOCR';}
+function describeRegion(){return {x:0,y:0,width:64,height:32};}
+function describeOptions(requested){
+    // No caller-controlled ROI, provider, foreground, retained frame or
+    // arbitrary options. The second explicit lab project is the only OCR mode.
+    var options={timeoutMs:3000,maxOutputBytes:8192};
+    if(requested){
+        options.ocr={region:describeRegion(),language:'eng',psm:7,scaleUp:2};
+        options.ocrTimeoutMs=1500;
+    }
+    return options;
+}
+function describeCommon(v){
+    need(v.version===2&&v.status==='partial'&&v.atomic===false&&v.uiStateVerified===false&&v.deviceQualified===false&&
+        v.consistency==='unknown'&&v.inlineImageStatus==='unsupported'&&bool(v.truncated),'describe.provenance');
+    times(v,3000);
+    var c=v.capture,g=v.geometry;
+    exact(c,['width','height','pixelFormat','retained','released'],'describe.capture');
+    need(integer(c.width,1,8192)&&integer(c.height,1,8192)&&c.width*c.height<=16777216&&
+        (c.pixelFormat==='BGRA'||c.pixelFormat==='RGBA')&&c.retained===false&&c.released===true,'describe.capture');
+    exact(g,['schema','source','status','capturePixels','uiPoints','referencePoints','nativeDisplayPixels','scale','nativeScale',
+        'coordinateSpace','origin','sampleAvailable','captureEndpointSamplesEqual','pixelsVerified','verified','rotationTracked',
+        'orientation','uiMapping','deviceQualified'],'describe.geometry');
+    need(g.schema==='screen_geometry_v2'&&g.source==='stored_capture_snapshot'&&g.status==='partial'&&
+        g.coordinateSpace==='frame-pixels'&&g.origin==='top_left'&&bool(g.sampleAvailable)&&bool(g.captureEndpointSamplesEqual)&&
+        g.pixelsVerified===true&&g.verified===false&&g.rotationTracked===false&&g.orientation==='unknown'&&
+        g.uiMapping==='unsupported'&&g.deviceQualified===false,'describe.geometry.provenance');
+    geometrySize(g.capturePixels,true);
+    need(g.capturePixels.width===c.width&&g.capturePixels.height===c.height,'describe.geometry.binding');
+    if(g.sampleAvailable){
+        geometrySize(g.uiPoints,false);geometrySize(g.referencePoints,false);geometrySize(g.nativeDisplayPixels,true);
+        need(finite(g.scale,1,8)&&finite(g.nativeScale,1,8),'describe.geometry.scale');
+    }else need(g.uiPoints===null&&g.referencePoints===null&&g.nativeDisplayPixels===null&&g.scale===null&&g.nativeScale===null&&
+        g.captureEndpointSamplesEqual===false,'describe.geometry.unavailable');
+    exact(v.context,['status'],'describe.context');exact(v.ax,['status'],'describe.ax');
+    need(v.context.status==='unsupported'&&v.ax.status==='unsupported','describe.unsupported');
+}
+function describeOCRProjection(raw,requested){
+    need(object(raw),'describe.ocr');
+    var summary={requested:requested,region:requested?describeRegion():null,status:raw.status,ok:raw.ok,code:null,
+        engine:null,source:null,boxesStatus:'unsupported',confidenceReported:false,textRetained:false};
+    if(!requested){
+        exact(raw,['ok','status','boxesStatus'],'describe.ocr.skipped');
+        need(raw.ok===true&&raw.status==='skipped'&&raw.boxesStatus==='unsupported','describe.ocr.skipped');
+    }else if(raw.status==='success'){
+        exact(raw,['ok','status','code','engine','text','confidence','source','boxesStatus'],'describe.ocr.success');
+        need(raw.ok===true&&raw.code==='ok'&&raw.engine==='tesseract'&&raw.source==='same_private_capture'&&
+            raw.boxesStatus==='unsupported'&&raw.text===true&&(raw.confidence===null||finite(raw.confidence,0,100)),'describe.ocr.success');
+        summary.code='ok';summary.engine='tesseract';summary.source='same_private_capture';summary.confidenceReported=raw.confidence!==null;
+    }else{
+        exact(raw,['ok','status','code','text','confidence','boxesStatus'],'describe.ocr.unavailable');
+        need(raw.ok===false&&raw.status==='unavailable'&&optionalOCRErrors.indexOf(raw.code)!==-1&&raw.text===null&&
+            raw.confidence===null&&raw.boxesStatus==='unsupported','describe.ocr.unavailable');
+        summary.code=raw.code;
+    }
+    return summary;
+}
+function describeSummary(v,requested){
+    exact(v,['schema','providerSchema'].concat(describeFields),'describe.summary');
+    need(v.schema==='screen_describe_summary_v2'&&v.providerSchema==='screen_describe_v2','describe.summary.schema');
+    describeCommon(v);
+    var o=v.ocr;
+    exact(o,['requested','region','status','ok','code','engine','source','boxesStatus','confidenceReported','textRetained'],'describe.ocr.summary');
+    need(o.requested===requested&&o.boxesStatus==='unsupported'&&bool(o.confidenceReported)&&o.textRetained===false,'describe.ocr.summary');
+    if(!requested){
+        need(o.region===null&&o.status==='skipped'&&o.ok===true&&o.code===null&&o.engine===null&&o.source===null&&
+            o.confidenceReported===false&&v.truncated===false,'describe.ocr.summary.skipped');
+    }else{
+        exact(o.region,['x','y','width','height'],'describe.ocr.region');
+        need(o.region.x===0&&o.region.y===0&&o.region.width===64&&o.region.height===32&&v.capture.width>=64&&v.capture.height>=32,'describe.ocr.region');
+        if(o.status==='success'){
+            need(o.ok===true&&o.code==='ok'&&o.engine==='tesseract'&&o.source==='same_private_capture'&&v.truncated===false,'describe.ocr.summary.success');
+        }else need(o.status==='unavailable'&&o.ok===false&&optionalOCRErrors.indexOf(o.code)!==-1&&o.engine===null&&o.source===null&&
+            o.confidenceReported===false&&(!v.truncated||o.code==='output_limit'),'describe.ocr.summary.unavailable');
+    }
+    var warnings=['ui_state_not_atomic','ui_mapping_unverified','ax_context_unavailable'];
+    if(!v.geometry.captureEndpointSamplesEqual)warnings.push('capture_context_unverified');
+    if(o.status==='unavailable')warnings.push(v.truncated?'output_truncated':'ocr_incomplete');
+    array(v.warnings,warnings,'describe.warnings');
+}
+function describeProjection(v,requested){
+    exact(v,['schema'].concat(describeFields),'describe.raw');
+    need(v.schema==='screen_describe_v2','describe.schema');
+    describeCommon(v);
+    var summary={schema:'screen_describe_summary_v2',providerSchema:'screen_describe_v2'};
+    for(var i=0;i<describeFields.length;++i){var k=describeFields[i];summary[k]=k==='ocr'?describeOCRProjection(v.ocr,requested):v[k];}
+    describeSummary(summary,requested);
+    return summary;
+}
 function configuration(name){need(own(CASES,name),'case');return CASES[name];}
 function runIdentity(info){
     need(object(info)&&descriptor(info,'apiVersion','runtime.apiVersion')===2&&descriptor(info,'engine','runtime.engine')==='JavaScriptCore','runtime.version');
@@ -244,6 +365,7 @@ function validateValue(name,value,platform){
     else if(name==='SystemStatus')status(value,platform);
     else if(name==='AppQueries')appSummary(value);
     else if(name==='ScreenGeometry')geometry(value);
+    else if(describeCase(name))describeSummary(value,name==='DescribeScreenOCR');
     else need(false,'case');
 }
 function validateReport(name,input){
@@ -282,12 +404,14 @@ function run(device,logger,name){
         else if(name==='SystemStatus')reply=device.system.status();
         else if(name==='AppQueries')reply=device.app.running({limit:64});
         else if(name==='ScreenGeometry')reply=device.screen.geometry();
+        else if(describeCase(name))reply=device.screen.describe(describeOptions(name==='DescribeScreenOCR'));
         if(!reply||reply.ok!==true||reply.code!=='ok'){
             var code=reply&&typeof reply.code==='string'&&ERRORS.indexOf(reply.code)!==-1?reply.code:'observer_failed';
             report.errors=[code];report.status='FAIL';
         }else{
-            var value=clean(reply.value,name==='AppQueries'?64:32);
+            var value=clean(reply.value,name==='AppQueries'?64:32,name==='DescribeScreenOCR');
             if(name==='AppQueries')value=appProjection(value);
+            else if(describeCase(name))value=describeProjection(value,name==='DescribeScreenOCR');
             validateValue(name,value,identity.platform);report[cfg.field]=value;
         }
     }catch(e){

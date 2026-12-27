@@ -1,7 +1,9 @@
 # S5g — Typed SDK v2 AppQueries and live ScreenGeometry observations
 
 Base a092a7e4 (S5f). Extend the same dedicated, manually prepared TestHost lab
-source tree to four independent SDK v2 native Rich bundles. No production
+source tree to four independent SDK v2 native Rich bundles. This is the
+S5g four-bundle checkpoint; [S5h](js-sdk-v2-s5-describe-observations.md)
+extends the same offline preparer to six bundles with a new inventory hash. No production
 runtime, provider, license, helper, transport, native TestHost, app packages,
 external controller or device gate changes. The seven v1 companion source
 files and their dedicated checkers remain byte-for-byte unchanged.
