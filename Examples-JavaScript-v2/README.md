@@ -1,5 +1,11 @@
 # SDK v2 staged runtime example
 
+`FrameMatch.tl` opens its bundled example PNG, captures once, and searches a
+small frame ROI with a fixed-size RGB template. It returns match/miss and
+integer permille score (no tap), and closes both resources in `finally`.
+The same script/asset is used by Root/TrollStore native; helper and Apple/device
+qualification remain separate.
+
 `ImageOpen.tl` opens its own 2x2 PNG under `assets/` using an opaque native
 ImageHandle on Rootfull/TrollStore. It verifies decoded dimensions, closes in
 `finally`, does not capture or perform input, and publishes no raw ID or path.

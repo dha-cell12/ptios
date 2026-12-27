@@ -11,6 +11,7 @@ using App::Code;using App::Platform;using App::Stop;using App::Clock;
 constexpr uint32_t DefaultTTL=1000,MaxTTL=5000;
 constexpr size_t MaxFrames=3,MaxPickPoints=512,MaxColorReplyBytes=64*1024,MaxFindSamples=8*1024*1024;
 constexpr int MaxFindStep=1024;
+constexpr uint64_t MaxMatchComparisons=16*1024*1024;
 constexpr uint64_t MaxToken=9007199254740991ULL,SequenceMask=(uint64_t(1)<<29)-1,MaxEpoch=MaxToken>>29;
 inline uint64_t nextEpoch(){
     static std::atomic<uint64_t> value{0};uint64_t current=value.load();
@@ -37,6 +38,31 @@ struct OffsetColor {int dx=0,dy=0,red=0,green=0,blue=0;};
 struct MultiPlan {Region region;std::vector<OffsetColor> points;int tolerance=0,step=1;};
 struct MultiMatch {bool matched=false;Point point;};
 struct Match {bool matched=false;Color point;};
+struct ImagePlan {Region region;int minScorePermille=900,step=1;};
+struct ImageMatch {bool matched=false;Point point;int scorePermille=0;};
+inline uint64_t matchComparisons(const Image::Payload &image,const ImagePlan &plan){
+    const auto &r=plan.region;
+    if(!Image::valid(image)||image.width>r.width||image.height>r.height||plan.step<1||plan.step>MaxFindStep)return 0;
+    const uint64_t x=uint64_t(r.width-image.width)/uint64_t(plan.step)+1;
+    const uint64_t y=uint64_t(r.height-image.height)/uint64_t(plan.step)+1;
+    const uint64_t size=uint64_t(image.width)*uint64_t(image.height);
+    if(!x||!y||x>MaxMatchComparisons/y||x*y>MaxMatchComparisons/size)return 0;
+    return x*y*size;
+}
+inline bool validImagePlan(const NativeValue &frame,const Image::Payload &image,const ImagePlan &plan){
+    const auto &r=plan.region;
+    return valid(frame)&&Image::valid(image)&&r.x>=0&&r.y>=0&&r.x<frame.width&&r.y<frame.height&&
+        r.width>0&&r.height>0&&r.width<=frame.width-r.x&&r.height<=frame.height-r.y&&
+        plan.minScorePermille>=0&&plan.minScorePermille<=1000&&matchComparisons(image,plan)!=0;
+}
+inline bool validImageMatch(const Image::Payload &image,const ImagePlan &plan,const ImageMatch &value){
+    if(value.scorePermille<0||value.scorePermille>1000||value.matched!=(value.scorePermille>=plan.minScorePermille))return false;
+    if(!value.matched)return value.point.x==0&&value.point.y==0;
+    const auto &r=plan.region;const auto &p=value.point;
+    return p.x>=r.x&&p.y>=r.y&&int64_t(p.x)-r.x<=int64_t(r.width)-image.width&&
+        int64_t(p.y)-r.y<=int64_t(r.height)-image.height&&plan.step>0&&
+        (p.x-r.x)%plan.step==0&&(p.y-r.y)%plan.step==0;
+}
 inline bool channel(int v){return v>=0&&v<=255;}
 inline bool toleranceValid(int tolerance){return channel(tolerance);}
 inline bool rgbValid(int red,int green,int blue){return channel(red)&&channel(green)&&channel(blue);}
@@ -115,9 +141,12 @@ struct Driver {
     std::function<Code(const NativeValue &,const ColorsPlan &,bool &,const Stop &)> testColors;
     std::function<Code(const NativeValue &,const MultiPlan &,MultiMatch &,const Stop &)> findMulti;
     Image::DriverPtr image;
+    Stop authorizeMatch;
+    std::function<Code(const NativeValue &,const Image::Payload &,const ImagePlan &,ImageMatch &,const Stop &)> matchImage;
+    std::function<Code(const NativeValue &,const Stop &)> validateMatch;
 };
 using DriverPtr=std::shared_ptr<const Driver>;
-struct Endpoint {Platform platform=Platform::None;Stop authorize;std::function<DriverPtr(const std::string &)> makeRun;Stop authorizePick,authorizeScan,authorizeImage;};
+struct Endpoint {Platform platform=Platform::None;Stop authorize;std::function<DriverPtr(const std::string &)> makeRun;Stop authorizePick,authorizeScan,authorizeImage,authorizeMatch;};
 using EndpointPtr=std::shared_ptr<const Endpoint>;
 inline std::mutex &endpointMutex(){static std::mutex value;return value;}
 inline EndpointPtr &endpointSlot(){static EndpointPtr value;return value;}
@@ -136,6 +165,12 @@ inline Code availability(const std::string &platform,const std::string &executio
         if(op==Operation::ImageOpen||op==Operation::ImageClose){
             if(!endpoint->authorizeImage)return Code::Unsupported;
             const Code status=endpoint->authorizeImage();return endpointSnapshot()==endpoint?status:Code::ContextChanged;
+        }
+        if(op==Operation::FrameMatchImage){
+            if(!endpoint->authorizeImage||!endpoint->authorizeMatch)return Code::Unsupported;
+            Code status=endpoint->authorize();if(status==Code::OK)status=endpoint->authorizeImage();
+            if(status==Code::OK)status=endpoint->authorizeMatch();
+            return endpointSnapshot()==endpoint?status:Code::ContextChanged;
         }
         if(pickOperation(op)&&!endpoint->authorizePick)return Code::Unsupported;
         if(scanOperation(op)&&(!endpoint->authorizePick||!endpoint->authorizeScan))return Code::Unsupported;
@@ -166,10 +201,11 @@ struct CloseResult {Code code=Code::BackendUnavailable;bool already=false;};
 struct ColorResult {Code code=Code::BackendUnavailable;std::vector<Color> colors;};
 struct ScanResult {Code code=Code::BackendUnavailable;Match value;};
 struct MultiResult {Code code=Code::BackendUnavailable;MultiMatch value;};
+struct ImageResult {Code code=Code::BackendUnavailable;ImageMatch value;};
 class Run {
     struct Entry {uint64_t token=0,created=0,expires=0;NativeValue value;};
     std::array<Entry,MaxFrames> items_{};
-    DriverPtr driver_;uint64_t issued_=0;const uint64_t epoch_=nextEpoch();
+    DriverPtr driver_;std::weak_ptr<Image::Run> images_;uint64_t issued_=0;const uint64_t epoch_=nextEpoch();
     const std::thread::id owner_=std::this_thread::get_id();bool active_=true;
     bool owned()const{return owner_==std::this_thread::get_id();}
     int retire(Entry &entry)noexcept{
@@ -197,6 +233,14 @@ class Run {
             (op==Operation::FrameFindColor?!bool(driver_->find):op==Operation::FrameFindMultiColor?!bool(driver_->findMulti):!bool(driver_->testColors)))return Code::Unsupported;
         code=driver_->authorizeScan();return code==Code::OK?stop():code;
     }
+    Code checkMatch(const Stop &stop){
+        if(!active_||!stop)return Code::Cancelled;
+        const auto driver=driver_;
+        if(!driver||!driver->authorize||!driver->capture||!driver->release||!driver->authorizeMatch||!driver->matchImage||!driver->validateMatch)return Code::Unsupported;
+        Code code=stop();if(code!=Code::OK)return code;if(!active_)return Code::Cancelled;
+        code=driver->authorize();if(code!=Code::OK)return code;if(!active_)return Code::Cancelled;
+        code=driver->authorizeMatch();if(code==Code::OK)code=stop();return active_?code:Code::Cancelled;
+    }
     bool issued(uint64_t token)const{return epoch_&&(token>>29)==epoch_&&(token&SequenceMask)&&(token&SequenceMask)<=issued_;}
     Code localPick(uint64_t token,const Clock &clock,NativeValue *value=nullptr)const{
         if(!issued(token))return Code::OwnerMismatch;
@@ -210,13 +254,13 @@ class Run {
         return Code::Expired;
     }
 public:
-    explicit Run(DriverPtr driver):driver_(std::move(driver)){}
+    explicit Run(DriverPtr driver,const std::shared_ptr<Image::Run> &images={}):driver_(std::move(driver)),images_(images){}
     Run(const Run &)=delete;Run &operator=(const Run &)=delete;
     ~Run(){closeAll();}
     void closeAll()noexcept{
         if(!owned())return;
         active_=false;for(auto &entry:items_)if(entry.token)retire(entry);
-        driver_.reset(); // Do not retain a native actor through late JS closures.
+        driver_.reset();images_.reset(); // Do not retain a native actor through late JS closures.
     }
     Result capture(uint32_t ttl,const Stop &stop,const Clock &clock=App::nowMs){
         Result result;
@@ -325,6 +369,42 @@ public:
             Code code=checkScan(op,stop);if(code!=Code::OK)return code;
             // Same last native live-store admission as S3f, after scan authority/stop.
             return admitPickPublication(token,stop,clock);
+        }catch(...){return Code::BackendUnavailable;}
+    }
+    ImageResult matchImage(uint64_t frameToken,const Image::Lease &image,const ImagePlan &plan,const Stop &stop,const Clock &clock=App::nowMs){
+        ImageResult result;if(!owned()){result.code=Code::OwnerMismatch;return result;}
+        try{
+            const auto images=images_.lock();if(!images){result.code=Code::Unsupported;return result;}
+            result.code=checkMatch(stop);if(result.code!=Code::OK)return result;
+            result.code=images->admitLease(image,stop);if(result.code!=Code::OK)return result;
+            NativeValue frame;result.code=localPick(frameToken,clock,&frame);if(result.code!=Code::OK)return result;
+            if(!validImagePlan(frame,image.value,plan)){result.code=Code::InvalidArgument;return result;}
+            const Stop check=[&]{
+                Code code=stop();if(code==Code::OK)code=localPick(frameToken,clock);
+                return code==Code::OK?images->localLease(image):code;
+            };
+            const auto driver=driver_;if(!driver){result.code=Code::Cancelled;return result;}
+            ImageMatch pending;result.code=driver->matchImage(frame,image.value,plan,pending,check);if(result.code!=Code::OK)return result;
+            if(!validImageMatch(image.value,plan,pending)){result.code=Code::BackendUnavailable;return result;}
+            result.code=admitMatchPublication(frameToken,image,stop,clock);if(result.code==Code::OK)result.value=pending;
+        }catch(...){result.code=Code::BackendUnavailable;}
+        return result;
+    }
+    Code admitMatchPublication(uint64_t frameToken,const Image::Lease &image,const Stop &stop,const Clock &clock=App::nowMs){
+        if(!owned())return Code::OwnerMismatch;
+        try{
+            const auto images=images_.lock();if(!images)return Code::Unsupported;
+            Code code=checkMatch(stop);if(code!=Code::OK)return code;
+            code=images->admitLease(image,stop);if(code!=Code::OK)return code;
+            NativeValue frame;code=localPick(frameToken,clock,&frame);if(code!=Code::OK)return code;
+            const Stop check=[&]{
+                Code state=stop();if(state==Code::OK)state=localPick(frameToken,clock);
+                return state==Code::OK?images->localLease(image):state;
+            };
+            // Last native map/generation join, then only local lease checks.
+            const auto driver=driver_;if(!driver)return Code::Cancelled;
+            code=driver->validateMatch(frame,check);if(code!=Code::OK)return code;
+            code=localPick(frameToken,clock);return code==Code::OK?images->localLease(image):code;
         }catch(...){return Code::BackendUnavailable;}
     }
     CloseResult close(uint64_t token)noexcept{

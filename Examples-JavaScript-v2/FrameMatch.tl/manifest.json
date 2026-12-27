@@ -1,0 +1,11 @@
+{
+  "name": "SDK v2 retained-frame image match",
+  "runtime": "javascriptcore",
+  "apiVersion": 2,
+  "entry": "main.js",
+  "coordinateSpace": "native-pixels",
+  "execution": "native",
+  "profile": "core",
+  "requiredCapabilities": ["image.open", "screen.capture", "frame.matchImage", "image.close", "frame.close"],
+  "optionalCapabilities": []
+}

@@ -79,6 +79,7 @@ try{
  await writeFile(join(temp,'FramePreparationUnderTest.inc'),section('// BEGIN TrollStore owned image preparation.','// END TrollStore owned image preparation.'));
  await writeFile(join(temp,'FrameImageSizeUnderTest.inc'),section('static CGSize TLinkImagePixelSize(','static CGRect TLinkClampRectToImage('));
  await writeFile(join(temp,'FrameImageCropUnderTest.inc'),section('static UIImage *TLinkCropImage(','static NSData *TLinkRGBADataFromCGImage('));
+ await writeFile(join(temp,'SDKImageRGBAUnderTest.inc'),section('static NSData *TLinkRGBADataFromCGImage(','static NSData *TLinkRGBADataFromImage('));
  await writeFile(join(temp,'FrameImageScreenUnderTest.inc'),'static UIImage *sTLinkKeptScreenImage=nil;\n'+section('static UIImage *TLinkCaptureScreenImage(','static CaptureOutcome *TLinkCaptureOutcomeForVision(')+section('static UIImage *TLinkScreenImageForVision(','static NSData *TLinkHandleScreenKeep('));
  await writeFile(join(temp,'FrameImageHandlerUnderTest.inc'),section('static NSString *TLinkResolveImagePath(','static NSString *TLinkFindImageResponse(')+imageHandler);
  await writeFile(join(temp,'FrameImageDispatchUnderTest.inc'),section('    if (taskType == 48) {','    if (taskType == 49) {'));

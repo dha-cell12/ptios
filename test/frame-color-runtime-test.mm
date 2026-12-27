@@ -1,5 +1,7 @@
 #import <Foundation/Foundation.h>
 #import <CoreGraphics/CoreGraphics.h>
+#import <ImageIO/ImageIO.h>
+#include "../shared/TLinkBitmapResources.h"
 #include "../shared/TLinkNativeDispatch.h"
 #include "../shared/TLinkModernImagePolicy.h"
 #include "../shared/TLinkNativeFramePick.h"
@@ -26,6 +28,11 @@ static bool zx_rearmFrameExpiryLocked(){return true;}
 static bool eraseOnSnapshot=false;static shared_ptr<TLinkNativeCancellation> cancelOnSnapshot;
 static ZXFrameRef zx_snapshotFrame(uint32_t id){auto it=gFrameStore.find(id);ZXFrameRef snapshot=it==gFrameStore.end()?ZXFrameRef():it->second;if(eraseOnSnapshot)gFrameStore.erase(id);if(cancelOnSnapshot)cancelOnSnapshot->cancel();return snapshot;}
 #include "FrameColorHelpers.inc"
+static const size_t kMaxImagePixels=16*1024*1024;
+static TLinkImageMemory sdkImageMemory(96*1024*1024,64*1024*1024,128*1024*1024);
+static std::shared_ptr<TLinkImageCharge> zx_reservePayload(TLinkImageKind kind,size_t bytes){return sdkImageMemory.reserve(kind,bytes);}
+#include "SDKImageBGRAUnderTest.inc"
+#include "../pccontrol/TLinkSDKImageRoot.inc"
 static unsigned captures=0;
 @interface Screen:NSObject
 +(CGImageRef)createScreenShotCGImageRef CF_RETURNS_RETAINED;
@@ -98,7 +105,30 @@ static void sdkFramePickCases(const shared_ptr<ZXFrameObject> &frame){
     multi.points[1].red=255;assert(findSDKOwnedRootFrameMultiColor(owner,expected,multi,anchor,stop)==Code::OK&&!anchor.matched);
     multi.points[1].dx=-3;assert(findSDKOwnedRootFrameMultiColor(owner,expected,multi,anchor,stop)==Code::InvalidArgument);
     assert(captures==before);frame->createdAtMs=created;frame->expiresAtMs=expires;freezeColorClock=false;
-    puts("S3f/g Root actual retained BGRA runtime adapter: owner, stride, ordered scans, TTL, eviction and no recapture PASS.");
+    // S3k actual ImageIO decoder, production BGRA rasterizer and retained frame matcher.
+    {
+        NSData *png=[[NSData alloc] initWithBase64EncodedString:@"iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFElEQVR4nGP4z8DAAMIM/////w8AH+4F+7C4l8kAAAAASUVORK5CYII=" options:0];
+        TLinkJSSDK::Image::Payload image;
+        assert(decodeSDKOwnedRootImage(static_cast<const uint8_t *>(png.bytes),png.length,TLinkJSSDK::Image::Encoding::PNG,image,stop)==Code::OK);
+        assert(image.width==2&&image.height==2&&image.stride==8&&image.length==16&&image.format==TLinkJSSDK::Image::Format::BGRA);
+        assert(sdkImageMemory.stats().images==16);
+        bool sawRed=false,sawGreen=false,sawBlue=false,sawWhite=false;
+        for(size_t p=0;p<image.length;p+=4){
+            const auto *c=image.bytes+p;assert(c[3]==255);
+            sawRed|=c[2]==255&&c[1]==0&&c[0]==0;sawGreen|=c[2]==0&&c[1]==255&&c[0]==0;
+            sawBlue|=c[2]==0&&c[1]==0&&c[0]==255;sawWhite|=c[2]==255&&c[1]==255&&c[0]==255;
+        }
+        assert(sawRed&&sawGreen&&sawBlue&&sawWhite);
+        auto original=frame->bgra;freezeColorClock=true;frame->createdAtMs=colorClock-10;frame->expiresAtMs=colorClock+5000;
+        for(int row=0;row<2;++row)std::copy_n(image.bytes+size_t(row)*image.stride,8,frame->bgra.data()+size_t(3+row)*size_t(frame->bytesPerRow)+8);
+        ImagePlan match;match.region={1,2,4,4};match.minScorePermille=1000;ImageMatch matched;
+        assert(matchSDKOwnedRootFrameImage(owner,expected,image,match,matched,stop)==Code::OK&&matched.matched&&matched.point.x==2&&matched.point.y==3&&matched.scorePermille==1000);
+        assert(matchSDKOwnedRootFrameImage(foreign,expected,image,match,matched,stop)==Code::OwnerMismatch);
+        eraseOnSnapshot=true;assert(matchSDKOwnedRootFrameImage(owner,expected,image,match,matched,stop)==Code::Expired);
+        eraseOnSnapshot=false;gFrameStore[1]=frame;frame->bgra=std::move(original);frame->createdAtMs=created;frame->expiresAtMs=expires;freezeColorClock=false;
+        image=TLinkJSSDK::Image::Payload{};assert(sdkImageMemory.stats().total==0&&captures==before);
+    }
+    puts("S3f/g/k Root actual retained BGRA runtime adapter: owner, stride, ordered scans, exact decoded match, TTL, eviction and no recapture PASS.");
 }
 static void numericFramePickCases(const shared_ptr<ZXFrameObject> &frame){
     const auto created=frame->createdAtMs,expires=frame->expiresAtMs;freezeColorClock=true;

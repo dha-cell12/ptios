@@ -1,5 +1,6 @@
 // S3f typed SDK pixel read; include after native stores and snapshot helpers.
 #include "../shared/jsruntime/TLinkJSFramePixels.h"
+#include "../shared/jsruntime/TLinkJSFrameMatch.h"
 #include "../shared/TLinkNativeFrameCapture.h"
 static TLinkJSSDK::Frame::Code zx_sdkOwnedFrame(const TLinkNativeFrameCaptureRequest &owner,
     const TLinkJSSDK::Frame::NativeValue &expected,ZXFrameRef &snapshot,const TLinkJSSDK::Frame::Stop &stop){
@@ -90,5 +91,23 @@ TLinkJSSDK::Frame::Code findSDKOwnedRootFrameMultiColor(const TLinkNativeFrameCa
         return multiPixels(expected,frame->bgra.data(),frame->bytesPerRow,frame->bgra.size(),plan,pending,stop,&work);
     });
     if(code==Code::OK){result=pending;}
+    return code;
+}
+
+// S3k: direct RGB match of the exact stored frame and already-decoded image.
+TLinkJSSDK::Frame::Code matchSDKOwnedRootFrameImage(const TLinkNativeFrameCaptureRequest &owner,
+    const TLinkJSSDK::Frame::NativeValue &expected,const TLinkJSSDK::Image::Payload &image,
+    const TLinkJSSDK::Frame::ImagePlan &plan,TLinkJSSDK::Frame::ImageMatch &out,const TLinkJSSDK::Frame::Stop &stop){
+    using namespace TLinkJSSDK::Frame;
+    if(!validImagePlan(expected,image,plan))return Code::InvalidArgument;
+    if(!stop)return Code::Cancelled;
+    Code code=stop();if(code!=Code::OK)return code;
+    TLinkImageWork work(gImageCompute);if(!work)return Code::Busy;
+    ZXFrameRef frame;code=zx_sdkOwnedFrame(owner,expected,frame,stop);if(code!=Code::OK)return code;
+    ImageMatch pending;code=matchPixels(expected,frame->bgra.data(),frame->bytesPerRow,frame->bgra.size(),image,plan,pending,stop);
+    if(code!=Code::OK)return code;
+    ZXFrameRef current;code=zx_sdkOwnedFrame(owner,expected,current,stop);if(code!=Code::OK)return code;
+    if(current!=frame)return Code::ContextChanged;
+    code=zx_sdkOwnedFrameFinal(expected,frame);if(code==Code::OK)out=pending;
     return code;
 }

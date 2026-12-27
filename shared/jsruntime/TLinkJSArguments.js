@@ -339,6 +339,18 @@
     // The host captures this object privately; it is not an SDK global.
     var api = {touch: touch, batch: batch, milliseconds: milliseconds, wait: wait, frameCapture: frameCapture, framePick: framePick, frameFind: frameFind, frameIsColors: frameIsColors, appRunning: appRunning, appList: appList, bundleId: bundleId, storagePath: storagePath, storageText: storageText, storageJSON: storageJSON};
     api.frameMulti = frameMulti;
+    api.frameMatch = function (options) {
+        var input = frameData(options, ['region', 'minScorePermille', 'step']);
+        if (!input) return invalid('Expected matchImage data options');
+        var region = frameData(frameField(input, 'region'), ['x', 'y', 'width', 'height', 'space']);
+        var score = frameField(input, 'minScorePermille', 900), step = frameField(input, 'step', 1);
+        if (!region || frameField(region, 'space', 'frame-pixels') !== 'frame-pixels' ||
+            !scanInteger(frameField(region, 'x'), 0, 2147483647) || !scanInteger(frameField(region, 'y'), 0, 2147483647) ||
+            !scanInteger(frameField(region, 'width'), 1, 2147483647) || !scanInteger(frameField(region, 'height'), 1, 2147483647) ||
+            !scanInteger(score, 0, 1000) || !scanInteger(step, 1, 1024)) return invalid('Expected integer frame ROI, permille and step');
+        return {ok: true, code: 'ok', value: {region: {x: region.x, y: region.y, width: region.width, height: region.height},
+            minScorePermille: score, step: step}};
+    };
     api.imageAsset = function (value) {
         var prepared = storagePath(value);
         if (!prepared.ok) return prepared;

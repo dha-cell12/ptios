@@ -9,13 +9,14 @@ int main(){
     auto driver=std::make_shared<Driver>();
     driver->authorize=[&]{return authorization;};
     size_t live=0,calls=0;
-    TLinkImageMemory memory(1,64,64);
+    TLinkImageMemory memory(1,256,256);
     driver->decode=[&](const uint8_t *bytes,size_t length,Encoding format,Payload &out,const Stop &check){
         ++calls;assert(bytes&&length==1&&format==Encoding::PNG);
         const Code code=check();if(code!=Code::OK)return code;
-        auto charge=memory.reserve(TLinkImageKind::Image,1);if(!charge)return Code::Busy;
+        auto charge=memory.reserve(TLinkImageKind::Image,4);if(!charge)return Code::Busy;
         ++live;
-        out=Payload{1,1,Format::Gray,std::shared_ptr<const void>(new int(1),[&live,charge](const void *p){(void)charge;delete static_cast<const int *>(p);--live;})};
+        auto *pixels=new uint8_t[4]{1,2,3,255};
+        out=Payload{1,1,Format::RGBA,std::shared_ptr<const void>(pixels,[&live,charge](const void *p){(void)charge;delete[] static_cast<const uint8_t *>(p);--live;}),pixels,4,4};
         return Code::OK;
     };
     const Run::Producer produce=[](const Driver &d,Payload &out,const Stop &check){
@@ -35,7 +36,7 @@ int main(){
     auto afterCancel=a.open([&](const Driver &d,Payload &out,const Stop &check){
         const Code code=produce(d,out,check);stopped=Code::Cancelled;return code;
     },stop);
-    assert(afterCancel.code==Code::Cancelled&&live==1&&memory.stats().images==1);stopped=Code::OK;
+    assert(afterCancel.code==Code::Cancelled&&live==1&&memory.stats().images==4);stopped=Code::OK;
     assert(a.open([&](const Driver &d,Payload &out,const Stop &check){
         const Code code=produce(d,out,check);out.width=8193;return code;
     },stop).code==Code::BackendUnavailable&&live==1);

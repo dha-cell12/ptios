@@ -12,6 +12,10 @@
     function ok(value) { return {ok: true, code: 'ok', value: value}; }
     function fail(code, message) { return {ok: false, code: code, error: message, retryable: false}; }
     var info = freeze(host.info), capabilities = freeze(host.capabilities);
+    // Object identity, never an enumerable/reflectable token on a handle.
+    var imageIdentities = typeof WeakMap === 'function' ? new WeakMap() : null;
+    var imageGet = imageIdentities ? imageIdentities.get.bind(imageIdentities) : null;
+    var imageSet = imageIdentities ? imageIdentities.set.bind(imageIdentities) : null;
     function requireCapabilities(names) {
         if (!Array.isArray(names) || names.length > 128) return fail('invalid_argument', 'Expected a bounded capability list');
         var seen = Object.create(null);
@@ -114,6 +118,17 @@
                     if (arguments.length !== 1) return fail('invalid_argument', 'findMultiColor requires one options record');
                     return scan(prepare.frameMulti(options), 35, 'frame.findMultiColor');
                 },
+                matchImage: function (image, options) {
+                    if (arguments.length !== 2) return fail('invalid_argument', 'matchImage requires ImageHandle and options');
+                    var plan = prepare.frameMatch(options);
+                    if (!plan.ok) return plan;
+                    var admission = requireCapabilities(['frame.matchImage']);
+                    if (!admission.ok) return admission;
+                    if (typeof host.frameMatch !== 'function' || !imageGet) return fail('unsupported', 'Native owned image match unavailable');
+                    var imageToken = image && typeof image === 'object' ? imageGet(image) : undefined;
+                    if (imageToken === undefined) return fail('owner_mismatch', 'Expected this run\'s ImageHandle');
+                    return host.frameMatch(token, imageToken, plan.value);
+                },
                 isColors: function (points, tolerance) {
                     if (arguments.length < 1 || arguments.length > 2) return fail('invalid_argument', 'isColors requires points and optional tolerance');
                     return scan(prepare.frameIsColors(points, tolerance, arguments.length === 2), 34, 'frame.isColors');
@@ -134,10 +149,12 @@
             var result = host.imageOpen(prepared.value);
             if (!result.ok) return result;
             var metadata = result.value, token = metadata.token;
-            return ok(freezeImage({width: metadata.width, height: metadata.height, deviceQualified: metadata.deviceQualified,
+            var handle = freezeImage({width: metadata.width, height: metadata.height, deviceQualified: metadata.deviceQualified,
                 close: function () {
                     return arguments.length ? fail('invalid_argument', 'close takes no arguments') : host.imageClose(token);
-                }}));
+                }});
+            if (imageSet) imageSet(handle, token);
+            return ok(handle);
         }};
     }
     if (typeof host.systemInfo === 'function') {

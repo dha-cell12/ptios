@@ -51,13 +51,15 @@ changed identity/content is `context_changed`; unadmitted content is refused.
 `TLinkJSImageBindings.h` bridges metadata only, `TLinkJSImageDarwin.h` preflights
 the same in-memory bytes using ImageIO. No public native task tunnel.
 
-Root's `TLinkSDKImageRoot.inc` uses the existing OpenCV grayscale decode
-(`cv::imdecode(..., IMREAD_GRAYSCALE)`), existing image compute and memory
-ledger, dimension/stride checks, and an immutable charged ZXImageObject.
-It uses script + task 48 license authorization and the actual run stop callback.
+At S3j, Root's private representation was OpenCV grayscale. S3k replaces only
+that private decode with the existing native Root BGRA renderer and ImageIO
+metadata/decode, so both platforms share one fixed RGB matcher. The existing
+native image compute and memory ledger remain used. Root's legacy OpenCV
+gray decoder and global stores remain unchanged. Script + task 48 authorization
+and the actual run stop callback remain enforced.
 
-TrollStore's `TLinkSDKImageTroll.inc` uses real ImageIO/UIImage then the existing
-native RGBA rasterizer and charge accounting. Session/run/generation and
+TrollStore's `TLinkSDKImageTroll.inc` uses real ImageIO and the existing native
+RGBA rasterizer and charge accounting (S3k calls the RGBA renderer directly). Session/run/generation and
 automation licensing must match at admission and final publication. The
 private retained object holds independently rendered RGBA only, not the
 potentially lazy CGImage source backed by temporary encoded bytes.
@@ -70,9 +72,8 @@ numeric image stores: otherwise legacy lookup/eviction could bypass ownership
 or retire a valid unrelated image. Existing TCP/controller/RAW/task routes,
 legacy global stores and policy are untouched. No helper RPC or capability
 expansion. Future matching will consume the already-owned immutable payload
-through a typed native seam, not re-open the asset. Rootfull grayscale and
-TrollStore RGBA presently differ internally; cross-device matching equivalence
-is not claimed.
+through a typed native seam, not re-open the asset. Rootfull BGRA and TrollStore RGBA use the same RGB channel interpretation in
+S3k; actual device matching and performance equivalence are not claimed.
 
 ## Tests and next steps
 
@@ -99,10 +100,7 @@ execution evidence.
   native identities; no captures, input, app launch, storage writes or
   package/device changes.
 
-Next candidate: `frame.matchImage(image, options)` validates both private
-resource identities and joins the existing frame store; no recapture, path
-reopen, cross-owner use or fallback. Design matching score units, bounded
-ROI/scale/work, cancellation and publication before exposing it. Then crop,
-screenshot, wait.image, OCR and remaining Rich providers. Storage remove and
+S3k follows with [typed frame.matchImage](js-sdk-v2-s3-frame-match.md).
+Crop, screenshot, wait.image, OCR and remaining Rich providers are separate. Storage remove and
 overwrite remain deliberately unsupported until their distinct race-safe
 mutation contract is established.

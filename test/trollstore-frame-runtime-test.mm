@@ -151,6 +151,7 @@ static CaptureOutcome *TLinkRunCaptureOnMain(){
     return captureFixture;
 }
 #include "FramePreparationUnderTest.inc"
+#include "SDKImageRGBAUnderTest.inc"
 static BOOL sdkFrameLicensed=YES;
 static BOOL TLinkLicenseFeatureAllowed(NSString *feature,NSString **error){(void)feature;(void)error;return sdkFrameLicensed;}
 #include "FrameCaptureUnderTest.inc"
@@ -242,7 +243,7 @@ static void sdkImageCases(){
         auto a=session(@"sdk-image"),b=session(@"sdk-image-other");
         auto driver=TLinkSDKFrameDriver(a),otherDriver=TLinkSDKFrameDriver(b);
         assert(driver&&driver->image&&otherDriver&&otherDriver->image);
-        Image::Run run(driver->image),other(otherDriver->image);
+        auto run=std::make_shared<Image::Run>(driver->image),other=std::make_shared<Image::Run>(otherDriver->image);
         const auto baseline=sTLinkVisionMemory.stats().total;
         const auto legacyCount=sTLinkImages.count();
         const auto captures=captureCalls.load();
@@ -250,20 +251,36 @@ static void sdkImageCases(){
         const Image::Run::Producer produce=[&](const Image::Driver &d,Image::Payload &out,const Image::Stop &check){
             return d.decode(static_cast<const uint8_t *>(png.bytes),png.length,Image::Encoding::PNG,out,check);
         };
-        const auto opened=run.open(produce,stop);
+        const auto opened=run->open(produce,stop);
         assert(opened.code==Image::Code::OK&&opened.width==2&&opened.height==2);
         assert(sTLinkImages.count()==legacyCount&&sTLinkVisionMemory.stats().total>baseline&&captureCalls==captures);
-        assert(other.close(opened.token).code==Image::Code::OwnerMismatch);
-        assert(run.admitPublication(opened.token,stop)==Image::Code::OK);
+        assert(other->close(opened.token).code==Image::Code::OwnerMismatch);
+        assert(run->admitPublication(opened.token,stop)==Image::Code::OK);
+        Image::Lease lease;assert(run->acquire(opened.token,lease,stop)==Image::Code::OK&&lease.value.format==Image::Format::RGBA);
+        bool sawRed=false,sawGreen=false,sawBlue=false,sawWhite=false;
+        for(size_t p=0;p<lease.value.length;p+=4){
+            const auto *c=lease.value.bytes+p;assert(c[3]==255);
+            sawRed|=c[0]==255&&c[1]==0&&c[2]==0;sawGreen|=c[0]==0&&c[1]==255&&c[2]==0;
+            sawBlue|=c[0]==0&&c[1]==0&&c[2]==255;sawWhite|=c[0]==255&&c[1]==255&&c[2]==255;
+        }
+        assert(sawRed&&sawGreen&&sawBlue&&sawWhite);
+        NSData *original=captureFixture.rgbaData;captureFixture.rgbaData=[NSData dataWithBytes:lease.value.bytes length:lease.value.length];
+        Frame::Run frames(driver,run);const auto frame=frames.capture(5000,stop);
+        captureFixture.rgbaData=original;assert(frame.code==Frame::Code::OK);
+        Frame::ImagePlan plan;plan.region={0,0,2,2};plan.minScorePermille=1000;
+        const auto matched=frames.matchImage(frame.token,lease,plan,stop);assert(matched.code==Frame::Code::OK&&matched.value.matched&&matched.value.scorePermille==1000);
+        assert(captureCalls==captures+1);
+        assert(frames.close(frame.token).code==Frame::Code::OK);
+        lease=Image::Lease{};
         assert(TLinkOpenScriptFrameRun(a,a.currentRun+1));
-        assert(run.admitPublication(opened.token,stop)==Image::Code::ContextChanged);
-        assert(run.open(produce,stop).code==Image::Code::ContextChanged);
-        assert(run.close(opened.token).code==Image::Code::OK&&run.close(opened.token).already);
+        assert(run->admitPublication(opened.token,stop)==Image::Code::ContextChanged);
+        assert(run->open(produce,stop).code==Image::Code::ContextChanged);
+        assert(run->close(opened.token).code==Image::Code::OK&&run->close(opened.token).already);
         assert(sTLinkVisionMemory.stats().total==baseline&&sTLinkImages.count()==legacyCount);
         auto next=TLinkSDKFrameDriver(a);Image::Run nextRun(next->image);
         sdkFrameLicensed=NO;assert(nextRun.open(produce,stop).code==Image::Code::LicenseRequired);sdkFrameLicensed=YES;
         const auto nextImage=nextRun.open(produce,stop);assert(nextImage.code==Image::Code::OK);
-        nextRun.closeAll();assert(sTLinkVisionMemory.stats().total==baseline&&captureCalls==captures);
+        nextRun.closeAll();assert(sTLinkVisionMemory.stats().total==baseline&&captureCalls==captures+1);
     }
 }
 static void sdkFrameCases(){

@@ -167,6 +167,21 @@ one diagnostics runner unit; no failures/retries in that run. SDK strict native
 executed 21 C++ fixtures. Manifest discovery: 110 checks, 0 unsupported.
 Apple/Q1, iOS package/Q2 and device/Q3 remain NOT RUN locally.
 
+The [S3k retained-frame image match continuation](js-sdk-v2-s3-frame-match.md)
+passes the shared Node/source/contract tests and 22 portable C++ executables
+on Windows MSVC, including 2,000 independent scalar RGB SAD oracle cases,
+strict ROI/work/score/ownership and held private image leases. The same on-disk
+script/asset is used in controlled Root/TrollStore identities. Existing native
+image-storage, modern image/color and TrollStore frame regressions also pass.
+Actual Apple ImageIO/CoreGraphics/JSCore/native seam fixtures are wired and
+NOT RUN locally. No actual package/device qualification or benchmark claimed.
+
+S3k final Windows MSVC regression: **111/111 exit PASS** (360s), one full run
+on the final production/fixture candidate, 110 independent workflow checkers
+plus diagnostics runner unit. Zero failures/retries in that run. SDK strict
+native executed 22 C++ fixtures. Manifest 110 checks, 0 unsupported. Actual
+Apple Q1, iOS package Q2 and device Q3 remain NOT RUN locally.
+
 The baseline inventories 121 pre-existing checkers. This batch verifies their
 presence and the selected unchanged native/protocol source boundaries, not
 that all 121 regressions have run. No native parity, hard-stop, owned-leak,

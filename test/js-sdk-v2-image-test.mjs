@@ -41,8 +41,8 @@ const helper=create('rootfull','helper');assert.throws(()=>helper.install(),/uns
 const denied=create('rootfull','native',true,false);assert.throws(()=>denied.install(),/license_required/);assert.equal(denied.reads(),0);
 const undeclared=create('trollstore','native',false);undeclared.install();assert.equal(undeclared.context.device.image.open('sample.png').code,'permission_denied');assert.equal(undeclared.calls(),0);
 const [root,ts,manifestNative,bindings]=await Promise.all(['pccontrol/TLinkSDKImageRoot.inc','stream-app/streamd/TLinkSDKImageTroll.inc','shared/jsruntime/TLinkJSManifest.mm','shared/jsruntime/TLinkJSImageBindings.h'].map(readSource));
-assert.match(root,/TLinkImageWork work\(gImageCompute\)[\s\S]*zx_reservePayload[\s\S]*cv::imdecode/);
-assert.match(ts,/TLinkImageWork work\(sTLinkVisionCompute\)[\s\S]*TLinkReserveVisionPayload[\s\S]*TLinkRGBADataFromImage/);
+assert.match(root,/TLinkImageWork work\(gImageCompute\)[\s\S]*zx_reservePayload[\s\S]*CGImageSourceCreateImageAtIndex[\s\S]*zx_renderBGRAFromCGImage/);
+assert.match(ts,/TLinkImageWork work\(sTLinkVisionCompute\)[\s\S]*sTLinkVisionMemory.reserve[\s\S]*TLinkRGBADataFromCGImage/);
 for(const body of [root,ts])assert.doesNotMatch(body,/openStoredImage\(|imageWithContentsOfFile|sTLinkImages\.publish|zx_storeImageLocked|TLinkScriptRunTask/);
 assert.match(manifestNative,/imageAssetAtRelativePath:[\s\S]*walk\.open\(_rootFD,relativePath,stop,error,@"assets"\)[\s\S]*walk\.recheck/);
 assert.match(bindings,/invokeOpen[\s\S]*TLinkNativeDeadline\(5\)[\s\S]*admitPublication/);

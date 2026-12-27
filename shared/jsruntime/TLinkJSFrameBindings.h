@@ -155,6 +155,37 @@ inline NSDictionary *invokeMulti(const std::shared_ptr<Run> &run,id tokenValue,i
     }catch(...){return failure(Code::BackendUnavailable);}}
     @catch(__unused NSException *exception){return failure(Code::BackendUnavailable);}}
 }
+inline NSDictionary *invokeMatch(const std::shared_ptr<Run> &run,const std::shared_ptr<Image::Run> &images,
+    id frameValue,id imageValue,id arguments,const Stop &stop){
+    @autoreleasepool{@try{try{
+        double frameToken=0,imageToken=0;
+        if(!run||!images||!Storage::integerNumber(frameValue,1,double(MaxToken),frameToken)||
+            !Storage::integerNumber(imageValue,1,double(Image::MaxToken),imageToken)||
+            ![arguments isKindOfClass:NSDictionary.class]||[arguments count]!=3)return failure(Code::InvalidArgument);
+        ImagePlan plan;id region=arguments[@"region"];
+        if(![region isKindOfClass:NSDictionary.class]||[region count]!=4||
+            !readScanInt(region[@"x"],0,INT_MAX,plan.region.x)||!readScanInt(region[@"y"],0,INT_MAX,plan.region.y)||
+            !readScanInt(region[@"width"],1,INT_MAX,plan.region.width)||!readScanInt(region[@"height"],1,INT_MAX,plan.region.height)||
+            !readScanInt(arguments[@"minScorePermille"],0,1000,plan.minScorePermille)||
+            !readScanInt(arguments[@"step"],1,MaxFindStep,plan.step))return failure(Code::InvalidArgument);
+        auto parent=TLinkCurrentNativeBudget();auto budget=parent?std::make_shared<TLinkNativeBudget>(TLinkNativeDeadline(3),parent):
+            std::make_shared<TLinkNativeBudget>(nullptr,TLinkNativeDeadline(3),1024);
+        TLinkNativeBudgetScope scope(budget);const Stop check=[&]{return budgetCode(stop,budget);};
+        Code code=check();if(code!=Code::OK)return failure(code);
+        if(!budget->outputAllowed(512))return failure(Code::OutputLimit);
+        Image::Lease lease;code=images->acquire(uint64_t(imageToken),lease,check);if(code!=Code::OK)return failure(code);
+        const auto result=run->matchImage(uint64_t(frameToken),lease,plan,check);if(result.code!=Code::OK)return failure(result.code);
+        const auto &match=result.value;
+        id rect=match.matched?(id)@{@"x":@(match.point.x),@"y":@(match.point.y),@"width":@(lease.value.width),
+            @"height":@(lease.value.height),@"space":@"frame-pixels"}:NSNull.null;
+        NSDictionary *reply=@{@"ok":@YES,@"code":@"ok",@"value":@{@"matched":@(match.matched),@"rect":rect,
+            @"scorePermille":@(match.scorePermille)}};
+        NSData *encoded=[NSJSONSerialization dataWithJSONObject:reply options:0 error:nil];
+        if(!encoded||encoded.length>512||!budget->outputAllowed(encoded.length))return failure(Code::OutputLimit);
+        code=run->admitMatchPublication(uint64_t(frameToken),lease,check);return code==Code::OK?reply:failure(code);
+    }catch(...){return failure(Code::BackendUnavailable);}}
+    @catch(__unused NSException *exception){return failure(Code::BackendUnavailable);}}
+}
 inline NSDictionary *invokeClose(const std::shared_ptr<Run> &run,id value){
     @try{try{
         double token=0;if(!run||!Storage::integerNumber(value,1,double(MaxToken),token))return failure(Code::InvalidArgument);

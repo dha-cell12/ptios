@@ -70,6 +70,7 @@ try{
  assert.match(fresh,/zx_findTemplateSAD\([\s\S]*return \[NSString stringWithFormat:[^\n]+score\];\n\}\n$/,'complete fresh image matcher and response');
  assert.doesNotMatch(fresh,/^\s*#(?:include|import)\b/m,'fresh matcher fixture must not include adjacent adapters');
  await writeFile(join(temp,'ModernFindFresh.inc'),fresh);
+ await writeFile(join(temp,'SDKImageBGRAUnderTest.inc'),section('static bool zx_renderBGRAFromCGImage(CGImageRef img, std::vector<uint8_t> &out, int *outW, int *outH, int *outBpr)\n{','static bool zx_parsePointTableVector('));
  await writeFile(join(temp,'FrameColorHelpers.inc'),
   section('static NSError *zx_frameError(','static std::string zx_stringFromPart(')+
   section('static NSArray<NSString *> *zx_splitEventData(UInt8 *eventData)\n{','static bool zx_renderBGRAFromCGImage(CGImageRef img, std::vector<uint8_t> &out, int *outW, int *outH, int *outBpr)\n{')+
@@ -82,6 +83,6 @@ try{
  if(process.platform==='darwin'){
   const runtime=join(temp,'frame-color-runtime');
   run(compiler,['-std=c++14','-Wall','-Wextra','-Werror','-fobjc-arc','-g','-fsanitize=address,undefined','-fno-omit-frame-pointer',
-   '-framework','Foundation','-framework','CoreGraphics','-I',temp,join(root,'test/frame-color-runtime-test.mm'),'-o',runtime]);run(runtime,[]);
+   '-framework','Foundation','-framework','CoreGraphics','-framework','ImageIO','-I',temp,join(root,'test/frame-color-runtime-test.mm'),'-o',runtime]);run(runtime,[]);
  }else console.log('macOS actual frame-color wire/handler/stride/offset fixture wired to CI; not run on Windows.');
 }finally{assert.equal(dirname(temp),tempRoot);assert.ok(basename(temp).startsWith('tlink-modern-image-'));await rm(temp,{recursive:true,force:true});}

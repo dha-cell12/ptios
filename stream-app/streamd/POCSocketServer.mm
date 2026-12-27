@@ -4789,6 +4789,17 @@ static TLinkJSSDK::Frame::DriverPtr TLinkSDKFrameDriver(TLinkScriptSession *sess
         return code;
     };
     // END SDK v2 S3i TrollStore stored-frame multi-color.
+    // BEGIN SDK v2 S3k retained-frame/image RGB match.
+    driver->authorizeMatch=authority;
+    driver->matchImage=[session,owner,generation,authority](const NativeValue &expected,const TLinkJSSDK::Image::Payload &image,const ImagePlan &plan,
+        ImageMatch &out,const Stop &stop)->Code{
+        if(!validImagePlan(expected,image,plan))return Code::InvalidArgument;
+        ImageMatch pending;const auto code=TLinkSDKOwnedFrameScan(session,owner,generation,authority,expected,stop,
+            [&](const uint8_t *bytes,int row,size_t length,const Stop &check){return matchPixels(expected,bytes,row,length,image,plan,pending,check);});
+        if(code==Code::OK){out=pending;}return code;
+    };
+    driver->validateMatch=driver->validatePick; // Same TS script/automation and exact generation join.
+    // END SDK v2 S3k retained-frame/image RGB match.
     auto image=std::make_shared<TLinkJSSDK::Image::Driver>();
     image->authorize=authority;image->decode=TLinkSDKDecodeOwnedImage;driver->image=std::move(image);
     return driver;
@@ -4796,7 +4807,7 @@ static TLinkJSSDK::Frame::DriverPtr TLinkSDKFrameDriver(TLinkScriptSession *sess
 __attribute__((constructor)) static void TLinkRegisterSDKFrame(){
     using namespace TLinkJSSDK::Frame;
     Endpoint endpoint;endpoint.platform=Platform::TrollStore;endpoint.authorize=TLinkSDKFrameAuthority;endpoint.authorizePick=TLinkSDKFrameAuthority;
-    endpoint.authorizeScan=TLinkSDKFrameAuthority;endpoint.authorizeImage=TLinkSDKFrameAuthority;
+    endpoint.authorizeScan=TLinkSDKFrameAuthority;endpoint.authorizeImage=TLinkSDKFrameAuthority;endpoint.authorizeMatch=TLinkSDKFrameAuthority;
     installEndpoint(std::move(endpoint));
 }
 // END SDK v2 TrollStore typed capture adapter.

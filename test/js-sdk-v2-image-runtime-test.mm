@@ -3,6 +3,7 @@
 #import <CoreGraphics/CoreGraphics.h>
 #import "../shared/jsruntime/TLinkJSSDKBootstrap.h"
 #include "../shared/jsruntime/TLinkJSFrameCore.h"
+#include "../shared/jsruntime/TLinkJSFrameMatch.h"
 #include "../shared/jsruntime/TLinkJSImageDarwin.h"
 #include "../shared/TLinkNativeBudget.h"
 #include <cassert>
@@ -22,7 +23,7 @@ static NSData *jpeg(){
 }
 static NSDictionary *manifest(BOOL authorized=YES){return @{@"name":@"Image fixture",@"runtime":@"javascriptcore",@"apiVersion":@2,@"entry":@"main.js",
     @"coordinateSpace":@"native-pixels",@"execution":@"auto",@"profile":@"core",
-    @"requiredCapabilities":authorized?@[@"image.open",@"image.close"]:@[],@"optionalCapabilities":@[]};}
+    @"requiredCapabilities":authorized?@[@"image.open",@"image.close",@"screen.capture",@"frame.matchImage",@"frame.close"]:@[],@"optionalCapabilities":@[]};}
 static void put(NSString *path,NSData *bytes){assert([bytes writeToFile:path atomically:YES]);}
 static TLinkJSManifest *project(NSString *root,NSString *source,BOOL declared=YES){
     NSString *path=[root stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
@@ -55,17 +56,37 @@ int main(){@autoreleasepool{
         CGContextDrawImage(raster,CGRectMake(0,0,CGFloat(source.width),CGFloat(source.height)),decoded);CGImageRelease(decoded);
         ++live;
         out=Image::Payload{int(source.width),int(source.height),Image::Format::RGBA,
-            std::shared_ptr<const void>(raster,[&live](const void *value){CGContextRelease(static_cast<CGContextRef>(const_cast<void *>(value)));--live;})};
+            std::shared_ptr<const void>(raster,[&live](const void *value){CGContextRelease(static_cast<CGContextRef>(const_cast<void *>(value)));--live;}),
+            static_cast<const uint8_t *>(CGBitmapContextGetData(raster)),source.width*4,source.pixels*4};
         return stop();
     };
     auto driver=std::make_shared<Frame::Driver>();driver->image=image;driver->authorize=[] {return Frame::Code::OK;};
+    driver->authorizeMatch=image->authorize;
+    uint32_t issued=0,liveFrame=0;unsigned captures=0,matches=0;
+    driver->capture=[&](uint32_t,Frame::NativeValue &out,const Frame::Stop &stop){
+        auto code=stop();if(code!=Frame::Code::OK)return code;
+        liveFrame=++issued;++captures;out={liveFrame,2,2,Frame::Format::RGBA};return Frame::Code::OK;
+    };
+    driver->release=[&](uint32_t identifier){if(identifier!=liveFrame)return 0;liveFrame=0;return 1;};
+    driver->validateMatch=[&](const Frame::NativeValue &value,const Frame::Stop &stop){
+        const auto code=stop();return code!=Frame::Code::OK?code:value.id==liveFrame?Frame::Code::OK:Frame::Code::Expired;
+    };
+    driver->matchImage=[&](const Frame::NativeValue &frame,const Image::Payload &payload,const Frame::ImagePlan &plan,Frame::ImageMatch &out,const Frame::Stop &stop){
+        ++matches;if(frame.id!=liveFrame)return Frame::Code::Expired;
+        // Controlled fixture frame contains the same known asset pixels. Real Root/TS adapters are tested independently.
+        return Frame::matchPixels(frame,payload.bytes,int(payload.stride),payload.length,payload,plan,out,stop);
+    };
     @try{
         for(NSString *platform in @[@"rootfull",@"trollstore"]){
             driver->platform=[platform isEqual:@"rootfull"]?Frame::Platform::Rootfull:Frame::Platform::TrollStore;
-            Frame::Endpoint endpoint;endpoint.platform=driver->platform;endpoint.authorize=driver->authorize;endpoint.authorizeImage=image->authorize;
+            Frame::Endpoint endpoint;endpoint.platform=driver->platform;endpoint.authorize=driver->authorize;endpoint.authorizeImage=image->authorize;endpoint.authorizeMatch=image->authorize;
             endpoint.makeRun=[driver](const std::string &){return driver;};Frame::installEndpoint(std::move(endpoint));
             NSString *body=@"var r=device.image.open('sample.png');if(!r.ok||r.value.width!==2||r.value.height!==2||r.value.token!==undefined||!Object.isFrozen(r.value))throw Error('image');"
-                @"var h=r.value;if(!h.close().ok||!h.close().value.alreadyClosed)throw Error('close');"
+                @"var h=r.value,f=device.screen.capture({ttlMs:5000});if(!f.ok)throw Error(f.code);"
+                @"var opts={region:{x:0,y:0,width:2,height:2},minScorePermille:1000};"
+                @"var matched=f.value.matchImage(h,opts);if(!matched.ok||!matched.value.matched||matched.value.scorePermille!==1000||matched.value.rect.width!==2)throw Error('match');"
+                @"if(f.value.matchImage({},opts).code!=='owner_mismatch')throw Error('forged');"
+                @"if(!h.close().ok||!h.close().value.alreadyClosed||f.value.matchImage(h,opts).code!=='expired'||!f.value.close().ok)throw Error('close');"
                 @"if(device.image.open('../sample.png').code!=='invalid_argument'||device.image.open('missing.png').code!=='not_found')throw Error('path');"
                 @"if(device.image.open('sample.jpg').code!=='invalid_argument')throw Error('format');"
                 @"var j=device.image.open('real.jpeg');if(!j.ok||j.value.width!==2||j.value.height!==2||!j.value.close().ok)throw Error('jpeg');"
@@ -73,9 +94,9 @@ int main(){@autoreleasepool{
             TLinkJSManifest *bundle=project(root,body);NSString *assets=[bundle.bundlePath stringByAppendingPathComponent:@"assets"];
             put([assets stringByAppendingPathComponent:@"sample.jpg"],png());
             put([assets stringByAppendingPathComponent:@"real.jpeg"],jpeg());
-            const size_t before=decodes;
+            const size_t before=decodes;const unsigned beforeMatches=matches,beforeCaptures=captures;
             JSContext *ctx=[JSContext new];assert(execute(ctx,bundle,platform,@"native")&&!ctx.exception);
-            assert(decodes==before+4&&live==0); // terminal closure, including kept image
+            assert(decodes==before+4&&live==0&&matches==beforeMatches+1&&captures==beforeCaptures+1&&!liveFrame); // terminal closure, including kept image
             assert([[[ctx evaluateScript:@"keptImage.close()"] toObject][@"value"][@"alreadyClosed"] boolValue]);
             JSContext *helper=[JSContext new];assert(!execute(helper,bundle,@"rootfull",@"helper")&&helper.exception);
             gate=Image::Code::LicenseRequired;

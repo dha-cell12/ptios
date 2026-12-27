@@ -9,17 +9,20 @@ using App::Code;using App::Stop;
 constexpr size_t MaxEncodedBytes=4*1024*1024,MaxPixels=4*1024*1024,MaxHandles=16;
 constexpr uint64_t MaxToken=9007199254740991ULL,SequenceMask=(uint64_t(1)<<29)-1,MaxEpoch=MaxToken>>29;
 enum class Encoding {PNG,JPEG};
-enum class Format {Unknown,Gray,RGBA};
+enum class Format {Unknown,BGRA,RGBA};
 // Native immutable payload owns the existing backend's memory charge. No wire ID
 // and no resource path: only this run can resolve its private token.
 struct Payload {
     int width=0,height=0;Format format=Format::Unknown;
     std::shared_ptr<const void> native;
+    const uint8_t *bytes=nullptr;size_t stride=0,length=0;
 };
 inline bool valid(const Payload &value){
     size_t pixels=0;return value.native&&value.width>0&&value.height>0&&
         TLinkImagePixels(size_t(value.width),size_t(value.height),MaxPixels,&pixels)&&
-        (value.format==Format::Gray||value.format==Format::RGBA);
+        (value.format==Format::BGRA||value.format==Format::RGBA)&&value.bytes&&
+        value.stride>=size_t(value.width)*4&&value.stride<=size_t(value.width)*4+64&&
+        value.length==value.stride*size_t(value.height);
 }
 struct Driver {
     Stop authorize;
@@ -40,6 +43,18 @@ struct SlotCharge {
     ~SlotCharge(){if(acquired)objectCount().fetch_sub(1,std::memory_order_release);}
     SlotCharge()=default;SlotCharge(const SlotCharge &)=delete;SlotCharge &operator=(const SlotCharge &)=delete;
 };
+// A synchronous reader holds both the slot and native memory charges, even if
+// the issuing run closes while a callback is in flight.
+struct Lease {
+    uint64_t token=0;std::shared_ptr<SlotCharge> charge;Payload value;
+    Lease()=default;
+    Lease(uint64_t id,std::shared_ptr<SlotCharge> slot,Payload payload):token(id),charge(std::move(slot)),value(std::move(payload)){}
+    Lease(const Lease &)=default;Lease(Lease &&)=default;
+    Lease &operator=(Lease other)noexcept{
+        // The old slot charge remains with the old payload until both retire.
+        std::swap(token,other.token);charge.swap(other.charge);std::swap(value,other.value);return *this;
+    }
+};
 struct Result {Code code=Code::BackendUnavailable;uint64_t token=0;int width=0,height=0;};
 struct CloseResult {Code code=Code::BackendUnavailable;bool already=false;};
 class Run {
@@ -51,6 +66,7 @@ class Run {
     bool owns(uint64_t token)const{return epoch_&&token<=MaxToken&&(token>>29)==epoch_&&(token&SequenceMask)&&
         (token&SequenceMask)<=sequence_;}
     Entry *find(uint64_t token){for(auto &item:items_)if(item.token==token)return &item;return nullptr;}
+    const Entry *find(uint64_t token)const{for(const auto &item:items_)if(item.token==token)return &item;return nullptr;}
     Code check(const Stop &stop)const{
         if(!ownerThread())return Code::OwnerMismatch;
         if(closed_||!stop)return Code::Cancelled;
@@ -61,7 +77,12 @@ class Run {
         code=driver->authorize();if(code!=Code::OK)return code;
         code=stop();return closed_?Code::Cancelled:code;
     }
-    static void retire(Entry &item){item.value=Payload{};item.charge.reset();item.token=0;}
+    static void retire(Entry &item){
+        // Detach first so a native destructor cannot reenter a live old token.
+        auto charge=std::move(item.charge);auto value=std::move(item.value);item.token=0;item.value=Payload{};
+        // Locals destroy payload before the slot charge.
+        (void)charge;(void)value;
+    }
     void retireAll(){closed_=true;for(auto &item:items_)retire(item);driver_.reset();}
 public:
     explicit Run(DriverPtr driver):driver_(std::move(driver)){}
@@ -104,6 +125,29 @@ public:
             const Code final=driver->authorize();if(final!=Code::OK)return final;
             return closed_?Code::Cancelled:find(token)?Code::OK:Code::Expired;
         }catch(...){return Code::BackendUnavailable;}
+    }
+    Code localLease(const Lease &lease)const{
+        if(!ownerThread()||!owns(lease.token))return Code::OwnerMismatch;
+        if(closed_)return Code::Cancelled;
+        const auto entry=find(lease.token);if(!entry)return Code::Expired;
+        const auto &a=entry->value,&b=lease.value;
+        return entry->charge==lease.charge&&a.native==b.native&&a.bytes==b.bytes&&a.width==b.width&&a.height==b.height&&
+            a.format==b.format&&a.stride==b.stride&&a.length==b.length?Code::OK:Code::ContextChanged;
+    }
+    Code acquire(uint64_t token,Lease &out,const Stop &stop){
+        if(!ownerThread()||!owns(token))return Code::OwnerMismatch;
+        if(closed_)return Code::Cancelled;
+        try{
+            const auto code=check(stop);if(code!=Code::OK)return code;
+            const auto entry=find(token);if(!entry)return Code::Expired;
+            Lease pending{token,entry->charge,entry->value};
+            if(!valid(pending.value))return Code::BackendUnavailable;
+            out=std::move(pending);return Code::OK;
+        }catch(...){return Code::BackendUnavailable;}
+    }
+    Code admitLease(const Lease &lease,const Stop &stop){
+        Code code=localLease(lease);if(code!=Code::OK)return code;
+        code=admitPublication(lease.token,stop);return code==Code::OK?localLease(lease):code;
     }
     CloseResult close(uint64_t token){
         if(!ownerThread()||!owns(token))return {Code::OwnerMismatch,false};
