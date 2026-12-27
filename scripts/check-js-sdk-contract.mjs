@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {access} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {createHash} from 'node:crypto';
+import {restoreSDKV2Recording} from './lib/js-sdk-v2-recording-baseline.mjs';
 import {root, readSource, parseRegistry, bindingSources, extractBindings,
   validateMapping, checkerInventory, collectJavaScriptConsumers, between} from './lib/js-sdk-v2-contract.mjs';
 
@@ -14,10 +15,12 @@ validateMapping(baseline, operations, bindings);
 assert.deepEqual(bindings, baseline.nativeMethods, 'Binding inventory changed: review migration and caller evidence explicitly');
 for (const [runtime, names] of Object.entries(bindings)) assert.equal(names.length, baseline.nativeMethodCounts[runtime]);
 
-// Evidence must still point at the actual native declaration, not an arbitrary
-// file that happens to contain the same text in an example or comment.
+// Historical line numbers remain pinned to the exact pre-S5c source. Current
+// native exports are independently compared above; the S5c inverse covers
+// only the audited recorder/lifecycle change and refuses unrelated edits.
+const evidenceSources={...sources,trollstore:restoreSDKV2Recording(sources.trollstore,bindingSources.trollstore)};
 for (const method of baseline.methods) for (const evidence of method.bindingEvidence) {
-  const line = sources[evidence.runtime].split('\n')[evidence.line - 1];
+  const line = evidenceSources[evidence.runtime].split('\n')[evidence.line - 1];
   assert.ok(line?.includes(evidence.runtime === 'rootfull' ? method.name : `device[@"${method.name}"]`),
     `Stale binding location for ${method.name} (${evidence.runtime})`);
 }
@@ -34,7 +37,13 @@ for (const method of baseline.methods) {
   assert.equal(method.directJavaScriptCallCount, method.directJavaScriptCalls.length);
 }
 for (const internal of baseline.internalJavaScriptConsumers) {
-  const source = await readSource(internal.path);
+  const current = await readSource(internal.path);
+  const source=restoreSDKV2Recording(current,internal.path);
+  if(internal.symbol==='TLinkRecordingReplaySource'){
+    assert.ok(!current.includes('static NSString *TLinkRecordingReplaySource('),'New recordings must not generate a v1 replay script');
+    assert.match(current,/TLinkRecordedArtifact::Writer::create/);
+    assert.match(current,/TLinkRunRecordedReplay\(session,run\)/);
+  }
   const section = between(source, `static NSString *${internal.symbol}(`, '\nstatic ');
   for (const name of internal.calls) assert.match(section, new RegExp(`device\\.${name}\\(`), `Missing recorded consumer: ${name}`);
 }

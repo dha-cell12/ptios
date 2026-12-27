@@ -1,0 +1,199 @@
+{
+  "sourceCommit": "a9ae20ee40ed4d02c74cca233ec6a410ce9d13bf",
+  "path": "stream-app/streamd/POCSocketServer.mm",
+  "marker": "// BEGIN native recorded RAW playback (S5c).",
+  "beforeHash": "7c43fbde70f5c7994db42a90d36d1c991198a346552cc85c5b4a55814bd367b5",
+  "currentHash": "36f3caa82d924b7bed4afb3924ef4b5e418bfa5c32b6b54a886e5f6840babfd6",
+  "edits": [
+    {
+      "offset": 1040,
+      "before": "",
+      "current": "// BEGIN native recorded RAW playback (S5c).\n#include \"../../shared/TLinkRecordedReplay.h\"\n#include \"../../shared/TLinkRecorder.h\"\n#include \"../../shared/jsruntime/TLinkJSTouchNative.h\"\n#include \"TLinkRecordedArtifact.h\"\n// END native recorded RAW playback (S5c).\n"
+    },
+    {
+      "offset": 12659,
+      "before": "",
+      "current": "static BOOL sTLinkRecordingStopping = NO;\n"
+    },
+    {
+      "offset": 12991,
+      "before": "static CFAbsoluteTime sTLinkRecordingLastEventTime = 0;\nstatic double sTLinkRecordingScreenWidth = 0;\nstatic double sTLinkRecordingScreenHeight = 0;\nstatic NSFileHandle *sTLinkRecordingFileHandle = nil;\n",
+      "current": "static uintptr_t sTLinkRecordingGeneration = 0;\nstatic int sTLinkRecordingScreenWidth = 0;\nstatic int sTLinkRecordingScreenHeight = 0;\nstatic std::unique_ptr<TLinkRecordedArtifact::Writer> sTLinkRecordingWriter;\nstatic TLinkRecorderEncoder sTLinkRecordingEncoder;\nstatic uint64_t sTLinkRecordingStartNs=0;\n"
+    },
+    {
+      "offset": 25670,
+      "before": "@interface TLinkScriptSession : NSObject\n",
+      "current": "@interface TLinkScriptSession : NSObject {\n@public\n    std::shared_ptr<const TLinkRecordedReplay::Plan> recordedReplay;\n}\n"
+    },
+    {
+      "offset": 27465,
+      "before": "",
+      "current": "static TLinkScriptSession *TLinkCurrentScriptSession(void){\n    @synchronized([TLinkScriptSession class]) {return sTLinkScriptSession;}\n}\n"
+    },
+    {
+      "offset": 42146,
+      "before": "        if (session.licenseRevoked) {\n",
+      "current": "        if (session.licenseRevoked && !(session->recordedReplay && [error isEqualToString:@\"recorded_replay_outcome_uncertain\"])) {\n"
+    },
+    {
+      "offset": 42385,
+      "before": "",
+      "current": "        session->recordedReplay.reset();\n"
+    },
+    {
+      "offset": 131472,
+      "before": "    TLinkScriptSession *session = sTLinkScriptSession;\n",
+      "current": "    TLinkScriptSession *session = TLinkCurrentScriptSession();\n"
+    },
+    {
+      "offset": 133260,
+      "before": "",
+      "current": "#include \"TLinkRecordedReplayTroll.inc\" // S5c typed native replay, no JS task tunnel.\n\n"
+    },
+    {
+      "offset": 134741,
+      "before": "",
+      "current": "            __block NSString *exceptionText = nil;\n            if(session->recordedReplay){\n                @try {\n                    const auto outcome=TLinkRunRecordedReplay(session,run);\n                    using namespace TLinkJSSDK::Touch;\n                    if(outcome.code==Code::LicenseRequired)TLinkScriptMarkLicenseRevoked(session,@\"recorded_replay_authorization\");\n                    else if(outcome.code!=Code::OK&&outcome.code!=Code::Cancelled)\n                        exceptionText=[NSString stringWithFormat:@\"recorded_replay_%s\",name(outcome.code)];\n                    if(!outcome.cleanupComplete){exceptionText=@\"recorded_replay_outcome_uncertain\";}\n                } @finally {TLinkReleaseScriptFrameOwner(session,YES,NO);}\n            }else{\n"
+    },
+    {
+      "offset": 136005,
+      "before": "            __block NSString *exceptionText = nil;\n",
+      "current": ""
+    },
+    {
+      "offset": 137458,
+      "before": "",
+      "current": "            }\n"
+    },
+    {
+      "offset": 140089,
+      "before": "    if(TLinkJSSDKRequested(sdkMetadata)){\n",
+      "current": "    std::shared_ptr<const TLinkRecordedReplay::Plan> recordedReplay;\n    if(sdkMetadata[@\"recordingFormat\"]){\n        if(!TLinkLicenseFeatureAllowed(@\"automation\",&licenseError))return TLinkError(@\"recorded_replay_license_required\");\n        NSString *entry=[sdkMetadata[@\"entry\"] isKindOfClass:NSString.class]?sdkMetadata[@\"entry\"]:@\"\";\n        bundlePath=selectionBundle;entryPath=[bundlePath stringByAppendingPathComponent:entry];\n        NSData *raw=nil;int width=0,height=0;size_t eventCount=0;\n        if((!selectionDirectory&&![selection isEqual:entryPath])||\n           !TLinkRecordedArtifact::read(bundlePath,entryPath,raw,width,height,eventCount))\n            return TLinkError(@\"recorded_replay_invalid_artifact\");\n        try{\n            auto plan=std::make_shared<TLinkRecordedReplay::Plan>();\n            const auto code=TLinkRecordedReplay::parse(static_cast<const uint8_t *>(raw.bytes),raw.length,width,height,eventCount,*plan);\n            if(code!=TLinkRecordedReplay::Code::OK)return TLinkError(@\"recorded_replay_invalid_records\");\n            recordedReplay=std::move(plan);\n        }catch(...){return TLinkError(@\"recorded_replay_admission_failed\");}\n    }else if(TLinkJSSDKRequested(sdkMetadata)){\n"
+    },
+    {
+      "offset": 141954,
+      "before": "    if (!sdkBundle && !TLinkResolveScriptPaths(body, &bundlePath, &entryPath, &error)) {\n",
+      "current": "    if (!sdkBundle && !recordedReplay && !TLinkResolveScriptPaths(body, &bundlePath, &entryPath, &error)) {\n"
+    },
+    {
+      "offset": 142234,
+      "before": "    if (TLinkScriptIsActive(sTLinkScriptSession)) {\n        return TLinkError([NSString stringWithFormat:@\"script_already_playing session=%@\", sTLinkScriptSession.sessionId ?: @\"\"]);\n",
+      "current": "    TLinkScriptSession *current=TLinkCurrentScriptSession();\n    if (TLinkScriptIsActive(current)) {\n        return TLinkError([NSString stringWithFormat:@\"script_already_playing session=%@\", current.sessionId ?: @\"\"]);\n"
+    },
+    {
+      "offset": 142925,
+      "before": "",
+      "current": "    if(recordedReplay){\n        const auto timing=TLinkRecordedReplay::validateSpeed(*recordedReplay,speed);\n        if(timing!=TLinkRecordedReplay::Code::OK||!std::isfinite(intervalSeconds))\n            return TLinkError(@\"recorded_replay_play_settings_invalid_or_over_limit\");\n    }\n"
+    },
+    {
+      "offset": 143280,
+      "before": "    session.sessionId = [NSString stringWithFormat:@\"%llu\", sTLinkNextScriptSessionId++];\n",
+      "current": ""
+    },
+    {
+      "offset": 143387,
+      "before": "",
+      "current": "    session->recordedReplay=std::move(recordedReplay);\n"
+    },
+    {
+      "offset": 144021,
+      "before": "",
+      "current": "    @synchronized([TLinkScriptSession class]) {\n        if(TLinkScriptIsActive(sTLinkScriptSession))return TLinkError([NSString stringWithFormat:@\"script_already_playing session=%@\",sTLinkScriptSession.sessionId?:@\"\"]);\n        if(sTLinkNextScriptSessionId==UINT64_MAX)return TLinkError(@\"script_session_generation_exhausted\");\n        session.sessionId = [NSString stringWithFormat:@\"%llu\", sTLinkNextScriptSessionId++];\n"
+    },
+    {
+      "offset": 145194,
+      "before": "",
+      "current": "    }\n"
+    },
+    {
+      "offset": 145629,
+      "before": "    TLinkScriptSession *session = sTLinkScriptSession;\n",
+      "current": "    TLinkScriptSession *session = TLinkCurrentScriptSession();\n"
+    },
+    {
+      "offset": 146135,
+      "before": "    TLinkScriptSession *session = sTLinkScriptSession;\n",
+      "current": "    TLinkScriptSession *session = TLinkCurrentScriptSession();\n"
+    },
+    {
+      "offset": 187032,
+      "before": "static NSString *TLinkRecordingReplaySource(NSString *rawFileName)\n{\n    NSString *safeRaw = TLinkVisualSafeText(rawFileName ?: @\"record.raw\");\n    return [NSString stringWithFormat:\n            @\"console.log('TLinkauto recording replay started: %@');\\n\"\n             \"var rawResult = device.readText('%@');\\n\"\n             \"var raw = rawResult && rawResult.ok ? (rawResult.text || '') : '';\\n\"\n             \"var lines = raw.split(/\\\\r?\\\\n/);\\n\"\n             \"for (var i = 0; i < lines.length; i++) {\\n\"\n             \"  var line = (lines[i] || '').trim();\\n\"\n             \"  if (!line || device.shouldStop()) continue;\\n\"\n             \"  if (line.indexOf('18') === 0) {\\n\"\n             \"    var us = parseFloat(line.substring(2));\\n\"\n             \"    if (!isNaN(us) && us > 0) device.usleep(us);\\n\"\n             \"  } else if (line.indexOf('10') === 0) {\\n\"\n             \"    device.task(10, line.substring(2));\\n\"\n             \"  }\\n\"\n             \"}\\n\"\n             \"console.log('TLinkauto recording replay finished');\\n\",\n            safeRaw, safeRaw];\n}\n\nstatic void TLinkRecordTouchFromHIDEvent(IOHIDEventRef event)\n{\n    if (!event || IOHIDEventGetType(event) != kIOHIDEventTypeDigitizer) return;\n\n    IOHIDFloat x = IOHIDEventGetFloatValue(event, (IOHIDEventField)kIOHIDEventFieldDigitizerX);\n    IOHIDFloat y = IOHIDEventGetFloatValue(event, (IOHIDEventField)kIOHIDEventFieldDigitizerY);\n    int eventMask = IOHIDEventGetIntegerValue(event, (IOHIDEventField)kIOHIDEventFieldDigitizerEventMask);\n    int touch = IOHIDEventGetIntegerValue(event, (IOHIDEventField)kIOHIDEventFieldDigitizerTouch);\n    int index = IOHIDEventGetIntegerValue(event, (IOHIDEventField)kIOHIDEventFieldDigitizerIndex);\n    int touchType = -1;\n    if (touch == 1 && (eventMask & kIOHIDDigitizerEventTouch)) {\n        touchType = 1;\n    } else if (touch == 1 && (eventMask & kIOHIDDigitizerEventPosition)) {\n        touchType = 2;\n    } else if (!touch && (eventMask & kIOHIDDigitizerEventTouch)) {\n        touchType = 0;\n    }\n    if (touchType < 0) return;\n    if (index < 0) index = 0;\n    if (index > 99) index = 99;\n",
+      "current": "// New recordings use the same counted single-touch RAW encoder as Root.\n// No generated JavaScript, generic native-task lane or legacy file rewrite.\nstatic void TLinkRecordTouchFromHIDEvent(IOHIDEventRef event,uintptr_t generation,uint64_t timeNs)\n{\n    if(!event||IOHIDEventGetType(event)!=kIOHIDEventTypeDigitizer)return;\n    const IOHIDFloat x=IOHIDEventGetFloatValue(event,(IOHIDEventField)kIOHIDEventFieldDigitizerX);\n    const IOHIDFloat y=IOHIDEventGetFloatValue(event,(IOHIDEventField)kIOHIDEventFieldDigitizerY);\n    const int eventMask=IOHIDEventGetIntegerValue(event,(IOHIDEventField)kIOHIDEventFieldDigitizerEventMask);\n    const int touch=IOHIDEventGetIntegerValue(event,(IOHIDEventField)kIOHIDEventFieldDigitizerTouch);\n    const int index=IOHIDEventGetIntegerValue(event,(IOHIDEventField)kIOHIDEventFieldDigitizerIndex);\n    int touchType=-1;\n    if(touch==1&&(eventMask&kIOHIDDigitizerEventTouch))touchType=1;\n    else if(touch==1&&(eventMask&kIOHIDDigitizerEventPosition))touchType=2;\n    else if(!touch&&(eventMask&kIOHIDDigitizerEventTouch))touchType=0;\n    if(touchType<0)return;\n"
+    },
+    {
+      "offset": 188134,
+      "before": "    @synchronized (TLinkVisualFeedbackLock()) {\n        if (!sTLinkRecordingActive || !sTLinkRecordingFileHandle) return;\n        CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();\n        double sleepUsec = sTLinkRecordingLastEventTime > 0 ? (now - sTLinkRecordingLastEventTime) * 1000000.0 : 0.0;\n        sTLinkRecordingLastEventTime = now;\n        double rawX = MAX(0.0, MIN(99999.0, x * sTLinkRecordingScreenWidth * 10.0));\n        double rawY = MAX(0.0, MIN(99999.0, y * sTLinkRecordingScreenHeight * 10.0));\n        NSString *line = [NSString stringWithFormat:@\"18%.0f\\n10%d%02d%05.0f%05.0f\\n\",\n                          sleepUsec,\n                          touchType,\n                          index,\n                          rawX,\n                          rawY];\n        @try {\n            [sTLinkRecordingFileHandle writeData:[line dataUsingEncoding:NSUTF8StringEncoding]];\n            sTLinkRecordingEventCount++;\n        } @catch (NSException *exception) {\n            sTLinkRecordingLastError = exception.reason ?: @\"recording_write_exception\";\n",
+      "current": "    @synchronized(TLinkVisualFeedbackLock()){\n        if(!sTLinkRecordingActive||sTLinkRecordingStopping||generation!=sTLinkRecordingGeneration||!sTLinkRecordingWriter||\n            sTLinkRecordingLastError.length)return;\n        if(sTLinkRecordingEventCount>=static_cast<NSInteger>(TLinkRecordedReplay::MaxEvents)){\n            sTLinkRecordingLastError=@\"recording_event_limit\";return;\n"
+    },
+    {
+      "offset": 188531,
+      "before": "",
+      "current": "        if(timeNs<sTLinkRecordingStartNs||timeNs-sTLinkRecordingStartNs>TLinkRecordedReplay::MaxDurationUs*1000){\n            sTLinkRecordingLastError=@\"recording_duration_limit\";return;\n        }\n        TLinkRecordEvent record{};\n        if(!TLinkMakeRecordEvent(timeNs,touchType,index,x,y,sTLinkRecordingScreenWidth,sTLinkRecordingScreenHeight,&record)){\n            sTLinkRecordingLastError=@\"recording_invalid_touch\";return;\n        }\n        @try{try{\n            if(!sTLinkRecordingEncoder.encode(record,[&](const char *bytes,size_t length){\n                NSData *chunk=[NSData dataWithBytes:bytes length:length];\n                return sTLinkRecordingWriter->append(chunk);\n            })){\n                sTLinkRecordingLastError=@\"recording_write_or_byte_limit\";return;\n            }\n            ++sTLinkRecordingEventCount;\n        }catch(...){sTLinkRecordingLastError=@\"recording_write_exception\";}}\n        @catch(__unused NSException *exception){sTLinkRecordingLastError=@\"recording_write_exception\";}\n"
+    },
+    {
+      "offset": 189559,
+      "before": "static void TLinkRecordingHIDCallback(void *target, void *refcon, IOHIDEventQueueRef queue, IOHIDEventRef parentEvent)\n{\n    (void)target;\n    (void)refcon;\n    (void)queue;\n    if (!parentEvent) return;\n    if (IOHIDEventGetType(parentEvent) != kIOHIDEventTypeDigitizer) return;\n    CFArrayRef childrenRef = IOHIDEventGetChildren(parentEvent);\n    NSArray *children = (__bridge NSArray *)childrenRef;\n    if (children.count == 0) {\n        TLinkRecordTouchFromHIDEvent(parentEvent);\n        return;\n    }\n    for (id child in children) {\n        TLinkRecordTouchFromHIDEvent((__bridge IOHIDEventRef)child);\n    }\n}\n\nstatic void TLinkStopRecordingLocked(NSString *reason)\n",
+      "current": "static void TLinkRecordingHIDCallback(void *target,void *refcon,IOHIDEventQueueRef queue,IOHIDEventRef parentEvent)\n"
+    },
+    {
+      "offset": 189677,
+      "before": "    if (sTLinkRecordingClient) {\n        IOHIDEventSystemClientUnregisterEventCallback(sTLinkRecordingClient);\n        if (sTLinkRecordingRunLoop) {\n            IOHIDEventSystemClientUnscheduleWithRunLoop(sTLinkRecordingClient, sTLinkRecordingRunLoop, kCFRunLoopDefaultMode);\n        }\n        CFRelease(sTLinkRecordingClient);\n        sTLinkRecordingClient = NULL;\n    }\n    if (sTLinkRecordingFileHandle) {\n        @try {\n            [sTLinkRecordingFileHandle synchronizeFile];\n            [sTLinkRecordingFileHandle closeFile];\n        } @catch (__unused NSException *exception) {\n",
+      "current": "    (void)target;(void)queue;\n    const uintptr_t generation=reinterpret_cast<uintptr_t>(refcon);\n    if(!generation||!parentEvent||IOHIDEventGetType(parentEvent)!=kIOHIDEventTypeDigitizer)return;\n    const uint64_t timeNs=TLinkRecorderNowNs();\n    CFArrayRef childrenRef=IOHIDEventGetChildren(parentEvent);\n    NSArray *children=(__bridge NSArray *)childrenRef;\n    if(children.count==0){TLinkRecordTouchFromHIDEvent(parentEvent,generation,timeNs);return;}\n    if(children.count>kTLinkTouchMaxFingerCount){\n        @synchronized(TLinkVisualFeedbackLock()){\n            if(sTLinkRecordingActive&&!sTLinkRecordingStopping&&generation==sTLinkRecordingGeneration)sTLinkRecordingLastError=@\"recording_invalid_touch_frame\";\n"
+    },
+    {
+      "offset": 190406,
+      "before": "        sTLinkRecordingFileHandle = nil;\n    }\n    if (sTLinkRecordingRunLoop) {\n        CFRunLoopStop(sTLinkRecordingRunLoop);\n        CFRelease(sTLinkRecordingRunLoop);\n        sTLinkRecordingRunLoop = NULL;\n",
+      "current": "        return;\n"
+    },
+    {
+      "offset": 190428,
+      "before": "    sTLinkRecordingActive = NO;\n    sTLinkRecordingStoppedAtMs = TLinkNowMs();\n    if (reason.length > 0) sTLinkRecordingLastError = reason;\n",
+      "current": "    for(id child in children)TLinkRecordTouchFromHIDEvent((__bridge IOHIDEventRef)child,generation,timeNs);\n"
+    },
+    {
+      "offset": 190614,
+      "before": "    @synchronized (TLinkVisualFeedbackLock()) {\n        if (sTLinkRecordingActive) {\n            return TLinkError([NSString stringWithFormat:@\"recording_already_started path=%@\", sTLinkRecordingBundlePath ?: @\"\"]);\n        }\n    }\n\n    CGSize screen = TLinkScreenPixelSize();\n    if (screen.width <= 0 || screen.height <= 0) {\n",
+      "current": "    @synchronized(TLinkVisualFeedbackLock()){\n        if(sTLinkRecordingActive||sTLinkRecordingStopping)\n            return TLinkError([NSString stringWithFormat:@\"recording_already_started path=%@\",sTLinkRecordingBundlePath?:@\"\"]);\n    }\n    // Use the actual native injector geometry, without a UIKit read on the\n    // socket/recorder worker. Do not pretend that rotation is verified.\n    const auto endpoint=TLinkJSSDK::Touch::nativeEndpointSnapshot();\n    double width=0,height=0;\n    if(endpoint.platform!=TLinkJSSDK::Touch::NativePlatform::TrollStore||!endpoint.geometry||\n        !endpoint.geometry(width,height)||!std::isfinite(width)||!std::isfinite(height)||\n        width<1||width>9999||height<1||height>9999||std::floor(width)!=width||std::floor(height)!=height){\n"
+    },
+    {
+      "offset": 191462,
+      "before": "\n    NSDateFormatter *formatter = [[NSDateFormatter alloc] init];\n    formatter.dateFormat = @\"yyMMddHHmmss\";\n    NSString *name = [formatter stringFromDate:[NSDate date]] ?: [NSString stringWithFormat:@\"%llu\", TLinkNowMs()];\n    NSString *bundlePath = [kTLinkRecordingScriptsPath stringByAppendingPathComponent:[NSString stringWithFormat:@\"%@.tl\", name]];\n    NSString *rawFileName = [NSString stringWithFormat:@\"%@.raw\", name];\n    NSString *rawPath = [bundlePath stringByAppendingPathComponent:rawFileName];\n    NSError *err = nil;\n    [[NSFileManager defaultManager] createDirectoryAtPath:bundlePath withIntermediateDirectories:YES attributes:nil error:&err];\n    if (err) return TLinkError([NSString stringWithFormat:@\"recording_create_bundle_failed %@\", err.localizedDescription ?: @\"\"]);\n\n    NSDictionary *info = @{@\"Entry\": @\"main.js\", @\"FrontApp\": @\"\", @\"Orientation\": @\"1\"};\n    [info writeToFile:[bundlePath stringByAppendingPathComponent:@\"info.plist\"] atomically:YES];\n    NSDictionary *manifest = @{@\"entry\": @\"main.js\", @\"name\": name, @\"kind\": @\"recording\", @\"raw\": rawFileName};\n    NSData *manifestData = [NSJSONSerialization dataWithJSONObject:manifest options:NSJSONWritingPrettyPrinted error:nil];\n    [manifestData writeToFile:[bundlePath stringByAppendingPathComponent:@\"manifest.json\"] atomically:YES];\n    NSString *source = TLinkRecordingReplaySource(rawFileName);\n    if (![source writeToFile:[bundlePath stringByAppendingPathComponent:@\"main.js\"] atomically:YES encoding:NSUTF8StringEncoding error:&err]) {\n        return TLinkError([NSString stringWithFormat:@\"recording_write_main_failed %@\", err.localizedDescription ?: @\"\"]);\n    }\n    if (![[NSFileManager defaultManager] createFileAtPath:rawPath contents:nil attributes:nil]) {\n        return TLinkError(@\"recording_create_raw_failed\");\n    }\n    NSFileHandle *fh = [NSFileHandle fileHandleForWritingAtPath:rawPath];\n    if (!fh) return TLinkError(@\"recording_open_raw_failed\");\n\n    IOHIDEventSystemClientRef client = IOHIDEventSystemClientCreate(kCFAllocatorDefault);\n    if (!client) {\n        [fh closeFile];\n        return TLinkError(@\"unsupported_on_trollstore task=14 hid_monitor_client_unavailable\");\n    }\n\n    @synchronized (TLinkVisualFeedbackLock()) {\n        sTLinkRecordingActive = YES;\n        sTLinkRecordingBundlePath = bundlePath;\n        sTLinkRecordingRawPath = rawPath;\n        sTLinkRecordingLastError = @\"\";\n        sTLinkRecordingStartedAtMs = TLinkNowMs();\n        sTLinkRecordingStoppedAtMs = 0;\n        sTLinkRecordingEventCount = 0;\n        sTLinkRecordingLastEventTime = CFAbsoluteTimeGetCurrent();\n        sTLinkRecordingScreenWidth = screen.width;\n        sTLinkRecordingScreenHeight = screen.height;\n        sTLinkRecordingFileHandle = fh;\n        sTLinkRecordingClient = client;\n    }\n\n    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{\n        @autoreleasepool {\n            @synchronized (TLinkVisualFeedbackLock()) {\n                if (!sTLinkRecordingActive || !sTLinkRecordingClient) return;\n                CFRunLoopRef runLoop = CFRunLoopGetCurrent();\n",
+      "current": "    NSString *bundlePath=nil;uintptr_t generation=0;\n    @synchronized(TLinkVisualFeedbackLock()){\n        if(sTLinkRecordingActive||sTLinkRecordingStopping)\n            return TLinkError([NSString stringWithFormat:@\"recording_already_started path=%@\",sTLinkRecordingBundlePath?:@\"\"]);\n        if(sTLinkRecordingGeneration==UINTPTR_MAX)return TLinkError(@\"recording_generation_exhausted\");\n        NSDateFormatter *formatter=[[NSDateFormatter alloc] init];\n        formatter.locale=[[NSLocale alloc] initWithLocaleIdentifier:@\"en_US_POSIX\"];\n        formatter.calendar=[[NSCalendar alloc] initWithCalendarIdentifier:NSCalendarIdentifierGregorian];\n        formatter.dateFormat=@\"yyMMddHHmmss\";\n        NSString *date=[formatter stringFromDate:[NSDate date]];\n        NSString *stem=[NSString stringWithFormat:@\"%@-%@\",date?:@\"\",[NSUUID UUID].UUIDString];\n        auto writer=TLinkRecordedArtifact::Writer::create(stem);\n        if(!writer)return TLinkError(@\"recording_create_bundle_failed\");\n        IOHIDEventSystemClientRef client=IOHIDEventSystemClientCreate(kCFAllocatorDefault);\n        if(!client)return TLinkError(@\"unsupported_on_trollstore task=14 hid_monitor_client_unavailable\");\n\n        generation=++sTLinkRecordingGeneration;\n        bundlePath=writer->bundlePath();\n        sTLinkRecordingBundlePath=bundlePath;\n        sTLinkRecordingRawPath=writer->rawPath();\n        sTLinkRecordingLastError=@\"\";\n        sTLinkRecordingStartedAtMs=TLinkNowMs();\n        sTLinkRecordingStoppedAtMs=0;\n        sTLinkRecordingEventCount=0;\n        sTLinkRecordingScreenWidth=static_cast<int>(width);\n        sTLinkRecordingScreenHeight=static_cast<int>(height);\n        sTLinkRecordingStartNs=TLinkRecorderNowNs();sTLinkRecordingEncoder.reset(sTLinkRecordingStartNs);\n        sTLinkRecordingWriter=std::move(writer);\n        sTLinkRecordingClient=client;\n        sTLinkRecordingActive=YES;\n    }\n\n    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT,0),^{\n        @autoreleasepool{\n            @synchronized(TLinkVisualFeedbackLock()){\n                if(!sTLinkRecordingActive||sTLinkRecordingStopping||generation!=sTLinkRecordingGeneration||!sTLinkRecordingClient)return;\n                CFRunLoopRef runLoop=CFRunLoopGetCurrent();\n"
+    },
+    {
+      "offset": 193755,
+      "before": "                sTLinkRecordingRunLoop = runLoop;\n                IOHIDEventSystemClientScheduleWithRunLoop(sTLinkRecordingClient, runLoop, kCFRunLoopDefaultMode);\n                IOHIDEventSystemClientRegisterEventCallback(sTLinkRecordingClient, TLinkRecordingHIDCallback, NULL, NULL);\n",
+      "current": "                sTLinkRecordingRunLoop=runLoop;\n                IOHIDEventSystemClientScheduleWithRunLoop(sTLinkRecordingClient,runLoop,kCFRunLoopDefaultMode);\n                IOHIDEventSystemClientRegisterEventCallback(sTLinkRecordingClient,TLinkRecordingHIDCallback,NULL,(void *)generation);\n"
+    },
+    {
+      "offset": 194091,
+      "before": "",
+      "current": "            @synchronized(TLinkVisualFeedbackLock()){\n                if(sTLinkRecordingActive&&!sTLinkRecordingStopping&&generation==sTLinkRecordingGeneration&&!sTLinkRecordingLastError.length)\n                    sTLinkRecordingLastError=@\"recording_monitor_stopped\";\n            }\n"
+    },
+    {
+      "offset": 194393,
+      "before": "\n    TLinkRecordToast(@\"Recording started\", 2.0, 0, 2, 14, @\"task14\");\n    return TLinkSuccess([NSString stringWithFormat:@\"recording_started;;%@\", bundlePath]);\n",
+      "current": "    TLinkRecordToast(@\"Recording started\",2.0,0,2,14,@\"task14\");\n    return TLinkSuccess([NSString stringWithFormat:@\"recording_started;;%@\",bundlePath]);\n"
+    },
+    {
+      "offset": 194625,
+      "before": "    NSString *bundlePath = @\"\";\n    NSInteger count = 0;\n    @synchronized (TLinkVisualFeedbackLock()) {\n        if (!sTLinkRecordingActive) {\n            return TLinkSuccess(@\"recording_not_active\");\n",
+      "current": "    NSString *bundlePath=@\"\";NSString *failure=nil;NSInteger count=0;int width=0,height=0;\n    IOHIDEventSystemClientRef client=NULL;CFRunLoopRef runLoop=NULL;\n    std::unique_ptr<TLinkRecordedArtifact::Writer> writer;\n    @synchronized(TLinkVisualFeedbackLock()){\n        if(sTLinkRecordingStopping)return TLinkError(@\"recording_stopping\");\n        if(!sTLinkRecordingActive)return TLinkSuccess(@\"recording_not_active\");\n        // Revoke callbacks first; detach resources while holding the lock.\n        // Unregister/unschedule and close outside it to avoid blocking a\n        // stale callback on a lock held by its stopping caller.\n        sTLinkRecordingStopping=YES;\n        bundlePath=sTLinkRecordingBundlePath?:@\"\";count=sTLinkRecordingEventCount;\n        width=sTLinkRecordingScreenWidth;height=sTLinkRecordingScreenHeight;\n        failure=sTLinkRecordingLastError;\n        client=sTLinkRecordingClient;sTLinkRecordingClient=NULL;\n        runLoop=sTLinkRecordingRunLoop;sTLinkRecordingRunLoop=NULL;\n        writer=std::move(sTLinkRecordingWriter);\n    }\n    @try{\n        if(client){\n            if(runLoop){\n                IOHIDEventSystemClientUnregisterEventCallback(client);\n                IOHIDEventSystemClientUnscheduleWithRunLoop(client,runLoop,kCFRunLoopDefaultMode);\n            }\n            CFRelease(client);\n"
+    },
+    {
+      "offset": 195969,
+      "before": "        bundlePath = sTLinkRecordingBundlePath ?: @\"\";\n        count = sTLinkRecordingEventCount;\n        TLinkStopRecordingLocked(@\"\");\n",
+      "current": "        if(runLoop){CFRunLoopStop(runLoop);CFRelease(runLoop);}\n        if(!failure.length&&(!writer||count<=0||!writer->finish(width,height,static_cast<size_t>(count))))\n            failure=@\"recording_finalize_failed\";\n    }@catch(__unused NSException *exception){failure=@\"recording_finalize_failed\";}\n    writer.reset(); // Failed/active recordings never publish complete metadata.\n    @synchronized(TLinkVisualFeedbackLock()){\n        sTLinkRecordingLastError=failure?:@\"\";\n        sTLinkRecordingStoppedAtMs=TLinkNowMs();sTLinkRecordingActive=NO;sTLinkRecordingStopping=NO;\n    }\n    if(failure.length){\n        TLinkRecordToast(@\"Recording not confirmed saved\",2.5,0,2,14,@\"task15\");\n        return TLinkError(failure);\n"
+    },
+    {
+      "offset": 196702,
+      "before": "    TLinkRecordToast([NSString stringWithFormat:@\"Recording saved (%ld events)\", (long)count], 2.5, 0, 2, 14, @\"task15\");\n    return TLinkSuccess([NSString stringWithFormat:@\"recording_stopped;;%@;;events=%ld\", bundlePath, (long)count]);\n",
+      "current": "    TLinkRecordToast([NSString stringWithFormat:@\"Recording saved (%ld events)\",(long)count],2.5,0,2,14,@\"task15\");\n    return TLinkSuccess([NSString stringWithFormat:@\"recording_stopped;;%@;;events=%ld\",bundlePath,(long)count]);\n"
+    },
+    {
+      "offset": 349381,
+      "before": "    TLinkScriptSession *session = sTLinkScriptSession;\n",
+      "current": "    TLinkScriptSession *session = TLinkCurrentScriptSession();\n"
+    }
+  ]
+}

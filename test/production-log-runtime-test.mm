@@ -17,6 +17,7 @@
 #include <sys/stat.h>
 #include <sys/uio.h>
 #include "../shared/TLinkJSFileIO.h"
+#include "../shared/TLinkRecordedReplay.h"
 #include <fcntl.h>
 #include <unistd.h>
 #include "ProductionLogAPI.h"
@@ -70,10 +71,11 @@ static int64_t FixtureLogWriteVectors(int fd,const struct iovec *parts,int count
 #include "ProductionLogLegacy.inc"
 #include "ProductionLogBeforeBatch.inc"
 #include "../stream-app/streamd/TLinkScriptLogBuffer.inc"
-@class TLinkJSFileHandle;
+@class TLinkJSFileHandle,TLinkJSManifest;
 #include "ScriptLogSession.inc"
 #include "ScriptLogLegacySession.inc"
 static TLinkScriptSession *sTLinkScriptSession;
+#include "ScriptLogCurrentSession.inc"
 static LegacyScriptSession *sLegacyScriptSession;
 static NSString *const kTLinkScriptsRootPath=@"fixture-root";
 static NSString *sTLinkLastScriptError=@"fixture";

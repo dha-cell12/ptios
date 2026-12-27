@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import {productionLogSpecs,restoreProductionLog,checkProductionLogHelpers} from './lib/production-log-baseline.mjs';
+import {restoreSDKV2Recording} from './lib/js-sdk-v2-recording-baseline.mjs';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const read=async p=>(await readFile(join(root,p),'utf8')).replaceAll('\r\n','\n');
 const between=(s,a,b)=>{const x=s.indexOf(a),y=s.indexOf(b,x+a.length);assert.ok(x>=0&&y>x,a);return s.slice(x,y);};
@@ -47,11 +48,15 @@ const fragments=[['ProductionLogAPI.h','extern "C" {\n'+api+'\n}\n'],['Productio
 const properties=between(files.server,'@interface TLinkScriptSession : NSObject','@implementation TLinkScriptSession');
 fragments.push(['ScriptLogSession.inc',properties+'@implementation TLinkScriptSession\n@end\n']);
 fragments.push(['ScriptLogLegacySession.inc',properties.replaceAll('TLinkScriptSession','LegacyScriptSession').replace('TLinkScriptLogBuffer *logs','NSMutableArray<NSString *> *logs')+'@implementation LegacyScriptSession\n@end\n']);
-const status=between(files.server,'static NSDictionary *TLinkScriptStatusDictionary(','static void TLinkRunScriptSession(');
+const status=between(files.server,'static NSDictionary *TLinkScriptStatusDictionary(','#include "TLinkRecordedReplayTroll.inc"');
+const currentSession=between(files.server,'static TLinkScriptSession *TLinkCurrentScriptSession(void){','static uint64_t sTLinkNextScriptSessionId');
+fragments.push(['ScriptLogCurrentSession.inc',currentSession]);
 const oldStatus=between(oldServer,'static NSDictionary *TLinkScriptStatusDictionary(','static void TLinkRunScriptSession(').replaceAll('TLinkScriptSession','LegacyScriptSession').replace('TLinkScriptStatusDictionary(','LegacyScriptStatusDictionary(').replaceAll('sTLinkScriptSession','sLegacyScriptSession');
 fragments.push(['ScriptLogStatus.inc',status],['ScriptLogStatusLegacy.inc',oldStatus]);
 const clear=between(files.server,'static NSData *TLinkHandleClearScriptLog(','static NSData *TLinkHandleToast(');
-fragments.push(['ScriptLogClear.inc',clear],['ScriptLogClearLegacy.inc',clear.replaceAll('TLinkScriptSession','LegacyScriptSession').replaceAll('sTLinkScriptSession','sLegacyScriptSession').replace('TLinkHandleClearScriptLog(','LegacyClearScriptLog(')]);
+const preRecording=restoreSDKV2Recording(files.server,'stream-app/streamd/POCSocketServer.mm');
+const oldClear=between(preRecording,'static NSData *TLinkHandleClearScriptLog(','static NSData *TLinkHandleToast(');
+fragments.push(['ScriptLogClear.inc',clear],['ScriptLogClearLegacy.inc',oldClear.replaceAll('TLinkScriptSession','LegacyScriptSession').replaceAll('sTLinkScriptSession','sLegacyScriptSession').replace('TLinkHandleClearScriptLog(','LegacyClearScriptLog(')]);
 const hooks=(text,name)=>{
     // App/clipboard queries snapshot their caller between weakSession and the console.
     // They are not installed by this log-only fixture; retain only the real log bindings.

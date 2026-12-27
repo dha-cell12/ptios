@@ -20,6 +20,8 @@ S5a wires one canonical example resource into the Root DEB scheme stages and Tro
 
 S5b adds an explicit root-level UI import of the exact generated example inventory in Rootfull and TrollStore, into one new managed SDK v2 Examples folder using descriptor-pinned exclusive publication. No automatic start, overwrite, repair task or new IPC. Rootless/RootHide bootstrap resource import remains unsupported; actual Apple/device execution is separate. See [S5b](js-sdk-v2-s5-example-import.md).
 
+S5c migrates new native TrollStore recordings from generated JavaScript v1 into strict typed native recorded RAW playback (separate artifact, not a JS v2 raw-task operation). It fixes the missing touch-count digit in newly generated recordings without rewriting old bytes and keeps old JS/Root RAW/external routes intact. See [S5c](js-sdk-v2-s5-recorded-replay.md).
+
 ## Registry and evidence
 
 `shared/jsruntime/TLinkJSContract.def` is the operation registry: stable SDK IDs,

@@ -92,6 +92,17 @@ public:
         if(sequence_==std::numeric_limits<uint64_t>::max())return Code::BackendUnavailable;
         owner_=owner;fingers_=fingers;lease_=++sequence_;lease=lease_;return Code::OK;
     }
+    // Native recording playback only; SDK acquire remains restricted to 0..9.
+    Code acquireRecording(const Owner &owner,uint32_t fingers,uint64_t &lease){
+        lease=0;if(activeInputFrame())return Code::Busy;
+        std::unique_lock<std::mutex> lock(mutex_,std::try_to_lock);
+        if(!lock)return Code::Busy; // Admission never waits for a foreign HID dispatch.
+        if(!owner.valid())return Code::OwnerMismatch;
+        if(!fingers||(fingers&~uint32_t((1u<<kTLinkTouchMaxFingerCount)-1u)))return Code::InvalidArgument;
+        if(lease_||primary_||uncertain_||auxiliary_||auxUncertain_||auxiliaryCalls_||unknownAuxiliary_)return Code::Busy;
+        if(sequence_==std::numeric_limits<uint64_t>::max())return Code::BackendUnavailable;
+        owner_=owner;fingers_=fingers;lease_=++sequence_;lease=lease_;return Code::OK;
+    }
     Code check(const Owner &owner,uint64_t lease){
         if(activeInputFrame())return Code::Busy;
         std::lock_guard<std::mutex> lock(mutex_);

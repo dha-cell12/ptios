@@ -5,7 +5,7 @@ import {cropSpecs,restoreSDKV2FrameCrop} from '../scripts/lib/js-sdk-v2-frame-cr
 for(const path of Object.keys(cropSpecs.files)){
     const current=await readSource(path),before=restoreSDKV2FrameCrop(current,path);
     assert.notEqual(current,before);assert.equal(restoreSDKV2FrameCrop(before,path),before);
-    const expected=path==='stream-app/streamd/POCSocketServer.mm'?/complete S3q/:/complete S3l/;
+    const expected=path==='stream-app/streamd/POCSocketServer.mm'?/complete S5c/:/complete S3l/;
     assert.throws(()=>restoreSDKV2FrameCrop(current+'\n// mutation',path),expected);
 }
 const [bootstrap,args,loader]=await Promise.all(['shared/jsruntime/TLinkJSSDKBootstrap.js','shared/jsruntime/TLinkJSArguments.js','shared/jsruntime/TLinkJSModuleLoader.js'].map(readSource));
