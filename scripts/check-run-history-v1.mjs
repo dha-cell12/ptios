@@ -1,3 +1,4 @@
+import {restoreSDKV2LegacyExamples} from './lib/js-sdk-v2-legacy-examples-baseline.mjs';
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -103,7 +104,8 @@ assert.match(trollServer, /@"run_history": TLinkRunHistorySnapshot\(20\)/);
 assert.match(trollUI, /history: %@ runs \(%@ failed\)/);
 assert.match(trollUI, /evidence: screenshot=%@ metadata=%@/);
 assert.match(trollUI, /evidence\[@"log_tail"\]/);
-assert.match(scriptsUI, /10 Failure Evidence\.tl/);
+assert.match(restoreSDKV2LegacyExamples(scriptsUI,"stream-app/app/ScriptsViewController.mm"), /10 Failure Evidence\.tl/);
+assert.doesNotMatch(scriptsUI,/seedCompatibilitySuiteIfNeeded|writeCompatibilityScriptAtPath/);
 
 for (const [key, value] of Object.entries(fixture.requiredCapabilityFields)) {
   const marker = `${key}=${value}`;
@@ -156,6 +158,8 @@ assert.match(deviceTest, /failure_evidence_v1/);
 assert.match(deviceTest, /screenshot_captured/);
 assert.match(deviceTest, /screenshot_error/);
 assert.match(deviceTest, /10 Failure Evidence\.tl/);
+assert.match(deviceTest,/if \(\$RunFailureSmoke -and \$Runtime -eq "trollstore" -and \[string\]::IsNullOrWhiteSpace\(\$ScriptPath\)\)/);
+assert.doesNotMatch(deviceTest,/scripts\/Compatibility Tests\//);
 assert.match(doc, /Screenshot failure never replaces the original script failure/i);
 assert.match(rootWorkflow, /node scripts\/check-run-history-v1\.mjs/);
 assert.match(trollWorkflow, /node scripts\/check-run-history-v1\.mjs/);

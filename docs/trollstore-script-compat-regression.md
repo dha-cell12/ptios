@@ -31,35 +31,24 @@ Expected markers:
 - `imageMatch=multiscale_vimage_rgba_v2`
 - `ocr=tesseract_true_static_libs_memory_fallback`
 
-## UI Smoke
+## Current user-facing UI smoke (SDK v2)
 
-1. Open `StreamControl.app`.
-2. Go to `Scripts`.
-3. Create or open `Demo Script.tl`.
-4. Tap Play.
-5. Confirm the log contains:
-   - `Rootfull compat facade smoke`
-   - `screen=`
-   - `pickColor=`
-   - `captureFrame=`
-   - `framePickColors=`
-   - `screenshot=`
-   - `ocrLanguages=`
+Open StreamControl, select Scripts, create a new project or Demo Script
+(both now use the canonical SDK v2 template), or explicitly choose
+Add > Import SDK v2 Examples at the root and confirm. The new folder
+contains the 33 canonical v2 projects; no auto-run or overwrite.
 
-Packaged example scripts:
+The old v1 Compatibility Tests auto-seed and Compatibility Suite menu were
+retired in S5d. The 12 historical scripts below are explicit lab fixtures,
+not packaged production resources and not API v2. To prepare them off-device:
 
-- On first launch after install, the root `Scripts` tab seeds a
-  `Compatibility Tests` folder automatically when it is missing. The folder
-  contains nine editable `.tl` bundles covering runtime/storage, file handles,
-  license heartbeat, background
-  clipboard, color/frame, screenshot/image, Tesseract OCR, and
-  app/process/shell, plus Smart Wait stable-match and timeout behavior.
-  Updating an existing eight-script suite adds only the missing Smart Wait
-  bundle and does not overwrite edited compatibility scripts.
-- In `Scripts`, tap `+` then `Compatibility Suite` only when you want to
-  install another copy of the packaged suite manually.
-- Every script logs `compat/<group> start`, normalized result objects, and a
-  matching `finished` marker so failures can be isolated from the script log.
+    node scripts/prepare-trollstore-v1-lab-examples.mjs ./new-v1-lab-fixtures
+
+Separately provision a specific needed .tl to an unused managed project path
+on an authorized lab device; no automatic or bulk execution. Existing v1
+projects are left untouched. The historical logs/results below apply only
+to those exact legacy scripts, not the v2 Demo Script. Use the actual
+fixture path for the opt-in PowerShell smoke. Full procedure: [S5d](js-sdk-v2-s5-legacy-example-retirement.md).
 
 ## Script API Smoke
 
@@ -98,7 +87,7 @@ Invoke-TLinkTask -HostIP $iphoneIP -Task "243;;-2"
 
 File-handle parity smoke:
 
-1. Open `Scripts > Compatibility Tests > 07 File Handle.tl`.
+1. Open `the explicitly provisioned legacy 07 File Handle.tl`.
 2. Tap Play and inspect its log.
 3. Confirm `open.ok=true`, both writes succeed, `readLine.data` is
    `first line`, `readRest.data` contains `second line`, and `finalText.text`
@@ -113,7 +102,7 @@ or `info.plist`. Handles are closed automatically when an evaluation ends.
 
 License heartbeat smoke:
 
-1. Open `Scripts > Compatibility Tests > 08 License Heartbeat.tl` and tap Play.
+1. Open `the explicitly provisioned legacy 08 License Heartbeat.tl` and tap Play.
 2. While it logs one heartbeat per second, revoke/deactivate the lease or
    remove it from `Settings > License`.
 3. Within about one second, task `60` script status should report
@@ -125,7 +114,7 @@ License heartbeat smoke:
 
 Smart Wait smoke:
 
-1. Open `Scripts > Compatibility Tests > 09 Smart Wait.tl` and tap Play.
+1. Open `the explicitly provisioned legacy 09 Smart Wait.tl` and tap Play.
 2. Confirm the log reports `stable.ok=true`, `stable.attempts=3`, and
    `stable.stableMatches=2`.
 3. Confirm the zero-timeout check reports `timedOut=true` and `attempts=1`.

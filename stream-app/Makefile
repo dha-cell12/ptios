@@ -119,7 +119,7 @@ embed: streamd clipboardd uiservice vpnagent app privhelper widget
 	rm -rf "$$APP/PlugIns/TLinkBootWidget.appex"; \
 	cp -R "$$WIDGET" "$$APP/PlugIns/TLinkBootWidget.appex"; \
 	rm -rf "$$APP/CompatibilityExamples"; \
-	cp -R app/CompatibilityExamples "$$APP/CompatibilityExamples"; \
+	test ! -e "$$APP/CompatibilityExamples"; test ! -L "$$APP/CompatibilityExamples"; \
 	node ../scripts/stage-js-sdk-v2-examples.mjs --stage troll-app --root "$$APP"; \
 	if command -v ldid >/dev/null 2>&1; then \
 	  ldid -Sstreamd/entitlements.plist "$$APP/streamd"; \
@@ -141,13 +141,6 @@ embed: streamd clipboardd uiservice vpnagent app privhelper widget
 	test -f "$$APP/PlugIns/TLinkBootWidget.appex/Info.plist"; \
 	test -x "$$APP/PlugIns/TLinkBootWidget.appex/TLinkBootWidget"; \
 	test -f "$$APP/LicenseConfig.plist"; \
-	test -f "$$APP/CompatibilityExamples/01 Runtime Storage.js"; \
-	test -f "$$APP/CompatibilityExamples/06 App Process Shell.js"; \
-	test -f "$$APP/CompatibilityExamples/07 File Handle.js"; \
-	test -f "$$APP/CompatibilityExamples/09 Smart Wait.js"; \
-	test -f "$$APP/CompatibilityExamples/10 Failure Evidence.js"; \
-	test -f "$$APP/CompatibilityExamples/11 VPN Configuration.js"; \
-	test -f "$$APP/CompatibilityExamples/12 UI Tree.js"; \
 	echo "Embedded streamd, clipboardd, TLinkUIService.app, vpnagent, and TLinkBootWidget into $$APP"
 
 package: embed
@@ -170,12 +163,7 @@ package: embed
 	test -f "$(PAYLOAD_DIR)/$(APP_BUNDLE)/PlugIns/TLinkBootWidget.appex/Info.plist"; \
 	test -x "$(PAYLOAD_DIR)/$(APP_BUNDLE)/PlugIns/TLinkBootWidget.appex/TLinkBootWidget"; \
 	test -f "$(PAYLOAD_DIR)/$(APP_BUNDLE)/LicenseConfig.plist"; \
-	test -f "$(PAYLOAD_DIR)/$(APP_BUNDLE)/CompatibilityExamples/01 Runtime Storage.js"; \
-	test -f "$(PAYLOAD_DIR)/$(APP_BUNDLE)/CompatibilityExamples/07 File Handle.js"; \
-	test -f "$(PAYLOAD_DIR)/$(APP_BUNDLE)/CompatibilityExamples/09 Smart Wait.js"; \
-	test -f "$(PAYLOAD_DIR)/$(APP_BUNDLE)/CompatibilityExamples/10 Failure Evidence.js"; \
-	test -f "$(PAYLOAD_DIR)/$(APP_BUNDLE)/CompatibilityExamples/11 VPN Configuration.js"; \
-	test -f "$(PAYLOAD_DIR)/$(APP_BUNDLE)/CompatibilityExamples/12 UI Tree.js"; \
+	test ! -e "$(PAYLOAD_DIR)/$(APP_BUNDLE)/CompatibilityExamples"; test ! -L "$(PAYLOAD_DIR)/$(APP_BUNDLE)/CompatibilityExamples"; \
 	node ../scripts/stage-js-sdk-v2-examples.mjs --verify troll-app --root "$(PAYLOAD_DIR)/$(APP_BUNDLE)"; \
 	( cd _payload && zip -qr9 ../$(TIPA) Payload ); \
 	echo "Created $(TIPA)"

@@ -9,6 +9,11 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+# S5d: production TrollStore no longer installs v1 example fixtures.
+if ($RunScriptSmoke -and $Runtime -eq "trollstore" -and [string]::IsNullOrWhiteSpace($ScriptPath)) {
+    throw "TrollStore v1 smoke requires -ScriptPath for an explicitly provisioned 10 Failure Evidence.tl lab fixture (scripts/prepare-trollstore-v1-lab-examples.mjs)."
+}
+
 function Invoke-TLinkEventTask {
     param([Parameter(Mandatory = $true)][string]$Task, [int]$ReceiveTimeout = 35000)
     $client = [Net.Sockets.TcpClient]::new()
@@ -88,12 +93,8 @@ if ($RunCancellationStress) {
 
 $received = $null
 if ($RunScriptSmoke) {
-    if (-not $ScriptPath) {
-        $ScriptPath = if ($Runtime -eq "rootfull") {
-            "/var/mobile/Library/TLinkauto/scripts/examples/Failure Evidence Smoke.tl"
-        } else {
-            "/var/mobile/Library/TLinkauto/scripts/Compatibility Tests/10 Failure Evidence.tl"
-        }
+    if (-not $ScriptPath -and $Runtime -eq "rootfull") {
+        $ScriptPath = "/var/mobile/Library/TLinkauto/scripts/examples/Failure Evidence Smoke.tl"
     }
     $pollJob = Start-Job -ScriptBlock {
         param($IP, $PortValue, $CursorValue)

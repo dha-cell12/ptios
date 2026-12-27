@@ -430,6 +430,8 @@ runHistoryDeviceValidated=0
 
 ## Device test
 
+For TrollStore S5d+, an opt-in -RunFailureSmoke requires -ScriptPath for the separately prepared 10 Failure Evidence.tl fixture; production no longer seeds the legacy source. See the [offline lab procedure](js-sdk-v2-s5-legacy-example-retirement.md). Rootfull default and capability-only check are unchanged.
+
 The smoke script deliberately throws `intentional_failure_evidence_smoke_v1`.
 The test succeeds only when task `60` contains a matching failed run, bounded
 log tail, evidence metadata path, and either a PNG screenshot or an explicit

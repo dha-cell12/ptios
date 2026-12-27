@@ -7,6 +7,7 @@ on:
       - 'Examples-JavaScript-v2/**'
       - 'test/js-sdk-v2-examples-package-test.mjs'
       - 'test/js-sdk-v2-examples-import-*'
+      - 'test/js-sdk-v2-examples-legacy-*'
       - 'test/recorded-replay-*'
       - 'test/recorded-artifact-runtime-test.mm'
       - 'shared/**'
@@ -94,6 +95,7 @@ on:
       - 'Examples-JavaScript-v2/**'
       - 'test/js-sdk-v2-examples-package-test.mjs'
       - 'test/js-sdk-v2-examples-import-*'
+      - 'test/js-sdk-v2-examples-legacy-*'
       - 'test/recorded-replay-*'
       - 'test/recorded-artifact-runtime-test.mm'
       - 'shared/**'
@@ -483,7 +485,9 @@ jobs:
           grep -q '<string>clipboardd</string>' stream-app/app/Info.plist
           ! grep -q '<string>vpnagent</string>' stream-app/app/Info.plist
           grep -q 'TLinkSocketClient.mm' stream-app/app/Makefile
-          grep -q 'StreamControl_RESOURCE_DIRS = CompatibilityExamples' stream-app/app/Makefile
+          if grep -Eq '^[[:space:]]*StreamControl_RESOURCE_DIRS.*CompatibilityExamples' stream-app/app/Makefile; then
+            echo 'Retired v1 example resource must not be included by Theos.'; exit 1
+          fi
           grep -q 'startVisualFeedbackMonitor' stream-app/app/AppDelegate.mm
           grep -q 'showToastOverlayWithMessage' stream-app/app/AppDelegate.mm
           grep -q 'lastVisualFeedbackPid' stream-app/app/AppDelegate.mm
@@ -540,11 +544,10 @@ jobs:
           grep -q 'ImageViewerViewController.mm' stream-app/app/Makefile
           grep -q 'PlaySettingsViewController.mm' stream-app/app/Makefile
           grep -q 'SettingsViewController.mm' stream-app/app/Makefile
-          grep -q 'Compatibility Suite' stream-app/app/ScriptsViewController.mm
-          grep -q 'seedCompatibilitySuiteIfNeeded' stream-app/app/ScriptsViewController.mm
-          grep -q 'Compatibility Tests installed' stream-app/app/ScriptsViewController.mm
-          grep -q 'packagedCompatibilityExampleNamesWithError' stream-app/app/ScriptsViewController.mm
-          grep -q 'CompatibilityExamples' stream-app/Makefile
+          grep -q 'Import SDK v2 Examples' stream-app/app/ScriptsViewController.mm
+          if grep -Eq 'seedCompatibilitySuiteIfNeeded|installCompatibilitySuite|writeCompatibilityScriptAtPath|legacyCompatibility' stream-app/app/ScriptsViewController.mm || grep -Eq 'cp .*CompatibilityExamples' stream-app/Makefile; then
+            echo 'Retired v1 example producer must not return.'; exit 1
+          fi
           grep -q 'device.captureFrame' 'stream-app/app/CompatibilityExamples/03 Color Frame.js'
           grep -q 'device.ocr' 'stream-app/app/CompatibilityExamples/05 OCR.js'
           grep -q 'device.openFile' 'stream-app/app/CompatibilityExamples/01 Runtime Storage.js'
@@ -1155,11 +1158,10 @@ jobs:
           grep 'Payload/StreamControl.app/PlugIns/TLinkBootWidget.appex/Info.plist' stream-app/packages/StreamControl.tipa.contents.txt
           grep 'Payload/StreamControl.app/PlugIns/TLinkBootWidget.appex/TLinkBootWidget' stream-app/packages/StreamControl.tipa.contents.txt
           grep 'Payload/StreamControl.app/LicenseConfig.plist' stream-app/packages/StreamControl.tipa.contents.txt
-          grep 'Payload/StreamControl.app/CompatibilityExamples/01 Runtime Storage.js' stream-app/packages/StreamControl.tipa.contents.txt
-          grep 'Payload/StreamControl.app/CompatibilityExamples/06 App Process Shell.js' stream-app/packages/StreamControl.tipa.contents.txt
-          grep 'Payload/StreamControl.app/CompatibilityExamples/07 File Handle.js' stream-app/packages/StreamControl.tipa.contents.txt
-          grep 'Payload/StreamControl.app/CompatibilityExamples/08 License Heartbeat.js' stream-app/packages/StreamControl.tipa.contents.txt
-          grep 'Payload/StreamControl.app/CompatibilityExamples/09 Smart Wait.js' stream-app/packages/StreamControl.tipa.contents.txt
+          if grep -Fi 'Payload/StreamControl.app/CompatibilityExamples' stream-app/packages/StreamControl.tipa.contents.txt; then
+            echo 'Retired JavaScript v1 example resource must not ship in production TIPA.'
+            exit 1
+          fi
 
           APP="stream-app/app/.theos/_/Applications/StreamControl.app"
           if [ ! -d "$APP" ]; then
@@ -1176,11 +1178,8 @@ jobs:
           test -f "$APP/PlugIns/TLinkBootWidget.appex/Info.plist"
           test -x "$APP/PlugIns/TLinkBootWidget.appex/TLinkBootWidget"
           test -f "$APP/LicenseConfig.plist"
-          test -f "$APP/CompatibilityExamples/01 Runtime Storage.js"
-          test -f "$APP/CompatibilityExamples/06 App Process Shell.js"
-          test -f "$APP/CompatibilityExamples/07 File Handle.js"
-          test -f "$APP/CompatibilityExamples/08 License Heartbeat.js"
-          test -f "$APP/CompatibilityExamples/09 Smart Wait.js"
+          test ! -e "$APP/CompatibilityExamples"
+          test ! -L "$APP/CompatibilityExamples"
 
           echo "--- StreamControl entitlements ---"
           ldid -e "$APP/StreamControl" || true

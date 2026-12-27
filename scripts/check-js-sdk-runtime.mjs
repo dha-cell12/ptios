@@ -25,6 +25,7 @@ run(process.execPath, ['test/js-sdk-v2-wait-text-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-adoption-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-examples-package-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-examples-import-source-test.mjs']);
+run(process.execPath, ['test/js-sdk-v2-examples-legacy-retirement-test.mjs']);
 run(process.execPath, ['test/recorded-replay-source-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-input-broker-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-native-touch-test.mjs']);

@@ -72,6 +72,10 @@ for (const marker of [
   contains(scripts, marker, "ScriptsViewController.mm");
 }
 
+const currentScripts=readFileSync("stream-app/app/ScriptsViewController.mm","utf8");
+contains(currentScripts,"Import SDK v2 Examples","current ScriptsViewController.mm");
+assert.doesNotMatch(currentScripts,/seedCompatibilitySuiteIfNeeded|installCompatibilitySuite/);
+
 const settings = read("stream-app/app/SettingsViewController.mm");
 for (const marker of [
   "presentAppearancePicker",

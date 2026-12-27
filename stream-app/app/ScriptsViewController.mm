@@ -47,7 +47,7 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
 @end
 
 @interface SCScriptsViewController () <UISearchResultsUpdating>
-- (BOOL)writeScriptBundleAtPath:(NSString *)scriptPath demo:(BOOL)demo legacyCompatibility:(BOOL)legacy error:(NSError **)error;
+- (BOOL)writeScriptBundleAtPath:(NSString *)scriptPath error:(NSError **)error;
 - (void)submitSDKExamplesImport;
 - (void)reloadScriptEntriesWithoutRepair;
 @end
@@ -65,7 +65,6 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
     UIButton *_editActionButton;
     UIButton *_addHeaderButton;
     NSString *_scriptsPath;
-    BOOL _attemptedCompatibilitySeed;
     BOOL _sdkExamplesImportInFlight;
 }
 
@@ -115,7 +114,6 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
 
     [self buildActionHeader];
     [self buildStatusFooter];
-    [self seedCompatibilitySuiteIfNeeded];
     [self reloadScripts];
 }
 
@@ -385,18 +383,6 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
     return [folder stringByAppendingPathComponent:[NSString stringWithFormat:@"%@ %@.tl", baseName, @((long long)[[NSDate date] timeIntervalSince1970])]];
 }
 
-- (NSString *)uniqueFolderPathWithBaseName:(NSString *)baseName
-{
-    NSString *folder = [self scriptsPath];
-    NSString *candidate = [folder stringByAppendingPathComponent:baseName];
-    if (![[NSFileManager defaultManager] fileExistsAtPath:candidate]) return candidate;
-    for (NSInteger i = 2; i < 1000; i++) {
-        candidate = [folder stringByAppendingPathComponent:[NSString stringWithFormat:@"%@ %ld", baseName, (long)i]];
-        if (![[NSFileManager defaultManager] fileExistsAtPath:candidate]) return candidate;
-    }
-    return [folder stringByAppendingPathComponent:[NSString stringWithFormat:@"%@ %@", baseName, @((long long)[[NSDate date] timeIntervalSince1970])]];
-}
-
 - (void)showMessageWithTitle:(NSString *)title message:(NSString *)message
 {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:title
@@ -581,13 +567,9 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
     [self presentViewController:alert animated:YES completion:nil];
 }
 
-- (BOOL)writeScriptBundleAtPath:(NSString *)scriptPath demo:(BOOL)demo error:(NSError **)error
+- (BOOL)writeScriptBundleAtPath:(NSString *)scriptPath error:(NSError **)error
 {
-    return [self writeScriptBundleAtPath:scriptPath demo:demo legacyCompatibility:NO error:error];
-}
-
-- (BOOL)writeScriptBundleAtPath:(NSString *)scriptPath demo:(BOOL)demo legacyCompatibility:(BOOL)legacy error:(NSError **)error
-{
+    // S5d: only the canonical SDK v2 template is created by this UI.
     NSString *permissionError = nil;
     if (![self ensureScriptsPathWritableWithError:&permissionError]) {
         if (error) {
@@ -606,65 +588,12 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
     NSDictionary *info = @{@"Entry": TLinkJSSDKTemplateEntry(), @"FrontApp": @"", @"Orientation": @"1"};
     [info writeToFile:[scriptPath stringByAppendingPathComponent:@"info.plist"] atomically:YES];
 
-    NSDictionary *manifest = legacy ? @{
-        @"runtime": @"javascriptcore",
-        @"runtimeLocation": @"in-process",
-        @"entry": @"main.js",
-        @"apiVersion": @1,
-        @"coordinateSpace": @"native-pixels"
-    } : TLinkJSSDKTemplateManifest(scriptPath.lastPathComponent.stringByDeletingPathExtension);
+    NSDictionary *manifest = TLinkJSSDKTemplateManifest(scriptPath.lastPathComponent.stringByDeletingPathExtension);
     NSData *manifestData = [NSJSONSerialization dataWithJSONObject:manifest options:NSJSONWritingPrettyPrinted error:nil];
     [manifestData writeToFile:[scriptPath stringByAppendingPathComponent:@"manifest.json"] atomically:YES];
 
-    NSString *source = nil;
-    if (!legacy) {
-        source = TLinkJSSDKTemplateSource();
-    } else if (demo) {
-        source =
-            @"console.log('TLinkauto TrollStore demo started');\n"
-             "function logResult(name, value) { console.log(name + '=' + JSON.stringify(value)); return value; }\n"
-             "device.toast('Rootfull compat facade smoke');\n"
-             "var info = device.runtimeInfo();\n"
-             "console.log('session=' + info.sessionId + ' entry=' + info.entryPath);\n"
-             "console.log('run=' + info.currentRun + '/' + info.totalRuns + ' speed=' + info.playSettings.speed);\n"
-             "logResult('sleep', device.sleep(0.2));\n"
-             "var screen = logResult('screen', device.getScreenSize ? device.getScreenSize() : device.taskResult(25, '1'));\n"
-             "var color = logResult('pickColor', device.pickColor(10, 10));\n"
-             "var frame = logResult('captureFrame', device.captureFrame({ bgra: 1, ttlMs: 2000 }));\n"
-             "if (frame.ok) {\n"
-             "  logResult('framePickColors', device.framePickColors(frame.id, [[10, 10], [20, 20]], { maxAgeMs: 2000 }));\n"
-             "  if (color.ok) logResult('frameIsColors', device.frameIsColors(frame.id, [[10, 10, color.red, color.green, color.blue]], { tolerance: 0, maxAgeMs: 2000 }));\n"
-             "  logResult('releaseFrame', device.releaseFrame(frame.id));\n"
-             "}\n"
-             "var shot = logResult('screenshot', device.screenshot());\n"
-             "var languages = logResult('ocrLanguages', device.ocrLanguages());\n"
-             "device.writeJSON('storage/last-run.json', { at: Date.now(), screen: screen, color: color, screenshot: shot, languages: languages });\n"
-             "console.log('TLinkauto TrollStore demo finished');\n";
-    } else {
-        source =
-            @"console.log('script started');\n"
-             "device.toast('Script started');\n"
-             "var info = device.runtimeInfo();\n"
-             "console.log('run=' + info.currentRun + '/' + info.totalRuns + ' speed=' + info.playSettings.speed);\n"
-             "\n"
-             "// Call old TLinkauto tasks through the local bridge.\n"
-             "var screen = device.taskResult(25, '1');\n"
-             "console.log('screen=' + screen.payload);\n";
-    }
-
+    NSString *source = TLinkJSSDKTemplateSource();
     return [source writeToFile:[scriptPath stringByAppendingPathComponent:manifest[@"entry"]]
-                    atomically:YES
-                      encoding:NSUTF8StringEncoding
-                         error:error];
-}
-
-- (BOOL)writeCompatibilityScriptAtPath:(NSString *)scriptPath
-                                source:(NSString *)source
-                                 error:(NSError **)error
-{
-    // Existing packaged v1 examples are migrated in S5, never relabeled as v2.
-    if (![self writeScriptBundleAtPath:scriptPath demo:NO legacyCompatibility:YES error:error]) return NO;
-    return [source writeToFile:[scriptPath stringByAppendingPathComponent:@"main.js"]
                     atomically:YES
                       encoding:NSUTF8StringEncoding
                          error:error];
@@ -679,7 +608,7 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
         return;
     }
     NSError *err = nil;
-    BOOL ok = [self writeScriptBundleAtPath:scriptPath demo:NO error:&err];
+    BOOL ok = [self writeScriptBundleAtPath:scriptPath error:&err];
     if (!ok) {
         [self showMessageWithTitle:@"Create Script" message:err.localizedDescription ?: @"create failed"];
         return;
@@ -853,11 +782,6 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
                                             handler:^(__unused UIAlertAction *action) {
         [self createDemoScript];
     }]];
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Compatibility Suite"
-                                              style:UIAlertActionStyleDefault
-                                            handler:^(__unused UIAlertAction *action) {
-        [self installCompatibilitySuite];
-    }]];
     if ([self isSDKExamplesRoot]) {
         __weak SCScriptsViewController *weakSelf = self;
         UIAlertAction *importExamples = [UIAlertAction actionWithTitle:@"Import SDK v2 Examples"
@@ -890,7 +814,7 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
     NSString *scriptPath = [self uniqueScriptPathWithBaseName:@"Demo Script"];
 
     NSError *err = nil;
-    BOOL ok = [self writeScriptBundleAtPath:scriptPath demo:YES error:&err];
+    BOOL ok = [self writeScriptBundleAtPath:scriptPath error:&err];
     if (!ok) {
         [self showMessageWithTitle:@"Create Script" message:err.localizedDescription ?: @"write failed"];
         return;
@@ -898,161 +822,6 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
 
     [self reloadScripts];
     [self showMessageWithTitle:@"Create Script" message:[NSString stringWithFormat:@"Created %@", scriptPath.lastPathComponent]];
-}
-
-- (void)installCompatibilitySuite
-{
-    NSString *permissionError = nil;
-    if (![self ensureScriptsPathWritableWithError:&permissionError]) {
-        [self showMessageWithTitle:@"Compatibility Suite" message:permissionError ?: @"Scripts path is not writable"];
-        return;
-    }
-
-    NSFileManager *fm = [NSFileManager defaultManager];
-    NSString *resourcePath = [[[NSBundle mainBundle] bundlePath] stringByAppendingPathComponent:@"CompatibilityExamples"];
-    NSError *listError = nil;
-    NSArray<NSString *> *resourceNames = [fm contentsOfDirectoryAtPath:resourcePath error:&listError];
-    NSMutableArray<NSString *> *javascriptNamesMutable = [NSMutableArray array];
-    for (NSString *name in resourceNames ?: @[]) {
-        if ([[name.pathExtension lowercaseString] isEqualToString:@"js"]) {
-            [javascriptNamesMutable addObject:name];
-        }
-    }
-    NSArray<NSString *> *javascriptNames = [javascriptNamesMutable sortedArrayUsingSelector:@selector(localizedStandardCompare:)];
-    if (javascriptNames.count == 0) {
-        [self showMessageWithTitle:@"Compatibility Suite"
-                           message:listError.localizedDescription ?: @"Packaged compatibility examples are missing"];
-        return;
-    }
-
-    NSString *suitePath = [self uniqueFolderPathWithBaseName:@"Compatibility Tests"];
-    NSError *createError = nil;
-    if (![fm createDirectoryAtPath:suitePath withIntermediateDirectories:YES attributes:nil error:&createError]) {
-        [self showMessageWithTitle:@"Compatibility Suite" message:createError.localizedDescription ?: @"Unable to create suite folder"];
-        return;
-    }
-
-    NSUInteger installed = 0;
-    NSMutableArray<NSString *> *failures = [NSMutableArray array];
-    for (NSString *resourceName in javascriptNames) {
-        NSString *sourcePath = [resourcePath stringByAppendingPathComponent:resourceName];
-        NSError *readError = nil;
-        NSString *source = [NSString stringWithContentsOfFile:sourcePath encoding:NSUTF8StringEncoding error:&readError];
-        if (!source) {
-            [failures addObject:[NSString stringWithFormat:@"%@: %@", resourceName, readError.localizedDescription ?: @"read failed"]];
-            continue;
-        }
-
-        NSString *scriptName = [[resourceName stringByDeletingPathExtension] stringByAppendingPathExtension:@"tl"];
-        NSString *scriptPath = [suitePath stringByAppendingPathComponent:scriptName];
-        if ([[NSFileManager defaultManager] fileExistsAtPath:scriptPath]) {
-            continue;
-        }
-        NSError *writeError = nil;
-        if ([self writeCompatibilityScriptAtPath:scriptPath source:source error:&writeError]) {
-            installed++;
-        } else {
-            [failures addObject:[NSString stringWithFormat:@"%@: %@", scriptName, writeError.localizedDescription ?: @"write failed"]];
-        }
-    }
-
-    [self reloadScripts];
-    NSString *message = [NSString stringWithFormat:@"Installed %lu scripts in %@",
-                         (unsigned long)installed, suitePath.lastPathComponent];
-    if (failures.count > 0) {
-        message = [message stringByAppendingFormat:@"\n\nFailures:\n%@", [failures componentsJoinedByString:@"\n"]];
-    }
-    [self showMessageWithTitle:@"Compatibility Suite" message:message];
-}
-
-- (NSArray<NSString *> *)packagedCompatibilityExampleNamesWithError:(NSError **)error
-{
-    NSFileManager *fm = [NSFileManager defaultManager];
-    NSString *resourcePath = [[[NSBundle mainBundle] bundlePath] stringByAppendingPathComponent:@"CompatibilityExamples"];
-    NSArray<NSString *> *resourceNames = [fm contentsOfDirectoryAtPath:resourcePath error:error];
-    NSMutableArray<NSString *> *javascriptNamesMutable = [NSMutableArray array];
-    for (NSString *name in resourceNames ?: @[]) {
-        if ([[name.pathExtension lowercaseString] isEqualToString:@"js"]) {
-            [javascriptNamesMutable addObject:name];
-        }
-    }
-    return [javascriptNamesMutable sortedArrayUsingSelector:@selector(localizedStandardCompare:)];
-}
-
-- (NSUInteger)installCompatibilityExamples:(NSArray<NSString *> *)javascriptNames
-                                suitePath:(NSString *)suitePath
-                                 failures:(NSMutableArray<NSString *> *)failures
-{
-    NSString *resourcePath = [[[NSBundle mainBundle] bundlePath] stringByAppendingPathComponent:@"CompatibilityExamples"];
-    NSUInteger installed = 0;
-    for (NSString *resourceName in javascriptNames) {
-        NSString *sourcePath = [resourcePath stringByAppendingPathComponent:resourceName];
-        NSError *readError = nil;
-        NSString *source = [NSString stringWithContentsOfFile:sourcePath encoding:NSUTF8StringEncoding error:&readError];
-        if (!source) {
-            [failures addObject:[NSString stringWithFormat:@"%@: %@", resourceName, readError.localizedDescription ?: @"read failed"]];
-            continue;
-        }
-
-        NSString *scriptName = [[resourceName stringByDeletingPathExtension] stringByAppendingPathExtension:@"tl"];
-        NSString *scriptPath = [suitePath stringByAppendingPathComponent:scriptName];
-        if ([[NSFileManager defaultManager] fileExistsAtPath:scriptPath]) {
-            continue;
-        }
-        NSError *writeError = nil;
-        if ([self writeCompatibilityScriptAtPath:scriptPath source:source error:&writeError]) {
-            installed++;
-        } else {
-            [failures addObject:[NSString stringWithFormat:@"%@: %@", scriptName, writeError.localizedDescription ?: @"write failed"]];
-        }
-    }
-    return installed;
-}
-
-- (void)seedCompatibilitySuiteIfNeeded
-{
-    if (_attemptedCompatibilitySeed) return;
-    _attemptedCompatibilitySeed = YES;
-    if (![[self scriptsPath] isEqualToString:kTLinkScriptsPath]) return;
-
-    NSFileManager *fm = [NSFileManager defaultManager];
-    NSString *suitePath = [[self scriptsPath] stringByAppendingPathComponent:@"Compatibility Tests"];
-    BOOL isDir = NO;
-    if ([fm fileExistsAtPath:suitePath isDirectory:&isDir] && isDir) {
-        NSString *firstScript = [suitePath stringByAppendingPathComponent:@"01 Runtime Storage.tl"];
-        NSString *lastScript = [suitePath stringByAppendingPathComponent:@"10 Failure Evidence.tl"];
-        if ([fm fileExistsAtPath:firstScript] && [fm fileExistsAtPath:lastScript]) return;
-    }
-
-    NSString *permissionError = nil;
-    if (![self ensureScriptsPathWritableWithError:&permissionError]) {
-        [self showStatus:permissionError ?: @"Scripts path is not writable"];
-        return;
-    }
-
-    NSError *listError = nil;
-    NSArray<NSString *> *javascriptNames = [self packagedCompatibilityExampleNamesWithError:&listError];
-    if (javascriptNames.count == 0) {
-        [self showStatus:listError.localizedDescription ?: @"Packaged compatibility examples are missing"];
-        return;
-    }
-
-    NSError *createError = nil;
-    if (![fm createDirectoryAtPath:suitePath withIntermediateDirectories:YES attributes:nil error:&createError]) {
-        [self showStatus:createError.localizedDescription ?: @"Unable to create Compatibility Tests"];
-        return;
-    }
-
-    NSMutableArray<NSString *> *failures = [NSMutableArray array];
-    NSUInteger installed = [self installCompatibilityExamples:javascriptNames suitePath:suitePath failures:failures];
-    if (failures.count > 0) {
-        [self showStatus:[NSString stringWithFormat:@"Compatibility seed: %lu/%lu installed, %lu failed",
-                          (unsigned long)installed,
-                          (unsigned long)javascriptNames.count,
-                          (unsigned long)failures.count]];
-    } else if (installed > 0) {
-        [self showStatus:[NSString stringWithFormat:@"Compatibility Tests installed: %lu scripts", (unsigned long)installed]];
-    }
 }
 
 - (void)stopScript

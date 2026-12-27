@@ -22,6 +22,8 @@ S5b adds an explicit root-level UI import of the exact generated example invento
 
 S5c migrates new native TrollStore recordings from generated JavaScript v1 into strict typed native recorded RAW playback (separate artifact, not a JS v2 raw-task operation). It fixes the missing touch-count digit in newly generated recordings without rewriting old bytes and keeps old JS/Root RAW/external routes intact. See [S5c](js-sdk-v2-s5-recorded-replay.md).
 
+S5d removes the live TrollStore v1 example seed/manual compatibility importer and legacy bundle writer; new production TIPA ships only the canonical v2 example resource. Historical v1 JS source remains a separate explicitly staged lab fixture, while Root helper CLI and legacy TestHost consumers still block total runtime retirement. See [S5d audit](js-sdk-v2-s5-legacy-example-retirement.md).
+
 ## Registry and evidence
 
 `shared/jsruntime/TLinkJSContract.def` is the operation registry: stable SDK IDs,
@@ -37,8 +39,8 @@ binding locations and runtime membership: Rootfull 103, TrollStore 113, helper
 `retirementAuthorized:false`. Mapping describes the migration destination,
 not current API availability or proven native behavior.
 
-The audit records 42 JavaScript files in the packaged Root examples, TrollStore
-compatibility examples and TestHost companions. It records direct `device.name()`
+The historical audit records 42 JavaScript files: 23 Root example sources,
+12 TrollStore compatibility sources (lab-only after S5d), and seven TestHost companions. It records direct `device.name()`
 calls with file/line evidence. It does not prove the absence of dynamic access,
 aliases or out-of-repository consumers. Zero direct calls is never permission
 to remove a provider. Native/UI/service/helper call graphs must be reviewed at
@@ -570,26 +572,25 @@ native stores/capture/OCR/AX, license gates, UI, scheduler, service ownership
 and H264 streaming. The machine-readable retain list links each category to
 actual paths and existing regression checkers.
 
-**The TrollStore recorder is a native-owned production JavaScript consumer.**
-`TLinkRecordingReplaySource` generates `device.readText`, `device.shouldStop`,
-`device.usleep` and `device.task(10,...)`. This is not an example. Changing
-strict JS startup or removing those bindings without migrating this path would
-break recording replay. This checkpoint preserves its old runner and native
-task semantics; it is never passed into the v2 bootstrap or relabeled as v2.
-Existing v1 examples/compatibility imports also retain the old route until S5.
+The historical TrollStore native recorder consumer TLinkRecordingReplaySource
+generated device.readText, device.shouldStop, device.usleep and device.task.
+S5c migrated new recordings to strict native RAW, retaining existing saved
+artifact/legacy runner behavior. S5d removes the live TrollStore v1 example
+seed/manual importer; these old source files are now explicit lab-only
+fixtures, not production package resources or v2 scripts.
 Modern manifest markers or a non-v1 explicit version select strict v2
 validation and cannot fall through after v2 failure. Unversioned legacy/plain
-JS remains a temporary migration boundary, not an accepted v2 startup contract.
-The final retirement still requires an audited replay migration. No arbitrary
-task escape hatch is exposed by v2.
+JS remains a migration boundary with actual Root helper CLI/TestHost callers;
+it is not an accepted v2 startup contract. No arbitrary task escape hatch
+is exposed by v2.
 
-New project creation in Root and TrollStore shares
-`TLinkJSBundleTemplate.h`: apiVersion 2, explicit auto execution/core profile,
-required runtime/sleep capabilities, common source and one entry constant.
-`info.plist` and the written entry derive from the same manifest/template.
-The separate TrollStore compatibility import intentionally requests v1 until
-its source is migrated. `Examples-JavaScript-v2/Runtime.tl` adds a single common
-module/Unicode/runtime/sleep example; automatic package embedding remains S5.
+New project creation in Root and TrollStore shares TLinkJSBundleTemplate.h:
+apiVersion 2, explicit auto execution/core profile, required runtime/sleep
+capabilities, common source and one entry constant. info.plist and the
+written entry derive from the same manifest/template. S5a packages one
+canonical 33-bundle source, S5b provides explicit exclusive import, and S5d
+removes the remaining TS compatibility producer. The remaining v1 runner
+retirement depends on the audited CLI/TestHost migration.
 
 ## Checks and next gate
 

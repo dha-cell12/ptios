@@ -203,6 +203,12 @@ async function targetDirectory(base, target, create) {
       await mkdir(current, {mode:0o755}); dir(await lstat(current), current);
     }
   }
+  if (target === 'troll-app' || target === 'trollstore') {
+    // Build/extraction roots only: legacy examples remain test source, not a
+    // production TIPA resource. Check names without traversing or removing them.
+    assert.ok(!(await readdir(current)).some(name => name.toLowerCase() === 'compatibilityexamples'),
+      'Retired CompatibilityExamples present in TrollStore package');
+  }
   return join(current, suiteName);
 }
 const compare = (source, actual) => {

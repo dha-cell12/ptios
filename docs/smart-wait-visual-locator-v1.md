@@ -145,16 +145,17 @@ Capability-only device check:
   -Runtime trollstore
 ```
 
-Run the packaged safe smoke:
+Run the explicitly provisioned TrollStore v1 lab smoke. S5d no longer ships/seeds it; prepare the exact 09 Smart Wait.tl fixture offline as described in [S5d](js-sdk-v2-s5-legacy-example-retirement.md), then supply its authorized device project path:
 
 ```powershell
 ./scripts/Test-TLinkSmartWaitV1.ps1 `
   -HostIP "192.168.1.244" `
   -Runtime trollstore `
-  -RunSmoke
+  -RunSmoke `
+  -ScriptPath "/var/mobile/Library/TLinkauto/scripts/your-lab-folder/09 Smart Wait.tl"
 ```
 
-For rootfull, replace the runtime with `rootfull`. The smoke validates API
+For rootfull, the existing packaged default remains: use runtime `rootfull` and omit -ScriptPath unless selecting a different fixture. The smoke validates API
 installation, stable-match accounting, a one-attempt zero timeout, foreground
 app matching, and current-screen color matching. Image and OCR promotion still
 requires a tester-provided template/text region and visual confirmation.

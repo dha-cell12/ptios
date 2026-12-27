@@ -11,6 +11,11 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+# S5d: production TrollStore no longer installs v1 example fixtures.
+if ($RunSmoke -and $Runtime -eq "trollstore" -and [string]::IsNullOrWhiteSpace($ScriptPath)) {
+    throw "TrollStore v1 smoke requires -ScriptPath for an explicitly provisioned 09 Smart Wait.tl lab fixture (scripts/prepare-trollstore-v1-lab-examples.mjs)."
+}
+
 function Invoke-TLinkSmartWaitTask {
     param([Parameter(Mandatory = $true)][string]$Task)
     $client = [Net.Sockets.TcpClient]::new()
@@ -62,13 +67,8 @@ foreach ($marker in $required) {
 }
 
 $resolvedPath = $ScriptPath
-if (-not $resolvedPath) {
-    $resolvedPath = if ($Runtime -eq "rootfull") {
-        "/var/mobile/Library/TLinkauto/scripts/examples/Smart Wait Smoke.tl"
-    }
-    else {
-        "/var/mobile/Library/TLinkauto/scripts/Compatibility Tests/09 Smart Wait.tl"
-    }
+if (-not $resolvedPath -and $Runtime -eq "rootfull") {
+    $resolvedPath = "/var/mobile/Library/TLinkauto/scripts/examples/Smart Wait Smoke.tl"
 }
 
 $runState = "not_run"

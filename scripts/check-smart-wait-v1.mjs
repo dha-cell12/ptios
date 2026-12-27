@@ -1,3 +1,4 @@
+import {restoreSDKV2LegacyExamples} from './lib/js-sdk-v2-legacy-examples-baseline.mjs';
 import assert from "node:assert/strict";
 import vm from "node:vm";
 import { readFile } from "node:fs/promises";
@@ -94,8 +95,10 @@ for (const source of [rootServer, trollRuntime, docs]) {
 assert.match(trollExample, /stable\.attempts === 3/);
 assert.match(trollExample, /timeout\.attempts === 1/);
 assert.match(rootExample, /TLinkauto\.smartWaitSchema/);
-assert.match(scriptsController, /lastScript = \[suitePath stringByAppendingPathComponent:@"10 Failure Evidence\.tl"\]/);
-assert.match(scriptsController, /installCompatibilityExamples:[\s\S]*?fileExistsAtPath:scriptPath[\s\S]*?continue;/);
+const historicalScriptsController=restoreSDKV2LegacyExamples(scriptsController,"stream-app/app/ScriptsViewController.mm");
+assert.match(historicalScriptsController, /lastScript = \[suitePath stringByAppendingPathComponent:@"10 Failure Evidence\.tl"\]/);
+assert.match(historicalScriptsController, /installCompatibilityExamples:[\s\S]*?fileExistsAtPath:scriptPath[\s\S]*?continue;/);
+assert.doesNotMatch(scriptsController,/seedCompatibilitySuiteIfNeeded|installCompatibilityExamples|legacyCompatibility/);
 assert.match(status, /Smart Wait v1/);
 assert.match(plan, /Smart Wait v1/);
 assert.match(rootWorkflow, /node scripts\/check-smart-wait-v1\.mjs/);

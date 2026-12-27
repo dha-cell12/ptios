@@ -15,7 +15,7 @@ for(const [path,spec] of Object.entries(sdkV2ExamplesImportSpecs.files)){
     const source=await readSource(path),prior=restoreSDKV2ExamplesImport(source,path);
     assert.equal(hash(prior),spec.beforeHash);
     assert.equal(restoreSDKV2ExamplesImport(prior,path),prior);
-    assert.throws(()=>restoreSDKV2ExamplesImport(source+'\n// unrelated\n',path),/complete S5b/);
+    assert.throws(()=>restoreSDKV2ExamplesImport(source+'\n// unrelated\n',path),/complete S5[bd]/);
 }
 const [root,troll,wrapper,policy,posix,project,makefile,stage]=await Promise.all([
     'TLinkauto/TLinkauto/ScriptManagement/AdderPopOverViewController.m','stream-app/app/ScriptsViewController.mm',

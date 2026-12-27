@@ -8,6 +8,11 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+# S5d: production TrollStore no longer installs v1 example fixtures.
+if ($RunFailureSmoke -and $Runtime -eq "trollstore" -and [string]::IsNullOrWhiteSpace($ScriptPath)) {
+    throw "TrollStore v1 smoke requires -ScriptPath for an explicitly provisioned 10 Failure Evidence.tl lab fixture (scripts/prepare-trollstore-v1-lab-examples.mjs)."
+}
+
 function Invoke-TLinkRunHistoryTask {
     param([Parameter(Mandatory = $true)][string]$Task)
     $client = [Net.Sockets.TcpClient]::new()
@@ -61,12 +66,8 @@ $status = Get-TLinkRunHistoryStatus
 if ($status.run_history.schema -ne "run_history_v1") { throw "task 60 run_history schema mismatch" }
 
 $resolvedPath = $ScriptPath
-if (-not $resolvedPath) {
-    $resolvedPath = if ($Runtime -eq "rootfull") {
-        "/var/mobile/Library/TLinkauto/scripts/examples/Failure Evidence Smoke.tl"
-    } else {
-        "/var/mobile/Library/TLinkauto/scripts/Compatibility Tests/10 Failure Evidence.tl"
-    }
+if (-not $resolvedPath -and $Runtime -eq "rootfull") {
+    $resolvedPath = "/var/mobile/Library/TLinkauto/scripts/examples/Failure Evidence Smoke.tl"
 }
 
 $evidence = $null

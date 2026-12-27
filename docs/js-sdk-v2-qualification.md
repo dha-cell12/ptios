@@ -339,6 +339,10 @@ The [S5c native recorded RAW](js-sdk-v2-s5-recorded-replay.md) replaces newly ge
 
 Final local S5c candidate (Windows, VS 2019 MSVC x64): 110 official diagnostic-manifest checkers plus the diagnostic-runner unit, all 111/111 PASS, exit 0, 372 s. The strict SDK checker (`node scripts/check-js-sdk-runtime.mjs --require-native`) passed its Node/source checks and 33 portable C++ suites, including recorded replay core. The first collection was 110/111; the sole S0/source-order guard failure was repaired by restoring the expected contiguous terminal SDK-bundle reset/state assignment, with the guard preserved. Targeted SDK verification then passed before the immutable implementation candidate was retested in full. Apple Foundation/JavaScriptCore, native POSIX artifact and TrollStore adapter execution, iOS build/package and device qualification were NOT RUN on Windows.
 
+The [S5d producer retirement audit](js-sdk-v2-s5-legacy-example-retirement.md) removes the active TrollStore v1 automatic/manual seed and writer; current TIPA stages/verification reject its old resource. Old fixture source is lab-only with explicit offline staging and explicit TrollStore device-smoke path. Root helper CLI/legacy TestHost runners remain on their existing routes. No old installed scripts are migrated or deleted and no runtime/transport/provider gate is relaxed.
+
+S5d final Windows/VS 2019 MSVC x64 implementation regression: 110 official manifest checkers plus the diagnostic-runner unit = 111/111 PASS, exit 0, 392 seconds; the strict SDK checker (`node scripts/check-js-sdk-runtime.mjs --require-native`) completed in 83.1 seconds including the actual source/Node and 33 portable C++ suites. The first immutable pass was 110/111 (305 seconds); its only failure was the historical mutation guard diagnostic label, which correctly rejected a changed source but omitted the existing `SDK v2 adoption` text. The full hash and unrelated-change assertions remained intact. Targeted historical adoption and S5b/S5d fixtures passed before the final full run. All three real PowerShell opt-in TrollStore smoke entrypoints rejected absent `-ScriptPath` before any network call. Apple Foundation/JavaScriptCore, actual iOS package builds/qualification and device tests were NOT RUN on Windows.
+
 The baseline inventories 121 pre-existing checkers. This batch verifies their
 presence and the selected unchanged native/protocol source boundaries, not
 that all 121 regressions have run. No native parity, hard-stop, owned-leak,
@@ -387,11 +391,12 @@ policy stays unchanged. Root/TS release the pinned descriptor before terminal
 publication; helper owns it through its worker. Native protocol/license/admin
 boundary hashes and all 103/113/75 legacy method mappings remain unchanged.
 
-The recorder's native-generated v1 script and existing v1 examples are retained
-on their existing runner paths until migration. Unversioned/plain legacy JS is
-still a staged boundary, so strict v2 admission is not a claim that every
-JavaScript loader is already a v2-only clean-break loader. S5 must retire those
-paths with caller evidence; RAW/controller/native task contracts remain separate.
+S5c migrated the recorder native-generated v1 script for new recordings.
+S5d retires the TrollStore v1 example producer/resource; historical fixtures
+remain usable only through explicit lab provisioning. Existing legacy
+runtime/Root helper CLI/TestHost paths remain until audited migration.
+Unversioned/plain JS is not v2-only startup. RAW/controller/native
+task contracts remain separate.
 
 Remaining: Apple full runner/build/device gates; S2 typed app queries and remaining device providers; S3
 opaque owned resources/storage; S4 proven Rich providers; S5 example/replay

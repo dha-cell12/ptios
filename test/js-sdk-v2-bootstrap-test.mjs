@@ -420,8 +420,9 @@ for (const path of ['TLinkauto/TLinkauto/ScriptManagement/AdderPopOverViewContro
   for (const symbol of ['TLinkJSSDKTemplateEntry', 'TLinkJSSDKTemplateManifest', 'TLinkJSSDKTemplateSource'])
     assert.ok(source.includes(symbol), `${path} uses the same bundle generator`);
 }
-assert.match(await readSource('stream-app/app/ScriptsViewController.mm'), /demo:NO legacyCompatibility:YES error:error/,
-  'Existing v1 compatibility sources must never be relabeled apiVersion 2');
+const currentTrollUI=await readSource('stream-app/app/ScriptsViewController.mm');
+assert.doesNotMatch(currentTrollUI,/legacyCompatibility|writeCompatibilityScriptAtPath|CompatibilityExamples/,
+  'Retired v1 example producer must not be relabeled or accessible from the current UI');
 for(const [platform,execution] of [['rootfull','native'],['rootfull','helper'],['trollstore','native']]){
   const f=create({platform,execution,files:{'main.js':''},touch:{}});f.install();
   for(const durationMs of [1,10,20,21,100,300,1000]){

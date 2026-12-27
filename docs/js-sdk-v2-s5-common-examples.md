@@ -51,8 +51,8 @@ physical-device qualification.
 
 The shipped resource is **not** placed in the writable scripts root and is
 never automatically imported, overwritten, started, or configured as an
-autostart script. The existing legacy compatibility/example installation
-and old native recording replay are unchanged. A future UI import may create
+autostart script. At S5a the existing legacy compatibility/example installation and old native
+recording replay were unchanged; S5c and [S5d](js-sdk-v2-s5-legacy-example-retirement.md) now migrate new recorded RAW and retire the TrollStore v1 producer respectively. At S5a a future UI import would create
 new user-owned copies with explicit no-overwrite handling; S5a deliberately
 adds no device file-copy action or import race.
 

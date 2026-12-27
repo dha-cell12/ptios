@@ -239,3 +239,10 @@ padding base64, cả wrapper đồng bộ, lỗi và dữ liệu qua autorelease
 Foundation/ARC mới chờ CI macOS; chưa có số đo allocation/RSS/latency trên thiết
 bị. JSON/base64 và các buffer byte vẫn được cấp; không thêm trần producer hay
 bảo đảm durability. P1-56 còn cần nghiệm thu thiết bị.
+
+## S5d explicit legacy lab smoke
+
+For TrollStore S5d+, Test-TLinkEventChannelV1.ps1 -RunScriptSmoke requires an
+explicit -ScriptPath for the separately provisioned 10 Failure Evidence.tl.
+See the [offline lab procedure](js-sdk-v2-s5-legacy-example-retirement.md).
+Root default and cancellation/capability-only checks stay unchanged.
