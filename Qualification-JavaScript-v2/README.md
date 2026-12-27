@@ -39,4 +39,4 @@ does not contact a device or compare it to external measurements. A FAIL report
 is a failed observation even if its structure is valid; malformed data is
 rejected. See [S5f settings/status handoff](../docs/js-sdk-v2-s5-testhost-observations.md), [S5g app/geometry handoff](../docs/js-sdk-v2-s5-app-geometry-observations.md) and [S5h describe handoff](../docs/js-sdk-v2-s5-describe-observations.md).
 
-The seven historical test-host companions remain separate.
+The seven historical test-host companions remain separate. [S5i unavailable capability tests](../docs/js-sdk-v2-s5-negative-capability-qualification.md) are internal component fixtures, not projects in this source tree or the six-bundle inventory.

@@ -1,0 +1,113 @@
+{
+  "blocked": [
+    {
+      "id": 15,
+      "symbol": "TouchZoom",
+      "capability": "touch.zoom"
+    },
+    {
+      "id": 55,
+      "symbol": "AppOpen",
+      "capability": "app.open"
+    },
+    {
+      "id": 56,
+      "symbol": "AppCanHandleURL",
+      "capability": "app.canHandleURL"
+    },
+    {
+      "id": 60,
+      "symbol": "UISnapshot",
+      "capability": "ui.snapshot"
+    },
+    {
+      "id": 61,
+      "symbol": "UIFind",
+      "capability": "ui.find"
+    },
+    {
+      "id": 62,
+      "symbol": "UIAt",
+      "capability": "ui.at"
+    },
+    {
+      "id": 63,
+      "symbol": "UITap",
+      "capability": "ui.tap"
+    },
+    {
+      "id": 75,
+      "symbol": "WaitElement",
+      "capability": "wait.element"
+    },
+    {
+      "id": 76,
+      "symbol": "WaitElementGone",
+      "capability": "wait.elementGone"
+    },
+    {
+      "id": 86,
+      "symbol": "StorageRemove",
+      "capability": "storage.remove"
+    },
+    {
+      "id": 100,
+      "symbol": "FeedbackToast",
+      "capability": "feedback.toast"
+    },
+    {
+      "id": 101,
+      "symbol": "FeedbackAlert",
+      "capability": "feedback.alert"
+    },
+    {
+      "id": 102,
+      "symbol": "FeedbackDialog",
+      "capability": "feedback.dialog"
+    },
+    {
+      "id": 110,
+      "symbol": "ClipboardMetadata",
+      "capability": "clipboard.metadata"
+    }
+  ],
+  "base": [
+    "runtime.info",
+    "runtime.capabilities",
+    "runtime.require",
+    "module.require",
+    "wait.until",
+    "runtime.shouldStop"
+  ],
+  "legacyAliases": [
+    "zoom",
+    "openApp",
+    "openUrl",
+    "canHandleURL",
+    "uiTreeCapability",
+    "uiTree",
+    "uiFind",
+    "uiAt",
+    "tapElement",
+    "waitForElement",
+    "waitUntilElementGone",
+    "clipboardInfo",
+    "getClipboardText",
+    "pasteFromClipboard",
+    "setClipboardText",
+    "setClipboardImage",
+    "deleteFile",
+    "toast",
+    "alert",
+    "dialog",
+    "clearDialogValues",
+    "task",
+    "taskResult",
+    "runTask",
+    "runShell",
+    "releaseOwnedFrames",
+    "releaseAllFrames"
+  ],
+  "unknown": "unregistered.testCapability",
+  "hardStop": "runtime.stop.hard"
+}

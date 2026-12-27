@@ -32,6 +32,8 @@ S5g extends that lab-only framework with typed app.running counts/flags (raw app
 
 S5h extends the lab-only framework to six projects, including capture-only DescribeScreen and explicit DescribeScreenOCR on fixed 64x32 frame-pixel ROI using the existing typed screen.describe native gate. Metadata-only bounded report, no OCR text/confidence, pixels or identifiers, no AX/foreground, no device claim; all legacy marker coverage retained. See [S5h](js-sdk-v2-s5-describe-observations.md).
 
+S5i pins 14 registry-only unavailable operations plus distinct metadata-only runtime.stop.hard, with three-profile negative preflight/optional/undeclared and pure wait propagation component tests, no AX/client flag or clipboard access, no provider/permission grant or retirement. See [S5i](js-sdk-v2-s5-negative-capability-qualification.md).
+
 ## Registry and evidence
 
 `shared/jsruntime/TLinkJSContract.def` is the operation registry: stable SDK IDs,

@@ -122,9 +122,9 @@ disappearance plus reset-generation state; typed wait.app/color/text/image
 do not supply AX ground truth or equivalent action verification. ClipboardInfo
 legacy exercises closed metadata/privacy gate; canonical clipboard.metadata
 does not have an approved typed provider and must remain unsupported, without
-reading clipboard or synthesizing a successful report. A next coherent step
-is lab qualification readiness/negative capability checks or an explicitly
-authorized independent comparison, not fake migration of those functions.
+reading clipboard or synthesizing a successful report. [S5i](js-sdk-v2-s5-negative-capability-qualification.md) adds the explicit
+component-level unavailable capability readiness check, not a fake migration
+of those functions. Independent authorized qualification remains separate.
 
 ## Test entry points
 

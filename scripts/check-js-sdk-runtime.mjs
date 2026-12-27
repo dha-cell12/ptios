@@ -28,6 +28,7 @@ run(process.execPath, ['test/js-sdk-v2-examples-import-source-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-examples-legacy-retirement-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-helper-qualification-source-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-testhost-observations-test.mjs']);
+run(process.execPath, ['test/js-sdk-v2-unavailable-capabilities-test.mjs']);
 run(process.execPath, ['test/recorded-replay-source-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-input-broker-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-native-touch-test.mjs']);
@@ -170,6 +171,12 @@ try {
       resolve(root, 'shared/jsruntime/TLinkJSManifest.mm'), resolve(root, 'shared/jsruntime/TLinkJSSDKBootstrap.mm'),resolve(root,'shared/TLinkJSFileHandle.mm'),
       resolve(root, 'test/js-sdk-v2-bundle-test.mm'), '-o', binary]);
     run(binary, []);
+    const blockedRuntime=join(temp,'unavailable-capabilities-runtime');
+    run('xcrun',['clang++','-std=c++14','-fobjc-arc','-fobjc-arc-exceptions','-Wall','-Wextra','-Werror','-Wno-nullability-completeness',
+      '-fsanitize=address,undefined','-fno-omit-frame-pointer','-framework','Foundation','-framework','CoreFoundation','-framework','JavaScriptCore',
+      resolve(root,'shared/jsruntime/TLinkJSManifest.mm'),resolve(root,'shared/jsruntime/TLinkJSSDKBootstrap.mm'),resolve(root,'shared/TLinkJSFileHandle.mm'),
+      resolve(root,'test/js-sdk-v2-unavailable-capabilities-runtime-test.mm'),'-o',blockedRuntime]);
+    run(blockedRuntime,[resolve(root,'test/fixtures/js-sdk-v2-unavailable-probe.js'),resolve(root,'test/fixtures/js-sdk-v2-unavailable-capabilities.json')]);
     const storageRuntime=join(temp,'storage-runtime');
     run('xcrun',['clang++','-std=c++14','-fobjc-arc','-fobjc-arc-exceptions','-Wall','-Wextra','-Werror',
       '-Wno-nullability-completeness','-fsanitize=address,undefined','-fno-omit-frame-pointer',

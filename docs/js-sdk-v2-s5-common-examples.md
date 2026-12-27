@@ -82,6 +82,8 @@ existing policy; manifests and runtime capabilities still determine admission.
 
 ## Remaining capability gates
 
+The later [S5i negative qualification](js-sdk-v2-s5-negative-capability-qualification.md) pins these 14 registry-only capabilities, proves the actual shared bootstrap/Apple preflight gate when run on their respective hosts and separately preserves unqualified hard-stop metadata. No provider was added.
+
 47 of the 61 stable operation entries have a source-wired implementation
 (including run-scoped cleanup); this is not a count of passed actual runner
 or device checks. 14 missing/deferred operations remain explicit:

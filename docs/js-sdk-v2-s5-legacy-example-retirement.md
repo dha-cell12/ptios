@@ -99,7 +99,10 @@ canonical package inventory. No gate is weakened.
 The next [S5e checkpoint](js-sdk-v2-s5-helper-qualification.md) adds a separate explicitly chosen v2 helper CLI qualification suite for the common read-only Runtime/StorageRead/StorageHandle/SystemInfo/Wait projects. Equivalent coverage of the legacy-only cases remains pending. Keep
 Root old fixture layout, helper v1 routes and actual v1 TestHost fixtures until
 that independent migration has evidence, not merely matching method names.
-After removing all producers and qualifying the retained tests, audit dynamic
+[S5i](js-sdk-v2-s5-negative-capability-qualification.md) re-audits the
+42-file legacy source inventory and verifies that unimplemented registry
+capabilities remain closed; it does not remove retained tests. After removing
+all producers and independently qualifying the retained tests, audit dynamic
 and public legacy entry consumers before removing the runtime/alias routes.
 Apple Foundation/JavaScriptCore, actual iOS package build and device Q3 are
 separate evidence gates, with S4g AX still independently blocked.
