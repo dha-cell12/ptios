@@ -1,0 +1,16 @@
+{
+  "name": "TestHost SDK v2 ScreenGeometry observation",
+  "runtime": "javascriptcore",
+  "apiVersion": 2,
+  "entry": "main.js",
+  "coordinateSpace": "native-pixels",
+  "execution": "native",
+  "profile": "rich",
+  "requiredCapabilities": [
+    "runtime.info",
+    "screen.geometry",
+    "storage.exists",
+    "storage.writeJSON"
+  ],
+  "optionalCapabilities": []
+}

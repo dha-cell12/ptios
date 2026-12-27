@@ -163,3 +163,7 @@ bản sửa **NOT RUN**; cần chạy lại `node scripts/check-screen-geometry-
 trên macOS và thấy marker G1 Foundation cùng exit 0. Q2/Q3 không tự suy ra
 PASS. Không rerun CI, commit, push hoặc thao tác thiết bị; source production
 không đổi.
+
+## SDK v2 manual subset (S5g)
+
+The separate v2 ScreenGeometry lab project observes typed live display only. It does not capture, convert coordinates, query stored frames, observe AX markers, infer rotation or claim device mapping. The historical companion and qualification gates remain intact. See [S5g](js-sdk-v2-s5-app-geometry-observations.md).

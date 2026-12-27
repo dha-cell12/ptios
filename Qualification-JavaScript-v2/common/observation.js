@@ -6,9 +6,13 @@ var CASES={
     DeviceSettings:{schema:'tlink_device_settings_qualification_v2',field:'settings',
         capability:'settings.read',path:'qualification/testhost-device-settings-v2.json'},
     SystemStatus:{schema:'tlink_system_status_qualification_v2',field:'systemStatus',
-        capability:'system.status',path:'qualification/testhost-system-status-v2.json'}
+        capability:'system.status',path:'qualification/testhost-system-status-v2.json'},
+    AppQueries:{schema:'tlink_app_queries_qualification_v2',field:'appQueries',
+        capability:'app.running',path:'qualification/testhost-app-queries-v2.json'},
+    ScreenGeometry:{schema:'tlink_screen_geometry_qualification_v2',field:'screenGeometry',
+        capability:'screen.geometry',path:'qualification/testhost-screen-geometry-v2.json'}
 };
-Object.freeze(CASES.DeviceSettings);Object.freeze(CASES.SystemStatus);Object.freeze(CASES);
+Object.keys(CASES).forEach(function(name){Object.freeze(CASES[name]);});Object.freeze(CASES);
 var ERRORS=['contract_mismatch','observation_exception','unsupported','invalid_argument','license_required',
     'permission_denied','backend_unavailable','busy','timeout','cancelled','output_limit','owner_mismatch',
     'context_changed','outcome_uncertain','not_found','expired','observer_failed'];
@@ -41,7 +45,7 @@ function divide20(value){
     for(var i=0;i<value.length;++i){n=carry*10+value.charCodeAt(i)-48;result+=String(Math.floor(n/20));carry=n%20;}
     return result.replace(/^0+(?=[0-9])/,'');
 }
-function clean(value){
+function clean(value,maxArray){
     // Copy only bounded own data into fresh values; never invoke a getter,
     // inherited toJSON or coerce an unexpected provider field.
     var nodes=0;
@@ -54,7 +58,7 @@ function clean(value){
         if(typeof Object.getOwnPropertySymbols==='function')need(!Object.getOwnPropertySymbols(v).length,'data_symbol');
         var out,keys=Object.keys(v),all=Object.getOwnPropertyNames(v),i,k;
         if(Array.isArray(v)){
-            need(integer(v.length,0,32)&&keys.length===v.length&&all.length===v.length+1,'data_array');
+            need(integer(v.length,0,maxArray||32)&&keys.length===v.length&&all.length===v.length+1,'data_array');
             out=[];for(i=0;i<v.length;++i)out.push(walk(descriptor(v,String(i),'data_array'),depth+1));
         }else{
             need(keys.length<=32&&all.length===keys.length,'data_object');out=Object.create(null);
@@ -72,9 +76,12 @@ function runtime(value,platform){
     need(value.platform===platform&&value.execution==='native'&&value.source==='registered_sdk_endpoint'&&
         value.deviceQualified===false,'payload.runtime');
 }
-function clocks(v,ceiling,platform){
+function times(v,ceiling){
     need(integer(v.startedMonoMs,0,MAX_EXACT)&&integer(v.completedMonoMs,v.startedMonoMs,MAX_EXACT)&&
         v.completedMonoMs-v.startedMonoMs<ceiling,'payload.timestamps');
+}
+function clocks(v,ceiling,platform){
+    times(v,ceiling);
     runtime(v.runtime,platform);
     need(v.status==='partial'&&v.atomic===false&&v.cache==='none'&&v.deviceQualified===false,'payload.completeness');
 }
@@ -160,6 +167,65 @@ function status(v,platform){
     }
     array(v.warnings,['non_atomic_observation','peer_service_state_not_observed','ptios_version_unknown'],'systemStatus.warnings');
 }
+// Strict A2 native payload validation before projection. Never copy raw app
+// identity fields into a report or log. The native inventory can return 64.
+var appFlags=['status','complete','verified','deviceQualified','atomic','cache','source','startedMonoMs','completedMonoMs',
+    'rejectedCount','ambiguousCount','truncated','warnings'];
+function appMetadata(v,count){
+    need(v.status==='partial'&&v.complete===false&&v.verified===false&&v.deviceQualified===false&&v.atomic===false&&
+        v.cache==='none'&&v.source==='corroborated_registry_process_observation','appQueries.provenance');
+    times(v,500);
+    need(integer(count,0,64)&&integer(v.rejectedCount,0,1024)&&integer(v.ambiguousCount,0,1024)&&
+        count+v.rejectedCount+v.ambiguousCount<=1024&&bool(v.truncated),'appQueries.counts');
+    array(v.warnings,['incomplete_observation_not_absence','device_qualification_pending'],'appQueries.warnings');
+}
+function appProjection(v){
+    exact(v,['schema','items'].concat(appFlags),'appQueries.raw');
+    need(v.schema==='app_running_v2'&&Array.isArray(v.items),'appQueries.schema');
+    appMetadata(v,v.items.length);
+    var previous='',pids=Object.create(null);
+    for(var i=0;i<v.items.length;++i){
+        var row=descriptor(v.items,String(i),'appQueries.item');
+        exact(row,['bundleId','pid','state'],'appQueries.item');
+        need(typeof row.bundleId==='string'&&row.bundleId.length>=1&&row.bundleId.length<=255&&!/[^A-Za-z0-9_.-]/.test(row.bundleId)&&
+            row.bundleId.charAt(0)!=='.'&&row.bundleId.charAt(row.bundleId.length-1)!=='.'&&row.bundleId.indexOf('..')===-1&&
+            row.bundleId>previous&&integer(row.pid,1,2147483647)&&!own(pids,String(row.pid))&&row.state==='unknown','appQueries.item');
+        previous=row.bundleId;pids[String(row.pid)]=true;
+    }
+    // Counts alone; absence, foreground, URL handling, executable details and
+    // independent comparison have not been established by this query.
+    var summary={schema:'app_running_summary_v2',providerSchema:'app_running_v2',itemCount:v.items.length,
+        urlHandler:'not_run_unsupported_v2',foreground:'not_observed'};
+    for(i=0;i<appFlags.length;++i)summary[appFlags[i]]=v[appFlags[i]];
+    return summary;
+}
+function appSummary(v){
+    exact(v,['schema','providerSchema','itemCount','urlHandler','foreground'].concat(appFlags),'appQueries.summary');
+    need(v.schema==='app_running_summary_v2'&&v.providerSchema==='app_running_v2'&&
+        v.urlHandler==='not_run_unsupported_v2'&&v.foreground==='not_observed','appQueries.summary');
+    appMetadata(v,v.itemCount);
+}
+function geometrySize(v,pixels){
+    exact(v,['width','height'],'screenGeometry.size');
+    need(finite(v.width,0,32768)&&finite(v.height,0,32768)&&v.width>0&&v.height>0,'screenGeometry.size');
+    if(pixels)need(integer(v.width,1,32768)&&integer(v.height,1,32768)&&v.width*v.height<=16777216,'screenGeometry.pixelExtent');
+}
+function geometry(v){
+    exact(v,['schema','version','status','source','mode','origin','coordinates','uiPoints','referencePoints',
+        'nativeDisplayPixels','referenceSource','scale','nativeScale','scaleSource','nativeScaleSource','capturePixels',
+        'capturePoints','pixelsVerified','orientation','orientationSource','rotationTracked','uiMapping','contextStable',
+        'verified','deviceQualified','atomic','cache','consistency','startedMonoMs','completedMonoMs'],'screenGeometry');
+    need(v.schema==='screen_geometry_v2'&&v.version===2&&v.status==='partial'&&v.source==='UIScreen.mainScreen'&&
+        v.mode==='liveDisplay'&&v.origin==='top_left'&&v.coordinates==='continuous_edges'&&
+        v.referenceSource==='UIScreen.fixedCoordinateSpace'&&v.scaleSource==='UIScreen.scale'&&v.nativeScaleSource==='UIScreen.nativeScale'&&
+        v.atomic===false&&v.cache==='none'&&v.consistency==='endpoint_samples_equal','screenGeometry.provenance');
+    times(v,2000);
+    geometrySize(v.uiPoints,false);geometrySize(v.referencePoints,false);geometrySize(v.nativeDisplayPixels,true);
+    need(finite(v.scale,1,8)&&finite(v.nativeScale,1,8),'screenGeometry.scale');
+    need(v.capturePixels===null&&v.capturePoints===null&&v.pixelsVerified===false&&v.orientation==='unknown'&&
+        v.orientationSource==='unavailable'&&v.rotationTracked===false&&v.uiMapping==='unsupported'&&v.contextStable===false&&
+        v.verified===false&&v.deviceQualified===false,'screenGeometry.unverifiedMapping');
+}
 function configuration(name){need(own(CASES,name),'case');return CASES[name];}
 function runIdentity(info){
     need(object(info)&&descriptor(info,'apiVersion','runtime.apiVersion')===2&&descriptor(info,'engine','runtime.engine')==='JavaScriptCore','runtime.version');
@@ -173,7 +239,13 @@ function validIdentity(r){
     need(r.apiVersion===2&&(r.platform==='rootfull'||r.platform==='trollstore')&&r.execution==='native'&&
         typeof r.runId==='string'&&/^[A-Za-z0-9._-]{1,128}$/.test(r.runId)&&r.source==='sdk_runtime_info','report.runtime');
 }
-function validateValue(name,value,platform){if(name==='DeviceSettings')settings(value,platform);else status(value,platform);}
+function validateValue(name,value,platform){
+    if(name==='DeviceSettings')settings(value,platform);
+    else if(name==='SystemStatus')status(value,platform);
+    else if(name==='AppQueries')appSummary(value);
+    else if(name==='ScreenGeometry')geometry(value);
+    else need(false,'case');
+}
 function validateReport(name,input){
     var cfg=configuration(name),report=clean(input);
     exact(report,['schema','status','device_verified','qualification_complete','runtime_sha_verified',
@@ -206,12 +278,17 @@ function run(device,logger,name){
     report[cfg.field]=null;
     var reply;
     try{
-        reply=name==='DeviceSettings'?device.settings.read():device.system.status();
+        if(name==='DeviceSettings')reply=device.settings.read();
+        else if(name==='SystemStatus')reply=device.system.status();
+        else if(name==='AppQueries')reply=device.app.running({limit:64});
+        else if(name==='ScreenGeometry')reply=device.screen.geometry();
         if(!reply||reply.ok!==true||reply.code!=='ok'){
             var code=reply&&typeof reply.code==='string'&&ERRORS.indexOf(reply.code)!==-1?reply.code:'observer_failed';
             report.errors=[code];report.status='FAIL';
         }else{
-            var value=clean(reply.value);validateValue(name,value,identity.platform);report[cfg.field]=value;
+            var value=clean(reply.value,name==='AppQueries'?64:32);
+            if(name==='AppQueries')value=appProjection(value);
+            validateValue(name,value,identity.platform);report[cfg.field]=value;
         }
     }catch(e){
         report.status='FAIL';report[cfg.field]=null;

@@ -1,0 +1,16 @@
+{
+  "name": "TestHost SDK v2 AppQueries observation",
+  "runtime": "javascriptcore",
+  "apiVersion": 2,
+  "entry": "main.js",
+  "coordinateSpace": "native-pixels",
+  "execution": "native",
+  "profile": "rich",
+  "requiredCapabilities": [
+    "runtime.info",
+    "app.running",
+    "storage.exists",
+    "storage.writeJSON"
+  ],
+  "optionalCapabilities": []
+}

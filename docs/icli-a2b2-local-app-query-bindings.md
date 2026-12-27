@@ -175,3 +175,7 @@ remote route or new permission was opened; S2 production write gate stays false.
 Apple fixtures/build and authorized device review must establish the applicable
 exit gates. A2 is not marked complete/verified, and C1 has not started. HEAD and
 index are preserved; the prior A2a/A2b1 changes remain in the same working tree.
+
+## SDK v2 manual subset (S5g)
+
+The separate v2 AppQueries lab project observes typed app.running and saves validated counts/flags only. It does not invoke canHandleURL or the legacy companion; no app identity, foreground or device verification is claimed. The historical companion and qualification gates remain intact. See [S5g](js-sdk-v2-s5-app-geometry-observations.md).

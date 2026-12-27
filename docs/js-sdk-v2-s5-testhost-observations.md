@@ -3,7 +3,9 @@
 Base 00fda4b5 (S5e). This tranche adds two disjoint manual-only v2 TestHost
 companions with equivalent typed observation fields. It does not replace
 the independent Q3 ground truth runner, production package contents, older
-script APIs or unrelated v1 qualification consumers.
+script APIs or unrelated v1 qualification consumers. This document records the
+S5f two-project checkpoint; [S5g](js-sdk-v2-s5-app-geometry-observations.md)
+extends the same preparer to four projects with a new inventory hash.
 
 ## Why these two first
 

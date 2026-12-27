@@ -39,15 +39,29 @@ function status(platform){return {schema:'system_status_v2',version:2,status:'pa
   services:['springboard_bridge','streamd','tlinkautod','tlinkauto-jsd'].map(name=>({name,status:'unknown',verified:false,source:'not_observed',
     observedMonoMs:null,version:software(),peerProbeSupported:false})),warnings:['non_atomic_observation','peer_service_state_not_observed','ptios_version_unknown'],
   deviceQualified:false};}
-const fixture=(name,platform)=>name==='DeviceSettings'?settings(platform):status(platform);
+function running(){
+  return {schema:'app_running_v2',status:'partial',complete:false,verified:false,deviceQualified:false,atomic:false,cache:'none',
+    source:'corroborated_registry_process_observation',startedMonoMs:100,completedMonoMs:101,
+    items:[{bundleId:'com.private.fixture',pid:1234567,state:'unknown'},{bundleId:'com.second.fixture',pid:2345678,state:'unknown'}],
+    rejectedCount:1,ambiguousCount:2,truncated:false,warnings:['incomplete_observation_not_absence','device_qualification_pending']};
+}
+function geometry(){
+  return {schema:'screen_geometry_v2',version:2,status:'partial',source:'UIScreen.mainScreen',mode:'liveDisplay',
+    origin:'top_left',coordinates:'continuous_edges',uiPoints:{width:390.5,height:844},referencePoints:{width:844,height:390.5},
+    nativeDisplayPixels:{width:1170,height:2532},referenceSource:'UIScreen.fixedCoordinateSpace',scale:3,nativeScale:2.5,
+    scaleSource:'UIScreen.scale',nativeScaleSource:'UIScreen.nativeScale',capturePixels:null,capturePoints:null,pixelsVerified:false,
+    orientation:'unknown',orientationSource:'unavailable',rotationTracked:false,uiMapping:'unsupported',contextStable:false,
+    verified:false,deviceQualified:false,atomic:false,cache:'none',consistency:'endpoint_samples_equal',startedMonoMs:100,completedMonoMs:101};
+}
+const fixture=(name,platform)=>({DeviceSettings:settings,SystemStatus:status,AppQueries:running,ScreenGeometry:geometry})[name](platform);
 const temp=await realpath(await mkdtemp(join(tmpdir(),'ptios-testhost-v2-observations-')));
 const cli=(name,...args)=>spawnSync(process.execPath,['scripts/'+name,...args],{cwd:root,encoding:'utf8',timeout:30000});
 try{
   const stage=join(temp,'lab-projects'),built=cli('prepare-testhost-sdk-v2-observations.mjs',stage);
-  assert.equal(built.status,0,built.stderr);assert.match(built.stdout,/Prepared 2 manual-only SDK v2 TestHost observation projects, 8 files/);
+  assert.equal(built.status,0,built.stderr);assert.match(built.stdout,/Prepared 4 manual-only SDK v2 TestHost observation projects, 16 files/);
   const expected=await sourceFiles();assert.match(built.stdout,new RegExp(expected.evidence.sha256));
   for(const [relative,bytes] of expected.files)assert.deepEqual(await readFile(join(stage,...relative.split('/'))),bytes);
-  assert.deepEqual((await readdir(stage)).sort(),['DeviceSettings.tl','SystemStatus.tl']);
+  assert.deepEqual((await readdir(stage)).sort(),['AppQueries.tl','DeviceSettings.tl','ScreenGeometry.tl','SystemStatus.tl']);
   assert.notEqual(cli('prepare-testhost-sdk-v2-observations.mjs',stage).status,0);
   for(const [path,bytes] of expected.files)assert.deepEqual(await readFile(join(stage,...path.split('/'))),bytes);
   const linked=join(temp,'linked'),outside=join(temp,'outside');await mkdir(outside);
@@ -67,14 +81,16 @@ try{
       [cap,{apiAvailable:true,backendAvailable:execution==='native'||cap!==cfg.capability,authorized:cap!==deny,authorizationCode:'permission_denied'}]));
     let stored;
     function observe(args){
-      calls.observe.push(args);assert.deepEqual(Array.from(args),[]);
+      calls.observe.push(args);
+      if(name==='AppQueries'){assert.deepEqual(Object.keys(args),['limit']);assert.equal(args.limit,64);}
+      else assert.deepEqual(Array.from(args),[]);
       if(throwQuery)throw Error('private diagnostic');
       return reply??{ok:true,code:'ok',value};
     }
     const host={info:{apiVersion:2,engine:'JavaScriptCore',runtime:platform,execution,runId:'fixture-run',manifest},
       capabilities:{features},stopCode:()=>null,
       readModule(path){calls.reads.push(path);return Object.hasOwn(files,path)?{ok:true,id:path,source:files[path]}:{ok:false,code:'not_found'};},
-      settingsRead:observe,systemStatus:observe,
+      settingsRead:observe,systemStatus:observe,appRunning:observe,screenGeometry:observe,
       storageRead(id,path){assert.equal(id,85);assert.equal(path,cfg.path);calls.exists.push(path);return {ok:true,code:'ok',value:exists};},
       storageCreate(id,path,data){assert.equal(id,83);assert.equal(path,cfg.path);calls.writes.push({path,data});
         if(writeOutcome)return writeOutcome;
@@ -95,6 +111,15 @@ try{
     const report=contract.validateReport(name,f.report);assert.equal(report.status,'PARTIAL');
     assert.equal(report.device_verified,false);assert.equal(report.qualification_complete,false);assert.equal(report.runtime_sha_verified,false);
     assert.equal(report.runtime.platform,platform);assert.equal(report.testhost_ground_truth,'not_observed');
+    if(name==='AppQueries'){
+      assert.equal(report.appQueries.schema,'app_running_summary_v2');assert.equal(report.appQueries.providerSchema,'app_running_v2');
+      assert.equal(report.appQueries.itemCount,2);assert.equal(report.appQueries.urlHandler,'not_run_unsupported_v2');
+      assert.equal(report.appQueries.foreground,'not_observed');assert.ok(!f.stored.includes('com.private.fixture')&&!f.stored.includes('1234567'));
+      assert.ok(!JSON.stringify(f.calls.logs).includes('com.private.fixture'));assert.ok(!Object.hasOwn(report.appQueries,'items'));
+    }else if(name==='ScreenGeometry'){
+      assert.equal(report.screenGeometry.uiPoints.width,390.5);assert.equal(report.screenGeometry.referencePoints.width,844);
+      assert.equal(report.screenGeometry.nativeScale,2.5);assert.equal(report.screenGeometry.capturePixels,null);
+    }
     const reportPath=join(temp,name+'-'+platform+'.json');await writeFile(reportPath,f.stored,{flag:'wx'});
     const reviewed=await review(reportPath);assert.equal(reviewed.structuralValid,true);assert.equal(reviewed.status,'PARTIAL');
     assert.equal(reviewed.eligible_for_qualification,false);
@@ -139,6 +164,45 @@ try{
   s.battery={monitoringEnabled:field('unsupported',null,'boolean','UIDevice.isBatteryMonitoringEnabled'),
     levelPercent:field('unsupported',null,'percent','UIDevice.batteryLevel'),charging:field('unsupported',null,'boolean','UIDevice.batteryState')};
   assert.equal(actual('SystemStatus',{value:s}).report.status,'PARTIAL');
+  // A2 can return all 64 items. Validate sorted unique corroborated identity
+  // fields in memory, retain only counts, and never treat zero as app absence.
+  let app=running();app.items=Array.from({length:64},(_,i)=>({bundleId:'com.private.'+String(i).padStart(2,'0'),pid:10000+i,state:'unknown'}));
+  app.truncated=true;let observed=actual('AppQueries',{value:app});assert.equal(observed.report.appQueries.itemCount,64);
+  assert.ok(!observed.stored.includes('com.private.')&&!observed.stored.includes('"pid"'));
+  app=running();app.items=[];app.truncated=true;observed=actual('AppQueries',{value:app});
+  assert.equal(observed.report.appQueries.itemCount,0);assert.equal(observed.report.appQueries.complete,false);
+  assert.equal(observed.report.appQueries.truncated,true);
+  for(const mutate of [
+    v=>v.complete=true,v=>v.verified=true,v=>v.atomic=true,v=>v.deviceQualified=true,v=>v.source='process_scan',
+    v=>v.items[0].state='foreground_observed',v=>v.items[0].pid=0,v=>v.items[0].pid=2147483648,v=>v.items[0].pid=1.5,
+    v=>v.items[0].bundleId='com..private',v=>v.items[0].bundleId='.private',v=>v.items[0].bundleId='private.',
+    v=>v.items[0].bundleId='private/path',v=>v.items[0].bundleId='private\n',v=>v.items[0].bundleId='a'.repeat(256),v=>v.items[0].pid=v.items[1].pid,
+    v=>v.items[0].bundleId=v.items[1].bundleId,v=>v.items.reverse(),v=>v.items[0].executable='private',
+    v=>v.items=new Array(65).fill(v.items[0]),v=>v.rejectedCount=1025,v=>v.ambiguousCount=1023,
+    v=>v.truncated=1,v=>v.complete=null,v=>v.completedMonoMs=600,v=>v.items[0].name='private'
+  ]){const v=running();mutate(v);const f=bad('AppQueries',v);assert.ok(!f.stored.includes('private')&&!JSON.stringify(f.calls.logs).includes('com.private.'));}
+  app=running();let identityGetters=0;
+  Object.defineProperty(app.items[0],'bundleId',{enumerable:true,get(){++identityGetters;return 'com.private';}});
+  bad('AppQueries',app);assert.equal(identityGetters,0);
+  const summary=actual('AppQueries').report;
+  for(const mutate of [v=>v.appQueries.items=[],v=>v.appQueries.itemCount=65,v=>v.appQueries.foreground='observed',
+    v=>v.appQueries.urlHandler='supported',v=>v.appQueries.deviceQualified=true,v=>v.appQueries.providerSchema='legacy']){
+    const r=JSON.parse(JSON.stringify(summary));mutate(r);assert.throws(()=>contract.validateReport('AppQueries',r));
+  }
+  for(const mutate of [
+    v=>v.mode='storedFrame',v=>v.source='capture',v=>v.schema='screen_geometry_v1',v=>v.version=true,v=>v.uiPoints.width=0,
+    v=>v.referencePoints.width=32769,v=>v.nativeDisplayPixels.width=1.5,v=>v.nativeDisplayPixels={width:32768,height:513},
+    v=>v.nativeScale=0.999,v=>v.scale=8.001,v=>v.nativeDisplayPixels.height=NaN,v=>v.scaleSource='inferred',
+    v=>v.referenceSource='capture',v=>v.capturePixels={width:1170,height:2532},v=>v.capturePoints={width:390,height:844},
+    v=>v.pixelsVerified=true,v=>v.orientation='portrait',v=>v.orientationSource='aspect_ratio',v=>v.rotationTracked=true,
+    v=>v.uiMapping='verified',v=>v.contextStable=true,v=>v.verified=true,v=>v.deviceQualified=true,v=>v.atomic=true,
+    v=>v.consistency='atomic',v=>v.completedMonoMs=2100,v=>v.generation=42,v=>v.frameId=1
+  ]){const v=geometry();mutate(v);bad('ScreenGeometry',v);}
+  const edge=geometry();edge.nativeDisplayPixels={width:32768,height:512};edge.scale=1;edge.nativeScale=8;
+  assert.equal(actual('ScreenGeometry',{value:edge}).report.status,'PARTIAL');
+  const accessorGeometry=geometry();
+  Object.defineProperty(accessorGeometry.uiPoints,'width',{enumerable:true,get(){++identityGetters;return 390;}});bad('ScreenGeometry',accessorGeometry);
+  assert.equal(identityGetters,0);
   for(const name of cases){
     let f=actual(name,{execution:'helper'});assert.match(f.error,/unsupported/);assert.deepEqual(f.calls.reads,[]);assert.deepEqual(f.calls.observe,[]);
     for(const deny of [contract.configuration(name).capability,'storage.writeJSON']){
@@ -176,7 +240,7 @@ try{
   assert.doesNotMatch(packageSource,/Qualification-JavaScript-v2|prepare-testhost-sdk-v2-observations/);
   const oldRoot=await readSource('scripts/lib/js-sdk-v2-contract.mjs');
   assert.doesNotMatch(oldRoot,/Qualification-JavaScript-v2/);
-  console.log('S5f actual staged ES5/SDK bootstrap companions, strict typed observation/fault/privacy/precision, exclusive report flow and offline review PASS (controlled source/host; no device).');
+  console.log('S5f/g four actual staged ES5/SDK bootstrap companions, strict typed observation/fault/privacy/precision, exclusive report flow and offline review PASS (controlled source/host; no device).');
 }finally{
   const rel=relative(resolve(await realpath(tmpdir())),resolve(temp));
   assert.ok(rel.startsWith('ptios-testhost-v2-observations-')&&!rel.includes(sep)&&!(await lstat(temp)).isSymbolicLink());

@@ -28,6 +28,8 @@ S5e adds a separate strictly correlated Root helper v2 local regression for five
 
 S5f adds two independently staged native Rich v2 TestHost observation companions for typed device.settings.read and device.system.status, strict partial/failure report validation with create-exclusive storage, and offline structural review only. Seven legacy companions remain because the wider Q3 coverage has not been replaced. See [S5f](js-sdk-v2-s5-testhost-observations.md).
 
+S5g extends that lab-only framework with typed app.running counts/flags (raw app identifiers and PIDs discarded, URL handler not run) and screen.geometry live-display fields (no capture/AX/orientation mapping). Four manually prepared projects; structural reports only, all seven legacy TestHost companions retained. See [S5g](js-sdk-v2-s5-app-geometry-observations.md).
+
 ## Registry and evidence
 
 `shared/jsruntime/TLinkJSContract.def` is the operation registry: stable SDK IDs,
