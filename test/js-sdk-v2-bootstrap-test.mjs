@@ -37,7 +37,7 @@ function create({platform = 'rootfull', execution = 'native', required, files, d
   }
   if(!['wait.color','screen.capture','frame.findColor'].every(name=>manifest.requiredCapabilities.includes(name)||manifest.optionalCapabilities.includes(name)))
     features['wait.color']={...features['wait.color'],authorized:false,authorizationCode:'permission_denied',reason:'manifest_declaration_required'};
-  const calls = {reads: [], sleep: [], logs: [], touch: [], systemInfo: [], appRunning: [], appInfo: [], appState: [], appList: [], battery: [], screen: [], storage: [], file: [], create: [], capture: [], frameClose: [], framePick: [], frameScan: [], status: [], settings: [], geometry: []}, state = {stopCode: null, nowMs: 100};
+  const calls = {reads: [], sleep: [], logs: [], touch: [], systemInfo: [], appRunning: [], appInfo: [], appState: [], waitAppProbe: [], appList: [], battery: [], screen: [], storage: [], file: [], create: [], capture: [], frameClose: [], framePick: [], frameScan: [], status: [], settings: [], geometry: []}, state = {stopCode: null, nowMs: 100};
   features['screen.geometry']={apiAvailable:true,backendAvailable:!!geometry&&execution==='native'&&geometry.available!==false,
     authorized:!!geometry&&geometry.authorized!==false,qualification:'not_run',reason:'partial_live_display_geometry',authorizationCode:'license_required',
     supportedQueries:['liveDisplay'],frameQueries:false,conversion:false,requiresCapture:false};
@@ -147,6 +147,9 @@ function create({platform = 'rootfull', execution = 'native', required, files, d
     host.appState=bundleId=>{calls.appState.push(bundleId);return {ok:true,code:'ok',value:{schema:'app_state_v2',bundleId,
       running:app.observed===false?null:true,pid:app.observed===false?null:12,state:app.observed===false?'unknown':'running_observed',
       status:'partial',complete:false,verified:false,deviceQualified:false}};};
+    host.waitAppProbe=(bundleId,mode,deadline)=>{calls.waitAppProbe.push({bundleId,mode,deadline});
+      assert.equal(mode,'running');assert(Number.isSafeInteger(deadline)&&deadline>=0);
+      return {ok:true,code:'ok',value:app.observed!==false};};
     features['app.list']={...features['app.running'],authorized:app.listAuthorized!==false&&app.authorized!==false};
     host.appList=options=>{calls.appList.push(options);return {ok:true,code:'ok',value:{schema:'app_list_v2',items:[],
       status:'partial',complete:false,verified:false,deviceQualified:false,truncated:false}};};
@@ -484,16 +487,17 @@ const waitAppManifest=JSON.parse(await readSource(waitAppExample+'manifest.json'
 const waitAppFiles={'main.js':await readSource(waitAppExample+'main.js')};
 for(const platform of ['rootfull','trollstore'])for(const observed of [true,false]){
   const f=create({platform,files:waitAppFiles,manifest:waitAppManifest,app:{observed}});
-  assert.equal(f.install().run().code,observed?'ok':'timeout');assert.deepEqual(f.calls.appState,['com.apple.Preferences']);
+  assert.equal(f.install().run().code,observed?'ok':'timeout');assert.deepEqual(f.calls.appState,[]);
+  assert.deepEqual(f.calls.waitAppProbe,[{bundleId:'com.apple.Preferences',mode:'running',deadline:0}]);
   assert.deepEqual(f.calls.sleep,[]);assert.deepEqual(f.calls.touch,[]);
 }
 for(const app of [{available:false},{stateAuthorized:false}]){
   const f=create({required:['wait.app'],files:waitAppFiles,app});
   assert.throws(()=>f.install(),app.available===false?/unsupported/:/license_required/);
-  assert.deepEqual(f.calls.reads,[]);assert.deepEqual(f.calls.appState,[]);
+  assert.deepEqual(f.calls.reads,[]);assert.deepEqual(f.calls.appState,[]);assert.deepEqual(f.calls.waitAppProbe,[]);
 }
 const helperWaitApp=create({execution:'helper',required:['wait.app'],files:waitAppFiles,app:{}});
-assert.throws(()=>helperWaitApp.install(),/unsupported/);assert.deepEqual(helperWaitApp.calls.reads,[]);assert.deepEqual(helperWaitApp.calls.appState,[]);
+assert.throws(()=>helperWaitApp.install(),/unsupported/);assert.deepEqual(helperWaitApp.calls.reads,[]);assert.deepEqual(helperWaitApp.calls.appState,[]);assert.deepEqual(helperWaitApp.calls.waitAppProbe,[]);
 for(const [platform,execution] of [['rootfull','native'],['rootfull','helper'],['trollstore','native']]){
   const f=create({platform,execution,files:{'main.js':'','storage/message.txt':'Tiếng Việt','storage/scalar.json':'null'}});f.install();
   assert.equal(f.context.device.storage.readText('message.txt').value,'Tiếng Việt');

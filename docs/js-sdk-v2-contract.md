@@ -459,11 +459,16 @@ Native clock/sleep polling and run completion respect inherited native budgets.
 This is cooperative composition: a running predicate can overrun the local wait
 deadline, which is not a native watchdog or a new budget around arbitrary JS.
 
-`device.wait.app(bundleId, options?)` uses the same engine with `kind:'app'`
-and waits only for typed `app.state` `running:true`. Unknown observations remain
-misses without proving absence/inactivity/foreground state. Invalid state or
-foreground options are rejected. Required preflight follows the existing
-app.state backend and license gate; helper is unsupported. No app effect occurs.
+`device.wait.app(bundleId, options?)` uses the same engine with `kind:'app'`.
+The existing default `state:'running'` observes typed app.state; S4e also accepts
+explicit `state:'foreground'` using only S4d direct app.frontmost observations.
+Both modes use a private bounded native Boolean probe; positive and nested
+wait deadlines clip its 500ms native operation. Unknown is a miss, not proof
+of absence/inactivity; context/source drift or denial ends the wait. Foreground
+requires explicit wait.app and app.frontmost manifest intent, with independent
+per-mode provider gate. Helper unsupported, no app launch/process-scan
+foreground fallback or raw payload. Both retain the wait_v2 schema. See
+[S4e](js-sdk-v2-s4-wait-app.md).
 
 S3h adds `device.wait.color(scanOptions, timing?)` over the owned native capture
 and stored `findColor` providers. Scan arguments exactly reuse `frame.findColor`;

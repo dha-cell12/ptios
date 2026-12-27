@@ -7,10 +7,12 @@ function rig(){
   const context=vm.createContext({});
   const prepare=vm.runInContext(`(function(){var module={exports:{}};${argsSource};return module.exports;})()`,context);
   const factory=vm.runInContext(source,context);
-  const state={now:100,stop:null,sleepCode:null,clockCode:null,clockValue:null,appCode:null,observed:null,sleepHook:null,reads:0,sleeps:[],caps:[]};
+  const state={now:100,stop:null,sleepCode:null,clockCode:null,clockValue:null,appCode:null,observed:null,sleepHook:null,reads:0,sleeps:[],caps:[],probes:[]};
   const host={stopCode:()=>state.stop,waitClock:()=>state.clockCode?{ok:false,code:state.clockCode}:{ok:true,value:state.clockValue===null?state.now:state.clockValue},
     sleep:ms=>{state.sleeps.push(ms);if(state.sleepHook)state.sleepHook(ms);else state.now+=ms;return state.sleepCode?{ok:false,code:state.sleepCode}:{ok:true};},
-    appState:bundleId=>{state.reads++;assert.equal(bundleId,'test.fixture');return state.appCode?{ok:false,code:state.appCode}:{ok:true,value:{running:state.observed}};}};
+    waitAppProbe:(bundleId,mode,deadline)=>{state.reads++;state.probes.push({bundleId,mode,deadline});
+      assert.equal(bundleId,'test.fixture');assert.equal(mode,'running');assert(Number.isSafeInteger(deadline)&&deadline>=0);
+      return state.appCode?{ok:false,code:state.appCode}:{ok:true,value:state.observed===true};}};
   const api=factory(host,prepare,names=>{state.caps.push(Array.from(names));return {ok:true};});
   return {api,state,context};
 }
@@ -99,6 +101,7 @@ for(const now of [-1,NaN,Infinity,1.1,9007199254740992,'100',true]){
 }
 {
   const {api,state}=rig();assert.equal(api.app('test.fixture',{timeoutMs:0}).code,'timeout');assert.equal(state.reads,1);
+  assert.deepEqual(state.probes,[{bundleId:'test.fixture',mode:'running',deadline:0}]);
   state.observed=true;assert.equal(api.app('test.fixture',{timeoutMs:0}).ok,true);
   state.observed=null;state.sleepHook=ms=>{state.now+=ms;state.observed=true;};
   assert.equal(api.app('test.fixture',{timeoutMs:500}).value.attempts,2);

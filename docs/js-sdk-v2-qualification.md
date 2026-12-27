@@ -286,6 +286,23 @@ unsupported. Independent source audit found no concrete Apple compiler/link
 blocker. Actual Apple Q1 Foundation/JSCore and direct Darwin fixture, Q2 iOS
 build/package and Q3 physical device remain NOT RUN on Windows.
 
+The [S4e foreground-aware app wait](js-sdk-v2-s4-wait-app.md) adds explicit
+foreground mode using S4d two direct samples while preserving default running
+state semantics and wait_v2 shape. Both modes use a private Boolean native
+probe clipped by the absolute wait deadline/500ms/parent native budget;
+foreground requires explicit wait.app + app.frontmost intent with per-mode
+run-bound provider gates. No app launch/raw/cache/process inference in foreground.
+
+S4e final Windows/MSVC regression: **111/111 exit PASS** (358s), one
+complete pass on final executable/source candidate, 110 manifest checkers and
+diagnostics runner unit; zero retries/failures. Strict SDK executed 30 portable
+C++ suites plus Node/source/example, including 100k app wait deadline cases,
+separate running/foreground routing and terminal drift/stop. Existing A2/AX,
+legacy foreground/D1, native-budget/license/RAW and TS/VPN safety gates passed.
+Manifest 110 independent checks, 0 unsupported. Independent source review found
+no concrete Apple compiler/link blocker; Apple Q1 Foundation/JSCore, Q2 iOS
+build/package and Q3 physical device remain NOT RUN on Windows.
+
 The baseline inventories 121 pre-existing checkers. This batch verifies their
 presence and the selected unchanged native/protocol source boundaries, not
 that all 121 regressions have run. No native parity, hard-stop, owned-leak,

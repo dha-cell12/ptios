@@ -1,0 +1,14 @@
+{
+  "name": "SDK v2 foreground observation wait",
+  "runtime": "javascriptcore",
+  "apiVersion": 2,
+  "entry": "main.js",
+  "coordinateSpace": "native-pixels",
+  "execution": "native",
+  "profile": "core",
+  "requiredCapabilities": [
+    "wait.app",
+    "app.frontmost"
+  ],
+  "optionalCapabilities": []
+}

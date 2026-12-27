@@ -36,6 +36,7 @@ run(process.execPath, ['test/js-sdk-v2-frame-ocr-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-screenshot-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-describe-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-frontmost-test.mjs']);
+run(process.execPath, ['test/js-sdk-v2-wait-foreground-test.mjs']);
 const requireApple=process.argv.includes('--require-apple');
 const requireNative=process.argv.includes('--require-native');
 if(process.argv.slice(2).some(arg=>!['--require-apple','--require-native'].includes(arg)))throw new Error('Usage: check-js-sdk-runtime.mjs [--require-apple] [--require-native]');
@@ -77,6 +78,8 @@ try {
     compileCore('test/js-sdk-v2-app-list-test.cpp',appList,false);run(appList,[]);
     const frontmostCore=join(temp,windows?'frontmost-core.exe':'frontmost-core');
     compileCore('test/js-sdk-v2-frontmost-core-test.cpp',frontmostCore,false);run(frontmostCore,[]);
+    const waitAppCore=join(temp,windows?'wait-app-core.exe':'wait-app-core');
+    compileCore('test/js-sdk-v2-wait-app-core-test.cpp',waitAppCore,false);run(waitAppCore,[]);
     const device=join(temp,windows?'device.exe':'device');
     compileCore('test/js-sdk-v2-device-test.cpp',device,false);run(device,[]);
     const screen=join(temp,windows?'screen.exe':'screen');
@@ -217,6 +220,18 @@ try {
       '-Wno-nullability-completeness','-fsanitize=address,undefined','-fno-omit-frame-pointer',
       '-framework','Foundation','-framework','CoreFoundation',resolve(root,'test/js-sdk-v2-frontmost-darwin-test.mm'),'-o',frontmostDarwin]);
     run(frontmostDarwin,[]);
+    const waitAppRuntime=join(temp,'wait-app-runtime');
+    run('xcrun',['clang++','-std=c++14','-fobjc-arc','-fobjc-arc-exceptions','-Wall','-Wextra','-Werror',
+      '-Wno-nullability-completeness','-fsanitize=address,undefined','-fno-omit-frame-pointer',
+      '-framework','Foundation','-framework','CoreFoundation',resolve(root,'test/js-sdk-v2-wait-app-runtime-test.mm'),'-o',waitAppRuntime]);
+    run(waitAppRuntime,[]);
+    const waitForegroundRuntime=join(temp,'wait-foreground-jsc');
+    run('xcrun',['clang++','-std=c++14','-fobjc-arc','-fobjc-arc-exceptions','-Wall','-Wextra','-Werror',
+      '-Wno-nullability-completeness','-fsanitize=address,undefined','-fno-omit-frame-pointer',
+      '-framework','Foundation','-framework','CoreFoundation','-framework','JavaScriptCore',
+      resolve(root,'shared/jsruntime/TLinkJSManifest.mm'),resolve(root,'shared/jsruntime/TLinkJSSDKBootstrap.mm'),resolve(root,'shared/TLinkJSFileHandle.mm'),
+      resolve(root,'test/js-sdk-v2-wait-foreground-jsc-test.mm'),'-o',waitForegroundRuntime]);
+    run(waitForegroundRuntime,[]);
     const appInfoDarwin=join(temp,'app-info-darwin');
     run('xcrun',['clang++','-std=c++14','-fobjc-arc','-fobjc-arc-exceptions','-Wall','-Wextra','-Werror',
       '-fsanitize=address,undefined','-fno-omit-frame-pointer','-framework','Foundation','-framework','CoreFoundation',
@@ -231,4 +246,4 @@ try {
     run(deviceRuntime,[]);
   }
 } finally { await rm(temp, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}); }
-console.log('S2/S3 typed providers (including private image open/close, frame.matchImage, frame.crop, wait.image, frame.ocr, wait.text, screen.screenshot and partial screen.describe) and S4a/b/c/d partial status/read-only settings/live geometry/direct foreground are source-wired. Apple/device evidence, remaining S3 vision/storage, Rich providers and S5 remain outstanding; no physical qualification is claimed.');
+console.log('S2/S3 typed providers (including private image open/close, frame.matchImage, frame.crop, wait.image, frame.ocr, wait.text, screen.screenshot and partial screen.describe) and S4a/b/c/d/e partial status/read-only settings/live geometry/direct foreground/app wait are source-wired. Apple/device evidence, remaining S3 vision/storage, Rich providers and S5 remain outstanding; no physical qualification is claimed.');

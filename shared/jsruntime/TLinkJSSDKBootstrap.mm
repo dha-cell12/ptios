@@ -48,6 +48,28 @@ BOOL TLinkJSSDKRequested(NSDictionary *manifest){
 NSDictionary *TLinkJSSDKCapabilities(NSString *platform, NSString *execution) {
     return TLinkJSSDKCapabilitiesWithTouch(platform,execution,SDKNativeTouch(platform,execution,nil));
 }
+static NSDictionary *SDKWaitAppFeature(NSDictionary *running,NSDictionary *foreground,BOOL foregroundIntent){
+    const BOOL runningBackend=[running[@"backendAvailable"] boolValue],foregroundBackend=[foreground[@"backendAvailable"] boolValue];
+    const BOOL runningAuthorized=runningBackend&&[running[@"authorized"] boolValue];
+    const BOOL foregroundAuthorized=foregroundIntent&&foregroundBackend&&[foreground[@"authorized"] boolValue];
+    const BOOL backend=runningBackend||(foregroundIntent&&foregroundBackend),authorized=runningAuthorized||foregroundAuthorized;
+    NSString *runningCode=running[@"authorizationCode"]?:@"unsupported";
+    NSString *foregroundCode=foregroundIntent?(foreground[@"authorizationCode"]?:@"unsupported"):@"permission_denied";
+    NSString *code=authorized?@"ok":runningBackend?runningCode:(foregroundIntent&&foregroundBackend)?foregroundCode:@"unsupported";
+    NSString *reason=authorized?(runningAuthorized?(foregroundAuthorized?@"bounded_running_and_foreground_observation_wait":@"bounded_running_observation_wait"):
+        @"bounded_foreground_observation_wait"):code;
+    NSMutableArray *supported=[NSMutableArray array],*allowed=[NSMutableArray array];
+    if(runningBackend)[supported addObject:@"running"];
+    if(foregroundBackend)[supported addObject:@"foreground"];
+    if(runningAuthorized)[allowed addObject:@"running"];
+    if(foregroundAuthorized)[allowed addObject:@"foreground"];
+    return @{@"apiAvailable":@YES,@"backendAvailable":@(backend),@"authorized":@(authorized),@"authorizationCode":code,
+        @"qualification":@"not_run",@"reason":reason,@"supportedModes":supported,@"authorizedModes":allowed,
+        @"modes":@{@"running":@{@"backendAvailable":@(runningBackend),@"authorized":@(runningAuthorized),@"authorizationCode":runningCode,
+                                  @"capability":@"app.state"},
+                   @"foreground":@{@"backendAvailable":@(foregroundBackend),@"authorized":@(foregroundAuthorized),@"authorizationCode":foregroundCode,
+                                     @"capability":@"app.frontmost",@"requiresManifestDeclaration":@YES}}};
+}
 NSDictionary *TLinkJSSDKCapabilitiesWithTouch(NSString *platform,NSString *execution,const TLinkJSSDK::Touch::DriverPtr &driver){
     NSSet *supported=[NSSet setWithArray:@[@"runtime.info",@"runtime.capabilities",@"runtime.require",@"runtime.shouldStop",@"sleep",@"module.require",@"system.info",@"wait.until",
         @"storage.readText",@"storage.readJSON",@"storage.exists"]];
@@ -241,11 +263,7 @@ NSDictionary *TLinkJSSDKCapabilitiesWithTouch(NSString *platform,NSString *execu
             }
         }
         if(contracts[i].operation==TLinkJSSDK::Operation::WaitApp){
-            using AppCode=TLinkJSSDK::App::Code;const auto status=TLinkJSSDK::App::availability(appProvider,TLinkJSSDK::Operation::AppState);
-            NSString *code=[NSString stringWithUTF8String:TLinkJSSDK::App::name(status)];
-            features[name]=@{@"apiAvailable":@YES,@"backendAvailable":@(appProvider&&status!=AppCode::Unsupported&&status!=AppCode::BackendUnavailable),
-                @"authorized":@(status==AppCode::OK),@"authorizationCode":code,@"qualification":@"not_run",
-                @"reason":status==AppCode::OK?@"bounded_running_observation_wait":code};
+            features[name]=SDKWaitAppFeature(features[@"app.state"],features[@"app.frontmost"],YES);
         }
     }
     features[@"module.require"]=@{@"apiAvailable":@YES,@"backendAvailable":@YES,@"authorized":@YES,
@@ -317,10 +335,13 @@ static NSDictionary *SDKCapabilitiesForManifest(NSString *platform,NSString *exe
         feature[@"authorizationCode"]=features[@"frame.matchImage"][@"authorizationCode"]?:@"unsupported";
         feature[@"reason"]=@"image_match_source_unavailable";features[@"wait.image"]=[feature copy];
     }
-    if(![manifest[@"requiredCapabilities"] containsObject:@"app.frontmost"]&&![manifest[@"optionalCapabilities"] containsObject:@"app.frontmost"]){
+    const BOOL frontmostDeclared=[manifest[@"requiredCapabilities"] containsObject:@"app.frontmost"]||[manifest[@"optionalCapabilities"] containsObject:@"app.frontmost"];
+    const BOOL waitAppDeclared=[manifest[@"requiredCapabilities"] containsObject:@"wait.app"]||[manifest[@"optionalCapabilities"] containsObject:@"wait.app"];
+    if(!frontmostDeclared){
         NSMutableDictionary *feature=[features[@"app.frontmost"] mutableCopy];feature[@"authorized"]=@NO;
         feature[@"authorizationCode"]=@"permission_denied";feature[@"reason"]=@"manifest_declaration_required";features[@"app.frontmost"]=[feature copy];
     }
+    features[@"wait.app"]=SDKWaitAppFeature(features[@"app.state"],features[@"app.frontmost"],waitAppDeclared&&frontmostDeclared);
     snapshot[@"features"]=[features copy];return [snapshot copy];
 }
 BOOL TLinkJSSDKPreflight(NSDictionary *manifest,NSString *platform,NSString *execution,NSError **error){
@@ -499,6 +520,28 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
             adjusted[@"features"]=[features copy];snapshot=[adjusted copy];
         }
     }
+    const BOOL waitAppDeclared=[bundle.manifest[@"requiredCapabilities"] containsObject:@"wait.app"]||
+        [bundle.manifest[@"optionalCapabilities"] containsObject:@"wait.app"];
+    if(waitAppDeclared){
+        using AppCode=TLinkJSSDK::App::Code;
+        NSMutableDictionary *adjusted=[snapshot mutableCopy],*features=[snapshot[@"features"] mutableCopy];
+        NSMutableDictionary *running=[features[@"app.state"] mutableCopy];
+        const auto runningActual=TLinkJSSDK::App::availability(appProvider,TLinkJSSDK::Operation::AppState);
+        if(runningActual!=AppCode::OK){
+            NSString *code=[NSString stringWithUTF8String:TLinkJSSDK::App::name(runningActual)];
+            running[@"authorized"]=@NO;running[@"authorizationCode"]=code;running[@"reason"]=code;
+            if(runningActual==AppCode::Unsupported||runningActual==AppCode::BackendUnavailable||runningActual==AppCode::ContextChanged||runningActual==AppCode::OwnerMismatch)
+                running[@"backendAvailable"]=@NO;
+        }
+        // Keep existing app.state capability unchanged; this rejoin is for the
+        // actual run-bound app-wait modes, after the foreground admission above.
+        NSDictionary *waitFeature=SDKWaitAppFeature(running,features[@"app.frontmost"],frontmostDeclared);
+        features[@"wait.app"]=waitFeature;adjusted[@"features"]=[features copy];snapshot=[adjusted copy];
+        if([bundle.manifest[@"requiredCapabilities"] containsObject:@"wait.app"]&&![waitFeature[@"authorized"] boolValue]){
+            NSString *code=[waitFeature[@"backendAvailable"] boolValue]?waitFeature[@"authorizationCode"]:@"unsupported";
+            context.exception=[JSValue valueWithNewErrorFromMessage:[code stringByAppendingString:@": Native app wait unavailable"] inContext:context];return NO;
+        }
+    }
     host[@"capabilities"]=snapshot;
     auto active=std::make_shared<std::atomic<bool>>(true);
     auto deviceProvider=TLinkJSSDK::Device::nativeProvider(platform.UTF8String?:"",execution.UTF8String?:"");
@@ -607,6 +650,19 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
         }return @"cancelled";
     };
     host[@"stopCode"]=pollStop;
+    host[@"waitAppProbe"]=^NSDictionary *(JSValue *bundleId,JSValue *mode,JSValue *deadline){
+        if(NSString *code=pollStop())return SDKFailure(code);
+        if(![bundleId isString]||![mode isString]||![deadline isNumber])return TLinkJSSDK::App::failure(TLinkJSSDK::App::Code::InvalidArgument);
+        NSString *state=[mode toString];
+        if([state isEqual:@"foreground"]){
+            for(NSString *name in @[@"wait.app",@"app.frontmost"])
+                if(![bundle.manifest[@"requiredCapabilities"] containsObject:name]&&![bundle.manifest[@"optionalCapabilities"] containsObject:name])
+                    return TLinkJSSDK::App::failure(TLinkJSSDK::App::Code::PermissionDenied);
+            if(!frontmostRunBound)return TLinkJSSDK::App::failure(TLinkJSSDK::App::Code::OwnerMismatch);
+        }else if(![state isEqual:@"running"])return TLinkJSSDK::App::failure(TLinkJSSDK::App::Code::InvalidArgument);
+        return TLinkJSSDK::App::invokeWaitAppProbe([bundleId toObject],[mode toObject],[deadline toObject],appProvider,
+            [pollStop]{return TLinkJSSDK::App::stopped(pollStop());});
+    };
     host[@"screenDescribe"]=^NSDictionary *(JSValue *options){
         if(NSString *code=pollStop())return SDKFailure(code);
         if(![options isObject])return TLinkJSSDK::Frame::failure(TLinkJSSDK::Frame::Code::InvalidArgument);

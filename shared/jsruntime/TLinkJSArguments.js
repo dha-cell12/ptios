@@ -339,6 +339,14 @@
     // The host captures this object privately; it is not an SDK global.
     var api = {touch: touch, batch: batch, milliseconds: milliseconds, wait: wait, frameCapture: frameCapture, framePick: framePick, frameFind: frameFind, frameIsColors: frameIsColors, appRunning: appRunning, appList: appList, bundleId: bundleId, storagePath: storagePath, storageText: storageText, storageJSON: storageJSON};
     api.frameMulti = frameMulti;
+    api.waitApp = function (options) {
+        var input=frameData(options===undefined?{}:options,['state','timeoutMs','intervalMs']);
+        if (!input) return invalid('Expected data-only app wait options');
+        var state=frameField(input,'state','running'),timeout=frameField(input,'timeoutMs',5000),interval=frameField(input,'intervalMs',100);
+        if ((state!=='running'&&state!=='foreground')||!scanInteger(timeout,0,300000)||!scanInteger(interval,1,60000))
+            return invalid('Invalid app wait state or timing');
+        return {ok:true,code:'ok',value:{state:state,timeoutMs:timeout,intervalMs:interval}};
+    };
     api.waitImageTiming = function (options) {
         var input=frameData(options===undefined?{}:options, ['timeoutMs','intervalMs']);
         if (!input) return invalid('Expected data-only wait timing');

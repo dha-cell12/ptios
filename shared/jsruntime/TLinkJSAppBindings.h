@@ -1,5 +1,6 @@
 #pragma once
 #include "TLinkJSAppCore.h"
+#include "TLinkJSWaitAppProbe.h"
 #include "../TLinkAppQueriesNative.h"
 
 namespace TLinkJSSDK { namespace App {
@@ -15,14 +16,16 @@ inline Code availability(const ProviderPtr &provider,Operation operation=Operati
     @try{try{return provider?provider->availability(operation):Code::Unsupported;}catch(...){return Code::BackendUnavailable;}}
     @catch(__unused NSException *exception){return Code::BackendUnavailable;}
 }
-template<class Query,class Box>inline NSDictionary *invokePrepared(Operation operation,const ProviderPtr &provider,const Stop &stop,Query query,Box box,size_t maxReplyBytes=32768){
+template<class Query,class Box>inline NSDictionary *invokePrepared(Operation operation,const ProviderPtr &provider,const Stop &stop,Query query,Box box,size_t maxReplyBytes=32768,uint64_t absoluteCeilingNs=0,size_t preflightReplyBytes=0){
     @try{try{
         if(!stop)return failure(Code::Cancelled);
         Code code=stop();if(code!=Code::OK)return failure(code);
         if(!provider)return failure(Code::Unsupported);
         auto parent=TLinkCurrentNativeBudget();
-        auto budget=parent?std::make_shared<TLinkNativeBudget>(TLinkNativeDeadline(0.5),parent):
-            std::make_shared<TLinkNativeBudget>(nullptr,TLinkNativeDeadline(0.5),maxReplyBytes);
+        const uint64_t directDeadline=TLinkNativeDeadline(0.5);
+        const uint64_t deadline=absoluteCeilingNs?std::min(directDeadline,absoluteCeilingNs):directDeadline;
+        auto budget=parent?std::make_shared<TLinkNativeBudget>(deadline,parent):
+            std::make_shared<TLinkNativeBudget>(nullptr,deadline,maxReplyBytes);
         TLinkNativeBudgetScope scope(budget);
         const Stop check=[&]{
             const Code caller=stop();if(caller!=Code::OK)return caller;
@@ -31,8 +34,10 @@ template<class Query,class Box>inline NSDictionary *invokePrepared(Operation ope
                 case TLinkNativeStop::OutputLimit:return Code::OutputLimit;case TLinkNativeStop::None:return Code::OK;
             }return Code::Cancelled;
         };
+        if(preflightReplyBytes){code=check();if(code!=Code::OK)return failure(code);
+            if(!budget->outputAllowed(preflightReplyBytes))return failure(Code::OutputLimit);}
         TLinkAppQueries::BindingAdmission binding;if(!binding)return failure(Code::Busy);
-        const Result result=query(check,binding);if(result.code!=Code::OK)return failure(result.code);
+        const auto result=query(check,binding);if(result.code!=Code::OK)return failure(result.code);
         NSDictionary *reply=@{@"ok":@YES,@"code":@"ok",@"value":box(result)};
         code=check();if(code!=Code::OK)return failure(code);
         code=availability(provider,operation);if(code!=Code::OK)return failure(code);
@@ -125,6 +130,33 @@ inline NSDictionary *invokeFrontmost(id input,const ProviderPtr &provider,const 
         },1024);
     }catch(...){return failure(Code::BackendUnavailable);}}
     @catch(__unused NSException *exception){return failure(Code::BackendUnavailable);}
+}
+inline bool readWaitAppDeadline(id value,uint64_t &out){
+    if(![value isKindOfClass:NSNumber.class]||CFGetTypeID((__bridge CFTypeRef)value)==CFBooleanGetTypeID())return false;
+    constexpr double maxExact=9007199254740991.0;
+    const double number=[value doubleValue];if(!std::isfinite(number)||number<0||number>maxExact||std::floor(number)!=number)return false;
+    if([value isKindOfClass:NSDecimalNumber.class]){
+        const NSDecimal actual=[(NSDecimalNumber *)value decimalValue];
+        const NSDecimal expected=[[NSDecimalNumber decimalNumberWithMantissa:uint64_t(number) exponent:0 isNegative:NO] decimalValue];
+        if(NSDecimalIsNotANumber(&actual)||NSDecimalCompare(&actual,&expected)!=NSOrderedSame)return false;
+    }
+    out=uint64_t(number);return true;
+}
+inline NSDictionary *invokeWaitAppProbe(id bundle,id mode,id deadline,const ProviderPtr &provider,const Stop &stop){
+    @autoreleasepool{@try{try{
+        std::string requested;WaitAppMode selected;uint64_t deadlineMs=0;
+        if(!readBundleId(bundle,requested)||![mode isKindOfClass:NSString.class]||!readWaitAppDeadline(deadline,deadlineMs))return failure(Code::InvalidArgument);
+        if([mode isEqual:@"running"])selected=WaitAppMode::Running;
+        else if([mode isEqual:@"foreground"])selected=WaitAppMode::Foreground;
+        else return failure(Code::InvalidArgument);
+        if(!stop)return failure(Code::Cancelled);
+        const Code entered=stop();if(entered!=Code::OK)return failure(entered);
+        const auto absolute=appWaitProbeDeadline(deadlineMs,TLinkNativeNowNs());if(absolute.code!=Code::OK)return failure(absolute.code);
+        return invokePrepared(waitAppOperation(selected),provider,stop,[&](const Stop &check,const TLinkAppQueries::BindingAdmission &binding){
+            return observeWaitAppUnderBinding(*provider,requested,selected,check,binding);
+        },[](const WaitAppResult &result)->NSNumber *{return @(result.matched);},MaxWaitAppProbeReplyBytes,absolute.ceilingNs,37);
+    }catch(...){return failure(Code::BackendUnavailable);}}
+    @catch(__unused NSException *exception){return failure(Code::BackendUnavailable);}}
 }
 inline NSDictionary *invokeList(id input,const ProviderPtr &provider,const Stop &stop){
     @try{try{

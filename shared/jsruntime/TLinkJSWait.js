@@ -3,6 +3,7 @@
     'use strict';
     var deadlines = [], previous = null;
     var floor=Math.floor, min=Math.min, finite=isFinite, define=Object.defineProperty;
+    var array=Array.isArray, indexOf=Function.prototype.call.bind(Array.prototype.indexOf);
     function fail(code, message) { return {ok: false, code: code, error: message, retryable: false}; }
     function clock() {
         var reply = host.waitClock();
@@ -65,7 +66,7 @@
                 if (observed && observed.ok === false && typeof observed.code === 'string') {
                     // A native observation clipped by this wait's actual
                     // deadline yields the normal wait timeout, not a retry.
-                    if ((kind === 'image' || kind === 'text') && observed.code === 'timeout' &&
+                    if ((kind === 'image' || kind === 'text' || kind === 'app') && observed.code === 'timeout' &&
                         ((parent !== null && now >= parent) || (options.timeoutMs !== 0 && now >= deadline))) return finish(false,now);
                     return observed;
                 }
@@ -89,17 +90,34 @@
         var admission = requireCapabilities(['wait.until']);
         return admission.ok ? run(function (attempt) { return predicate(attempt); }, prepared.value, 'until') : admission;
     }
+    function declared(capability) {
+        var manifest=host.info&&host.info.manifest;
+        return !!manifest&&((array(manifest.requiredCapabilities)&&indexOf(manifest.requiredCapabilities,capability)>=0)||
+            (array(manifest.optionalCapabilities)&&indexOf(manifest.optionalCapabilities,capability)>=0));
+    }
     function app(bundleId, options) {
-        if (arguments.length < 1 || arguments.length > 2) return fail('invalid_argument', 'wait.app requires a bundle identifier and optional timing');
+        if (arguments.length < 1 || arguments.length > 2) return fail('invalid_argument', 'wait.app requires a bundle identifier and optional timing/state');
         var bundle = prepare.bundleId(bundleId); if (!bundle.ok) return bundle;
-        var prepared = prepare.wait(options); if (!prepared.ok) return prepared;
-        var admission = requireCapabilities(['wait.app', 'app.state']); if (!admission.ok) return admission;
-        return run(function () {
-            var observation = host.appState(bundle.value);
-            if (!observation || observation.ok !== true) return observation;
-            if (!observation.value || (observation.value.running !== true && observation.value.running !== null))
-                return fail('backend_unavailable', 'Invalid app observation');
-            return observation.value.running === true;
+        var prepared = prepare.waitApp(options); if (!prepared.ok) return prepared;
+        var mode=prepared.value.state,capability=mode==='foreground'?'app.frontmost':'app.state';
+        if (mode==='foreground'&&(!declared('wait.app')||!declared('app.frontmost')))
+            return fail('permission_denied','Foreground wait requires explicit manifest declarations');
+        var admission = requireCapabilities(['wait.app',capability]); if (!admission.ok) return admission;
+        // The run-bound mode admission can be narrower than the aggregate
+        // wait.app feature (which may be authorized via the other provider).
+        var feature=host.capabilities&&host.capabilities.features&&host.capabilities.features['wait.app'];
+        var modeFeature=feature&&feature.modes&&feature.modes[mode];
+        if(modeFeature&&!modeFeature.backendAvailable)return fail('unsupported','App wait mode unavailable');
+        if(modeFeature&&!modeFeature.authorized)return fail(modeFeature.authorizationCode||'permission_denied','App wait mode not authorized');
+        if (typeof host.waitAppProbe!=='function') return fail('unsupported','Typed app wait provider unavailable');
+        return run(function (attempt,boundary,probeDeadline) {
+            var deadline=probeDeadline();if(!deadline.ok)return deadline;
+            // Private native boolean only. Running uses app.state; foreground
+            // uses two direct app.frontmost samples without process fallback.
+            var observation=host.waitAppProbe(bundle.value,mode,deadline.value);
+            if (!observation || observation.ok !== true) return observation && observation.ok===false?observation:fail('backend_unavailable','Invalid app observation');
+            if (typeof observation.value!=='boolean') return fail('backend_unavailable','Invalid app observation');
+            return observation.value;
         }, prepared.value, 'app');
     }
     function color(options, timing) {
