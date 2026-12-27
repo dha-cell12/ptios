@@ -63,7 +63,7 @@ try {
     if(['test/js-sdk-v2-app-test.cpp','test/js-sdk-v2-frontmost-core-test.cpp'].includes(fixture))sources.push(resolve(root,'test/js-sdk-v2-app-other.cpp'));
     if(['test/js-sdk-v2-device-test.cpp','test/js-sdk-v2-screen-test.cpp','test/js-sdk-v2-status-test.cpp','test/js-sdk-v2-settings-test.cpp','test/js-sdk-v2-geometry-test.cpp'].includes(fixture))sources.push(resolve(root,'test/js-sdk-v2-device-other.cpp'));
     const args=msvc?['/nologo','/std:c++14','/W4','/WX','/EHsc',...sources,`/Fe${binary}`,`/Fo${temp}${sep}`]:
-      [...(apple&&!process.env.CXX?['clang++']:[]),'-std=c++14','-Wall','-Wextra','-Werror','-pthread',
+      [...(apple&&!process.env.CXX?['clang++']:[]),'-std=c++14','-Wall','-Wextra','-Werror','-Wmisleading-indentation','-pthread',
         '-fsanitize=address,undefined','-fno-omit-frame-pointer',...sources,'-o',binary];
     return run(compiler,args,allowMissing);
   }

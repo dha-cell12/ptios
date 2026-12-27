@@ -34,7 +34,7 @@ int main(){
     assert(availability("rootfull","helper",TLinkJSSDK::Operation::FrameOCR)==Code::Unsupported);
     Run run(d);const auto f=run.capture(5000,stop,clock);assert(f.code==Code::OK&&captures==1);
     uint64_t deadline=0;assert(run.ocrDeadline(f.token,deadline,clock)==Code::OK&&deadline==5100000000ULL);
-    assert(run.ocrDeadline(f.token+(1ULL<<29),deadline,clock)==Code::OwnerMismatch);
+    deadline=123;assert(run.ocrDeadline(f.token+(1ULL<<29),deadline,clock)==Code::OwnerMismatch&&deadline==123);
     Code cross=Code::OK;std::thread worker([&]{cross=run.ocr(f.token,plan,stop,clock).code;});worker.join();assert(cross==Code::OwnerMismatch&&calls==0);
     auto got=run.ocr(f.token,plan,stop,clock);assert(got.code==Code::OK&&got.value.text=="hello"&&got.value.confidence==88.5&&calls==1&&joins==1&&captures==1);
     assert(run.admitOCRPublication(f.token,stop,clock)==Code::OK&&joins==2);
@@ -47,7 +47,7 @@ int main(){
     engine={"x",101};assert(run.ocr(f.token,plan,stop,clock).code==Code::BackendUnavailable);engine={"x",-1};
     throwing=true;assert(run.ocr(f.token,plan,stop,clock).code==Code::BackendUnavailable);throwing=false;
     late=true;got=run.ocr(f.token,plan,stop,clock);assert(got.code==Code::Expired&&got.value.text.empty());
-    assert(run.ocrDeadline(f.token,deadline,clock)==Code::Expired);assert(run.close(f.token).code==Code::OK&&!live&&releases==1&&captures==1);
+    deadline=456;assert(run.ocrDeadline(f.token,deadline,clock)==Code::Expired&&deadline==456);assert(run.close(f.token).code==Code::OK&&!live&&releases==1&&captures==1);
     auto missing=std::make_shared<Driver>(*d);missing->ocr={};Run unsupported(missing);auto g=unsupported.capture(5000,stop,clock);assert(g.code==Code::OK);
     assert(unsupported.ocr(g.token,plan,stop,clock).code==Code::Unsupported);unsupported.closeAll();
     assert(!live&&captures==2&&releases==2);

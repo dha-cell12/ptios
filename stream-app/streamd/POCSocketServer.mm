@@ -4758,7 +4758,7 @@ static TLinkJSSDK::Frame::DriverPtr TLinkSDKFrameDriver(TLinkScriptSession *sess
         @catch(__unused NSException *exception){return -1;}
     };
     driver->authorizePick=authority;
-    driver->pick=[session,owner,generation,authority](const NativeValue &expected,const std::vector<Point> &points,
+    driver->pick=[session,owner,generation,authority](const NativeValue &expected,const std::vector<TLinkJSSDK::Frame::Point> &points,
         std::vector<Color> &out,const Stop &stop)->Code{
         @try{try{
             Code code=authority();if(code!=Code::OK)return code;

@@ -83,19 +83,19 @@ static NSString *batch(NSString *wire,NSError **error){return handleFrameBatchTa
 static NSString *find(NSString *wire,NSError **error){return handleFindImageTaskFromRawData((UInt8 *)wire.UTF8String,error);}
 static NSString *findFrame(NSString *wire,NSError **error){return handleFindImageInFrameTaskFromRawData((UInt8 *)wire.UTF8String,error);}
 static void sdkFramePickCases(const shared_ptr<ZXFrameObject> &frame){
-    using namespace TLinkJSSDK::Frame;
+    namespace SDKFrame=TLinkJSSDK::Frame;
     const auto created=frame->createdAtMs,expires=frame->expiresAtMs;freezeColorClock=true;
     frame->createdAtMs=colorClock-10;frame->expiresAtMs=colorClock+5000;frame->frameId=1;
     TLinkNativeFrameCaptureRequest owner;owner.sessionId="sdk-test";owner.runId="run-1";owner.runtime="sdk-v2-rootnative";
     frame->ownerSessionId=owner.sessionId;frame->ownerRunId=owner.runId;frame->ownerRuntime=owner.runtime;
-    NativeValue expected;expected.id=1;expected.width=8;expected.height=8;expected.format=Format::BGRA;
-    const unsigned before=captures;const Stop stop=[]{return Code::OK;};
-    std::vector<Point> points={{2,3},{1,1},{2,3}};std::vector<Color> result;
-    assert(readSDKOwnedRootFramePixels(owner,expected,points,result,stop)==Code::OK&&result.size()==3);
+    SDKFrame::NativeValue expected;expected.id=1;expected.width=8;expected.height=8;expected.format=SDKFrame::Format::BGRA;
+    const unsigned before=captures;const SDKFrame::Stop stop=[]{return SDKFrame::Code::OK;};
+    std::vector<SDKFrame::Point> points={{2,3},{1,1},{2,3}};std::vector<SDKFrame::Color> result;
+    assert(readSDKOwnedRootFramePixels(owner,expected,points,result,stop)==SDKFrame::Code::OK&&result.size()==3);
     assert(result[0].red==5&&result[0].green==3&&result[0].blue==2&&result[1].red==2&&result[2].red==5);
-    assert(validateSDKOwnedRootFrame(owner,expected,stop)==Code::OK);
-    eraseOnSnapshot=true;assert(validateSDKOwnedRootFrame(owner,expected,stop)==Code::Expired);eraseOnSnapshot=false;gFrameStore[1]=frame;
-    auto foreign=owner;foreign.runId="other";std::vector<Color> withheld;
+    assert(validateSDKOwnedRootFrame(owner,expected,stop)==SDKFrame::Code::OK);
+    eraseOnSnapshot=true;assert(validateSDKOwnedRootFrame(owner,expected,stop)==SDKFrame::Code::Expired);eraseOnSnapshot=false;gFrameStore[1]=frame;
+    auto foreign=owner;foreign.runId="other";std::vector<SDKFrame::Color> withheld;
     // Real G1 capture metadata provider: exact immutable snapshot, no live observation.
     {namespace Geometry=TLinkScreenGeometry;
         const auto originalGeometry=frame->geometry;
@@ -105,50 +105,50 @@ static void sdkFramePickCases(const shared_ptr<ZXFrameObject> &frame){
         beforeGeometry.generation=11;beforeGeometry.observedMs=colorClock-20;afterGeometry=beforeGeometry;afterGeometry.observedMs=colorClock-10;
         frame->geometry=Geometry::captured(beforeGeometry,afterGeometry,{8,8});
         Geometry::Snapshot described;
-        {TLinkImageWork a(gImageCompute),b(gImageCompute);assert(describeSDKOwnedRootFrameGeometry(owner,expected,described,stop)==Code::OK);}
+        {TLinkImageWork a(gImageCompute),b(gImageCompute);assert(describeSDKOwnedRootFrameGeometry(owner,expected,described,stop)==SDKFrame::Code::OK);}
         assert(described.captured&&described.contextStable&&!described.uiMappingVerified&&described.captureOrientation==Geometry::Orientation::Unknown&&
             Geometry::equal(described.sample,beforeGeometry.sample)&&Geometry::equal(described.pixels,{8,8})&&described.generation==11&&described.observedMs==colorClock-20);
         afterGeometry.generation=12;frame->geometry=Geometry::captured(beforeGeometry,afterGeometry,{8,8});
-        assert(describeSDKOwnedRootFrameGeometry(owner,expected,described,stop)==Code::OK&&described.captured&&!described.contextStable&&!described.uiMappingVerified);
-        frame->geometry.pixels.width=7;assert(describeSDKOwnedRootFrameGeometry(owner,expected,described,stop)==Code::BackendUnavailable&&described.pixels.width==8);
+        assert(describeSDKOwnedRootFrameGeometry(owner,expected,described,stop)==SDKFrame::Code::OK&&described.captured&&!described.contextStable&&!described.uiMappingVerified);
+        frame->geometry.pixels.width=7;assert(describeSDKOwnedRootFrameGeometry(owner,expected,described,stop)==SDKFrame::Code::BackendUnavailable&&described.pixels.width==8);
         frame->geometry=Geometry::captured(beforeGeometry,afterGeometry,{8,8});
-        assert(describeSDKOwnedRootFrameGeometry(foreign,expected,described,stop)==Code::OwnerMismatch);
-        eraseOnSnapshot=true;assert(describeSDKOwnedRootFrameGeometry(owner,expected,described,stop)==Code::Expired);eraseOnSnapshot=false;gFrameStore[1]=frame;
-        frame->expiresAtMs=colorClock;assert(describeSDKOwnedRootFrameGeometry(owner,expected,described,stop)==Code::Expired);frame->expiresAtMs=colorClock+5000;
-        const Stop cancelled=[] {return Code::Cancelled;};assert(describeSDKOwnedRootFrameGeometry(owner,expected,described,cancelled)==Code::Cancelled);
+        assert(describeSDKOwnedRootFrameGeometry(foreign,expected,described,stop)==SDKFrame::Code::OwnerMismatch);
+        eraseOnSnapshot=true;assert(describeSDKOwnedRootFrameGeometry(owner,expected,described,stop)==SDKFrame::Code::Expired);eraseOnSnapshot=false;gFrameStore[1]=frame;
+        frame->expiresAtMs=colorClock;assert(describeSDKOwnedRootFrameGeometry(owner,expected,described,stop)==SDKFrame::Code::Expired);frame->expiresAtMs=colorClock+5000;
+        const SDKFrame::Stop cancelled=[] {return SDKFrame::Code::Cancelled;};assert(describeSDKOwnedRootFrameGeometry(owner,expected,described,cancelled)==SDKFrame::Code::Cancelled);
         // Store metadata accepts a valid capture beyond the separate color-scan ceiling.
         auto large=expected;large.width=4096;large.height=3072;frame->width=large.width;frame->height=large.height;
         frame->geometry=Geometry::captured(beforeGeometry,afterGeometry,{4096,3072});
-        assert(describeSDKOwnedRootFrameGeometry(owner,large,described,stop)==Code::OK&&described.pixels.width==4096);
+        assert(describeSDKOwnedRootFrameGeometry(owner,large,described,stop)==SDKFrame::Code::OK&&described.pixels.width==4096);
         frame->width=expected.width;frame->height=expected.height;frame->geometry=originalGeometry;assert(captures==before);
     }
-    assert(readSDKOwnedRootFramePixels(foreign,expected,points,withheld,stop)==Code::OwnerMismatch&&withheld.empty());
-    assert(readSDKOwnedRootFramePixels(owner,expected,{{0,0},{8,0}},withheld,stop)==Code::InvalidArgument&&withheld.empty());
-    frame->expiresAtMs=colorClock;assert(validateSDKOwnedRootFrame(owner,expected,stop)==Code::Expired);frame->expiresAtMs=colorClock+5000;
-    frame->bgra.resize(319);assert(readSDKOwnedRootFramePixels(owner,expected,points,withheld,stop)==Code::BackendUnavailable);frame->bgra.resize(320);
-    {TLinkImageWork a(gImageCompute),b(gImageCompute);assert(readSDKOwnedRootFramePixels(owner,expected,points,withheld,stop)==Code::Busy);}
-    eraseOnSnapshot=true;assert(readSDKOwnedRootFramePixels(owner,expected,points,withheld,stop)==Code::Expired&&withheld.empty());eraseOnSnapshot=false;gFrameStore[1]=frame;
-    FindPlan search;search.region={1,1,5,5};search.color={4,2,2};search.tolerance=1;search.step=2;Match found;
-    assert(findSDKOwnedRootFrameColor(owner,expected,search,found,stop)==Code::OK&&found.matched&&found.point.x==3&&found.point.y==1);
-    ColorsPlan selected;selected.points={{3,1,4,1,3},{1,3,4,3,1}};bool same=false;
-    assert(testSDKOwnedRootFrameColors(owner,expected,selected,same,stop)==Code::OK&&same);
-    selected.points[0].red=255;assert(testSDKOwnedRootFrameColors(owner,expected,selected,same,stop)==Code::OK&&!same);
-    selected.points.back().x=8;same=true;assert(testSDKOwnedRootFrameColors(owner,expected,selected,same,stop)==Code::InvalidArgument&&same);
-    search.color={255,0,255};search.tolerance=0;assert(findSDKOwnedRootFrameColor(owner,expected,search,found,stop)==Code::OK&&!found.matched);
-    search.color={4,2,2};search.tolerance=1;eraseOnSnapshot=true;assert(findSDKOwnedRootFrameColor(owner,expected,search,found,stop)==Code::Expired&&!found.matched);eraseOnSnapshot=false;gFrameStore[1]=frame;
+    assert(readSDKOwnedRootFramePixels(foreign,expected,points,withheld,stop)==SDKFrame::Code::OwnerMismatch&&withheld.empty());
+    assert(readSDKOwnedRootFramePixels(owner,expected,{{0,0},{8,0}},withheld,stop)==SDKFrame::Code::InvalidArgument&&withheld.empty());
+    frame->expiresAtMs=colorClock;assert(validateSDKOwnedRootFrame(owner,expected,stop)==SDKFrame::Code::Expired);frame->expiresAtMs=colorClock+5000;
+    frame->bgra.resize(319);assert(readSDKOwnedRootFramePixels(owner,expected,points,withheld,stop)==SDKFrame::Code::BackendUnavailable);frame->bgra.resize(320);
+    {TLinkImageWork a(gImageCompute),b(gImageCompute);assert(readSDKOwnedRootFramePixels(owner,expected,points,withheld,stop)==SDKFrame::Code::Busy);}
+    eraseOnSnapshot=true;assert(readSDKOwnedRootFramePixels(owner,expected,points,withheld,stop)==SDKFrame::Code::Expired&&withheld.empty());eraseOnSnapshot=false;gFrameStore[1]=frame;
+    SDKFrame::FindPlan search;search.region={1,1,5,5};search.color={4,2,2};search.tolerance=1;search.step=2;SDKFrame::Match found;
+    assert(findSDKOwnedRootFrameColor(owner,expected,search,found,stop)==SDKFrame::Code::OK&&found.matched&&found.point.x==3&&found.point.y==1);
+    SDKFrame::ColorsPlan selected;selected.points={{3,1,4,1,3},{1,3,4,3,1}};bool same=false;
+    assert(testSDKOwnedRootFrameColors(owner,expected,selected,same,stop)==SDKFrame::Code::OK&&same);
+    selected.points[0].red=255;assert(testSDKOwnedRootFrameColors(owner,expected,selected,same,stop)==SDKFrame::Code::OK&&!same);
+    selected.points.back().x=8;same=true;assert(testSDKOwnedRootFrameColors(owner,expected,selected,same,stop)==SDKFrame::Code::InvalidArgument&&same);
+    search.color={255,0,255};search.tolerance=0;assert(findSDKOwnedRootFrameColor(owner,expected,search,found,stop)==SDKFrame::Code::OK&&!found.matched);
+    search.color={4,2,2};search.tolerance=1;eraseOnSnapshot=true;assert(findSDKOwnedRootFrameColor(owner,expected,search,found,stop)==SDKFrame::Code::Expired&&!found.matched);eraseOnSnapshot=false;gFrameStore[1]=frame;
     assert(captures==before);frame->createdAtMs=created;frame->expiresAtMs=expires;freezeColorClock=false;
     // The same actual Root owner/snapshot boundary feeds the shared multi kernel.
     freezeColorClock=true;frame->createdAtMs=colorClock-10;frame->expiresAtMs=colorClock+5000;
-    MultiPlan multi;multi.region={2,2,3,3};multi.points={{0,0,4,2,2},{-1,1,4,3,1}};MultiMatch anchor;
-    assert(findSDKOwnedRootFrameMultiColor(owner,expected,multi,anchor,stop)==Code::OK&&anchor.matched&&anchor.point.x==2&&anchor.point.y==2);
-    multi.points[1].red=255;assert(findSDKOwnedRootFrameMultiColor(owner,expected,multi,anchor,stop)==Code::OK&&!anchor.matched);
-    multi.points[1].dx=-3;assert(findSDKOwnedRootFrameMultiColor(owner,expected,multi,anchor,stop)==Code::InvalidArgument);
+    SDKFrame::MultiPlan multi;multi.region={2,2,3,3};multi.points={{0,0,4,2,2},{-1,1,4,3,1}};SDKFrame::MultiMatch anchor;
+    assert(findSDKOwnedRootFrameMultiColor(owner,expected,multi,anchor,stop)==SDKFrame::Code::OK&&anchor.matched&&anchor.point.x==2&&anchor.point.y==2);
+    multi.points[1].red=255;assert(findSDKOwnedRootFrameMultiColor(owner,expected,multi,anchor,stop)==SDKFrame::Code::OK&&!anchor.matched);
+    multi.points[1].dx=-3;assert(findSDKOwnedRootFrameMultiColor(owner,expected,multi,anchor,stop)==SDKFrame::Code::InvalidArgument);
     assert(captures==before);frame->createdAtMs=created;frame->expiresAtMs=expires;freezeColorClock=false;
     // S3k actual ImageIO decoder, production BGRA rasterizer and retained frame matcher.
     {
         NSData *png=[[NSData alloc] initWithBase64EncodedString:@"iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFElEQVR4nGP4z8DAAMIM/////w8AH+4F+7C4l8kAAAAASUVORK5CYII=" options:0];
         TLinkJSSDK::Image::Payload image;
-        assert(decodeSDKOwnedRootImage(static_cast<const uint8_t *>(png.bytes),png.length,TLinkJSSDK::Image::Encoding::PNG,image,stop)==Code::OK);
+        assert(decodeSDKOwnedRootImage(static_cast<const uint8_t *>(png.bytes),png.length,TLinkJSSDK::Image::Encoding::PNG,image,stop)==SDKFrame::Code::OK);
         assert(image.width==2&&image.height==2&&image.stride==8&&image.length==16&&image.format==TLinkJSSDK::Image::Format::BGRA);
         assert(sdkImageMemory.stats().images==16);
         bool sawRed=false,sawGreen=false,sawBlue=false,sawWhite=false;
@@ -160,50 +160,50 @@ static void sdkFramePickCases(const shared_ptr<ZXFrameObject> &frame){
         assert(sawRed&&sawGreen&&sawBlue&&sawWhite);
         auto original=frame->bgra;freezeColorClock=true;frame->createdAtMs=colorClock-10;frame->expiresAtMs=colorClock+5000;
         for(int row=0;row<2;++row)std::copy_n(image.bytes+size_t(row)*image.stride,8,frame->bgra.data()+size_t(3+row)*size_t(frame->bytesPerRow)+8);
-        ImagePlan match;match.region={1,2,4,4};match.minScorePermille=1000;ImageMatch matched;
-        assert(matchSDKOwnedRootFrameImage(owner,expected,image,match,matched,stop)==Code::OK&&matched.matched&&matched.point.x==2&&matched.point.y==3&&matched.scorePermille==1000);
+        SDKFrame::ImagePlan match;match.region={1,2,4,4};match.minScorePermille=1000;SDKFrame::ImageMatch matched;
+        assert(matchSDKOwnedRootFrameImage(owner,expected,image,match,matched,stop)==SDKFrame::Code::OK&&matched.matched&&matched.point.x==2&&matched.point.y==3&&matched.scorePermille==1000);
         TLinkJSSDK::Image::Payload cropped;
-        const Region roi{2,3,2,2};assert(cropSDKOwnedRootFrameImage(owner,expected,roi,cropped,stop)==Code::OK);
+        const SDKFrame::Region roi{2,3,2,2};assert(cropSDKOwnedRootFrameImage(owner,expected,roi,cropped,stop)==SDKFrame::Code::OK);
         // Actual ImageIO encoder from the exact retained BGRA ROI, with the native ledger.
         const size_t beforeShot=sdkImageMemory.stats().images;
-        for(const auto format:{ScreenshotFormat::PNG,ScreenshotFormat::JPEG}){
-            ScreenshotPlan shot;shot.hasRegion=true;shot.region=roi;shot.format=format;shot.quality=85;
-            {ScreenshotValue encoded;assert(encodeSDKOwnedRootFrameScreenshot(owner,expected,shot,encoded,stop)==Code::OK);
+        for(const auto format:{SDKFrame::ScreenshotFormat::PNG,SDKFrame::ScreenshotFormat::JPEG}){
+            SDKFrame::ScreenshotPlan shot;shot.hasRegion=true;shot.region=roi;shot.format=format;shot.quality=85;
+            {SDKFrame::ScreenshotValue encoded;assert(encodeSDKOwnedRootFrameScreenshot(owner,expected,shot,encoded,stop)==SDKFrame::Code::OK);
                 assert(encoded.width==2&&encoded.height==2&&encoded.format==format&&encoded.charge&&!encoded.bytes.empty());
                 assert(sdkImageMemory.stats().images>beforeShot);
                 NSData *data=[NSData dataWithBytes:encoded.bytes.data() length:encoded.bytes.size()];
                 CGImageSourceRef source=CGImageSourceCreateWithData((__bridge CFDataRef)data,nullptr);assert(source&&CGImageSourceGetCount(source)==1);
-                CFStringRef actual=CGImageSourceGetType(source);assert(actual&&CFEqual(actual,format==ScreenshotFormat::PNG?CFSTR("public.png"):CFSTR("public.jpeg")));
+                CFStringRef actual=CGImageSourceGetType(source);assert(actual&&CFEqual(actual,format==SDKFrame::ScreenshotFormat::PNG?CFSTR("public.png"):CFSTR("public.jpeg")));
                 CGImageRef decoded=CGImageSourceCreateImageAtIndex(source,0,nullptr);assert(decoded&&CGImageGetWidth(decoded)==2&&CGImageGetHeight(decoded)==2);
                 CGImageRelease(decoded);CFRelease(source);
             }assert(sdkImageMemory.stats().images==beforeShot);
-            ScreenshotValue withheld;
-            assert(encodeSDKOwnedRootFrameScreenshot(foreign,expected,shot,withheld,stop)==Code::OwnerMismatch&&withheld.bytes.empty());
-            gFrameStore.erase(1);assert(encodeSDKOwnedRootFrameScreenshot(owner,expected,shot,withheld,stop)==Code::Expired&&withheld.bytes.empty());gFrameStore[1]=frame;
-            eraseOnSnapshot=true;assert(encodeSDKOwnedRootFrameScreenshot(owner,expected,shot,withheld,stop)==Code::Expired&&withheld.bytes.empty()&&!withheld.charge);
+            SDKFrame::ScreenshotValue withheld;
+            assert(encodeSDKOwnedRootFrameScreenshot(foreign,expected,shot,withheld,stop)==SDKFrame::Code::OwnerMismatch&&withheld.bytes.empty());
+            gFrameStore.erase(1);assert(encodeSDKOwnedRootFrameScreenshot(owner,expected,shot,withheld,stop)==SDKFrame::Code::Expired&&withheld.bytes.empty());gFrameStore[1]=frame;
+            eraseOnSnapshot=true;assert(encodeSDKOwnedRootFrameScreenshot(owner,expected,shot,withheld,stop)==SDKFrame::Code::Expired&&withheld.bytes.empty()&&!withheld.charge);
             eraseOnSnapshot=false;gFrameStore[1]=frame;
-            const Stop cancelled=[] {return Code::Cancelled;};
-            assert(encodeSDKOwnedRootFrameScreenshot(owner,expected,shot,withheld,cancelled)==Code::Cancelled&&withheld.bytes.empty());
-            {TLinkImageWork a(gImageCompute),b(gImageCompute);assert(encodeSDKOwnedRootFrameScreenshot(owner,expected,shot,withheld,stop)==Code::Busy);}
+            const SDKFrame::Stop cancelled=[] {return SDKFrame::Code::Cancelled;};
+            assert(encodeSDKOwnedRootFrameScreenshot(owner,expected,shot,withheld,cancelled)==SDKFrame::Code::Cancelled&&withheld.bytes.empty());
+            {TLinkImageWork a(gImageCompute),b(gImageCompute);assert(encodeSDKOwnedRootFrameScreenshot(owner,expected,shot,withheld,stop)==SDKFrame::Code::Busy);}
             assert(sdkImageMemory.stats().images==beforeShot&&captures==before);
         }
         assert(cropped.width==2&&cropped.height==2&&cropped.stride==8&&cropped.length==16&&cropped.bytes!=image.bytes&&
             std::equal(cropped.bytes,cropped.bytes+cropped.length,image.bytes)&&sdkImageMemory.stats().images==32);
-        assert(cropSDKOwnedRootFrameImage(foreign,expected,roi,cropped,stop)==Code::OwnerMismatch);
+        assert(cropSDKOwnedRootFrameImage(foreign,expected,roi,cropped,stop)==SDKFrame::Code::OwnerMismatch);
         TLinkJSSDK::Image::Payload absent;
-        gFrameStore.erase(1);assert(cropSDKOwnedRootFrameImage(owner,expected,roi,absent,stop)==Code::Expired&&!absent.native);
+        gFrameStore.erase(1);assert(cropSDKOwnedRootFrameImage(owner,expected,roi,absent,stop)==SDKFrame::Code::Expired&&!absent.native);
         assert(std::equal(cropped.bytes,cropped.bytes+cropped.length,image.bytes));gFrameStore[1]=frame;
         cropped=TLinkJSSDK::Image::Payload{};assert(sdkImageMemory.stats().images==16);
-        assert(matchSDKOwnedRootFrameImage(foreign,expected,image,match,matched,stop)==Code::OwnerMismatch);
-        eraseOnSnapshot=true;assert(matchSDKOwnedRootFrameImage(owner,expected,image,match,matched,stop)==Code::Expired);
+        assert(matchSDKOwnedRootFrameImage(foreign,expected,image,match,matched,stop)==SDKFrame::Code::OwnerMismatch);
+        eraseOnSnapshot=true;assert(matchSDKOwnedRootFrameImage(owner,expected,image,match,matched,stop)==SDKFrame::Code::Expired);
         eraseOnSnapshot=false;gFrameStore[1]=frame;frame->bgra=std::move(original);frame->createdAtMs=created;frame->expiresAtMs=expires;freezeColorClock=false;
         image=TLinkJSSDK::Image::Payload{};assert(sdkImageMemory.stats().total==0&&captures==before);
         freezeColorClock=true;frame->createdAtMs=colorClock-10;frame->expiresAtMs=colorClock+5000;
-        OCRPlan ocr;ocr.region={1,1,2,2};ocr.scaleUp=1;OCRValue text;const unsigned copies=sdkOCRCopies;
-        assert(ocrSDKOwnedRootFrame(owner,expected,ocr,text,stop)==Code::OK&&text.text=="fixture OCR"&&text.confidence==83&&sdkOCRCopies==copies+1);
-        assert(ocrSDKOwnedRootFrame(foreign,expected,ocr,text,stop)==Code::OwnerMismatch&&sdkOCRCopies==copies+1);
-        sdkOCRBusy=true;assert(ocrSDKOwnedRootFrame(owner,expected,ocr,text,stop)==Code::Busy&&sdkOCRCopies==copies+1);sdkOCRBusy=false;
-        gFrameStore.erase(1);assert(ocrSDKOwnedRootFrame(owner,expected,ocr,text,stop)==Code::Expired&&sdkOCRCopies==copies+1);
+        SDKFrame::OCRPlan ocr;ocr.region={1,1,2,2};ocr.scaleUp=1;SDKFrame::OCRValue text;const unsigned copies=sdkOCRCopies;
+        assert(ocrSDKOwnedRootFrame(owner,expected,ocr,text,stop)==SDKFrame::Code::OK&&text.text=="fixture OCR"&&text.confidence==83&&sdkOCRCopies==copies+1);
+        assert(ocrSDKOwnedRootFrame(foreign,expected,ocr,text,stop)==SDKFrame::Code::OwnerMismatch&&sdkOCRCopies==copies+1);
+        sdkOCRBusy=true;assert(ocrSDKOwnedRootFrame(owner,expected,ocr,text,stop)==SDKFrame::Code::Busy&&sdkOCRCopies==copies+1);sdkOCRBusy=false;
+        gFrameStore.erase(1);assert(ocrSDKOwnedRootFrame(owner,expected,ocr,text,stop)==SDKFrame::Code::Expired&&sdkOCRCopies==copies+1);
         gFrameStore[1]=frame;frame->createdAtMs=created;frame->expiresAtMs=expires;freezeColorClock=false;
     }
     puts("S3f/g/k Root actual retained BGRA runtime adapter: owner, stride, ordered scans, exact decoded match, TTL, eviction and no recapture PASS.");

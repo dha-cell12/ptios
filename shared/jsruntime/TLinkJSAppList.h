@@ -41,7 +41,9 @@ template<class Backend>CatalogOutcome observeCatalog(Backend &backend,size_t lim
         else if(result.bundles.size()==limit)result.truncated=true;
         else {
             B::Registration fresh;
-            if(backend.registration(row.bundleId,fresh,stop)!=Q::Support::Reported||!B::sameRegistration(row,fresh))return reject(CatalogOutcome::Changed);
+            // Registry discovery reports support; an individual identity recheck
+            // is a boolean read (the same Darwin backend used by running apps).
+            if(!backend.registration(row.bundleId,fresh,stop)||!B::sameRegistration(row,fresh))return reject(CatalogOutcome::Changed);
             if(stop())return CatalogOutcome::Stopped;
             result.bundles.push_back(row.bundleId);
         }

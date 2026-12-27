@@ -124,7 +124,7 @@ static TLinkJSSDK::Frame::DriverPtr TLinkSDKRootFrameDriver(const std::string &r
         @catch(__unused NSException *exception){return -1;}
     };
     driver->authorizePick=TLinkSDKRootFramePickAuthority;
-    driver->pick=[owner](const NativeValue &expected,const std::vector<Point> &points,std::vector<Color> &out,const Stop &stop)->Code{
+    driver->pick=[owner](const NativeValue &expected,const std::vector<TLinkJSSDK::Frame::Point> &points,std::vector<Color> &out,const Stop &stop)->Code{
         @try{try{
             Code code=stop();if(code!=Code::OK)return code;
             code=TLinkSDKRootFramePickAuthority();if(code!=Code::OK)return code;

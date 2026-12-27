@@ -10,6 +10,7 @@
 #import <JavaScriptCore/JavaScriptCore.h>
 #import "../shared/jsruntime/TLinkJSManifest.h"
 #include "../shared/TLinkFrameLifecycle.h"
+#include "../shared/TLinkRecordedReplay.h" // Extracted TLinkScriptSession owns a recorded replay plan.
 #include "../shared/jsruntime/TLinkJSFrameCore.h"
 #include "../shared/jsruntime/TLinkJSFramePixels.h"
 #include "../shared/TLinkNativeDispatch.h"
@@ -343,7 +344,7 @@ static void sdkFrameCases(){
         assert(TLinkFrameForId(made.value.id).ownerGeneration==a.frameRunGeneration);
         captureFixture.rgbaData=oldPixels;
         const auto beforeReads=captureCalls.load(),beforeRender=renderCalls.load();
-        const std::vector<Point> points={{1,1},{0,0},{1,1}};
+        const std::vector<TLinkJSSDK::Frame::Point> points={{1,1},{0,0},{1,1}};
         auto colors=run.pick(made.token,points,stop,clock);assert(colors.code==Code::OK&&colors.colors.size()==3);
         assert(colors.colors[0].red==100&&colors.colors[0].green==111&&colors.colors[0].blue==122&&colors.colors[1].red==11&&colors.colors[2].red==100);
         assert(run.pick(made.token,{{0,0},{2,0}},stop,clock).code==Code::InvalidArgument);
@@ -479,7 +480,7 @@ static void ownerCases(){
     scopeFault=0;a.frameRunOpen=YES;nestedSession=b;b.frameRunOpen=YES;
     scopeFault=3;assert(frameId(TLinkScriptRunOwnedFrameTask(a,66,@"1;;1;;5000")));
     assert(!sTLinkFrameRequestOwner&&sTLinkFrames.count()==2);clearFrames();nestedSession=nil;
-    FailingFrameSession *faulty=[FailingFrameSession new];faulty.sessionId=@"faulty";assert(TLinkOpenScriptFrameRun(faulty,1));
+    FailingFrameSession *faulty=[FailingFrameSession new];[faulty setSessionId:@"faulty"];assert(TLinkOpenScriptFrameRun(faulty,1));
     assert(frameId(TLinkScriptRunOwnedFrameTask(faulty,66,@"1;;1;;5000")));
     faulty.failIdentity=YES;
     assert(TLinkReleaseScriptFrameOwner(faulty,YES,NO)==NSNotFound&&!faulty.frameRunOpen);

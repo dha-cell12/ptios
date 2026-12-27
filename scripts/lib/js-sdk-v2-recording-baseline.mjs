@@ -9,6 +9,14 @@ export function restoreSDKV2Recording(source,path){
     const spec=sdkV2RecordingSpec;
     if(path!==spec.path||!source.includes(spec.marker))return source;
     source=source.replaceAll('\r\n','\n');
+    // Exact compiler-compatibility delta after S5c: SDK Point must not resolve
+    // to the global macOS SDK Point. Normalize only this complete source hash;
+    // all historical snapshots and every other source byte remain pinned.
+    if(hash(source)==='748f1354818ed615e7a8d799a9324ca6d6d43c3c287a72b993cd8bad8b33bca6'){
+        const current='const std::vector<TLinkJSSDK::Frame::Point> &points,';
+        assert.equal(source.split(current).length,2,'exact Apple SDK Point compatibility delta');
+        source=source.replace(current,'const std::vector<Point> &points,');
+    }
     assert.equal(hash(source),spec.currentHash,'complete S5c TrollStore native recording source');
     for(const edit of [...spec.edits].reverse()){
         assert.equal(source.slice(edit.offset,edit.offset+edit.current.length),edit.current,'exact S5c recording delta');

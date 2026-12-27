@@ -60,21 +60,21 @@ inline NSDictionary *invokeDescribe(const std::shared_ptr<Run> &run,id arguments
     const App::ProviderPtr &appProvider={},bool foregroundRunBound=false){
     @autoreleasepool{@try{try{
         DescribePlan plan;
-        if(!run||!readDescribePlan(arguments,plan))return failure(Code::InvalidArgument);
-        if(!bundle)return failure(Code::Unsupported);
-        if(!stop)return failure(Code::Cancelled);
-        Code code=stop();if(code!=Code::OK)return failure(code);
+        if(!run||!readDescribePlan(arguments,plan))return Frame::failure(Code::InvalidArgument);
+        if(!bundle)return Frame::failure(Code::Unsupported);
+        if(!stop)return Frame::failure(Code::Cancelled);
+        Code code=stop();if(code!=Code::OK)return Frame::failure(code);
         const auto declared=[&](NSString *name){return [bundle.manifest[@"requiredCapabilities"] containsObject:name]||
             [bundle.manifest[@"optionalCapabilities"] containsObject:name];};
-        if(!declared(@"screen.capture")||!declared(@"screen.describe")||(plan.ocr&&!declared(@"ocr.tesseract")))return failure(Code::PermissionDenied);
-        if(plan.foreground&&!declared(@"app.frontmost"))return failure(Code::PermissionDenied);
-        if(plan.foreground&&!foregroundRunBound)return failure(Code::OwnerMismatch);
+        if(!declared(@"screen.capture")||!declared(@"screen.describe")||(plan.ocr&&!declared(@"ocr.tesseract")))return Frame::failure(Code::PermissionDenied);
+        if(plan.foreground&&!declared(@"app.frontmost"))return Frame::failure(Code::PermissionDenied);
+        if(plan.foreground&&!foregroundRunBound)return Frame::failure(Code::OwnerMismatch);
         auto parent=TLinkCurrentNativeBudget();
         auto budget=std::make_shared<TLinkNativeBudget>(TLinkNativeBudget::IsolatedOutput{},TLinkNativeDeadline(double(plan.timeoutMs)/1000),plan.outputBytes,false,parent);
         TLinkNativeBudgetScope scope(budget);const Stop check=[&]{return budgetCode(stop,budget);};
-        code=check();if(code!=Code::OK)return failure(code);
-        if(!budget->outputAllowed(MinDescribeBytes))return failure(Code::OutputLimit);
-        TLinkScreenDescribe::Admission admission;if(!admission)return failure(Code::Busy);
+        code=check();if(code!=Code::OK)return Frame::failure(code);
+        if(!budget->outputAllowed(MinDescribeBytes))return Frame::failure(Code::OutputLimit);
+        TLinkScreenDescribe::Admission admission;if(!admission)return Frame::failure(Code::Busy);
         const Stop admitForeground=[&]{
             Code state=check();if(state!=Code::OK)return state;
             state=App::availability(appProvider,Operation::AppFrontmost);return state==Code::OK?check():state;
@@ -116,7 +116,7 @@ inline NSDictionary *invokeDescribe(const std::shared_ptr<Run> &run,id arguments
                 const Stop ocrStop=[&]{return budgetCode(stop,child);};
                 return run->ocr(token,plan.text,ocrStop);
             },admission,App::nowMs,readForeground,admitForeground);
-        if(result.code!=Code::OK)return failure(result.code);
+        if(result.code!=Code::OK)return Frame::failure(result.code);
         NSDictionary *ocr=@{@"ok":@YES,@"status":@"skipped",@"boxesStatus":@"unsupported"};
         NSMutableArray *warnings=[NSMutableArray arrayWithArray:plan.foreground?
             @[@"ui_state_not_atomic",@"ui_mapping_unverified",@"ax_unavailable",@"foreground_pixel_ownership_unverified"]:
@@ -126,7 +126,7 @@ inline NSDictionary *invokeDescribe(const std::shared_ptr<Run> &run,id arguments
         if(!result.geometry.contextStable)[warnings addObject:@"capture_context_unverified"];
         if(plan.ocr){
             if(result.ocrCode==Code::OK){
-                NSString *text=ocrText(result.ocr.text);if(!text)return failure(Code::BackendUnavailable);
+                NSString *text=ocrText(result.ocr.text);if(!text)return Frame::failure(Code::BackendUnavailable);
                 ocr=@{@"ok":@YES,@"status":@"success",@"code":@"ok",@"engine":@"tesseract",@"text":text,
                     @"confidence":result.ocr.confidence==-1?(id)NSNull.null:@(result.ocr.confidence),@"source":@"same_private_capture",
                     @"boxesStatus":@"unsupported"};
@@ -151,18 +151,18 @@ inline NSDictionary *invokeDescribe(const std::shared_ptr<Run> &run,id arguments
         // Optional OCR (16KiB) is the only large variable-size field. Context
         // contains at most two separately bounded 255-byte ASCII identifiers.
         NSData *encoded=[NSJSONSerialization dataWithJSONObject:reply options:0 error:nil];
-        if(!encoded)return failure(Code::BackendUnavailable);
+        if(!encoded)return Frame::failure(Code::BackendUnavailable);
         if(encoded.length>budget->outputLimit()&&plan.ocr&&result.ocrCode==Code::OK){
             value[@"ocr"]=describeOCRFailure(Code::OutputLimit);value[@"truncated"]=@YES;[warnings addObject:@"output_truncated"];
             encoded=[NSJSONSerialization dataWithJSONObject:reply options:0 error:nil];
         }
         if(!encoded||encoded.length>plan.outputBytes||!budget->outputAllowed(encoded.length)||
-            (parent&&!parent->outputAllowed(encoded.length)))return failure(Code::OutputLimit);
-        code=run->admitDescribe(check);if(code!=Code::OK)return failure(code);
-        if(plan.ocr){code=run->admitOCRProbe(plan.text,check);if(code!=Code::OK)return failure(code);}
-        if(plan.foreground){code=admitForeground();if(code!=Code::OK)return failure(code);}
-        code=check();return code==Code::OK?reply:failure(code);
-    }catch(...){return failure(Code::BackendUnavailable);}}
-    @catch(__unused NSException *exception){return failure(Code::BackendUnavailable);}}
+            (parent&&!parent->outputAllowed(encoded.length)))return Frame::failure(Code::OutputLimit);
+        code=run->admitDescribe(check);if(code!=Code::OK)return Frame::failure(code);
+        if(plan.ocr){code=run->admitOCRProbe(plan.text,check);if(code!=Code::OK)return Frame::failure(code);}
+        if(plan.foreground){code=admitForeground();if(code!=Code::OK)return Frame::failure(code);}
+        code=check();return code==Code::OK?reply:Frame::failure(code);
+    }catch(...){return Frame::failure(Code::BackendUnavailable);}}
+    @catch(__unused NSException *exception){return Frame::failure(Code::BackendUnavailable);}}
 }
 }}

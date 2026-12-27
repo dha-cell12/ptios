@@ -25,20 +25,20 @@ inline NSDictionary *invokeScreenshot(const std::shared_ptr<Run> &run,id argumen
     bool invoked=false;
     @try{try{
         ScreenshotPlan plan;
-        if(!run||!readScreenshotPlan(arguments,plan))return failure(Code::InvalidArgument);
-        if(!bundle||!quota)return failure(Code::Unsupported);
-        if(!stop)return failure(Code::Cancelled);
-        Code code=stop();if(code!=Code::OK)return failure(code);
+        if(!run||!readScreenshotPlan(arguments,plan))return Frame::failure(Code::InvalidArgument);
+        if(!bundle||!quota)return Frame::failure(Code::Unsupported);
+        if(!stop)return Frame::failure(Code::Cancelled);
+        Code code=stop();if(code!=Code::OK)return Frame::failure(code);
         for(NSString *capability in @[@"screen.capture",@"screen.screenshot"])
-            if(![bundle.manifest[@"requiredCapabilities"] containsObject:capability]&&![bundle.manifest[@"optionalCapabilities"] containsObject:capability])return failure(Code::PermissionDenied);
+            if(![bundle.manifest[@"requiredCapabilities"] containsObject:capability]&&![bundle.manifest[@"optionalCapabilities"] containsObject:capability])return Frame::failure(Code::PermissionDenied);
         auto parent=TLinkCurrentNativeBudget();const uint64_t deadline=TLinkNativeDeadline(5);
         auto budget=parent?std::make_shared<TLinkNativeBudget>(deadline,parent):std::make_shared<TLinkNativeBudget>(nullptr,deadline,512);
         TLinkNativeBudgetScope scope(budget);const Stop check=[&]{return budgetCode(stop,budget);};
-        code=check();if(code!=Code::OK)return failure(code);
-        if(!budget->outputAllowed(512))return failure(Code::OutputLimit);
-        code=run->admitScreenshotProbe(plan,check);if(code!=Code::OK)return failure(code);
-        Storage::Admission admission;if(!admission)return failure(Code::Busy);
-        if(!quota->reserve())return failure(Code::OutputLimit);
+        code=check();if(code!=Code::OK)return Frame::failure(code);
+        if(!budget->outputAllowed(512))return Frame::failure(Code::OutputLimit);
+        code=run->admitScreenshotProbe(plan,check);if(code!=Code::OK)return Frame::failure(code);
+        Storage::Admission admission;if(!admission)return Frame::failure(Code::Busy);
+        if(!quota->reserve())return Frame::failure(Code::OutputLimit);
         auto held=std::make_shared<ScreenshotValue>();auto called=std::make_shared<std::atomic_bool>(false);
         NSString *(^checkStop)(void)=^NSString *{const Code state=check();return state==Code::OK?nil:screenshotCode(state);};
         NSString *(^authorize)(void)=^NSString *{
@@ -88,8 +88,8 @@ inline NSDictionary *invokeScreenshot(const std::shared_ptr<Run> &run,id argumen
         NSData *encoded=[NSJSONSerialization dataWithJSONObject:output options:0 error:nil];
         if(!encoded||encoded.length>512||!budget->outputAllowed(encoded.length)||authorize()||checkStop())return Storage::createUncertain(YES);
         return output;
-    }catch(...){return invoked?Storage::createUncertain(NO):failure(Code::BackendUnavailable);}}
-    @catch(__unused NSException *exception){return invoked?Storage::createUncertain(NO):failure(Code::BackendUnavailable);}
+    }catch(...){return invoked?Storage::createUncertain(NO):Frame::failure(Code::BackendUnavailable);}}
+    @catch(__unused NSException *exception){return invoked?Storage::createUncertain(NO):Frame::failure(Code::BackendUnavailable);}
     }
 }
 }}

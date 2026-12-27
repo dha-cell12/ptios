@@ -611,10 +611,14 @@ public:
         if(!active_)return Code::Cancelled;
         try{
             const Code code=localPick(token,clock);if(code!=Code::OK)return code;
-            for(const auto &entry:items_)if(entry.token==token){
-                if(entry.expires>uint64_t(INT64_MAX)/1000000)return Code::BackendUnavailable;
-                deadlineNs=entry.expires*1000000;return Code::OK;
-            }return Code::Expired;
+            for(const auto &entry:items_){
+                if(entry.token==token){
+                    if(entry.expires>uint64_t(INT64_MAX)/1000000)return Code::BackendUnavailable;
+                    deadlineNs=entry.expires*1000000;
+                    return Code::OK;
+                }
+            }
+            return Code::Expired;
         }catch(...){return Code::BackendUnavailable;}
     }
     OCRResult ocr(uint64_t frameToken,const OCRPlan &plan,const Stop &stop,const Clock &clock=App::nowMs){

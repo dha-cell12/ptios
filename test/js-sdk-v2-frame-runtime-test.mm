@@ -45,7 +45,7 @@ Code validateSDKOwnedRootFrame(const TLinkNativeFrameCaptureRequest &owner,const
     return it->second.sessionId==owner.sessionId&&it->second.runId==owner.runId&&it->second.runtime==owner.runtime?Code::OK:Code::OwnerMismatch;
 }
 Code readSDKOwnedRootFramePixels(const TLinkNativeFrameCaptureRequest &owner,const NativeValue &expected,
-    const std::vector<Point> &points,std::vector<Color> &out,const Stop &stop){
+    const std::vector<TLinkJSSDK::Frame::Point> &points,std::vector<Color> &out,const Stop &stop){
     const Code code=validateSDKOwnedRootFrame(owner,expected,stop);if(code!=Code::OK)return code;
     ++pickCalls;std::vector<Color> pixels;
     for(const auto &p:points)pixels.push_back(Color{p.x,p.y,(p.x+p.y)%256,p.y%256,p.x%256});
@@ -73,11 +73,14 @@ Code testSDKOwnedRootFrameColors(const TLinkNativeFrameCaptureRequest &owner,con
 Code findSDKOwnedRootFrameMultiColor(const TLinkNativeFrameCaptureRequest &owner,const NativeValue &expected,const MultiPlan &plan,MultiMatch &out,const Stop &stop){
     const auto code=validateSDKOwnedRootFrame(owner,expected,stop);if(code!=Code::OK)return code;
     assert(validMultiPlan(expected,plan));++scanCalls;MultiMatch found;
-    for(int y=plan.region.y;y<plan.region.y+plan.region.height;y+=plan.step)for(int x=plan.region.x;x<plan.region.x+plan.region.width;x+=plan.step){
-        bool all=true;for(const auto &p:plan.points){const int a=x+p.dx,b=y+p.dy;
-            if(!inTolerance((a+b)%256,p.red,plan.tolerance)||!inTolerance(b%256,p.green,plan.tolerance)||!inTolerance(a%256,p.blue,plan.tolerance)){all=false;break;}}
-        if(all){found.matched=true;found.point={x,y};out=found;return Code::OK;}
-    }out=found;return Code::OK;
+    for(int y=plan.region.y;y<plan.region.y+plan.region.height;y+=plan.step){
+        for(int x=plan.region.x;x<plan.region.x+plan.region.width;x+=plan.step){
+            bool all=true;for(const auto &p:plan.points){const int a=x+p.dx,b=y+p.dy;
+                if(!inTolerance((a+b)%256,p.red,plan.tolerance)||!inTolerance(b%256,p.green,plan.tolerance)||!inTolerance(a%256,p.blue,plan.tolerance)){all=false;break;}}
+            if(all){found.matched=true;found.point={x,y};out=found;return Code::OK;}
+        }
+    }
+    out=found;return Code::OK;
 }
 // The image-specific Apple fixture runs a real ImageIO decoder; this frame fixture
 // links the actual root registration with a controlled native payload.
@@ -216,7 +219,7 @@ int main(){@autoreleasepool{
         visual->capture=[&](uint32_t,NativeValue &out,const Stop &check){assert(observed.empty()&&check()==Code::OK);
             out.id=++captured;out.width=8;out.height=8;out.format=Format::RGBA;observed[out.id]=out;return Code::OK;};
         visual->release=[&](uint32_t id){++retired;return int(observed.erase(id));};
-        visual->pick=[](const NativeValue &,const std::vector<Point> &,std::vector<Color> &,const Stop &){return Code::Unsupported;};
+        visual->pick=[](const NativeValue &,const std::vector<TLinkJSSDK::Frame::Point> &,std::vector<Color> &,const Stop &){return Code::Unsupported;};
         visual->validatePick=[&](const NativeValue &v,const Stop &check){const auto code=check();return code!=Code::OK?code:observed.count(v.id)?Code::OK:Code::Expired;};
         visual->find=[&](const NativeValue &,const FindPlan &plan,Match &out,const Stop &check){++queried;const auto code=check();if(code!=Code::OK)return code;
             if(visualCode!=Code::OK)return visualCode;

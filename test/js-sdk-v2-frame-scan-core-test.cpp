@@ -5,10 +5,13 @@
 using namespace TLinkJSSDK::Frame;
 static std::vector<uint8_t> pixels(Format format){
     std::vector<uint8_t> v(8*36,0xee);
-    for(int y=0;y<8;++y)for(int x=0;x<8;++x){
-        const size_t at=size_t(y)*36+size_t(x)*4;const auto r=uint8_t(x+y),g=uint8_t(y),b=uint8_t(x);
-        v[at]=format==Format::BGRA?b:r;v[at+1]=g;v[at+2]=format==Format::BGRA?r:b;v[at+3]=255;
-    }return v;
+    for(int y=0;y<8;++y){
+        for(int x=0;x<8;++x){
+            const size_t at=size_t(y)*36+size_t(x)*4;const auto r=uint8_t(x+y),g=uint8_t(y),b=uint8_t(x);
+            v[at]=format==Format::BGRA?b:r;v[at+1]=g;v[at+2]=format==Format::BGRA?r:b;v[at+3]=255;
+        }
+    }
+    return v;
 }
 static FindPlan plan(){FindPlan q;q.region={1,1,5,5};q.color={4,2,2};q.tolerance=1;q.step=2;return q;}
 static ColorsPlan points(){ColorsPlan q;q.points={{3,1,4,1,3},{1,3,4,3,1},{3,1,4,1,3}};return q;}

@@ -52,7 +52,7 @@ int main(){
         endpoint.platform=NativePlatform::TrollStore;
         endpoint.authorize=[](){return licensed?Code::OK:Code::LicenseRequired;};
         endpoint.geometry=[](double &w,double &h){w=width;h=height;return true;};
-        endpoint.emit=[](Phase,unsigned,const Point&,bool){return Delivery::Rejected;};
+        endpoint.emit=[](Phase,unsigned,const TLinkJSSDK::Touch::Point&,bool){return Delivery::Rejected;};
         installNativeEndpoint(std::move(endpoint));
         TLinkScriptSession *session=[TLinkScriptSession new];
         session->recordedReplay=plan;session.sessionId=@"1";session.currentRun=1;

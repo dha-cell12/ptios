@@ -14,9 +14,10 @@ struct Backend {
     std::vector<B::Registration> rows{::registration("test.b","/private/B.app"),::registration("test.a","/private/A.app")};
     std::function<void()> registryHook;
     std::function<void(B::Registration &)> freshHook;
+    std::string failedRegistration;
     Q::Support registry(std::vector<B::Registration> &out,const std::function<bool()> &){++inventories;out=rows;if(registryHook)registryHook();return support;}
-    Q::Support registration(const std::string &bid,B::Registration &out,const std::function<bool()> &){
-        ++rechecks;for(const auto &row:rows)if(row.bundleId==bid){out=row;if(freshHook)freshHook(out);return Q::Support::Reported;}return Q::Support::Unavailable;
+    bool registration(const std::string &bid,B::Registration &out,const std::function<bool()> &){
+        ++rechecks;for(const auto &row:rows)if(row.bundleId==bid){out=row;if(freshHook)freshHook(out);return bid!=failedRegistration;}return false;
     }
 };
 static void observations(){
@@ -35,6 +36,9 @@ static void observations(){
     {Backend b;b.support=Q::Support::Unsupported;assert(observeCatalog(b,64,out,live)==CatalogOutcome::Unsupported);}
     {Backend b;b.support=Q::Support::Unavailable;assert(observeCatalog(b,64,out,live)==CatalogOutcome::Unavailable);}
     {Backend b;b.freshHook=[](B::Registration &r){++r.infoStamp.inode;};assert(observeCatalog(b,64,out,live)==CatalogOutcome::Changed&&out.bundles.empty());}
+    {Backend b;b.failedRegistration="test.b";assert(observeCatalog(b,64,out,live)==CatalogOutcome::Changed&&out.bundles.empty()&&b.rechecks==2);}
+    {Backend b;bool stop=false;b.failedRegistration="test.a";b.freshHook=[&](B::Registration &){stop=true;};
+        assert(observeCatalog(b,64,out,[&]{return stop;})==CatalogOutcome::Stopped&&out.bundles.empty()&&b.rechecks==1);}
     {Backend b;assert(observeCatalog(b,0,out,live)==CatalogOutcome::Invalid&&b.inventories==0);}
     {Backend b;assert(observeCatalog(b,65,out,live)==CatalogOutcome::Invalid&&b.inventories==0);}
     {Backend b;assert(observeCatalog(b,64,out,[]{return true;})==CatalogOutcome::Stopped&&b.inventories==0);}
