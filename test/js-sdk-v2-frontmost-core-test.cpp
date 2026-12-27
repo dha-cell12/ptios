@@ -73,6 +73,14 @@ int main(){
         got=r.run();assert(got.code==Code::OK&&r.reads==2&&got.foreground.lastMs-got.startedMs==499&&got.completedMs==got.foreground.lastMs);
         r.hook=[&](FrontmostSample &sample,const std::function<bool()> &,unsigned n){sample=stable;if(n==2)r.time+=500;return Code::OK;};
         emptyFailure(r.run(),Code::Timeout);assert(r.reads==2);
+        for(auto terminal:{Code::ContextChanged,Code::OwnerMismatch,Code::LicenseRequired,Code::PermissionDenied,Code::Expired,Code::InvalidArgument}){
+            r.hook=[&,terminal](FrontmostSample &,const std::function<bool()> &,unsigned){r.time+=500;return terminal;};
+            emptyFailure(r.run(),terminal);assert(r.reads==1);
+            r.hook=[&,terminal](FrontmostSample &,const std::function<bool()> &,unsigned){r.caller=Code::OutputLimit;return terminal;};
+            emptyFailure(r.run(),terminal);assert(r.reads==1);r.caller=Code::OK;
+        }
+        r.hook=[&](FrontmostSample &,const std::function<bool()> &stop,unsigned){r.time+=500;assert(stop());return Code::Cancelled;};
+        emptyFailure(r.run(),Code::Timeout);assert(r.reads==1);
         r.hook=[&](FrontmostSample &sample,const std::function<bool()> &,unsigned){sample=stable;--r.time;return Code::OK;};
         emptyFailure(r.run(),Code::BackendUnavailable);
         r.hook=[](FrontmostSample &,const std::function<bool()> &,unsigned)->Code{throw std::runtime_error("fixture");};emptyFailure(r.run(),Code::BackendUnavailable);

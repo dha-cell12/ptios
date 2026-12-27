@@ -626,8 +626,8 @@ do not complete the S1 device-dependent exit criteria or Core.
 
 S3q adds partial, native-only screen.describe(options?). One private owned capture,
 exact stored G1 geometry, optional caller-declared typed OCR, closed before
-publication. AX/foreground context, inline image, raw ID and UI mapping stay
-explicitly unsupported. No atomic/device verification claim; existing v1 D1
+publication. AX, inline image, raw ID and UI mapping stay unsupported;
+without explicit foreground option the context remains unsupported. No atomic/device verification claim; existing v1 D1
 external routes unchanged. See [S3q](js-sdk-v2-s3-screen-describe.md).
 
 S4d adds native Core app.frontmost() with explicit manifest capability, no
@@ -635,3 +635,11 @@ arguments and two bounded direct Root SpringBoard/TrollStore SBS observations.
 Equal nonempty bundle/source is unverified foreground_observed; two absent
 results are unknown/null; changes fail context_changed. No PID, process scan,
 cache, raw fallback, app launch or pixel/app provenance. See [S4d](js-sdk-v2-s4-frontmost.md).
+
+S4f extends screen.describe with optional foreground:true, separately declaring
+app.frontmost and using two direct bounded S4d observations before/after one
+private capture (after stored G1, before OCR). Same-source equal bundles are
+only foreground endpoints equal unverified; changed or unknown is explicit.
+Capture-call timestamps do not establish pixel ownership. AX stays unsupported;
+no-context/OCR defaults, owner/TTL/license/stop and legacy routes unchanged.
+See [S4f](js-sdk-v2-s4-screen-context.md).

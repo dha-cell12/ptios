@@ -210,7 +210,17 @@ private:
             TLinkAppQueries::Admission admission;if(!admission){result.code=Code::Busy;return result;}
             result.code=check();if(result.code!=Code::OK)return result;
             const Code observed=read(result,[&]{return check()!=Code::OK;});
-            result.code=check();if(result.code!=Code::OK)return result;
+            result.code=check();
+            if(result.code!=Code::OK){
+                // An explicit foreground identity/permission error must not
+                // become a later optional child timeout/output fault. A plain
+                // provider Cancelled may represent its latched stop predicate
+                // and must still resolve to the actual caller/budget reason.
+                if(operation==Operation::AppFrontmost&&(result.code==Code::Timeout||result.code==Code::OutputLimit)&&
+                    (observed==Code::ContextChanged||observed==Code::OwnerMismatch||observed==Code::LicenseRequired||
+                     observed==Code::PermissionDenied||observed==Code::Expired||observed==Code::InvalidArgument))result.code=observed;
+                return result;
+            }
             if(observed!=Code::OK){result.code=observed;return result;}
             result.startedMs=started;result.completedMs=previous;return result;
         }catch(...){result.code=Code::BackendUnavailable;return result;}

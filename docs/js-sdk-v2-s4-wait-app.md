@@ -84,3 +84,7 @@ independent checks, 0 unsupported. Native portable includes 100,000 absolute
 deadline oracle cases. Apple Q1/Q2/Q3 NOT RUN. Remaining foreground-informed
 context for screen.describe needs separate typed provenance review; no claim
 that an observed app owns the pixels, or that a direct AX path is qualified.
+
+Follow-up [S4f](js-sdk-v2-s4-screen-context.md) adds explicitly opted-in direct
+foreground endpoint context to the one-frame description; the default remains
+unsupported, and no foreground/pixel provenance or AX claim is introduced.

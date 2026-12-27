@@ -1,10 +1,16 @@
 #pragma once
 #include "TLinkJSFrameBindings.h"
 #include "TLinkJSDescribeProbe.h"
+#include "TLinkJSAppBindings.h"
 
 namespace TLinkJSSDK { namespace Frame {
 inline bool readDescribePlan(id arguments,DescribePlan &plan){
-    if(![arguments isKindOfClass:NSDictionary.class]||[arguments count]!=4)return false;
+    if(![arguments isKindOfClass:NSDictionary.class]||([arguments count]!=4&&[arguments count]!=5))return false;
+    id foreground=arguments[@"foreground"];
+    if([arguments count]==5&&(![foreground isKindOfClass:NSNumber.class]||
+        CFGetTypeID((__bridge CFTypeRef)foreground)!=CFBooleanGetTypeID()))return false;
+    if([arguments count]==4&&foreground)return false;
+    plan.foreground=foreground&&[foreground boolValue];
     int timeout=0,ocrTimeout=0,output=0;
     if(!readScanInt(arguments[@"timeoutMs"],50,4000,timeout)||!readScanInt(arguments[@"ocrTimeoutMs"],25,3000,ocrTimeout)||
         !readScanInt(arguments[@"maxOutputBytes"],int(MinDescribeBytes),int(MaxDescribeBytes),output)||!arguments[@"ocr"])return false;
@@ -26,7 +32,32 @@ inline NSDictionary *describeGeometryJSON(const TLinkScreenGeometry::Snapshot &g
 }
 inline NSDictionary *describeOCRFailure(Code code){return @{@"ok":@NO,@"status":@"unavailable",@"code":[NSString stringWithUTF8String:App::name(code)],
     @"text":NSNull.null,@"confidence":NSNull.null,@"boxesStatus":@"unsupported"};}
-inline NSDictionary *invokeDescribe(const std::shared_ptr<Run> &run,id arguments,TLinkJSManifest *bundle,const Stop &stop){
+inline NSDictionary *describeForegroundJSON(const DescribeForegroundEndpoint &endpoint){
+    const bool ok=endpoint.code==Code::OK,observed=ok&&endpoint.sample.observed;id unavailable=NSNull.null;
+    return @{@"ok":@(ok),@"code":[NSString stringWithUTF8String:App::name(endpoint.code)],
+        @"status":ok?(observed?@"observed":@"unknown"):@"unavailable",
+        @"bundleId":observed?(id)[NSString stringWithUTF8String:endpoint.sample.bundleId.c_str()]:unavailable,
+        @"source":ok?(id)[NSString stringWithUTF8String:App::frontmostSourceName(endpoint.sample.source)]:unavailable,
+        @"startedMonoMs":ok?(id)@(endpoint.startedMs):unavailable,
+        @"firstObservedMonoMs":ok?(id)@(endpoint.firstObservedMs):unavailable,
+        @"observedMonoMs":ok?(id)@(endpoint.observedMs):unavailable,
+        @"completedMonoMs":ok?(id)@(endpoint.completedMs):unavailable};
+}
+inline NSString *describeContextConsistency(const DescribeContext &context){
+    switch(context.consistency){
+        case DescribeContextConsistency::EndpointsEqual:return @"endpoints_equal_unverified";
+        case DescribeContextConsistency::Changed:return @"context_changed";
+        case DescribeContextConsistency::Unknown:return @"unknown";
+    }return @"unknown";
+}
+inline NSDictionary *describeContextJSON(const DescribeContext &context){
+    return @{@"status":context.consistency==DescribeContextConsistency::Changed?@"context_changed":@"partial",
+        @"consistency":describeContextConsistency(context),@"before":describeForegroundJSON(context.before),
+        @"after":describeForegroundJSON(context.after),@"captureStartedMonoMs":@(context.captureStartedMs),
+        @"captureCompletedMonoMs":@(context.captureCompletedMs),@"atomic":@NO,@"pixelOwnershipVerified":@NO,@"uiStateVerified":@NO};
+}
+inline NSDictionary *invokeDescribe(const std::shared_ptr<Run> &run,id arguments,TLinkJSManifest *bundle,const Stop &stop,
+    const App::ProviderPtr &appProvider={},bool foregroundRunBound=false){
     @autoreleasepool{@try{try{
         DescribePlan plan;
         if(!run||!readDescribePlan(arguments,plan))return failure(Code::InvalidArgument);
@@ -36,12 +67,42 @@ inline NSDictionary *invokeDescribe(const std::shared_ptr<Run> &run,id arguments
         const auto declared=[&](NSString *name){return [bundle.manifest[@"requiredCapabilities"] containsObject:name]||
             [bundle.manifest[@"optionalCapabilities"] containsObject:name];};
         if(!declared(@"screen.capture")||!declared(@"screen.describe")||(plan.ocr&&!declared(@"ocr.tesseract")))return failure(Code::PermissionDenied);
+        if(plan.foreground&&!declared(@"app.frontmost"))return failure(Code::PermissionDenied);
+        if(plan.foreground&&!foregroundRunBound)return failure(Code::OwnerMismatch);
         auto parent=TLinkCurrentNativeBudget();
         auto budget=std::make_shared<TLinkNativeBudget>(TLinkNativeBudget::IsolatedOutput{},TLinkNativeDeadline(double(plan.timeoutMs)/1000),plan.outputBytes,false,parent);
         TLinkNativeBudgetScope scope(budget);const Stop check=[&]{return budgetCode(stop,budget);};
         code=check();if(code!=Code::OK)return failure(code);
         if(!budget->outputAllowed(MinDescribeBytes))return failure(Code::OutputLimit);
         TLinkScreenDescribe::Admission admission;if(!admission)return failure(Code::Busy);
+        const Stop admitForeground=[&]{
+            Code state=check();if(state!=Code::OK)return state;
+            state=App::availability(appProvider,Operation::AppFrontmost);return state==Code::OK?check():state;
+        };
+        const auto readForeground=[&](uint64_t token)->DescribeForegroundEndpoint{
+            @try{try{
+            DescribeForegroundEndpoint value;
+            uint64_t ceiling=TLinkNativeDeadline(0.5);
+            if(token){
+                uint64_t leaseDeadline=0;value.code=run->ocrDeadline(token,leaseDeadline);if(value.code!=Code::OK)return value;
+                ceiling=std::min(ceiling,leaseDeadline);
+            }
+            // Independent optional foreground child. A child deadline/output
+            // refusal cannot shorten or mark the parent description budget.
+            auto child=std::make_shared<TLinkNativeBudget>(TLinkNativeBudget::IsolatedOutput{},ceiling,1024,false,budget);
+            TLinkNativeBudgetScope stage(child);
+            const Stop childStop=[&]{return budgetCode(stop,child);};
+            value.code=childStop();if(value.code!=Code::OK)return value;
+            if(!appProvider){value.code=Code::Unsupported;return value;}
+            auto result=describeForegroundFromResult(appProvider->frontmost(childStop));
+            // A terminal provider error already observed must not be masked by a
+            // later optional child timeout/output stop. The outer owner/budget is
+            // rechecked separately by the description orchestration.
+            if(result.code!=Code::OK&&!describeForegroundOptionalFailure(result.code))return result;
+            const Code final=childStop();return final==Code::OK?result:describeForegroundFailure(final);
+            }catch(...){return describeForegroundFailure(Code::BackendUnavailable);}}
+            @catch(__unused NSException *exception){return describeForegroundFailure(Code::BackendUnavailable);}
+        };
         auto result=describeObservation(*run,plan,check,
             [&]{
                 // Capture admission may run on the main queue; no owner-thread state in this callback.
@@ -54,10 +115,14 @@ inline NSDictionary *invokeDescribe(const std::shared_ptr<Run> &run,id arguments
                 TLinkNativeBudgetScope stage(child);
                 const Stop ocrStop=[&]{return budgetCode(stop,child);};
                 return run->ocr(token,plan.text,ocrStop);
-            },admission);
+            },admission,App::nowMs,readForeground,admitForeground);
         if(result.code!=Code::OK)return failure(result.code);
         NSDictionary *ocr=@{@"ok":@YES,@"status":@"skipped",@"boxesStatus":@"unsupported"};
-        NSMutableArray *warnings=[NSMutableArray arrayWithArray:@[@"ui_state_not_atomic",@"ui_mapping_unverified",@"ax_context_unavailable"]];
+        NSMutableArray *warnings=[NSMutableArray arrayWithArray:plan.foreground?
+            @[@"ui_state_not_atomic",@"ui_mapping_unverified",@"ax_unavailable",@"foreground_pixel_ownership_unverified"]:
+            @[@"ui_state_not_atomic",@"ui_mapping_unverified",@"ax_context_unavailable"]];
+        if(plan.foreground&&result.context.consistency==DescribeContextConsistency::Unknown)[warnings addObject:@"foreground_context_incomplete"];
+        if(plan.foreground&&result.context.consistency==DescribeContextConsistency::Changed)[warnings addObject:@"foreground_context_changed"];
         if(!result.geometry.contextStable)[warnings addObject:@"capture_context_unverified"];
         if(plan.ocr){
             if(result.ocrCode==Code::OK){
@@ -74,8 +139,17 @@ inline NSDictionary *invokeDescribe(const std::shared_ptr<Run> &run,id arguments
             @"geometry":describeGeometryJSON(result.geometry),@"context":@{@"status":@"unsupported"},
             @"ax":@{@"status":@"unsupported"},@"ocr":ocr,@"warnings":warnings,@"truncated":@NO,
             @"inlineImageStatus":@"unsupported"} mutableCopy];
+        if(plan.foreground){
+            value[@"context"]=describeContextJSON(result.context);
+            if(result.context.consistency==DescribeContextConsistency::Changed){
+                value[@"status"]=@"context_changed";value[@"consistency"]=@"context_changed";
+            }else if(result.context.consistency==DescribeContextConsistency::EndpointsEqual){
+                value[@"consistency"]=@"foreground_endpoints_equal_unverified";
+            }
+        }
         NSDictionary *reply=@{@"ok":@YES,@"code":@"ok",@"value":value};
-        // One bounded UTF-8 text value (16KiB) is the only variable-size component.
+        // Optional OCR (16KiB) is the only large variable-size field. Context
+        // contains at most two separately bounded 255-byte ASCII identifiers.
         NSData *encoded=[NSJSONSerialization dataWithJSONObject:reply options:0 error:nil];
         if(!encoded)return failure(Code::BackendUnavailable);
         if(encoded.length>budget->outputLimit()&&plan.ocr&&result.ocrCode==Code::OK){
@@ -86,6 +160,7 @@ inline NSDictionary *invokeDescribe(const std::shared_ptr<Run> &run,id arguments
             (parent&&!parent->outputAllowed(encoded.length)))return failure(Code::OutputLimit);
         code=run->admitDescribe(check);if(code!=Code::OK)return failure(code);
         if(plan.ocr){code=run->admitOCRProbe(plan.text,check);if(code!=Code::OK)return failure(code);}
+        if(plan.foreground){code=admitForeground();if(code!=Code::OK)return failure(code);}
         code=check();return code==Code::OK?reply:failure(code);
     }catch(...){return failure(Code::BackendUnavailable);}}
     @catch(__unused NSException *exception){return failure(Code::BackendUnavailable);}}

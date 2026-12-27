@@ -85,3 +85,7 @@ PASS; full final code regression 111/111, 388 seconds, zero retries/failures.
 Manifest 110 independent checkers, 0 unsupported. Apple Q1/Q2/Q3 NOT RUN.
 Next: typed foreground/app observation or remaining Rich providers without
 raw AX fallback; preserve this partial contract until their scope is qualified.
+
+Follow-up [S4f](js-sdk-v2-s4-screen-context.md) adds explicitly opted-in direct
+foreground endpoint context to the one-frame description; the default remains
+unsupported, and no foreground/pixel provenance or AX claim is introduced.

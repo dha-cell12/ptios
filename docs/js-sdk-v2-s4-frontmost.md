@@ -88,3 +88,7 @@ full final code regression 111/111 (350 seconds), zero failures/retries.
 Manifest 110 independent checks, 0 unsupported. Apple Q1/Q2/Q3 NOT RUN.
 Next: optionally extend bounded wait.app with explicit foreground mode, or
 review typed AX/context under separately authorized provenance constraints.
+
+Follow-up [S4f](js-sdk-v2-s4-screen-context.md) adds explicitly opted-in direct
+foreground endpoint context to the one-frame description; the default remains
+unsupported, and no foreground/pixel provenance or AX claim is introduced.

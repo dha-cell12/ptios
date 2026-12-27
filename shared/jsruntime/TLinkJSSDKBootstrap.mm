@@ -70,6 +70,17 @@ static NSDictionary *SDKWaitAppFeature(NSDictionary *running,NSDictionary *foreg
                    @"foreground":@{@"backendAvailable":@(foregroundBackend),@"authorized":@(foregroundAuthorized),@"authorizationCode":foregroundCode,
                                      @"capability":@"app.frontmost",@"requiresManifestDeclaration":@YES}}};
 }
+static void SDKRefreshDescribeForeground(NSMutableDictionary *features){
+    NSDictionary *capture=features[@"screen.capture"],*foreground=features[@"app.frontmost"];
+    NSMutableDictionary *describe=[features[@"screen.describe"] mutableCopy];
+    if(!describe)return;
+    const BOOL backend=[describe[@"backendAvailable"] boolValue]&&[capture[@"backendAvailable"] boolValue]&&[foreground[@"backendAvailable"] boolValue];
+    const BOOL authorized=backend&&[describe[@"authorized"] boolValue]&&[capture[@"authorized"] boolValue]&&[foreground[@"authorized"] boolValue];
+    describe[@"foregroundContextOption"]=@YES;describe[@"foregroundContextAvailable"]=@(backend);
+    describe[@"foregroundContext"]=@(authorized);describe[@"optionalForegroundCapability"]=@"app.frontmost";
+    describe[@"foregroundPixelOwnershipVerified"]=@NO;describe[@"foregroundContextRequiresManifestDeclaration"]=@YES;
+    features[@"screen.describe"]=[describe copy];
+}
 NSDictionary *TLinkJSSDKCapabilitiesWithTouch(NSString *platform,NSString *execution,const TLinkJSSDK::Touch::DriverPtr &driver){
     NSSet *supported=[NSSet setWithArray:@[@"runtime.info",@"runtime.capabilities",@"runtime.require",@"runtime.shouldStop",@"sleep",@"module.require",@"system.info",@"wait.until",
         @"storage.readText",@"storage.readJSON",@"storage.exists"]];
@@ -266,6 +277,7 @@ NSDictionary *TLinkJSSDKCapabilitiesWithTouch(NSString *platform,NSString *execu
             features[name]=SDKWaitAppFeature(features[@"app.state"],features[@"app.frontmost"],YES);
         }
     }
+    SDKRefreshDescribeForeground(features);
     features[@"module.require"]=@{@"apiAvailable":@YES,@"backendAvailable":@YES,@"authorized":@YES,
         @"qualification":@"not_run",@"reason":@"descriptor_bundle_loader"};
     features[@"runtime.stop.hard"]=@{@"apiAvailable":@NO,@"backendAvailable":@NO,@"authorized":@NO,
@@ -342,6 +354,7 @@ static NSDictionary *SDKCapabilitiesForManifest(NSString *platform,NSString *exe
         feature[@"authorizationCode"]=@"permission_denied";feature[@"reason"]=@"manifest_declaration_required";features[@"app.frontmost"]=[feature copy];
     }
     features[@"wait.app"]=SDKWaitAppFeature(features[@"app.state"],features[@"app.frontmost"],waitAppDeclared&&frontmostDeclared);
+    SDKRefreshDescribeForeground(features);
     snapshot[@"features"]=[features copy];return [snapshot copy];
 }
 BOOL TLinkJSSDKPreflight(NSDictionary *manifest,NSString *platform,NSString *execution,NSError **error){
@@ -542,6 +555,8 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
             context.exception=[JSValue valueWithNewErrorFromMessage:[code stringByAppendingString:@": Native app wait unavailable"] inContext:context];return NO;
         }
     }
+    {NSMutableDictionary *adjusted=[snapshot mutableCopy],*features=[snapshot[@"features"] mutableCopy];
+        SDKRefreshDescribeForeground(features);adjusted[@"features"]=[features copy];snapshot=[adjusted copy];}
     host[@"capabilities"]=snapshot;
     auto active=std::make_shared<std::atomic<bool>>(true);
     auto deviceProvider=TLinkJSSDK::Device::nativeProvider(platform.UTF8String?:"",execution.UTF8String?:"");
@@ -667,7 +682,7 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
         if(NSString *code=pollStop())return SDKFailure(code);
         if(![options isObject])return TLinkJSSDK::Frame::failure(TLinkJSSDK::Frame::Code::InvalidArgument);
         return TLinkJSSDK::Frame::invokeDescribe(frames,[options toObject],bundle,
-            [pollStop]{return TLinkJSSDK::App::stopped(pollStop());});
+            [pollStop]{return TLinkJSSDK::App::stopped(pollStop());},appProvider,frontmostRunBound);
     };
     host[@"screenScreenshot"]=^NSDictionary *(JSValue *options){
         if(NSString *code=pollStop())return SDKFailure(code);

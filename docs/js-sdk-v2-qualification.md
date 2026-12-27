@@ -303,6 +303,27 @@ Manifest 110 independent checks, 0 unsupported. Independent source review found
 no concrete Apple compiler/link blocker; Apple Q1 Foundation/JSCore, Q2 iOS
 build/package and Q3 physical device remain NOT RUN on Windows.
 
+The [S4f foreground endpoint screen context](js-sdk-v2-s4-screen-context.md)
+extends the one-frame description only on foreground:true with explicit
+app.frontmost manifest entry. Two bounded typed endpoint observations surround
+the one capture call (after stored G1, before optional OCR); same source and
+bundle equal-unverified, differing comparable bundles context_changed,
+missing/incomparable unknown. Child faults are isolated where safe; no raw
+AX, app/pixel ownership inference, helper or device mutation. Default no-context
+shape is unchanged. Explicit terminal AppFrontmost identity/permission error
+retained when a later optional child deadline/output fault races.
+
+S4f final Windows/MSVC regression: **111/111 exit PASS** (434s), one
+complete pass on final executable/source candidate, 110 manifest checks plus
+diagnostics runner unit; zero failures/retries. Strict SDK final checker ran 31
+portable C++ suites plus Node/source/common example, including context bracket,
+terminal-vs-timeout, foreground wait 100k deadline and prior frame/OCR cases.
+Three final focused core checks also passed before the full suite. Legacy D1,
+G1, AX, RAW, native budgets, licensing and Root/TrollStore gates passed.
+Manifest 110 independent checks, 0 unsupported. Independent source audits
+found no concrete Apple compiler/link blocker. Apple Q1 Foundation/JSCore,
+Q2 iOS package/build and Q3 physical device remain NOT RUN on Windows.
+
 The baseline inventories 121 pre-existing checkers. This batch verifies their
 presence and the selected unchanged native/protocol source boundaries, not
 that all 121 regressions have run. No native parity, hard-stop, owned-leak,

@@ -404,11 +404,12 @@
         return {ok:true,code:'ok',value:{region:region.value,language:language,psm:psm,scaleUp:scale,thresholdMode:threshold,whitelist:whitelist}};
     };
     api.screenDescribe = function (options) {
-        var input=frameData(options===undefined?{}:options,['timeoutMs','maxOutputBytes','ocr','ocrTimeoutMs']);
+        var input=frameData(options===undefined?{}:options,['timeoutMs','maxOutputBytes','ocr','ocrTimeoutMs','foreground']);
         if (!input) return invalid('Expected data-only screen description options');
         var timeout=frameField(input,'timeoutMs',3000), output=frameField(input,'maxOutputBytes',65536);
         var raw=frameField(input,'ocr',null), ocrTimeout=frameField(input,'ocrTimeoutMs',1500), ocr=null;
-        if (!scanInteger(timeout,50,4000)||!scanInteger(output,8192,65536)||!scanInteger(ocrTimeout,25,3000)||
+        var foreground=frameField(input,'foreground',false);
+        if (typeof foreground!=='boolean'||!scanInteger(timeout,50,4000)||!scanInteger(output,8192,65536)||!scanInteger(ocrTimeout,25,3000)||
             (raw===null&&jsonDescriptor(input,'ocrTimeoutMs'))) return invalid('Invalid description or optional OCR deadline/output bound');
         if (raw!==null) {
             var prepared=api.frameOCR(raw);if (!prepared.ok) return prepared;
@@ -417,6 +418,8 @@
                 return invalid('OCR ROI cannot fit a supported native frame');
             ocr=prepared.value;
         }
+        // Keep the no-context native options byte-shape; only opt in when true.
+        if (foreground) return {ok:true,code:'ok',value:{timeoutMs:timeout,maxOutputBytes:output,ocr:ocr,ocrTimeoutMs:ocrTimeout,foreground:true}};
         return {ok:true,code:'ok',value:{timeoutMs:timeout,maxOutputBytes:output,ocr:ocr,ocrTimeoutMs:ocrTimeout}};
     };
     api.screenScreenshot = function (options) {

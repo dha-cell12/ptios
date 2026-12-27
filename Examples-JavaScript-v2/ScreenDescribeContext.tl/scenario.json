@@ -1,0 +1,9 @@
+{
+  "enabled": false,
+  "options": {
+    "foreground": true,
+    "timeoutMs": 3000,
+    "maxOutputBytes": 65536,
+    "ocr": null
+  }
+}
