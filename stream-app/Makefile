@@ -120,6 +120,7 @@ embed: streamd clipboardd uiservice vpnagent app privhelper widget
 	cp -R "$$WIDGET" "$$APP/PlugIns/TLinkBootWidget.appex"; \
 	rm -rf "$$APP/CompatibilityExamples"; \
 	cp -R app/CompatibilityExamples "$$APP/CompatibilityExamples"; \
+	node ../scripts/stage-js-sdk-v2-examples.mjs --stage troll-app --root "$$APP"; \
 	if command -v ldid >/dev/null 2>&1; then \
 	  ldid -Sstreamd/entitlements.plist "$$APP/streamd"; \
 	  ldid -Sclipboardd/entitlements.plist "$$APP/clipboardd"; \
@@ -175,6 +176,7 @@ package: embed
 	test -f "$(PAYLOAD_DIR)/$(APP_BUNDLE)/CompatibilityExamples/10 Failure Evidence.js"; \
 	test -f "$(PAYLOAD_DIR)/$(APP_BUNDLE)/CompatibilityExamples/11 VPN Configuration.js"; \
 	test -f "$(PAYLOAD_DIR)/$(APP_BUNDLE)/CompatibilityExamples/12 UI Tree.js"; \
+	node ../scripts/stage-js-sdk-v2-examples.mjs --verify troll-app --root "$(PAYLOAD_DIR)/$(APP_BUNDLE)"; \
 	( cd _payload && zip -qr9 ../$(TIPA) Payload ); \
 	echo "Created $(TIPA)"
 

@@ -22,6 +22,7 @@ run(process.execPath, ['test/js-sdk-v2-wait-color-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-wait-image-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-wait-text-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-adoption-test.mjs']);
+run(process.execPath, ['test/js-sdk-v2-examples-package-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-input-broker-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-native-touch-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-touch-rpc-test.mjs']);

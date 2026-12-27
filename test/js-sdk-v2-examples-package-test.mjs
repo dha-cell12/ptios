@@ -1,0 +1,126 @@
+import assert from 'node:assert/strict';
+import {cp, lstat, link, mkdir, mkdtemp, readFile, readdir, rename, rm, symlink, unlink, writeFile} from 'node:fs/promises';
+import {spawnSync} from 'node:child_process';
+import {tmpdir} from 'node:os';
+import {join, relative, resolve, sep} from 'node:path';
+import {root, readSource} from '../scripts/lib/js-sdk-v2-contract.mjs';
+import {bundleNames, canonicalSource, expectedFiles, sourceInventory, stageSuite, suiteName, verifySuite} from '../scripts/lib/js-sdk-v2-examples.mjs';
+
+const canonical = await sourceInventory();
+assert.equal(bundleNames.length,33);
+assert.equal(expectedFiles.length,87);
+const auto=[];
+for(const bundle of bundleNames) {
+  const m=JSON.parse(canonical.files.get(bundle+'/manifest.json'));
+  if(m.execution==='auto') auto.push(bundle);
+}
+assert.deepEqual(auto,['Runtime.tl','StorageCreate.tl','StorageHandle.tl','StorageRead.tl','SystemInfo.tl','Wait.tl']);
+const native=bundleNames.filter(b=>!auto.includes(b));
+assert.equal(native.length,27);
+for(const name of ['Touch','FrameOCR','ScreenDescribe','ScreenDescribeContext','Screenshot','WaitColor','WaitImage','WaitText']){
+  assert.equal(JSON.parse(canonical.files.get(name+'.tl/scenario.json')).enabled,false,name);
+}
+for(const [path,pattern] of [
+  ['Makefile',/before-package::\n\tnode "\$\(THEOS_PROJECT_DIR\)\/scripts\/stage-js-sdk-v2-examples\.mjs" --stage root-stage --root "\$\(THEOS_STAGING_DIR\)"/],
+  ['stream-app/Makefile',/--stage troll-app --root "\$\$APP";[\s\S]*?ldid -Sapp\/entitlements\.plist "\$\$APP\/\$\(APP_NAME\)"/],
+  ['stream-app/Makefile',/--verify troll-app --root "\$\(PAYLOAD_DIR\)\/\$\(APP_BUNDLE\)";[\s\S]*?zip -qr9/],
+  ['.github/workflows/build.yml',/dpkg-deb -x "\$DEB_PATH" "\$ROOTFS"\n\s+node scripts\/stage-js-sdk-v2-examples\.mjs --verify "\$TLINK_PACKAGE_RUNTIME" --root "\$ROOTFS"/],
+  ['.github/workflows/stream-app.yml',/unzip -q "\$TIPA_PATH" 'Payload\/StreamControl\.app\/Examples-JavaScript-v2\/\*' -d "\$SDK_EXAMPLES_VERIFY"\n\s+node scripts\/stage-js-sdk-v2-examples\.mjs --verify trollstore --root "\$SDK_EXAMPLES_VERIFY"/]
+])assert.match(await readSource(path),pattern,path);
+
+const triggerSource=(await readSource('.github/workflows/stream-app.yml')).split('\njobs:')[0];
+for(const path of ['Examples-JavaScript-v2/**','test/js-sdk-v2-examples-package-test.mjs'])assert.equal(triggerSource.split("      - '"+path+"'\n").length,3,'Package source and test paths must trigger push/PR checks');
+
+const temp=await mkdtemp(join(tmpdir(),'ptios-sdk-examples-'));
+const cli=(...args)=>spawnSync(process.execPath,['scripts/stage-js-sdk-v2-examples.mjs',...args],{cwd:root,encoding:'utf8',timeout:30000});
+const successful=(...args)=>{const result=cli(...args);assert.equal(result.status,0,result.stderr);assert.match(result.stdout,new RegExp(canonical.evidence.sha256));return result;};
+try {
+  const rootStage=join(temp,'root-stage'),trollApp=join(temp,'StreamControl.app'),rootless=join(temp,'rootless'),tipa=join(temp,'tipa');
+  for(const path of [rootStage,trollApp,rootless,tipa])await mkdir(path);
+  const userFolder=join(rootStage,'var','mobile','Library','TLinkauto','scripts','examples','Runtime.tl');
+  await mkdir(userFolder,{recursive:true});
+  const userFile=join(userFolder,'main.js');await writeFile(userFile,'do not overwrite existing user data');
+  await writeFile(join(trollApp,'UserState.txt'),'unchanged');
+  successful('--stage','root-stage','--root',rootStage);
+  successful('--stage','troll-app','--root',trollApp);
+  successful('--verify','rootfull','--root',rootStage);
+  successful('--verify','roothide','--root',rootStage);
+  await mkdir(join(rootless,'var','jb'),{recursive:true});
+  await cp(join(rootStage,'usr'),join(rootless,'var','jb','usr'),{recursive:true});
+  successful('--verify','rootless','--root',rootless);
+  assert.notEqual(cli('--verify','rootfull','--root',rootless).status,0,'Wrong extracted layout must fail');
+  await mkdir(join(tipa,'Payload'),{recursive:true});
+  await cp(trollApp,join(tipa,'Payload','StreamControl.app'),{recursive:true});
+  successful('--verify','trollstore','--root',tipa);
+  successful('--verify','troll-app','--root',trollApp);
+  assert.deepEqual(await verifySuite(rootStage,'rootfull'),await verifySuite(trollApp,'troll-app'));
+  // Idempotence, fixed source destination and no user directory writes.
+  assert.deepEqual(await stageSuite(rootStage,'root-stage'),canonical.evidence);
+  assert.equal(await readFile(userFile,'utf8'),'do not overwrite existing user data');
+  assert.equal(await readFile(join(trollApp,'UserState.txt'),'utf8'),'unchanged');
+  assert.deepEqual(await readdir(userFolder),['main.js']);
+  assert.notEqual(cli('--stage','rootless','--root',rootless).status,0);
+  assert.notEqual(cli('--stage','troll-app','--root',trollApp,'--other','x').status,0);
+  // Refuse changed bytes (including same-size content) and extra/missing files.
+  const suite=join(trollApp,suiteName),sample=join(suite,'Runtime.tl','main.js');
+  const original=await readFile(sample),modified=Buffer.from(original);modified[0]^=1;
+  await writeFile(sample,modified);
+  await assert.rejects(verifySuite(trollApp,'troll-app'),/differs from canonical/);
+  await assert.rejects(stageSuite(trollApp,'troll-app'),/differs from canonical/);
+  assert.deepEqual(await readFile(sample),modified,'Do not repair/overwrite an existing staged tree');
+  await writeFile(sample,original);
+  const unknown=join(suite,'StorageCreate.tl','storage','result.txt');
+  await writeFile(unknown,'not a packaged fixture');
+  await assert.rejects(stageSuite(trollApp,'troll-app'),/Unexpected suite entry/);
+  await unlink(unknown); await unlink(sample);
+  await assert.rejects(verifySuite(trollApp,'troll-app'),/Missing suite files/);
+  await writeFile(sample,original,{flag:'wx'});
+  assert.deepEqual(await verifySuite(trollApp,'troll-app'),canonical.evidence);
+  // Source preflight happens before any destination directory is created.
+  const source=join(temp,'mutations'),badTarget=join(temp,'bad-target');await cp(canonicalSource,source,{recursive:true});
+  await mkdir(badTarget);
+  const scenario=join(source,'Touch.tl','scenario.json'),scenarioBytes=await readFile(scenario);
+  const data=JSON.parse(scenarioBytes);data.enabled=true;await writeFile(scenario,JSON.stringify(data));
+  await assert.rejects(stageSuite(badTarget,'root-stage',source),/scenario must ship disabled/);
+  assert.deepEqual(await readdir(badTarget),[]);
+  await writeFile(scenario,scenarioBytes);
+  const declared=join(source,'Runtime.tl','manifest.json'),manifestBytes=await readFile(declared);
+  const m=JSON.parse(manifestBytes);m.requiredCapabilities.push('admin.raw');await writeFile(declared,JSON.stringify(m));
+  await assert.rejects(sourceInventory(source),/unknown capability/);
+  await writeFile(declared,manifestBytes);
+  const unlisted=join(source,'FrameMatch.tl','assets','private.png');await writeFile(unlisted,Buffer.from('not read'));
+  await assert.rejects(sourceInventory(source),/Unexpected suite entry/);await unlink(unlisted);
+  const file=join(source,'Runtime.tl','main.js'),outside=join(temp,'outside.txt');
+  await writeFile(outside,'outside');await unlink(file);await link(outside,file);
+  await assert.rejects(sourceInventory(source),/Unsafe\/oversized file/);await unlink(file);
+  await writeFile(file,canonical.files.get('Runtime.tl/main.js'),{flag:'wx'});
+  // Directory symlink/junction supported on Windows without developer mode.
+  const outsideDir=join(temp,'outside-dir');await mkdir(outsideDir);
+  const sourceAsset=join(source,'ImageOpen.tl','assets'),saved=join(temp,'assets-before-link');
+  await rename(sourceAsset,saved);await symlink(outsideDir,sourceAsset,process.platform==='win32'?'junction':'dir');
+  await assert.rejects(sourceInventory(source),/Unsafe directory/);
+  await unlinkOrRmdir(sourceAsset);await rename(saved,sourceAsset);
+  const linkedRoot=join(temp,'link-root');await mkdir(linkedRoot);
+  await symlink(outsideDir,join(linkedRoot,'usr'),process.platform==='win32'?'junction':'dir');
+  await assert.rejects(stageSuite(linkedRoot,'root-stage'),/Unsafe directory/);
+  assert.deepEqual(await readdir(outsideDir),[]);assert.equal(await readFile(outside,'utf8'),'outside');
+  // Refuse a symlink at the complete suite destination, even if it points
+  // to a valid tree. No writes to the linked directory.
+  const linkedApp=join(temp,'linked-app');await mkdir(linkedApp);
+  await symlink(source,join(linkedApp,suiteName),process.platform==='win32'?'junction':'dir');
+  await assert.rejects(stageSuite(linkedApp,'troll-app'),/Unsafe directory/);
+  assert.deepEqual((await sourceInventory(source)).evidence,canonical.evidence);
+  console.log('SDK v2 common examples package staging/verification PASS: 33 bundles, 87 files; '+
+    'Root/TrollStore byte parity, rootless layout, no overwrite, strict source allowlist and link/tamper faults. '+
+    '6 auto / 27 native-only examples; no runtime/device qualification.');
+}finally{
+  const rel=relative(resolve(tmpdir()),resolve(temp));
+  assert.ok(rel.startsWith('ptios-sdk-examples-')&&!rel.includes(sep)&&!(await lstat(temp)).isSymbolicLink());
+  await rm(temp,{recursive:true,force:true});
+}
+
+async function unlinkOrRmdir(path) {
+  // Node unlink removes directory symlinks/junctions, not their targets.
+  assert.equal((await lstat(path)).isSymbolicLink(),true);
+  await unlink(path);
+}

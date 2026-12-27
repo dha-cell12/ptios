@@ -16,6 +16,8 @@ parity, physical touch qualification, vision/storage availability, hard-stop sup
 performance improvement is made. Existing v1 callers remain until their
 separate migration; this is not the final clean-break release.
 
+S5a wires one canonical example resource into the Root DEB scheme stages and TrollStore TIPA; extracted-artifact verifiers check exact bytes without installing or starting projects, and legacy examples remain separate. The [package/blocked capability matrix](js-sdk-v2-s5-common-examples.md) explains why S4g AX and exact URL handling remain unsupported. No device qualification is claimed.
+
 ## Registry and evidence
 
 `shared/jsruntime/TLinkJSContract.def` is the operation registry: stable SDK IDs,

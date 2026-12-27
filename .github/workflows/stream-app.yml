@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - 'stream-app/**'
+      - 'Examples-JavaScript-v2/**'
+      - 'test/js-sdk-v2-examples-package-test.mjs'
       - 'shared/**'
       - 'license-worker/**'
       - 'license-task-policy.json'
@@ -86,6 +88,8 @@ on:
   pull_request:
     paths:
       - 'stream-app/**'
+      - 'Examples-JavaScript-v2/**'
+      - 'test/js-sdk-v2-examples-package-test.mjs'
       - 'shared/**'
       - 'license-worker/**'
       - 'license-task-policy.json'
@@ -1131,6 +1135,9 @@ jobs:
           set -euo pipefail
           test -f "$TIPA_PATH"
           unzip -l "$TIPA_PATH" | tee stream-app/packages/StreamControl.tipa.contents.txt
+          SDK_EXAMPLES_VERIFY="$(mktemp -d "$RUNNER_TEMP/ptios-sdk-v2-examples.XXXXXX")"
+          unzip -q "$TIPA_PATH" 'Payload/StreamControl.app/Examples-JavaScript-v2/*' -d "$SDK_EXAMPLES_VERIFY"
+          node scripts/stage-js-sdk-v2-examples.mjs --verify trollstore --root "$SDK_EXAMPLES_VERIFY"
           grep 'Payload/StreamControl.app/Info.plist' stream-app/packages/StreamControl.tipa.contents.txt
           grep 'Payload/StreamControl.app/StreamControl' stream-app/packages/StreamControl.tipa.contents.txt
           grep 'Payload/StreamControl.app/streamd' stream-app/packages/StreamControl.tipa.contents.txt

@@ -46,6 +46,7 @@ include $(THEOS)/makefiles/common.mk
 include $(THEOS)/makefiles/aggregate.mk
 
 before-package::
+	node "$(THEOS_PROJECT_DIR)/scripts/stage-js-sdk-v2-examples.mjs" --stage root-stage --root "$(THEOS_STAGING_DIR)"
 ifeq ($(TLINK_PACKAGE_RUNTIME),roothide)
 	node "$(THEOS_PROJECT_DIR)/scripts/prepare-roothide-stage.mjs" --rootfs "$(THEOS_STAGING_DIR)"
 else ifeq ($(TLINK_PACKAGE_RUNTIME),rootless)

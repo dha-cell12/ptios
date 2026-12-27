@@ -296,6 +296,7 @@ jobs:
           rm -rf "$ROOTFS"
           mkdir -p "$ROOTFS"
           dpkg-deb -x "$DEB_PATH" "$ROOTFS"
+          node scripts/stage-js-sdk-v2-examples.mjs --verify "$TLINK_PACKAGE_RUNTIME" --root "$ROOTFS"
           if [ "$TLINK_PACKAGE_RUNTIME" = "rootless" ]; then
             dpkg-deb -e "$DEB_PATH" "$ROOTFS/DEBIAN"
           fi

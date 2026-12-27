@@ -141,8 +141,8 @@ this native example keeps `execution:native`. S2d separately wires the Root help
 provider; no physical parity is claimed. Its `scenario.json` defaults to
 `enabled:false`, so it only prints the three-command preview. Choose coordinates
 for the intended native pixel test surface and set `enabled:true` to submit one
-typed batch with explicit 20/21/20ms durations. Repackaging into both apps and
-Apple/device qualification are still pending; this is not a device PASS.
+typed batch with explicit 20/21/20ms durations. S5a packaging source is wired for both variants; actual Apple package/device
+qualification remains pending. This is not a device PASS.
 
 `FrameCapture.tl` requests S3e licensed capture on Root/TrollStore native only, logs frame dimensions and actual storage format, and closes its opaque frame in `finally`. It does not dump pixels, save screenshots, call vision or open helper RPC. Run only on your intended device; this example is not physical qualification.
 
@@ -170,8 +170,14 @@ comparison and record the exact installed runtime SHA independently.
 
 New project creation in both UIs uses the shared v2 template. Existing packaged
 v1 examples and native-generated recording replay retain their legacy paths
-until S5 migration; they are not relabeled as v2. The example directory here is
-not yet automatically embedded into both packages.
+until S5 migration; they are not relabeled as v2. S5a embeds this one canonical example suite into both package flavors (Root DEB
+package-owned usr/share/tlinkauto/Examples-JavaScript-v2, TrollStore TIPA app
+resource Examples-JavaScript-v2). Actual Apple artifacts must be verified.
+These immutable package resources are never automatically copied into editable
+scripts, never executed on install, and never overwrite an existing script.
+The user can manually copy a complete bundle into a fresh managed scripts
+directory for an authorized test. See docs/js-sdk-v2-s5-common-examples.md
+for exact package verification commands and current runtime/blocked API matrix.
 
 Local component checks:
 
