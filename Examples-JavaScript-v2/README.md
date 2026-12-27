@@ -1,5 +1,10 @@
 # SDK v2 staged runtime example
 
+`FrameCrop.tl` captures once, crops an exact small frame-pixel ROI into a private
+ImageHandle, matches it against the same retained frame, then closes the frame
+and independent image. No asset path declaration or input action is needed.
+Root/TrollStore native only; Apple/device execution remains separately gated.
+
 `FrameMatch.tl` opens its bundled example PNG, captures once, and searches a
 small frame ROI with a fixed-size RGB template. It returns match/miss and
 integer permille score (no tap), and closes both resources in `finally`.

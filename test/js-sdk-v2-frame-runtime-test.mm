@@ -84,6 +84,8 @@ TLinkJSSDK::Image::Code decodeSDKOwnedRootImage(const uint8_t *,size_t,TLinkJSSD
     TLinkJSSDK::Image::Payload &,const TLinkJSSDK::Image::Stop &){return Code::BackendUnavailable;}
 Code matchSDKOwnedRootFrameImage(const TLinkNativeFrameCaptureRequest &,const NativeValue &,const TLinkJSSDK::Image::Payload &,
     const ImagePlan &,ImageMatch &,const Stop &){return Code::BackendUnavailable;}
+Code cropSDKOwnedRootFrameImage(const TLinkNativeFrameCaptureRequest &,const NativeValue &,const Region &,TLinkJSSDK::Image::Payload &,
+    const Stop &){return Code::BackendUnavailable;}
 #include "../pccontrol/jsruntime/TLinkSDKFrameRoot.inc"
 static NSDictionary *manifest(){return @{@"name":@"Frame fixture",@"runtime":@"javascriptcore",@"apiVersion":@2,@"entry":@"main.js",
     @"coordinateSpace":@"native-pixels",@"execution":@"auto",@"profile":@"core",

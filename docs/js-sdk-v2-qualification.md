@@ -182,6 +182,20 @@ plus diagnostics runner unit. Zero failures/retries in that run. SDK strict
 native executed 22 C++ fixtures. Manifest 110 checks, 0 unsupported. Actual
 Apple Q1, iOS package Q2 and device Q3 remain NOT RUN locally.
 
+The [S3l exact retained-frame crop continuation](js-sdk-v2-s3-frame-crop.md)
+passes shared Node/source/contract, 23 C++ executables and 1,176 independent
+padded-row scalar crop cases on Windows MSVC, plus image-storage, modern
+image/color and TrollStore frame regressions. It creates independently charged
+BGRA/RGBA images, enforces source-specific Asset/Crop provenance and permits
+crop-only matching without asset reads. Apple Root/TrollStore crop and
+Foundation/JSCore provenance fixtures are wired and NOT RUN locally.
+
+S3l final Windows MSVC regression: **111/111 exit PASS** (351s), one full run
+on final production/fixture candidate, 110 workflow checkers plus diagnostics
+runner unit; zero failures/retries. Strict SDK ran 23 C++ fixtures, crop oracle
+1,176 cases. Manifest 110 checks, 0 unsupported. Actual Apple Q1, package Q2 and
+device Q3 remain NOT RUN locally.
+
 The baseline inventories 121 pre-existing checkers. This batch verifies their
 presence and the selected unchanged native/protocol source boundaries, not
 that all 121 regressions have run. No native parity, hard-stop, owned-leak,

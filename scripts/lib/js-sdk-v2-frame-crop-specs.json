@@ -1,0 +1,23 @@
+{
+  "sourceCommit": "4b71e7c92b52e398d4bee115f5536b5a1b7a2e24",
+  "phase": "S3l-exact-owned-frame-crop",
+  "files": {
+    "stream-app/streamd/POCSocketServer.mm": {
+      "marker": "// BEGIN SDK v2 S3l exact frame crop.",
+      "beforeHash": "17f43885a155df1b35b70424e876c3d3db0ce79e3871a094200c600bfa9c3cb0",
+      "currentHash": "6b118d16cb9e902c60e15e011ab3d9b02b8cacba67933c6269cd6d0e9acf80ad",
+      "edits": [
+        {
+          "offset": 241410,
+          "before": "    auto image=std::make_shared<TLinkJSSDK::Image::Driver>();",
+          "current": "    // BEGIN SDK v2 S3l exact frame crop.\n    driver->authorizeCrop=authority;\n    driver->cropImage=[session,owner,generation,authority](const NativeValue &expected,const Region &region,\n        TLinkJSSDK::Image::Payload &out,const Stop &stop)->Code{\n        if(!validCrop(expected,region))return Code::InvalidArgument;\n        TLinkJSSDK::Image::Payload pending;const auto code=TLinkSDKOwnedFrameScan(session,owner,generation,authority,expected,stop,\n            [&](const uint8_t *bytes,int row,size_t length,const Stop &check){return TLinkSDKCropOwnedImage(expected,bytes,row,length,region,pending,check);});\n        if(code==Code::OK){out=std::move(pending);}return code;\n    };\n    driver->validateCrop=driver->validatePick; // Same current TS script/automation and frame generation.\n    // END SDK v2 S3l exact frame crop.\n    auto image=std::make_shared<TLinkJSSDK::Image::Driver>();"
+        },
+        {
+          "offset": 242778,
+          "before": "endpoint.authorizeMatch=TLinkSDKFrameAuthority;\n    installEndpoint",
+          "current": "endpoint.authorizeMatch=TLinkSDKFrameAuthority;endpoint.authorizeCrop=TLinkSDKFrameAuthority;\n    installEndpoint"
+        }
+      ]
+    }
+  }
+}

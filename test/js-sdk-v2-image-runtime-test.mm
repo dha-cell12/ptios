@@ -4,6 +4,8 @@
 #import "../shared/jsruntime/TLinkJSSDKBootstrap.h"
 #include "../shared/jsruntime/TLinkJSFrameCore.h"
 #include "../shared/jsruntime/TLinkJSFrameMatch.h"
+#include "../shared/jsruntime/TLinkJSFrameCrop.h"
+#include "../shared/jsruntime/TLinkJSFrameBindings.h"
 #include "../shared/jsruntime/TLinkJSImageDarwin.h"
 #include "../shared/TLinkNativeBudget.h"
 #include <cassert>
@@ -21,16 +23,16 @@ static NSData *jpeg(){
     assert(destination);CGImageDestinationAddImage(destination,image,nullptr);assert(CGImageDestinationFinalize(destination));
     CFRelease(destination);CGImageRelease(image);CFRelease(source);return data;
 }
-static NSDictionary *manifest(BOOL authorized=YES){return @{@"name":@"Image fixture",@"runtime":@"javascriptcore",@"apiVersion":@2,@"entry":@"main.js",
+static NSDictionary *manifest(BOOL authorized=YES,BOOL cropOnly=NO){return @{@"name":@"Image fixture",@"runtime":@"javascriptcore",@"apiVersion":@2,@"entry":@"main.js",
     @"coordinateSpace":@"native-pixels",@"execution":@"auto",@"profile":@"core",
-    @"requiredCapabilities":authorized?@[@"image.open",@"image.close",@"screen.capture",@"frame.matchImage",@"frame.close"]:@[],@"optionalCapabilities":@[]};}
+    @"requiredCapabilities":authorized?(cropOnly?@[@"frame.crop",@"image.close",@"screen.capture",@"frame.matchImage",@"frame.close"]:@[@"image.open",@"image.close",@"screen.capture",@"frame.matchImage",@"frame.close"]):@[],@"optionalCapabilities":@[]};}
 static void put(NSString *path,NSData *bytes){assert([bytes writeToFile:path atomically:YES]);}
-static TLinkJSManifest *project(NSString *root,NSString *source,BOOL declared=YES){
+static TLinkJSManifest *project(NSString *root,NSString *source,BOOL declared=YES,BOOL cropOnly=NO){
     NSString *path=[root stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
     assert([[NSFileManager defaultManager] createDirectoryAtPath:[path stringByAppendingPathComponent:@"assets"] withIntermediateDirectories:YES attributes:nil error:nil]);
-    put([path stringByAppendingPathComponent:@"manifest.json"],[NSJSONSerialization dataWithJSONObject:manifest(declared) options:0 error:nil]);
+    put([path stringByAppendingPathComponent:@"manifest.json"],[NSJSONSerialization dataWithJSONObject:manifest(declared,cropOnly) options:0 error:nil]);
     put([path stringByAppendingPathComponent:@"main.js"],[source dataUsingEncoding:NSUTF8StringEncoding]);
-    put([path stringByAppendingPathComponent:@"assets/sample.png"],png());
+    if(!cropOnly)put([path stringByAppendingPathComponent:@"assets/sample.png"],png());
     return [TLinkJSManifest openBundle:path error:nil];
 }
 static BOOL execute(JSContext *ctx,TLinkJSManifest *bundle,NSString *platform,NSString *execution){
@@ -41,6 +43,7 @@ int main(){@autoreleasepool{
     NSString *root=[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
     assert([[NSFileManager defaultManager] createDirectoryAtPath:root withIntermediateDirectories:YES attributes:nil error:nil]);
     size_t decodes=0,live=0;Image::Code gate=Image::Code::OK;
+    std::array<uint8_t,16> fixtureFrame{{255,0,0,255,0,255,0,255,0,0,255,255,255,255,255,255}};
     auto image=std::make_shared<Image::Driver>();
     image->authorize=[&]{return gate;};
     image->decode=[&](const uint8_t *bytes,size_t length,Image::Encoding encoding,Image::Payload &out,const Image::Stop &stop){
@@ -55,14 +58,15 @@ int main(){@autoreleasepool{
         if(!raster){CGImageRelease(decoded);return Image::Code::BackendUnavailable;}
         CGContextDrawImage(raster,CGRectMake(0,0,CGFloat(source.width),CGFloat(source.height)),decoded);CGImageRelease(decoded);
         ++live;
+        if(source.width==2&&source.height==2)std::copy_n(static_cast<const uint8_t *>(CGBitmapContextGetData(raster)),16,fixtureFrame.begin());
         out=Image::Payload{int(source.width),int(source.height),Image::Format::RGBA,
             std::shared_ptr<const void>(raster,[&live](const void *value){CGContextRelease(static_cast<CGContextRef>(const_cast<void *>(value)));--live;}),
             static_cast<const uint8_t *>(CGBitmapContextGetData(raster)),source.width*4,source.pixels*4};
         return stop();
     };
     auto driver=std::make_shared<Frame::Driver>();driver->image=image;driver->authorize=[] {return Frame::Code::OK;};
-    driver->authorizeMatch=image->authorize;
-    uint32_t issued=0,liveFrame=0;unsigned captures=0,matches=0;
+    driver->authorizeMatch=image->authorize;driver->authorizeCrop=image->authorize;
+    uint32_t issued=0,liveFrame=0;unsigned captures=0,matches=0,crops=0;
     driver->capture=[&](uint32_t,Frame::NativeValue &out,const Frame::Stop &stop){
         auto code=stop();if(code!=Frame::Code::OK)return code;
         liveFrame=++issued;++captures;out={liveFrame,2,2,Frame::Format::RGBA};return Frame::Code::OK;
@@ -71,21 +75,29 @@ int main(){@autoreleasepool{
     driver->validateMatch=[&](const Frame::NativeValue &value,const Frame::Stop &stop){
         const auto code=stop();return code!=Frame::Code::OK?code:value.id==liveFrame?Frame::Code::OK:Frame::Code::Expired;
     };
+    driver->validateCrop=driver->validateMatch;
     driver->matchImage=[&](const Frame::NativeValue &frame,const Image::Payload &payload,const Frame::ImagePlan &plan,Frame::ImageMatch &out,const Frame::Stop &stop){
         ++matches;if(frame.id!=liveFrame)return Frame::Code::Expired;
-        // Controlled fixture frame contains the same known asset pixels. Real Root/TS adapters are tested independently.
-        return Frame::matchPixels(frame,payload.bytes,int(payload.stride),payload.length,payload,plan,out,stop);
+        return Frame::matchPixels(frame,fixtureFrame.data(),8,fixtureFrame.size(),payload,plan,out,stop);
+    };
+    driver->cropImage=[&](const Frame::NativeValue &frame,const Frame::Region &region,Image::Payload &out,const Frame::Stop &stop){
+        ++crops;if(frame.id!=liveFrame)return Frame::Code::Expired;
+        const size_t row=size_t(region.width)*4,length=row*size_t(region.height);
+        auto pixels=std::shared_ptr<std::vector<uint8_t>>(new std::vector<uint8_t>(length),[&live](std::vector<uint8_t> *value){delete value;--live;});++live;
+        const auto code=Frame::copyCropPixels(frame,fixtureFrame.data(),8,fixtureFrame.size(),region,pixels->data(),pixels->size(),stop);
+        if(code==Frame::Code::OK)out={region.width,region.height,Image::Format::RGBA,pixels,pixels->data(),row,length};
+        return code;
     };
     @try{
         for(NSString *platform in @[@"rootfull",@"trollstore"]){
             driver->platform=[platform isEqual:@"rootfull"]?Frame::Platform::Rootfull:Frame::Platform::TrollStore;
-            Frame::Endpoint endpoint;endpoint.platform=driver->platform;endpoint.authorize=driver->authorize;endpoint.authorizeImage=image->authorize;endpoint.authorizeMatch=image->authorize;
+            Frame::Endpoint endpoint;endpoint.platform=driver->platform;endpoint.authorize=driver->authorize;endpoint.authorizeImage=image->authorize;endpoint.authorizeMatch=image->authorize;endpoint.authorizeCrop=image->authorize;
             endpoint.makeRun=[driver](const std::string &){return driver;};Frame::installEndpoint(std::move(endpoint));
             NSString *body=@"var r=device.image.open('sample.png');if(!r.ok||r.value.width!==2||r.value.height!==2||r.value.token!==undefined||!Object.isFrozen(r.value))throw Error('image');"
                 @"var h=r.value,f=device.screen.capture({ttlMs:5000});if(!f.ok)throw Error(f.code);"
                 @"var opts={region:{x:0,y:0,width:2,height:2},minScorePermille:1000};"
                 @"var matched=f.value.matchImage(h,opts);if(!matched.ok||!matched.value.matched||matched.value.scorePermille!==1000||matched.value.rect.width!==2)throw Error('match');"
-                @"if(f.value.matchImage({},opts).code!=='owner_mismatch')throw Error('forged');"
+                @"if(f.value.matchImage({},opts).code!=='owner_mismatch'||f.value.crop(opts.region).code!=='permission_denied')throw Error('forged or undeclared crop');"
                 @"if(!h.close().ok||!h.close().value.alreadyClosed||f.value.matchImage(h,opts).code!=='expired'||!f.value.close().ok)throw Error('close');"
                 @"if(device.image.open('../sample.png').code!=='invalid_argument'||device.image.open('missing.png').code!=='not_found')throw Error('path');"
                 @"if(device.image.open('sample.jpg').code!=='invalid_argument')throw Error('format');"
@@ -102,6 +114,28 @@ int main(){@autoreleasepool{
             gate=Image::Code::LicenseRequired;
             JSContext *denied=[JSContext new];assert(!execute(denied,bundle,platform,@"native")&&denied.exception);
             gate=Image::Code::OK;assert(live==0);
+            NSString *cropBody=@"if(device.image.open('sample.png').code!=='permission_denied')throw Error('asset intent');"
+                @"var f=device.screen.capture({ttlMs:5000});if(!f.ok)throw Error(f.code);"
+                @"var r={x:0,y:0,width:1,height:2},c=f.value.crop(r);if(!c.ok||c.value.width!==1||c.value.height!==2||c.value.token!==undefined)throw Error('crop');"
+                @"var matched=f.value.matchImage(c.value,{region:r,minScorePermille:1000});if(!matched.ok||!matched.value.matched)throw Error('cropped match');"
+                @"if(!f.value.close().ok||f.value.crop(r).code!=='expired')throw Error('frame close');this.keptCrop=c.value;";
+            const auto beforeCropDecodes=decodes;const unsigned beforeCrops=crops;
+            JSContext *cropCtx=[JSContext new];assert(execute(cropCtx,project(root,cropBody,YES,YES),platform,@"native")&&!cropCtx.exception);
+            assert(decodes==beforeCropDecodes&&crops==beforeCrops+1&&live==0&&!liveFrame);
+            assert([[[cropCtx evaluateScript:@"keptCrop.close()"] toObject][@"value"][@"alreadyClosed"] boolValue]);
+            // Native binding refuses origin substitution even when the token is genuine.
+            auto images=std::make_shared<Image::Run>(image);auto frames=std::make_shared<Frame::Run>(driver,images);
+            const Frame::Stop okay=[] {return Frame::Code::OK;};const auto ff=frames->capture(5000,okay);assert(ff.code==Frame::Code::OK);
+            const auto asset=images->open([&](const Image::Driver &,Image::Payload &out,const Image::Stop &){
+                auto pixels=std::make_shared<std::vector<uint8_t>>(4);std::copy_n(fixtureFrame.begin(),4,pixels->begin());
+                out={1,1,Image::Format::RGBA,pixels,pixels->data(),4,4};return Image::Code::OK;
+            },okay);assert(asset.code==Image::Code::OK);
+            const auto cc=frames->crop(ff.token,{0,0,1,1},okay);assert(cc.code==Image::Code::OK);
+            NSDictionary *options=@{@"region":@{@"x":@0,@"y":@0,@"width":@1,@"height":@1},@"minScorePermille":@1000,@"step":@1};
+            assert([Frame::invokeMatch(frames,images,@(ff.token),@(asset.token),options,false,true,okay)[@"code"] isEqual:@"permission_denied"]);
+            assert([Frame::invokeMatch(frames,images,@(ff.token),@(cc.token),options,true,false,okay)[@"code"] isEqual:@"permission_denied"]);
+            assert([Frame::invokeMatch(frames,images,@(ff.token),@(cc.token),options,false,true,okay)[@"ok"] boolValue]);
+            frames->closeAll();images->closeAll();assert(live==0&&!liveFrame);
             NSString *external=[root stringByAppendingPathComponent:NSUUID.UUID.UUIDString];put(external,png());
             NSString *symlinkPath=[assets stringByAppendingPathComponent:@"symlink.png"];
             NSString *hardPath=[assets stringByAppendingPathComponent:@"hard.png"];

@@ -61,6 +61,7 @@ NSDictionary *TLinkJSSDKCapabilitiesWithTouch(NSString *platform,NSString *execu
     const auto frameScanAuth=TLinkJSSDK::Frame::availability(platform.UTF8String?:"",execution.UTF8String?:"",TLinkJSSDK::Operation::FrameFindColor);
     const auto imageAuth=TLinkJSSDK::Frame::availability(platform.UTF8String?:"",execution.UTF8String?:"",TLinkJSSDK::Operation::ImageOpen);
     const auto matchAuth=TLinkJSSDK::Frame::availability(platform.UTF8String?:"",execution.UTF8String?:"",TLinkJSSDK::Operation::FrameMatchImage);
+    const auto cropAuth=TLinkJSSDK::Frame::availability(platform.UTF8String?:"",execution.UTF8String?:"",TLinkJSSDK::Operation::FrameCrop);
     for(size_t i=0;i<count;++i){
         NSString *name=[NSString stringWithUTF8String:contracts[i].capability];
         BOOL touch=operation(contracts[i].operation);
@@ -84,6 +85,7 @@ NSDictionary *TLinkJSSDKCapabilitiesWithTouch(NSString *platform,NSString *execu
             const BOOL scanAvailable=frameScanAuth!=FrameCode::Unsupported&&frameScanAuth!=FrameCode::BackendUnavailable;
             NSArray *methods=scanAvailable?@[@"pickColor",@"pickColors",@"findColor",@"isColors",@"findMultiColor",@"close"]:pickAvailable?@[@"pickColor",@"pickColors",@"close"]:@[@"close"];
             if(matchAuth!=FrameCode::Unsupported&&matchAuth!=FrameCode::BackendUnavailable)methods=[methods arrayByAddingObject:@"matchImage"];
+            if(cropAuth!=FrameCode::Unsupported&&cropAuth!=FrameCode::BackendUnavailable)methods=[methods arrayByAddingObject:@"crop"];
             features[name]=@{@"apiAvailable":@(available),@"backendAvailable":@(available),@"authorized":@(available&&(cleanup||status==FrameCode::OK)),
                 @"authorizationCode":code,@"qualification":@"not_run",@"reason":available?@"owned_native_frame":code,
                 @"formats":@[@"native"],@"maxFramesPerRun":@(TLinkJSSDK::Frame::MaxFrames),@"defaultTTLms":@(TLinkJSSDK::Frame::DefaultTTL),
@@ -102,7 +104,17 @@ NSDictionary *TLinkJSSDKCapabilitiesWithTouch(NSString *platform,NSString *execu
                 @"authorizationCode":code,@"qualification":@"not_run",@"reason":available?@"owned_frame_image_rgb_sad":code,
                 @"maxComparisons":@(TLinkJSSDK::Frame::MaxMatchComparisons),@"maxStep":@(TLinkJSSDK::Frame::MaxFindStep),
                 @"scoreUnits":@"permille",@"scale":@1,@"requiresManifestDeclaration":@YES,
-                @"requiresCapabilities":@[@"screen.capture",@"image.open"]};
+                @"requiresCapabilities":@[@"screen.capture"],@"requiresAnyImageSource":@[@"image.open",@"frame.crop"]};
+        }
+        if(contracts[i].operation==TLinkJSSDK::Operation::FrameCrop){
+            using FrameCode=TLinkJSSDK::Frame::Code;
+            const BOOL available=cropAuth!=FrameCode::Unsupported&&cropAuth!=FrameCode::BackendUnavailable;
+            NSString *code=[NSString stringWithUTF8String:TLinkJSSDK::App::name(cropAuth)];
+            features[name]=@{@"apiAvailable":@(available),@"backendAvailable":@(available),@"authorized":@(cropAuth==FrameCode::OK),
+                @"authorizationCode":code,@"qualification":@"not_run",@"reason":available?@"owned_native_frame_crop":code,
+                @"maxPixels":@(TLinkJSSDK::Image::MaxPixels),@"maxHandlesPerRun":@(TLinkJSSDK::Image::MaxHandles),
+                @"requiresManifestDeclaration":@YES,@"requiresCapabilities":@[@"screen.capture"],
+                @"coordinateSpace":@"frame-pixels",@"independentLifetime":@YES};
         }
         if(contracts[i].operation==TLinkJSSDK::Operation::ImageOpen||contracts[i].operation==TLinkJSSDK::Operation::ImageClose){
             using ImageCode=TLinkJSSDK::Image::Code;
@@ -189,12 +201,20 @@ static NSDictionary *SDKCapabilitiesForManifest(NSString *platform,NSString *exe
     NSMutableDictionary *features=[snapshot[@"features"] mutableCopy];
     const BOOL captureDeclared=[manifest[@"requiredCapabilities"] containsObject:@"screen.capture"]||[manifest[@"optionalCapabilities"] containsObject:@"screen.capture"];
     const BOOL imageDeclared=[manifest[@"requiredCapabilities"] containsObject:@"image.open"]||[manifest[@"optionalCapabilities"] containsObject:@"image.open"];
-    for(NSString *name in @[@"storage.writeText",@"storage.writeJSON",@"screen.capture",@"frame.pickColor",@"frame.pickColors",@"frame.findColor",@"frame.isColors",@"frame.findMultiColor",@"image.open",@"frame.matchImage"]){
+    const BOOL cropDeclared=[manifest[@"requiredCapabilities"] containsObject:@"frame.crop"]||[manifest[@"optionalCapabilities"] containsObject:@"frame.crop"];
+    for(NSString *name in @[@"storage.writeText",@"storage.writeJSON",@"screen.capture",@"frame.pickColor",@"frame.pickColors",@"frame.findColor",@"frame.isColors",@"frame.findMultiColor",@"image.open",@"frame.crop",@"frame.matchImage"]){
         const BOOL pick=[name hasPrefix:@"frame."];
-        if((!pick||captureDeclared)&&(![name isEqual:@"frame.matchImage"]||imageDeclared)&&
+        if((!pick||captureDeclared)&&(![name isEqual:@"frame.matchImage"]||imageDeclared||cropDeclared)&&
             ([manifest[@"requiredCapabilities"] containsObject:name]||[manifest[@"optionalCapabilities"] containsObject:name]))continue;
         NSMutableDictionary *feature=[features[name] mutableCopy];feature[@"authorized"]=@NO;feature[@"authorizationCode"]=@"permission_denied";
         feature[@"reason"]=@"manifest_declaration_required";features[name]=[feature copy];
+    }
+    if(!imageDeclared&&cropDeclared&&[features[@"frame.matchImage"][@"authorized"] boolValue]&&
+        ![features[@"frame.crop"][@"authorized"] boolValue]){
+        NSMutableDictionary *feature=[features[@"frame.matchImage"] mutableCopy];feature[@"authorized"]=@NO;
+        feature[@"backendAvailable"]=features[@"frame.crop"][@"backendAvailable"]?:@NO;
+        feature[@"authorizationCode"]=features[@"frame.crop"][@"authorizationCode"]?:@"unsupported";
+        feature[@"reason"]=@"crop_source_unavailable";features[@"frame.matchImage"]=[feature copy];
     }
     const BOOL waitColorDeclared=[manifest[@"requiredCapabilities"] containsObject:@"wait.color"]||[manifest[@"optionalCapabilities"] containsObject:@"wait.color"];
     const BOOL findDeclared=[manifest[@"requiredCapabilities"] containsObject:@"frame.findColor"]||[manifest[@"optionalCapabilities"] containsObject:@"frame.findColor"];
@@ -283,7 +303,13 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
         imageDriver=std::move(bound);
     }
     const BOOL hasImage=imageDriver&&imageDriver->authorize&&imageDriver->decode;
-    const BOOL hasMatch=hasImage&&frameDriver&&frameDriver->authorizeMatch&&frameDriver->matchImage&&frameDriver->validateMatch;
+    const BOOL hasCrop=hasImage&&frameDriver&&frameDriver->authorizeCrop&&frameDriver->cropImage&&frameDriver->validateCrop;
+    const BOOL assetIntent=[bundle.manifest[@"requiredCapabilities"] containsObject:@"image.open"]||[bundle.manifest[@"optionalCapabilities"] containsObject:@"image.open"];
+    const BOOL cropIntent=[bundle.manifest[@"requiredCapabilities"] containsObject:@"frame.crop"]||[bundle.manifest[@"optionalCapabilities"] containsObject:@"frame.crop"];
+    const BOOL hasMatch=hasImage&&frameDriver&&frameDriver->authorizeMatch&&frameDriver->matchImage&&frameDriver->validateMatch&&(!cropIntent||assetIntent||hasCrop);
+    if(!hasCrop&&[bundle.manifest[@"requiredCapabilities"] containsObject:@"frame.crop"]){
+        context.exception=[JSValue valueWithNewErrorFromMessage:@"owner_mismatch: Native image crop run is missing" inContext:context];return NO;
+    }
     if(!hasMatch&&[bundle.manifest[@"requiredCapabilities"] containsObject:@"frame.matchImage"]){
         context.exception=[JSValue valueWithNewErrorFromMessage:@"owner_mismatch: Native image match run is missing" inContext:context];return NO;
     }
@@ -317,6 +343,7 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
     if(!hasPick||!frameDriver->authorizeScan||!frameDriver->findMulti)[unbound addObject:@"frame.findMultiColor"];
     if(!hasImage)[unbound addObjectsFromArray:@[@"image.open",@"image.close"]];
     if(!hasMatch)[unbound addObject:@"frame.matchImage"];
+    if(!hasCrop)[unbound addObject:@"frame.crop"];
     if(unbound.count){
         NSMutableDictionary *adjusted=[snapshot mutableCopy],*features=[snapshot[@"features"] mutableCopy];
         for(NSString *name in unbound){
@@ -471,10 +498,22 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
         if(NSString *code=pollStop())return SDKFailure(code);
         if(![frameToken isNumber]||![imageToken isNumber]||![options isObject])
             return TLinkJSSDK::Frame::failure(TLinkJSSDK::Frame::Code::InvalidArgument);
-        for(NSString *name in @[@"screen.capture",@"image.open",@"frame.matchImage"])
+        for(NSString *name in @[@"screen.capture",@"frame.matchImage"])
             if(![bundle.manifest[@"requiredCapabilities"] containsObject:name]&&![bundle.manifest[@"optionalCapabilities"] containsObject:name])
                 return TLinkJSSDK::Frame::failure(TLinkJSSDK::Frame::Code::PermissionDenied);
-        return TLinkJSSDK::Frame::invokeMatch(frames,images,[frameToken toObject],[imageToken toObject],[options toObject],
+        const BOOL assetDeclared=[bundle.manifest[@"requiredCapabilities"] containsObject:@"image.open"]||[bundle.manifest[@"optionalCapabilities"] containsObject:@"image.open"];
+        const BOOL cropDeclared=[bundle.manifest[@"requiredCapabilities"] containsObject:@"frame.crop"]||[bundle.manifest[@"optionalCapabilities"] containsObject:@"frame.crop"];
+        if(!assetDeclared&&!cropDeclared)return TLinkJSSDK::Frame::failure(TLinkJSSDK::Frame::Code::PermissionDenied);
+        return TLinkJSSDK::Frame::invokeMatch(frames,images,[frameToken toObject],[imageToken toObject],[options toObject],assetDeclared,cropDeclared,
+            [pollStop]{return TLinkJSSDK::App::stopped(pollStop());});
+    };
+    host[@"frameCrop"]=^NSDictionary *(JSValue *frameToken,JSValue *region){
+        if(NSString *code=pollStop())return SDKFailure(code);
+        if(![frameToken isNumber]||![region isObject])return TLinkJSSDK::Frame::failure(TLinkJSSDK::Frame::Code::InvalidArgument);
+        for(NSString *name in @[@"screen.capture",@"frame.crop"])
+            if(![bundle.manifest[@"requiredCapabilities"] containsObject:name]&&![bundle.manifest[@"optionalCapabilities"] containsObject:name])
+                return TLinkJSSDK::Frame::failure(TLinkJSSDK::Frame::Code::PermissionDenied);
+        return TLinkJSSDK::Frame::invokeCrop(frames,images,[frameToken toObject],[region toObject],
             [pollStop]{return TLinkJSSDK::App::stopped(pollStop());});
     };
     host[@"imageClose"]=^NSDictionary *(JSValue *token){

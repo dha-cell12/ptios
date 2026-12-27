@@ -58,6 +58,8 @@ task ID, global release-all, `TLinkauto` facade or timing alias. The standard
 script globals are `device`, a bundle-local `require` and
 `console.log/info/warn/error`.
 
+S3l adds native `frame.crop({x,y,width,height,space?})`, returning the same opaque owned ImageHandle with independent native pixels. See [S3l](js-sdk-v2-s3-frame-crop.md). The source ROI is contained in the live stored frame, bounded to 4 Mi pixels, copied exactly once into a charged compact BGRA/RGBA payload, and validated again before publication. Crop-only scripts declare `frame.crop` and `screen.capture`, not `image.open`; native matching checks immutable asset/crop origin against its corresponding intent.
+
 S3k adds native `frame.matchImage(image, options)` over already-opened private ImageHandle and current FrameHandle. See [S3k](js-sdk-v2-s3-frame-match.md): explicit contained frame ROI, integer permille threshold (default 900) and step (default 1), fixed scale 1, a single completed best RGB SAD result, native work/TTL/dual-owner fences, no recapture or reread. Root private templates now use the production BGRA renderer to share the exact stored RGB metric with TrollStore RGBA. Legacy image match routes are unchanged.
 
 S3j adds native Rootfull/TrollStore `device.image.open(assetPath)` and opaque ImageHandle `close()`. See [S3j image assets](js-sdk-v2-s3-image-open.md). The asset is read only from the pinned bundle `assets/`, with explicit manifest intent, single-link descriptor containment, static upright PNG/JPEG, bounded encoded and decoded geometry, and native image compute/memory admission. No path, bytes, native ID, arbitrary task, legacy global store publication, capture, match, crop or OCR is exposed by this tranche. The helper remains unsupported.

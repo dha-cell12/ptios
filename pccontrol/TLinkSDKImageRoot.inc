@@ -1,6 +1,7 @@
 // SDK-only immutable color template. Use the same device-RGB/BGRA renderer
 // as the Root frame store. The legacy OpenCV grayscale image decoder is unchanged.
 #include "../shared/jsruntime/TLinkJSImageDarwin.h"
+#include "../shared/jsruntime/TLinkJSFrameCrop.h"
 struct SDKRootImagePayload{
     std::shared_ptr<TLinkImageCharge> charge;
     std::vector<uint8_t> bgra;
@@ -29,4 +30,27 @@ TLinkJSSDK::Image::Code decodeSDKOwnedRootImage(const uint8_t *bytes,size_t leng
         out=Payload{w,h,Format::BGRA,image,image->bgra.data(),size_t(row),image->bgra.size()};return Code::OK;
     }catch(...){return Code::BackendUnavailable;}}
     @catch(__unused NSException *exception){return Code::BackendUnavailable;}
+}
+
+// S3l: exact independent BGRA image from the current native frame; no screen read.
+TLinkJSSDK::Frame::Code cropSDKOwnedRootFrameImage(const TLinkNativeFrameCaptureRequest &owner,
+    const TLinkJSSDK::Frame::NativeValue &expected,const TLinkJSSDK::Frame::Region &region,
+    TLinkJSSDK::Image::Payload &out,const TLinkJSSDK::Frame::Stop &stop){
+    using namespace TLinkJSSDK::Frame;
+    if(!validCrop(expected,region))return Code::InvalidArgument;
+    if(!stop)return Code::Cancelled;
+    Code code=stop();if(code!=Code::OK)return code;
+    TLinkImageWork work(gImageCompute);if(!work)return Code::Busy;
+    ZXFrameRef frame;code=zx_sdkOwnedFrame(owner,expected,frame,stop);if(code!=Code::OK)return code;
+    const size_t row=size_t(region.width)*4,length=row*size_t(region.height);
+    auto image=std::make_shared<SDKRootImagePayload>();
+    image->charge=zx_reservePayload(TLinkImageKind::Image,length);if(!image->charge)return Code::Busy;
+    image->bgra.resize(length);
+    code=copyCropPixels(expected,frame->bgra.data(),frame->bytesPerRow,frame->bgra.size(),region,image->bgra.data(),length,stop);
+    if(code!=Code::OK)return code;
+    ZXFrameRef current;code=zx_sdkOwnedFrame(owner,expected,current,stop);if(code!=Code::OK)return code;
+    if(current!=frame)return Code::ContextChanged;
+    code=zx_sdkOwnedFrameFinal(expected,frame);if(code!=Code::OK)return code;
+    out=TLinkJSSDK::Image::Payload{region.width,region.height,TLinkJSSDK::Image::Format::BGRA,image,image->bgra.data(),row,length};
+    return Code::OK;
 }

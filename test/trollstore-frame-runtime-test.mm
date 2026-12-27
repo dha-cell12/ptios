@@ -269,8 +269,14 @@ static void sdkImageCases(){
         captureFixture.rgbaData=original;assert(frame.code==Frame::Code::OK);
         Frame::ImagePlan plan;plan.region={0,0,2,2};plan.minScorePermille=1000;
         const auto matched=frames.matchImage(frame.token,lease,plan,stop);assert(matched.code==Frame::Code::OK&&matched.value.matched&&matched.value.scorePermille==1000);
+        const auto crop=frames.crop(frame.token,{0,0,1,2},stop);assert(crop.code==Image::Code::OK&&crop.width==1&&crop.height==2);
+        Image::Lease cropLease;assert(run->acquire(crop.token,cropLease,stop)==Image::Code::OK&&cropLease.origin==Image::Origin::Crop&&cropLease.originFrame==frame.token);
+        assert(cropLease.value.bytes!=lease.value.bytes&&std::equal(cropLease.value.bytes,cropLease.value.bytes+4,lease.value.bytes)&&
+            std::equal(cropLease.value.bytes+4,cropLease.value.bytes+8,lease.value.bytes+8));
         assert(captureCalls==captures+1);
         assert(frames.close(frame.token).code==Frame::Code::OK);
+        assert(run->localLease(cropLease)==Image::Code::OK&&frames.crop(frame.token,{0,0,1,1},stop).code==Frame::Code::Expired);
+        assert(run->close(crop.token).code==Image::Code::OK);cropLease=Image::Lease{};
         lease=Image::Lease{};
         assert(TLinkOpenScriptFrameRun(a,a.currentRun+1));
         assert(run->admitPublication(opened.token,stop)==Image::Code::ContextChanged);

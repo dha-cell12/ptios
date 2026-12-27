@@ -32,7 +32,6 @@ static const size_t kMaxImagePixels=16*1024*1024;
 static TLinkImageMemory sdkImageMemory(96*1024*1024,64*1024*1024,128*1024*1024);
 static std::shared_ptr<TLinkImageCharge> zx_reservePayload(TLinkImageKind kind,size_t bytes){return sdkImageMemory.reserve(kind,bytes);}
 #include "SDKImageBGRAUnderTest.inc"
-#include "../pccontrol/TLinkSDKImageRoot.inc"
 static unsigned captures=0;
 @interface Screen:NSObject
 +(CGImageRef)createScreenShotCGImageRef CF_RETURNS_RETAINED;
@@ -65,6 +64,7 @@ static double FixtureFrameColorSeconds(){return freezeColorClock?1.0:TLinkImageN
 #include "../pccontrol/TLinkSDKFrameReadRoot.inc"
 #undef TLinkImageNowSeconds
 #undef zx_nowMs
+#include "../pccontrol/TLinkSDKImageRoot.inc"
 static NSString *color(NSString *wire,NSError **error){return handleColorInFrameTaskFromRawData((UInt8 *)wire.UTF8String,error);}
 static NSString *batch(NSString *wire,NSError **error){return handleFrameBatchTaskFromRawData((UInt8 *)wire.UTF8String,error);}
 static NSString *find(NSString *wire,NSError **error){return handleFindImageTaskFromRawData((UInt8 *)wire.UTF8String,error);}
@@ -123,6 +123,15 @@ static void sdkFramePickCases(const shared_ptr<ZXFrameObject> &frame){
         for(int row=0;row<2;++row)std::copy_n(image.bytes+size_t(row)*image.stride,8,frame->bgra.data()+size_t(3+row)*size_t(frame->bytesPerRow)+8);
         ImagePlan match;match.region={1,2,4,4};match.minScorePermille=1000;ImageMatch matched;
         assert(matchSDKOwnedRootFrameImage(owner,expected,image,match,matched,stop)==Code::OK&&matched.matched&&matched.point.x==2&&matched.point.y==3&&matched.scorePermille==1000);
+        TLinkJSSDK::Image::Payload cropped;
+        const Region roi{2,3,2,2};assert(cropSDKOwnedRootFrameImage(owner,expected,roi,cropped,stop)==Code::OK);
+        assert(cropped.width==2&&cropped.height==2&&cropped.stride==8&&cropped.length==16&&cropped.bytes!=image.bytes&&
+            std::equal(cropped.bytes,cropped.bytes+cropped.length,image.bytes)&&sdkImageMemory.stats().images==32);
+        assert(cropSDKOwnedRootFrameImage(foreign,expected,roi,cropped,stop)==Code::OwnerMismatch);
+        TLinkJSSDK::Image::Payload absent;
+        gFrameStore.erase(1);assert(cropSDKOwnedRootFrameImage(owner,expected,roi,absent,stop)==Code::Expired&&!absent.native);
+        assert(std::equal(cropped.bytes,cropped.bytes+cropped.length,image.bytes));gFrameStore[1]=frame;
+        cropped=TLinkJSSDK::Image::Payload{};assert(sdkImageMemory.stats().images==16);
         assert(matchSDKOwnedRootFrameImage(foreign,expected,image,match,matched,stop)==Code::OwnerMismatch);
         eraseOnSnapshot=true;assert(matchSDKOwnedRootFrameImage(owner,expected,image,match,matched,stop)==Code::Expired);
         eraseOnSnapshot=false;gFrameStore[1]=frame;frame->bgra=std::move(original);frame->createdAtMs=created;frame->expiresAtMs=expires;freezeColorClock=false;

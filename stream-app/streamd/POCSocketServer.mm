@@ -4800,6 +4800,17 @@ static TLinkJSSDK::Frame::DriverPtr TLinkSDKFrameDriver(TLinkScriptSession *sess
     };
     driver->validateMatch=driver->validatePick; // Same TS script/automation and exact generation join.
     // END SDK v2 S3k retained-frame/image RGB match.
+    // BEGIN SDK v2 S3l exact frame crop.
+    driver->authorizeCrop=authority;
+    driver->cropImage=[session,owner,generation,authority](const NativeValue &expected,const Region &region,
+        TLinkJSSDK::Image::Payload &out,const Stop &stop)->Code{
+        if(!validCrop(expected,region))return Code::InvalidArgument;
+        TLinkJSSDK::Image::Payload pending;const auto code=TLinkSDKOwnedFrameScan(session,owner,generation,authority,expected,stop,
+            [&](const uint8_t *bytes,int row,size_t length,const Stop &check){return TLinkSDKCropOwnedImage(expected,bytes,row,length,region,pending,check);});
+        if(code==Code::OK){out=std::move(pending);}return code;
+    };
+    driver->validateCrop=driver->validatePick; // Same current TS script/automation and frame generation.
+    // END SDK v2 S3l exact frame crop.
     auto image=std::make_shared<TLinkJSSDK::Image::Driver>();
     image->authorize=authority;image->decode=TLinkSDKDecodeOwnedImage;driver->image=std::move(image);
     return driver;
@@ -4807,7 +4818,7 @@ static TLinkJSSDK::Frame::DriverPtr TLinkSDKFrameDriver(TLinkScriptSession *sess
 __attribute__((constructor)) static void TLinkRegisterSDKFrame(){
     using namespace TLinkJSSDK::Frame;
     Endpoint endpoint;endpoint.platform=Platform::TrollStore;endpoint.authorize=TLinkSDKFrameAuthority;endpoint.authorizePick=TLinkSDKFrameAuthority;
-    endpoint.authorizeScan=TLinkSDKFrameAuthority;endpoint.authorizeImage=TLinkSDKFrameAuthority;endpoint.authorizeMatch=TLinkSDKFrameAuthority;
+    endpoint.authorizeScan=TLinkSDKFrameAuthority;endpoint.authorizeImage=TLinkSDKFrameAuthority;endpoint.authorizeMatch=TLinkSDKFrameAuthority;endpoint.authorizeCrop=TLinkSDKFrameAuthority;
     installEndpoint(std::move(endpoint));
 }
 // END SDK v2 TrollStore typed capture adapter.

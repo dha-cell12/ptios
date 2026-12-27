@@ -38,6 +38,17 @@ struct OffsetColor {int dx=0,dy=0,red=0,green=0,blue=0;};
 struct MultiPlan {Region region;std::vector<OffsetColor> points;int tolerance=0,step=1;};
 struct MultiMatch {bool matched=false;Point point;};
 struct Match {bool matched=false;Color point;};
+inline bool validCrop(const NativeValue &frame,const Region &region){
+    size_t pixels=0,framePixels=0;
+    return valid(frame)&&TLinkImagePixels(size_t(frame.width),size_t(frame.height),8*1024*1024,&framePixels)&&region.x>=0&&region.y>=0&&region.x<frame.width&&region.y<frame.height&&
+        region.width>0&&region.height>0&&region.width<=frame.width-region.x&&region.height<=frame.height-region.y&&
+        TLinkImagePixels(size_t(region.width),size_t(region.height),Image::MaxPixels,&pixels);
+}
+inline bool validCropPayload(const NativeValue &frame,const Region &region,const Image::Payload &image){
+    return validCrop(frame,region)&&Image::valid(image)&&image.width==region.width&&image.height==region.height&&
+        image.stride==size_t(region.width)*4&&
+        ((frame.format==Format::BGRA&&image.format==Image::Format::BGRA)||(frame.format==Format::RGBA&&image.format==Image::Format::RGBA));
+}
 struct ImagePlan {Region region;int minScorePermille=900,step=1;};
 struct ImageMatch {bool matched=false;Point point;int scorePermille=0;};
 inline uint64_t matchComparisons(const Image::Payload &image,const ImagePlan &plan){
@@ -144,9 +155,12 @@ struct Driver {
     Stop authorizeMatch;
     std::function<Code(const NativeValue &,const Image::Payload &,const ImagePlan &,ImageMatch &,const Stop &)> matchImage;
     std::function<Code(const NativeValue &,const Stop &)> validateMatch;
+    Stop authorizeCrop;
+    std::function<Code(const NativeValue &,const Region &,Image::Payload &,const Stop &)> cropImage;
+    std::function<Code(const NativeValue &,const Stop &)> validateCrop;
 };
 using DriverPtr=std::shared_ptr<const Driver>;
-struct Endpoint {Platform platform=Platform::None;Stop authorize;std::function<DriverPtr(const std::string &)> makeRun;Stop authorizePick,authorizeScan,authorizeImage,authorizeMatch;};
+struct Endpoint {Platform platform=Platform::None;Stop authorize;std::function<DriverPtr(const std::string &)> makeRun;Stop authorizePick,authorizeScan,authorizeImage,authorizeMatch,authorizeCrop;};
 using EndpointPtr=std::shared_ptr<const Endpoint>;
 inline std::mutex &endpointMutex(){static std::mutex value;return value;}
 inline EndpointPtr &endpointSlot(){static EndpointPtr value;return value;}
@@ -165,6 +179,12 @@ inline Code availability(const std::string &platform,const std::string &executio
         if(op==Operation::ImageOpen||op==Operation::ImageClose){
             if(!endpoint->authorizeImage)return Code::Unsupported;
             const Code status=endpoint->authorizeImage();return endpointSnapshot()==endpoint?status:Code::ContextChanged;
+        }
+        if(op==Operation::FrameCrop){
+            if(!endpoint->authorizeImage||!endpoint->authorizeCrop)return Code::Unsupported;
+            Code status=endpoint->authorize();if(status==Code::OK)status=endpoint->authorizeImage();
+            if(status==Code::OK)status=endpoint->authorizeCrop();
+            return endpointSnapshot()==endpoint?status:Code::ContextChanged;
         }
         if(op==Operation::FrameMatchImage){
             if(!endpoint->authorizeImage||!endpoint->authorizeMatch)return Code::Unsupported;
@@ -240,6 +260,14 @@ class Run {
         Code code=stop();if(code!=Code::OK)return code;if(!active_)return Code::Cancelled;
         code=driver->authorize();if(code!=Code::OK)return code;if(!active_)return Code::Cancelled;
         code=driver->authorizeMatch();if(code==Code::OK)code=stop();return active_?code:Code::Cancelled;
+    }
+    Code checkCrop(const Stop &stop){
+        if(!active_||!stop)return Code::Cancelled;
+        const auto driver=driver_;
+        if(!driver||!driver->authorize||!driver->capture||!driver->release||!driver->authorizeCrop||!driver->cropImage||!driver->validateCrop)return Code::Unsupported;
+        Code code=stop();if(code!=Code::OK)return code;if(!active_)return Code::Cancelled;
+        code=driver->authorize();if(code!=Code::OK)return code;if(!active_)return Code::Cancelled;
+        code=driver->authorizeCrop();if(code==Code::OK)code=stop();return active_?code:Code::Cancelled;
     }
     bool issued(uint64_t token)const{return epoch_&&(token>>29)==epoch_&&(token&SequenceMask)&&(token&SequenceMask)<=issued_;}
     Code localPick(uint64_t token,const Clock &clock,NativeValue *value=nullptr)const{
@@ -369,6 +397,45 @@ public:
             Code code=checkScan(op,stop);if(code!=Code::OK)return code;
             // Same last native live-store admission as S3f, after scan authority/stop.
             return admitPickPublication(token,stop,clock);
+        }catch(...){return Code::BackendUnavailable;}
+    }
+    Image::Result crop(uint64_t frameToken,const Region &region,const Stop &stop,const Clock &clock=App::nowMs){
+        if(!owned())return {Code::OwnerMismatch};
+        try{
+            const auto images=images_.lock();if(!images)return {Code::Unsupported};
+            Code code=checkCrop(stop);if(code!=Code::OK)return {code};
+            NativeValue frame;code=localPick(frameToken,clock,&frame);if(code!=Code::OK)return {code};
+            if(!validCrop(frame,region))return {Code::InvalidArgument};
+            const auto driver=driver_;if(!driver)return {Code::Cancelled};
+            const Stop local=[&]{const auto state=stop();return state==Code::OK?localPick(frameToken,clock):state;};
+            const auto result=images->open([&](const Image::Driver &,Image::Payload &pending,const Image::Stop &imageCheck){
+                Code state=imageCheck();if(state!=Code::OK)return state;
+                state=driver->cropImage(frame,region,pending,local);if(state!=Code::OK)return state;
+                if(!validCropPayload(frame,region,pending))return Code::BackendUnavailable;
+                return local();
+            },local,Image::Origin::Crop,frameToken);
+            if(result.code!=Code::OK)return result;
+            struct Guard{Image::Run &images;uint64_t token;bool keep=false;~Guard(){if(!keep)images.close(token);}} guard{*images,result.token,false};
+            Image::Lease lease;code=images->acquire(result.token,lease,local);if(code!=Code::OK)return {code};
+            code=admitCropPublication(frameToken,lease,stop,clock);if(code!=Code::OK)return {code};
+            guard.keep=true;return result;
+        }catch(...){return {Code::BackendUnavailable};}
+    }
+    Code admitCropPublication(uint64_t frameToken,const Image::Lease &image,const Stop &stop,const Clock &clock=App::nowMs){
+        if(!owned())return Code::OwnerMismatch;
+        try{
+            const auto images=images_.lock();if(!images)return Code::Unsupported;
+            if(image.origin!=Image::Origin::Crop||image.originFrame!=frameToken)return Code::OwnerMismatch;
+            Code code=checkCrop(stop);if(code!=Code::OK)return code;
+            code=images->admitLease(image,stop);if(code!=Code::OK)return code;
+            NativeValue frame;code=localPick(frameToken,clock,&frame);if(code!=Code::OK)return code;
+            const Stop check=[&]{
+                Code state=stop();if(state==Code::OK)state=localPick(frameToken,clock);
+                return state==Code::OK?images->localLease(image):state;
+            };
+            const auto driver=driver_;if(!driver)return Code::Cancelled;
+            code=driver->validateCrop(frame,check);if(code!=Code::OK)return code;
+            code=localPick(frameToken,clock);return code==Code::OK?images->localLease(image):code;
         }catch(...){return Code::BackendUnavailable;}
     }
     ImageResult matchImage(uint64_t frameToken,const Image::Lease &image,const ImagePlan &plan,const Stop &stop,const Clock &clock=App::nowMs){

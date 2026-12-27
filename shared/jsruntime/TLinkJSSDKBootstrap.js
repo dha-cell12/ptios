@@ -16,6 +16,14 @@
     var imageIdentities = typeof WeakMap === 'function' ? new WeakMap() : null;
     var imageGet = imageIdentities ? imageIdentities.get.bind(imageIdentities) : null;
     var imageSet = imageIdentities ? imageIdentities.set.bind(imageIdentities) : null;
+    var freezeImage = Object.freeze;
+    function wrapImage(metadata) {
+        var token = metadata.token;
+        var handle = freezeImage({width: metadata.width, height: metadata.height, deviceQualified: metadata.deviceQualified,
+            close: function () { return arguments.length ? fail('invalid_argument', 'close takes no arguments') : host.imageClose(token); }});
+        if (imageSet) imageSet(handle, token);
+        return ok(handle);
+    }
     function requireCapabilities(names) {
         if (!Array.isArray(names) || names.length > 128) return fail('invalid_argument', 'Expected a bounded capability list');
         var seen = Object.create(null);
@@ -118,6 +126,17 @@
                     if (arguments.length !== 1) return fail('invalid_argument', 'findMultiColor requires one options record');
                     return scan(prepare.frameMulti(options), 35, 'frame.findMultiColor');
                 },
+                crop: function (region) {
+                    if (arguments.length !== 1) return fail('invalid_argument', 'crop requires one frame-pixel rectangle');
+                    var plan = prepare.frameCrop(region);
+                    if (!plan.ok) return plan;
+                    var admission = requireCapabilities(['frame.crop']);
+                    if (!admission.ok) return admission;
+                    if (typeof host.frameCrop !== 'function' || typeof host.imageClose !== 'function')
+                        return fail('unsupported', 'Native owned crop unavailable');
+                    var result = host.frameCrop(token, plan.value);
+                    return result.ok ? wrapImage(result.value) : result;
+                },
                 matchImage: function (image, options) {
                     if (arguments.length !== 2) return fail('invalid_argument', 'matchImage requires ImageHandle and options');
                     var plan = prepare.frameMatch(options);
@@ -139,7 +158,6 @@
         };
     }
     if (typeof host.imageOpen === 'function' && typeof host.imageClose === 'function') {
-        var freezeImage = Object.freeze;
         device.image = {open: function (path) {
             if (arguments.length !== 1) return fail('invalid_argument', 'image.open requires one asset-relative path');
             var prepared = prepare.imageAsset(path);
@@ -148,13 +166,7 @@
             if (!admission.ok) return admission;
             var result = host.imageOpen(prepared.value);
             if (!result.ok) return result;
-            var metadata = result.value, token = metadata.token;
-            var handle = freezeImage({width: metadata.width, height: metadata.height, deviceQualified: metadata.deviceQualified,
-                close: function () {
-                    return arguments.length ? fail('invalid_argument', 'close takes no arguments') : host.imageClose(token);
-                }});
-            if (imageSet) imageSet(handle, token);
-            return ok(handle);
+            return wrapImage(result.value);
         }};
     }
     if (typeof host.systemInfo === 'function') {

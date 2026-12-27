@@ -2,6 +2,7 @@
 // the legacy UIImage/image-store publication path is unchanged.
 #include "../../shared/jsruntime/TLinkJSImageDarwin.h"
 #include "../../shared/jsruntime/TLinkJSFrameMatch.h"
+#include "../../shared/jsruntime/TLinkJSFrameCrop.h"
 struct TLinkSDKImagePayload{
     std::shared_ptr<TLinkImageCharge> charge;
     __strong NSData *rgba=nil;
@@ -35,4 +36,23 @@ static TLinkJSSDK::Image::Code TLinkSDKDecodeOwnedImage(const uint8_t *bytes,siz
         return Code::OK;
     }catch(...){return Code::BackendUnavailable;}}
     @catch(__unused NSException *exception){return Code::BackendUnavailable;}
+}
+
+// S3l: caller already holds the existing vision compute slot and exact frame scope.
+static TLinkJSSDK::Frame::Code TLinkSDKCropOwnedImage(const TLinkJSSDK::Frame::NativeValue &frame,const uint8_t *bytes,int stride,
+    size_t length,const TLinkJSSDK::Frame::Region &region,TLinkJSSDK::Image::Payload &out,const TLinkJSSDK::Frame::Stop &stop){
+    using namespace TLinkJSSDK::Frame;
+    if(!validCrop(frame,region)||frame.format!=Format::RGBA)return Code::InvalidArgument;
+    if(!stop)return Code::Cancelled;
+    Code code=stop();if(code!=Code::OK)return code;
+    const size_t row=size_t(region.width)*4,count=row*size_t(region.height);
+    auto object=std::make_shared<TLinkSDKImagePayload>();
+    object->charge=sTLinkVisionMemory.reserve(TLinkImageKind::Image,count);if(!object->charge)return Code::Busy;
+    NSMutableData *pixels=[NSMutableData dataWithLength:count];if(!pixels)return Code::BackendUnavailable;
+    code=copyCropPixels(frame,bytes,stride,length,region,static_cast<uint8_t *>(pixels.mutableBytes),pixels.length,stop);
+    if(code!=Code::OK)return code;
+    object->rgba=pixels;
+    out=TLinkJSSDK::Image::Payload{region.width,region.height,TLinkJSSDK::Image::Format::RGBA,object,
+        static_cast<const uint8_t *>(object->rgba.bytes),row,count};
+    return Code::OK;
 }

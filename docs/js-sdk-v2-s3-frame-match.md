@@ -71,8 +71,10 @@ foreign run, replaced endpoint, closed frame, expired frame, revoked license,
 cancelled or over-budget operation may publish a successful result. Last
 native frame validation is followed by local image/frame identity checks, not
 an arbitrary callback. Root checks task19, 66, 48 and 68, TrollStore current
-script/automation and exact session generation. Manifest must declare
-`image.open`, `screen.capture`, and `frame.matchImage`. Helper remains
+script/automation and exact session generation. S3k initially required `image.open`, `screen.capture`, and `frame.matchImage`.
+S3l adds cropped ImageHandles: `frame.matchImage` and `screen.capture` remain
+required, plus `image.open` for an asset-origin image or `frame.crop` for a
+crop-origin image, checked from immutable native provenance. Helper remains
 unsupported; no helper RPC, entitlement or remote permission has been added.
 
 ### Tests
@@ -96,6 +98,6 @@ without weakening /WX. Apple-native branches were not executed.
   and ImageIO. These require macOS and do not qualify iOS device behavior.
 - Legacy source hashes remain protected by the exact S3k inverse ahead of S3j.
 
-Next: frame.crop into an owned ImageHandle with bounded pixels and native
-allocation ledger, then wait.image composition using the current match.
+Next: [S3l frame.crop](js-sdk-v2-s3-frame-crop.md) into an owned ImageHandle
+with the native allocation ledger, then wait.image composition using match.
 No physical performance gain is claimed until exact device benchmark.

@@ -339,6 +339,14 @@
     // The host captures this object privately; it is not an SDK global.
     var api = {touch: touch, batch: batch, milliseconds: milliseconds, wait: wait, frameCapture: frameCapture, framePick: framePick, frameFind: frameFind, frameIsColors: frameIsColors, appRunning: appRunning, appList: appList, bundleId: bundleId, storagePath: storagePath, storageText: storageText, storageJSON: storageJSON};
     api.frameMulti = frameMulti;
+    api.frameCrop = function (value) {
+        var region = frameData(value, ['x', 'y', 'width', 'height', 'space']);
+        if (!region || frameField(region, 'space', 'frame-pixels') !== 'frame-pixels' ||
+            !scanInteger(frameField(region, 'x'), 0, 2147483647) || !scanInteger(frameField(region, 'y'), 0, 2147483647) ||
+            !scanInteger(frameField(region, 'width'), 1, 2147483647) || !scanInteger(frameField(region, 'height'), 1, 2147483647))
+            return invalid('Expected integer crop rectangle in frame pixels');
+        return {ok: true, code: 'ok', value: {x: region.x, y: region.y, width: region.width, height: region.height}};
+    };
     api.frameMatch = function (options) {
         var input = frameData(options, ['region', 'minScorePermille', 'step']);
         if (!input) return invalid('Expected matchImage data options');

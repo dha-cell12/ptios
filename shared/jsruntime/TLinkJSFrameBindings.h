@@ -156,7 +156,7 @@ inline NSDictionary *invokeMulti(const std::shared_ptr<Run> &run,id tokenValue,i
     @catch(__unused NSException *exception){return failure(Code::BackendUnavailable);}}
 }
 inline NSDictionary *invokeMatch(const std::shared_ptr<Run> &run,const std::shared_ptr<Image::Run> &images,
-    id frameValue,id imageValue,id arguments,const Stop &stop){
+    id frameValue,id imageValue,id arguments,bool assetDeclared,bool cropDeclared,const Stop &stop){
     @autoreleasepool{@try{try{
         double frameToken=0,imageToken=0;
         if(!run||!images||!Storage::integerNumber(frameValue,1,double(MaxToken),frameToken)||
@@ -174,6 +174,7 @@ inline NSDictionary *invokeMatch(const std::shared_ptr<Run> &run,const std::shar
         Code code=check();if(code!=Code::OK)return failure(code);
         if(!budget->outputAllowed(512))return failure(Code::OutputLimit);
         Image::Lease lease;code=images->acquire(uint64_t(imageToken),lease,check);if(code!=Code::OK)return failure(code);
+        if((lease.origin==Image::Origin::Asset&&!assetDeclared)||(lease.origin==Image::Origin::Crop&&!cropDeclared))return failure(Code::PermissionDenied);
         const auto result=run->matchImage(uint64_t(frameToken),lease,plan,check);if(result.code!=Code::OK)return failure(result.code);
         const auto &match=result.value;
         id rect=match.matched?(id)@{@"x":@(match.point.x),@"y":@(match.point.y),@"width":@(lease.value.width),
@@ -183,6 +184,31 @@ inline NSDictionary *invokeMatch(const std::shared_ptr<Run> &run,const std::shar
         NSData *encoded=[NSJSONSerialization dataWithJSONObject:reply options:0 error:nil];
         if(!encoded||encoded.length>512||!budget->outputAllowed(encoded.length))return failure(Code::OutputLimit);
         code=run->admitMatchPublication(uint64_t(frameToken),lease,check);return code==Code::OK?reply:failure(code);
+    }catch(...){return failure(Code::BackendUnavailable);}}
+    @catch(__unused NSException *exception){return failure(Code::BackendUnavailable);}}
+}
+inline NSDictionary *invokeCrop(const std::shared_ptr<Run> &run,const std::shared_ptr<Image::Run> &images,id frameValue,id arguments,const Stop &stop){
+    @autoreleasepool{@try{try{
+        double frameToken=0;Region region;
+        if(!run||!images||!Storage::integerNumber(frameValue,1,double(MaxToken),frameToken)||
+            ![arguments isKindOfClass:NSDictionary.class]||[arguments count]!=4||
+            !readScanInt(arguments[@"x"],0,INT_MAX,region.x)||!readScanInt(arguments[@"y"],0,INT_MAX,region.y)||
+            !readScanInt(arguments[@"width"],1,INT_MAX,region.width)||!readScanInt(arguments[@"height"],1,INT_MAX,region.height))
+            return failure(Code::InvalidArgument);
+        auto parent=TLinkCurrentNativeBudget();auto budget=parent?std::make_shared<TLinkNativeBudget>(TLinkNativeDeadline(3),parent):
+            std::make_shared<TLinkNativeBudget>(nullptr,TLinkNativeDeadline(3),512);
+        TLinkNativeBudgetScope scope(budget);const Stop check=[&]{return budgetCode(stop,budget);};
+        Code code=check();if(code!=Code::OK)return failure(code);
+        if(!budget->outputAllowed(256))return failure(Code::OutputLimit);
+        const auto result=run->crop(uint64_t(frameToken),region,check);if(result.code!=Code::OK)return failure(result.code);
+        struct Guard{Image::Run &images;uint64_t token;bool keep=false;~Guard(){if(!keep)images.close(token);}} guard{*images,result.token,false};
+        Image::Lease lease;code=images->acquire(result.token,lease,check);if(code!=Code::OK)return failure(code);
+        NSDictionary *reply=@{@"ok":@YES,@"code":@"ok",@"value":@{@"token":@(result.token),@"width":@(result.width),
+            @"height":@(result.height),@"deviceQualified":@NO}};
+        NSData *encoded=[NSJSONSerialization dataWithJSONObject:reply options:0 error:nil];
+        if(!encoded||encoded.length>256||!budget->outputAllowed(encoded.length))return failure(Code::OutputLimit);
+        code=run->admitCropPublication(uint64_t(frameToken),lease,check);if(code!=Code::OK)return failure(code);
+        guard.keep=true;return reply;
     }catch(...){return failure(Code::BackendUnavailable);}}
     @catch(__unused NSException *exception){return failure(Code::BackendUnavailable);}}
 }
