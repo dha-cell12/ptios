@@ -1,0 +1,75 @@
+{
+  "sourceCommit": "28dbb6af6835364c7cbe471dd334714809f70cbd",
+  "phase": "S5b-explicit-examples-import-ui",
+  "files": {
+    "TLinkauto/TLinkauto/ScriptManagement/AdderPopOverViewController.m": {
+      "marker": "TLinkJSExamplesImport.h",
+      "beforeHash": "0e6c1c863af7c99b4d06b0450e8c3715dcd24da36beea0ca08e549e19ec1bbe7",
+      "currentHash": "7eae3a37f50a70b26b9cedb39dd323b1dc8c395677386b5420d49d4ead321340",
+      "edits": [
+        {
+          "offset": 208,
+          "before": "",
+          "current": "#import \"../../../shared/jsruntime/TLinkJSExamplesImport.h\"\n#import \"../../../stream-app/app/LicenseLifecycleCoordinator.h\"\n#import \"../Config.h\"\n"
+        },
+        {
+          "offset": 396,
+          "before": "\n",
+          "current": "- (BOOL)isSDKExamplesRoot;\n- (void)submitSDKExamplesImport;\n"
+        },
+        {
+          "offset": 578,
+          "before": "",
+          "current": "    UIButton *sdkExamplesImportButton;\n    BOOL sdkExamplesImportInFlight;\n"
+        },
+        {
+          "offset": 867,
+          "before": "    self.preferredContentSize = CGSizeMake(300, 100);\n    // Do any additional setup after loading the view from its nib.\n",
+          "current": "    self.preferredContentSize = CGSizeMake(300, [self isSDKExamplesRoot] ? 150 : 100);\n    if ([self isSDKExamplesRoot]) {\n        sdkExamplesImportButton = [UIButton buttonWithType:UIButtonTypeSystem];\n        sdkExamplesImportButton.translatesAutoresizingMaskIntoConstraints = NO;\n        [sdkExamplesImportButton setTitle:@\"Import SDK v2 Examples\" forState:UIControlStateNormal];\n        sdkExamplesImportButton.titleLabel.font = [UIFont systemFontOfSize:17];\n        sdkExamplesImportButton.accessibilityLabel = @\"Import SDK v2 Examples\";\n        [sdkExamplesImportButton addTarget:self action:@selector(confirmSDKExamplesImport:) forControlEvents:UIControlEventTouchUpInside];\n        [self.view addSubview:sdkExamplesImportButton];\n        UILayoutGuide *safe = self.view.safeAreaLayoutGuide;\n        [NSLayoutConstraint activateConstraints:@[\n            [sdkExamplesImportButton.topAnchor constraintEqualToAnchor:safe.topAnchor constant:100],\n            [sdkExamplesImportButton.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor],\n            [sdkExamplesImportButton.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor],\n            [sdkExamplesImportButton.heightAnchor constraintEqualToConstant:50]\n        ]];\n    }\n"
+        },
+        {
+          "offset": 2297,
+          "before": "",
+          "current": "- (BOOL)isSDKExamplesRoot {\n    return currentFolder && [currentFolder isEqualToString:[SCRIPTS_PATH stringByStandardizingPath]];\n}\n\n- (void)showSDKExamplesImportResult:(NSDictionary *)result {\n    if (!self.viewIfLoaded.window || self.isBeingDismissed) return;\n    [Util showAlertBoxWithOneOption:self title:@\"Import SDK v2 Examples\"\n                              message:TLinkJSExamplesImportMessage(result) buttonString:@\"OK\"];\n}\n\n- (void)confirmSDKExamplesImport:(id)sender {\n    (void)sender;\n    if (![self isSDKExamplesRoot] || sdkExamplesImportInFlight) return;\n    if (!TLinkJSExamplesImportAvailable()) {\n        [self showSDKExamplesImportResult:@{@\"code\":@\"unsupported\"}];\n        return;\n    }\n    UIAlertController *confirm = [UIAlertController alertControllerWithTitle:@\"Import SDK v2 Examples\"\n        message:@\"Copy the packaged examples into a new SDK v2 Examples folder. Existing files will not be merged or replaced, and nothing will run.\"\n        preferredStyle:UIAlertControllerStyleAlert];\n    [confirm addAction:[UIAlertAction actionWithTitle:@\"Cancel\" style:UIAlertActionStyleCancel handler:nil]];\n    __weak AdderPopOverViewController *weakSelf = self;\n    [confirm addAction:[UIAlertAction actionWithTitle:@\"Import\" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {\n        [weakSelf submitSDKExamplesImport];\n    }]];\n    [self presentViewController:confirm animated:YES completion:nil];\n}\n\n- (void)submitSDKExamplesImport {\n    if (![self isSDKExamplesRoot] || sdkExamplesImportInFlight || !self.viewIfLoaded.window || self.isBeingDismissed) return;\n    NSString *licenseError = nil;\n    if (![[SCLicenseLifecycleCoordinator sharedCoordinator] cachedFeatureAllowed:@\"script\" reason:&licenseError]) {\n        [Util showAlertBoxWithOneOption:self title:@\"License Required\"\n            message:[licenseError isEqualToString:@\"license_status_loading\"] ? @\"License status is loading. Please try again.\"\n                : @\"The script feature is not enabled by this license.\" buttonString:@\"OK\"];\n        return;\n    }\n    if (!TLinkJSExamplesImportAvailable()) {\n        [self showSDKExamplesImportResult:@{@\"code\":@\"unsupported\"}];\n        return;\n    }\n    sdkExamplesImportInFlight = YES;\n    sdkExamplesImportButton.enabled = NO;\n    __weak AdderPopOverViewController *weakSelf = self;\n    __weak ScriptListViewController *weakList = upperLevel;\n    BOOL submitted = TLinkJSExamplesImportSubmit(^(NSDictionary *result) {\n        AdderPopOverViewController *owner = weakSelf;\n        ScriptListViewController *list = weakList;\n        NSString *code = result[@\"code\"];\n        if ([code isEqualToString:@\"ok\"] || [code isEqualToString:@\"outcome_uncertain\"]) {\n            if (list.viewIfLoaded.window && !list.isBeingDismissed) [list refreshTable];\n        }\n        if (!owner) return;\n        owner->sdkExamplesImportInFlight = NO;\n        owner->sdkExamplesImportButton.enabled = YES;\n        [owner showSDKExamplesImportResult:result];\n    });\n    if (!submitted) {\n        sdkExamplesImportInFlight = NO;\n        sdkExamplesImportButton.enabled = YES;\n        [self showSDKExamplesImportResult:@{@\"code\":@\"busy\"}];\n    }\n}\n\n"
+        }
+      ]
+    },
+    "stream-app/app/ScriptsViewController.mm": {
+      "marker": "TLinkJSExamplesImport.h",
+      "beforeHash": "4861e04fecfeffba19fc0bdce7d438c13b87a0bb417cbaed52e3569061f79894",
+      "currentHash": "a39535129b1536799d1bae7437f29f97dd812490da83a7f70ebeab8340550061",
+      "edits": [
+        {
+          "offset": 342,
+          "before": "",
+          "current": "#import \"../../shared/jsruntime/TLinkJSExamplesImport.h\"\n#import \"LicenseLifecycleCoordinator.h\"\n"
+        },
+        {
+          "offset": 1753,
+          "before": "",
+          "current": "- (void)submitSDKExamplesImport;\n- (void)reloadScriptEntriesWithoutRepair;\n"
+        },
+        {
+          "offset": 2340,
+          "before": "",
+          "current": "    BOOL _sdkExamplesImportInFlight;\n"
+        },
+        {
+          "offset": 36734,
+          "before": "",
+          "current": "- (BOOL)isSDKExamplesRoot\n{\n    return [[[self scriptsPath] stringByStandardizingPath] isEqualToString:[kTLinkScriptsPath stringByStandardizingPath]];\n}\n\n- (BOOL)isSDKExamplesImportUIVisible\n{\n    return self.viewIfLoaded.window && !self.isBeingDismissed &&\n        (!self.navigationController || self.navigationController.topViewController == self);\n}\n\n- (void)showSDKExamplesImportResult:(NSDictionary *)result\n{\n    if (![self isSDKExamplesImportUIVisible]) return;\n    [self showMessageWithTitle:@\"Import SDK v2 Examples\" message:TLinkJSExamplesImportMessage(result)];\n}\n\n- (void)confirmSDKExamplesImport\n{\n    if (![self isSDKExamplesRoot] || _sdkExamplesImportInFlight) return;\n    if (!TLinkJSExamplesImportAvailable()) {\n        [self showSDKExamplesImportResult:@{@\"code\":@\"unsupported\"}];\n        return;\n    }\n    UIAlertController *confirm = [UIAlertController alertControllerWithTitle:@\"Import SDK v2 Examples\"\n        message:@\"Copy the packaged examples into a new SDK v2 Examples folder. Existing files will not be merged or replaced, and nothing will run.\"\n        preferredStyle:UIAlertControllerStyleAlert];\n    [confirm addAction:[UIAlertAction actionWithTitle:@\"Cancel\" style:UIAlertActionStyleCancel handler:nil]];\n    __weak SCScriptsViewController *weakSelf = self;\n    [confirm addAction:[UIAlertAction actionWithTitle:@\"Import\" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {\n        [weakSelf submitSDKExamplesImport];\n    }]];\n    [self presentViewController:confirm animated:YES completion:nil];\n}\n\n- (void)submitSDKExamplesImport\n{\n    if (![self isSDKExamplesRoot] || _sdkExamplesImportInFlight || ![self isSDKExamplesImportUIVisible]) return;\n    NSString *licenseError = nil;\n    if (![[SCLicenseLifecycleCoordinator sharedCoordinator] cachedFeatureAllowed:@\"script\" reason:&licenseError]) {\n        [self showMessageWithTitle:@\"License Required\" message:[licenseError isEqualToString:@\"license_status_loading\"]\n            ? @\"License status is loading. Please try again.\" : @\"The script feature is not enabled by this license.\"];\n        return;\n    }\n    if (!TLinkJSExamplesImportAvailable()) {\n        [self showSDKExamplesImportResult:@{@\"code\":@\"unsupported\"}];\n        return;\n    }\n    _sdkExamplesImportInFlight = YES;\n    __weak SCScriptsViewController *weakSelf = self;\n    BOOL submitted = TLinkJSExamplesImportSubmit(^(NSDictionary *result) {\n        SCScriptsViewController *owner = weakSelf;\n        if (!owner) return;\n        owner->_sdkExamplesImportInFlight = NO;\n        if (![owner isSDKExamplesImportUIVisible]) return;\n        NSString *code = result[@\"code\"];\n        // Do not use reloadScripts here: the legacy reload can repair the\n        // directory through task 44. Import never requests that side effect.\n        if ([code isEqualToString:@\"ok\"] || [code isEqualToString:@\"outcome_uncertain\"])\n            [owner reloadScriptEntriesWithoutRepair];\n        [owner showSDKExamplesImportResult:result];\n    });\n    if (!submitted) {\n        _sdkExamplesImportInFlight = NO;\n        [self showSDKExamplesImportResult:@{@\"code\":@\"busy\"}];\n    }\n}\n\n"
+        },
+        {
+          "offset": 42367,
+          "before": "",
+          "current": "    if ([self isSDKExamplesRoot]) {\n        __weak SCScriptsViewController *weakSelf = self;\n        UIAlertAction *importExamples = [UIAlertAction actionWithTitle:@\"Import SDK v2 Examples\"\n            style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {\n                [weakSelf confirmSDKExamplesImport];\n            }];\n        importExamples.enabled = !_sdkExamplesImportInFlight;\n        [sheet addAction:importExamples];\n    }\n"
+        },
+        {
+          "offset": 54626,
+          "before": "",
+          "current": "    [self reloadScriptEntriesWithoutRepair];\n}\n\n- (void)reloadScriptEntriesWithoutRepair\n{\n    [_entries removeAllObjects];\n    NSFileManager *fm = [NSFileManager defaultManager];\n    NSString *basePath = [self scriptsPath];\n"
+        }
+      ]
+    }
+  }
+}

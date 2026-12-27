@@ -173,10 +173,13 @@ v1 examples and native-generated recording replay retain their legacy paths
 until S5 migration; they are not relabeled as v2. S5a embeds this one canonical example suite into both package flavors (Root DEB
 package-owned usr/share/tlinkauto/Examples-JavaScript-v2, TrollStore TIPA app
 resource Examples-JavaScript-v2). Actual Apple artifacts must be verified.
-These immutable package resources are never automatically copied into editable
-scripts, never executed on install, and never overwrite an existing script.
-The user can manually copy a complete bundle into a fresh managed scripts
-directory for an authorized test. See docs/js-sdk-v2-s5-common-examples.md
+These package resources are never automatically copied or executed on install.
+S5b adds the explicit root Scripts > Add > Import SDK v2 Examples action for
+Rootfull and TrollStore, followed by confirmation. It creates one new managed
+SDK v2 Examples folder or refuses an existing name, and starts no script.
+The installer checks the complete compiled inventory; runtime capability and
+device qualification remain separate. Rootless/RootHide import is explicitly
+unsupported until their dynamic bootstrap path can be safely verified. See docs/js-sdk-v2-s5-common-examples.md
 for exact package verification commands and current runtime/blocked API matrix.
 
 Local component checks:

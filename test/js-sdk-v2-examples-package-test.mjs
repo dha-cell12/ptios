@@ -88,6 +88,16 @@ try {
   const m=JSON.parse(manifestBytes);m.requiredCapabilities.push('admin.raw');await writeFile(declared,JSON.stringify(m));
   await assert.rejects(sourceInventory(source),/unknown capability/);
   await writeFile(declared,manifestBytes);
+  const duplicate=manifestBytes.toString('utf8').replace(/\{/, '{"api\\u0056ersion":2,');
+  await writeFile(declared,duplicate);
+  await assert.rejects(sourceInventory(source),/Duplicate decoded example metadata key/);
+  const blocked=JSON.parse(manifestBytes);blocked.requiredCapabilities.push('ui.snapshot');
+  await writeFile(declared,JSON.stringify(blocked));await assert.rejects(sourceInventory(source),/required blocked capability/);
+  const nativeOnly=JSON.parse(manifestBytes);nativeOnly.requiredCapabilities.push('app.frontmost');
+  await writeFile(declared,JSON.stringify(nativeOnly));await assert.rejects(sourceInventory(source),/auto required capability lacks helper provider/);
+  const explicitHelper=JSON.parse(manifestBytes);explicitHelper.execution='helper';
+  await writeFile(declared,JSON.stringify(explicitHelper));await assert.rejects(sourceInventory(source),/unexpected runner/);
+  await writeFile(declared,manifestBytes);
   const unlisted=join(source,'FrameMatch.tl','assets','private.png');await writeFile(unlisted,Buffer.from('not read'));
   await assert.rejects(sourceInventory(source),/Unexpected suite entry/);await unlink(unlisted);
   const file=join(source,'Runtime.tl','main.js'),outside=join(temp,'outside.txt');

@@ -14,6 +14,7 @@ function run(command, args, allowMissing = false) {
   return true;
 }
 run(process.execPath, ['scripts/generate-js-sdk-v2-sources.mjs', '--check']);
+run(process.execPath, ['scripts/generate-js-sdk-v2-example-inventory.mjs', '--check']);
 run(process.execPath, ['test/js-sdk-v2-contract-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-module-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-bootstrap-test.mjs']);
@@ -23,6 +24,7 @@ run(process.execPath, ['test/js-sdk-v2-wait-image-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-wait-text-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-adoption-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-examples-package-test.mjs']);
+run(process.execPath, ['test/js-sdk-v2-examples-import-source-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-input-broker-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-native-touch-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-touch-rpc-test.mjs']);
@@ -122,10 +124,21 @@ try {
     compileCore('test/js-sdk-v2-describe-core-test.cpp',describeCore,false);run(describeCore,[]);
     const describeContextCore=join(temp,windows?'describe-context-core.exe':'describe-context-core');
     compileCore('test/js-sdk-v2-describe-context-core-test.cpp',describeContextCore,false);run(describeContextCore,[]);
+    const importPolicy=join(temp,windows?'examples-import-policy.exe':'examples-import-policy');
+    compileCore('test/js-sdk-v2-examples-import-policy-test.cpp',importPolicy,false);run(importPolicy,[]);
   }else console.log(`SDK v2 native C++ touch/system/app fixtures SKIP: ${compiler} not found. Use CXX or --require-native to require compilation; no native PASS claimed.`);
   if(!apple){
     console.log('SDK v2 JavaScript/source Q0 PASS. Q1 Foundation/JSCore fixtures SKIP: require macOS/Xcode.');
   }else{
+    const importPOSIX=join(temp,'examples-import-posix');
+    run('xcrun',['clang++','-std=c++14','-Wall','-Wextra','-Werror','-fsanitize=address,undefined','-fno-omit-frame-pointer',
+      resolve(root,'test/js-sdk-v2-examples-import-posix-test.cpp'),'-o',importPOSIX]);
+    run(importPOSIX,[resolve(root,'Examples-JavaScript-v2')]);
+    const importAdapter=join(temp,'examples-import-adapter');
+    run('xcrun',['clang++','-std=c++14','-fobjc-arc','-fobjc-arc-exceptions','-Wall','-Wextra','-Werror',
+      '-Wno-nullability-completeness','-fsanitize=address,undefined','-fno-omit-frame-pointer','-framework','Foundation',
+      resolve(root,'shared/jsruntime/TLinkJSExamplesImport.mm'),resolve(root,'test/js-sdk-v2-examples-import-adapter-test.mm'),'-o',importAdapter]);
+    run(importAdapter,[]);
     const binary = join(temp, 'bundle-test');
     run('xcrun', ['clang++', '-std=c++14', '-fobjc-arc', '-fobjc-arc-exceptions', '-Wall', '-Wextra', '-Werror',
       '-Wno-nullability-completeness', '-fsanitize=address,undefined', '-fno-omit-frame-pointer',

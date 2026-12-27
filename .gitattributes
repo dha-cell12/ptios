@@ -1,0 +1,6 @@
+# Canonical SDK v2 package bytes must be checkout-platform-independent.
+Examples-JavaScript-v2/**/*.js text eol=lf
+Examples-JavaScript-v2/**/*.json text eol=lf
+Examples-JavaScript-v2/**/*.txt text eol=lf
+Examples-JavaScript-v2/README.md text eol=lf
+Examples-JavaScript-v2/**/*.png -text

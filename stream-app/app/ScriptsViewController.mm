@@ -7,6 +7,8 @@
 #import "TLinkSocketClient.h"
 #import "../../shared/TLinkLicenseVerifier.h"
 #import "../../shared/jsruntime/TLinkJSBundleTemplate.h"
+#import "../../shared/jsruntime/TLinkJSExamplesImport.h"
+#import "LicenseLifecycleCoordinator.h"
 #include "../../shared/TLinkProjectDiagnosticsNative.h"
 #include <math.h>
 
@@ -46,6 +48,8 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
 
 @interface SCScriptsViewController () <UISearchResultsUpdating>
 - (BOOL)writeScriptBundleAtPath:(NSString *)scriptPath demo:(BOOL)demo legacyCompatibility:(BOOL)legacy error:(NSError **)error;
+- (void)submitSDKExamplesImport;
+- (void)reloadScriptEntriesWithoutRepair;
 @end
 
 @implementation SCScriptsViewController {
@@ -62,6 +66,7 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
     UIButton *_addHeaderButton;
     NSString *_scriptsPath;
     BOOL _attemptedCompatibilitySeed;
+    BOOL _sdkExamplesImportInFlight;
 }
 
 - (instancetype)initWithScriptsPath:(NSString *)path
@@ -740,6 +745,74 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
     [self openEditorForEntry:entry];
 }
 
+- (BOOL)isSDKExamplesRoot
+{
+    return [[[self scriptsPath] stringByStandardizingPath] isEqualToString:[kTLinkScriptsPath stringByStandardizingPath]];
+}
+
+- (BOOL)isSDKExamplesImportUIVisible
+{
+    return self.viewIfLoaded.window && !self.isBeingDismissed &&
+        (!self.navigationController || self.navigationController.topViewController == self);
+}
+
+- (void)showSDKExamplesImportResult:(NSDictionary *)result
+{
+    if (![self isSDKExamplesImportUIVisible]) return;
+    [self showMessageWithTitle:@"Import SDK v2 Examples" message:TLinkJSExamplesImportMessage(result)];
+}
+
+- (void)confirmSDKExamplesImport
+{
+    if (![self isSDKExamplesRoot] || _sdkExamplesImportInFlight) return;
+    if (!TLinkJSExamplesImportAvailable()) {
+        [self showSDKExamplesImportResult:@{@"code":@"unsupported"}];
+        return;
+    }
+    UIAlertController *confirm = [UIAlertController alertControllerWithTitle:@"Import SDK v2 Examples"
+        message:@"Copy the packaged examples into a new SDK v2 Examples folder. Existing files will not be merged or replaced, and nothing will run."
+        preferredStyle:UIAlertControllerStyleAlert];
+    [confirm addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    __weak SCScriptsViewController *weakSelf = self;
+    [confirm addAction:[UIAlertAction actionWithTitle:@"Import" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+        [weakSelf submitSDKExamplesImport];
+    }]];
+    [self presentViewController:confirm animated:YES completion:nil];
+}
+
+- (void)submitSDKExamplesImport
+{
+    if (![self isSDKExamplesRoot] || _sdkExamplesImportInFlight || ![self isSDKExamplesImportUIVisible]) return;
+    NSString *licenseError = nil;
+    if (![[SCLicenseLifecycleCoordinator sharedCoordinator] cachedFeatureAllowed:@"script" reason:&licenseError]) {
+        [self showMessageWithTitle:@"License Required" message:[licenseError isEqualToString:@"license_status_loading"]
+            ? @"License status is loading. Please try again." : @"The script feature is not enabled by this license."];
+        return;
+    }
+    if (!TLinkJSExamplesImportAvailable()) {
+        [self showSDKExamplesImportResult:@{@"code":@"unsupported"}];
+        return;
+    }
+    _sdkExamplesImportInFlight = YES;
+    __weak SCScriptsViewController *weakSelf = self;
+    BOOL submitted = TLinkJSExamplesImportSubmit(^(NSDictionary *result) {
+        SCScriptsViewController *owner = weakSelf;
+        if (!owner) return;
+        owner->_sdkExamplesImportInFlight = NO;
+        if (![owner isSDKExamplesImportUIVisible]) return;
+        NSString *code = result[@"code"];
+        // Do not use reloadScripts here: the legacy reload can repair the
+        // directory through task 44. Import never requests that side effect.
+        if ([code isEqualToString:@"ok"] || [code isEqualToString:@"outcome_uncertain"])
+            [owner reloadScriptEntriesWithoutRepair];
+        [owner showSDKExamplesImportResult:result];
+    });
+    if (!submitted) {
+        _sdkExamplesImportInFlight = NO;
+        [self showSDKExamplesImportResult:@{@"code":@"busy"}];
+    }
+}
+
 - (void)showAddMenu
 {
     UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Add"
@@ -785,6 +858,15 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
                                             handler:^(__unused UIAlertAction *action) {
         [self installCompatibilitySuite];
     }]];
+    if ([self isSDKExamplesRoot]) {
+        __weak SCScriptsViewController *weakSelf = self;
+        UIAlertAction *importExamples = [UIAlertAction actionWithTitle:@"Import SDK v2 Examples"
+            style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+                [weakSelf confirmSDKExamplesImport];
+            }];
+        importExamples.enabled = !_sdkExamplesImportInFlight;
+        [sheet addAction:importExamples];
+    }
     [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
     UIPopoverPresentationController *popover = sheet.popoverPresentationController;
     if (popover) {
@@ -1049,6 +1131,14 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
         }
     }
 
+    [self reloadScriptEntriesWithoutRepair];
+}
+
+- (void)reloadScriptEntriesWithoutRepair
+{
+    [_entries removeAllObjects];
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSString *basePath = [self scriptsPath];
     NSArray<NSString *> *names = [fm contentsOfDirectoryAtPath:basePath error:nil] ?: @[];
     NSArray<NSString *> *sorted = [names sortedArrayUsingSelector:@selector(localizedCaseInsensitiveCompare:)];
     for (NSString *name in sorted) {

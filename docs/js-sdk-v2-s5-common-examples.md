@@ -1,6 +1,6 @@
 # S5a — Common SDK v2 example package source and qualification boundary
 
-Checkpoint base: 4e1f3f15 (S4f). This is a package-source/readiness tranche,
+Checkpoint base: 4e1f3f15 (S4f). Historical S5a source checkpoint; the later [S5b explicit UI import](js-sdk-v2-s5-example-import.md) adds the user-confirmed Rootfull/TrollStore import without changing the package source layout. This is a package-source/readiness tranche,
 not S4g AX implementation, a clean-break retirement, or device qualification.
 
 ## One canonical package source

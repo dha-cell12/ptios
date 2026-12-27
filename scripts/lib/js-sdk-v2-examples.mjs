@@ -118,10 +118,44 @@ const ownKeys = (obj, keys) => {
   assert.deepEqual(Object.keys(obj).sort(), keys.slice().sort());
 };
 function json(bytes) {
+  assert.ok(bytes.length<=64*1024,'Example metadata is oversized');
   const text = decode.decode(bytes);
   assert.ok(!text.startsWith('\uFEFF'), 'BOM not permitted');
-  return JSON.parse(text);
+  // JSON.parse validates grammar; this bounded second pass rejects duplicate
+  // decoded object keys (including escaped aliases) before shipping metadata.
+  const parsed=JSON.parse(text);
+  let i=0;
+  const space=()=>{while(i<text.length&&/[ \t\r\n]/.test(text[i]))i++;};
+  function string(){
+    const start=i++;assert.equal(text[start],'"');
+    while(i<text.length){const c=text[i++];if(c==='\\'){i++;continue;}if(c==='"')return JSON.parse(text.slice(start,i));}
+    throw Error('Unterminated example metadata string');
+  }
+  function take(c){space();assert.equal(text[i++],c,'Malformed example metadata');}
+  function scan(depth){
+    assert.ok(depth<=64,'Example metadata depth exceeded');space();
+    if(text[i]==='{'){
+      ++i;space();const names=new Set();
+      if(text[i]==='}'){++i;return;}
+      for(;;){space();const key=string();assert.ok(!names.has(key),'Duplicate decoded example metadata key: '+key);names.add(key);
+        take(':');scan(depth+1);space();if(text[i]==='}'){++i;return;}take(',');}
+    }
+    if(text[i]==='['){
+      ++i;space();if(text[i]===']'){++i;return;}
+      for(;;){scan(depth+1);space();if(text[i]===']'){++i;return;}take(',');}
+    }
+    if(text[i]==='"'){string();return;}
+    const start=i;while(i<text.length&&!/[ \t\r\n,}\]]/.test(text[i]))i++;
+    assert.ok(i>start,'Malformed example metadata value');
+  }
+  scan(0);space();assert.equal(i,text.length,'Trailing example metadata');
+  return parsed;
 }
+const blockedRequired=new Set(['touch.zoom','app.open','app.canHandleURL','ui.snapshot','ui.find','ui.at','ui.tap',
+  'wait.element','wait.elementGone','storage.remove','feedback.toast','feedback.alert','feedback.dialog','clipboard.metadata']);
+const helperRequired=new Set(['runtime.info','runtime.capabilities','runtime.require','runtime.shouldStop','module.require','sleep',
+  'touch.tap','touch.swipe','touch.longPress','touch.gesture','touch.batch','system.info','wait.until',
+  'storage.readText','storage.readJSON','storage.writeText','storage.writeJSON','storage.exists','storage.open','file.close']);
 export async function sourceInventory(source = canonicalSource) {
   const snapshot = await inventory(await rootDirectory(source));
   const capabilities = new Set(parseRegistry(await readSource('shared/jsruntime/TLinkJSContract.def')).map(op => op.capability));
@@ -141,6 +175,11 @@ export async function sourceInventory(source = canonicalSource) {
     const all = [...m.requiredCapabilities, ...m.optionalCapabilities];
     assert.equal(new Set(all).size, all.length, name + ': duplicate capabilities');
     for (const capability of all) assert.ok(capabilities.has(capability), name + ': unknown capability');
+    for(const capability of m.requiredCapabilities)assert.ok(!blockedRequired.has(capability),name+': required blocked capability');
+    if(m.execution==='auto'){
+      assert.equal(m.profile,'core',name+': auto profile must be Core');
+      for(const capability of m.requiredCapabilities)assert.ok(helperRequired.has(capability),name+': auto required capability lacks helper provider');
+    }
     const scenario = snapshot.files.get(name + '/scenario.json');
     if (scenario) assert.equal(json(scenario).enabled, false, name + ': scenario must ship disabled');
   }

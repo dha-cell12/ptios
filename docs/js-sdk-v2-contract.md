@@ -18,6 +18,8 @@ separate migration; this is not the final clean-break release.
 
 S5a wires one canonical example resource into the Root DEB scheme stages and TrollStore TIPA; extracted-artifact verifiers check exact bytes without installing or starting projects, and legacy examples remain separate. The [package/blocked capability matrix](js-sdk-v2-s5-common-examples.md) explains why S4g AX and exact URL handling remain unsupported. No device qualification is claimed.
 
+S5b adds an explicit root-level UI import of the exact generated example inventory in Rootfull and TrollStore, into one new managed SDK v2 Examples folder using descriptor-pinned exclusive publication. No automatic start, overwrite, repair task or new IPC. Rootless/RootHide bootstrap resource import remains unsupported; actual Apple/device execution is separate. See [S5b](js-sdk-v2-s5-example-import.md).
+
 ## Registry and evidence
 
 `shared/jsruntime/TLinkJSContract.def` is the operation registry: stable SDK IDs,

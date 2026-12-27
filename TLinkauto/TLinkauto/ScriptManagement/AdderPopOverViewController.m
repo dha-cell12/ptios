@@ -8,15 +8,21 @@
 #import "AdderPopOverViewController.h"
 #import "Util.h"
 #import "../../../shared/jsruntime/TLinkJSBundleTemplate.h"
+#import "../../../shared/jsruntime/TLinkJSExamplesImport.h"
+#import "../../../stream-app/app/LicenseLifecycleCoordinator.h"
+#import "../Config.h"
 
 @interface AdderPopOverViewController ()
-
+- (BOOL)isSDKExamplesRoot;
+- (void)submitSDKExamplesImport;
 @end
 
 @implementation AdderPopOverViewController
 {
     NSString *currentFolder;
     ScriptListViewController *upperLevel;
+    UIButton *sdkExamplesImportButton;
+    BOOL sdkExamplesImportInFlight;
 }
 
 
@@ -26,8 +32,23 @@
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.preferredContentSize = CGSizeMake(300, 100);
-    // Do any additional setup after loading the view from its nib.
+    self.preferredContentSize = CGSizeMake(300, [self isSDKExamplesRoot] ? 150 : 100);
+    if ([self isSDKExamplesRoot]) {
+        sdkExamplesImportButton = [UIButton buttonWithType:UIButtonTypeSystem];
+        sdkExamplesImportButton.translatesAutoresizingMaskIntoConstraints = NO;
+        [sdkExamplesImportButton setTitle:@"Import SDK v2 Examples" forState:UIControlStateNormal];
+        sdkExamplesImportButton.titleLabel.font = [UIFont systemFontOfSize:17];
+        sdkExamplesImportButton.accessibilityLabel = @"Import SDK v2 Examples";
+        [sdkExamplesImportButton addTarget:self action:@selector(confirmSDKExamplesImport:) forControlEvents:UIControlEventTouchUpInside];
+        [self.view addSubview:sdkExamplesImportButton];
+        UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
+        [NSLayoutConstraint activateConstraints:@[
+            [sdkExamplesImportButton.topAnchor constraintEqualToAnchor:safe.topAnchor constant:100],
+            [sdkExamplesImportButton.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor],
+            [sdkExamplesImportButton.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor],
+            [sdkExamplesImportButton.heightAnchor constraintEqualToConstant:50]
+        ]];
+    }
 }
 
 - (void)setFolder:(NSString*)path {
@@ -36,6 +57,70 @@
 
 - (void)setUpperLevelViewController:(ScriptListViewController*)vc{
     upperLevel = vc;
+}
+
+- (BOOL)isSDKExamplesRoot {
+    return currentFolder && [currentFolder isEqualToString:[SCRIPTS_PATH stringByStandardizingPath]];
+}
+
+- (void)showSDKExamplesImportResult:(NSDictionary *)result {
+    if (!self.viewIfLoaded.window || self.isBeingDismissed) return;
+    [Util showAlertBoxWithOneOption:self title:@"Import SDK v2 Examples"
+                              message:TLinkJSExamplesImportMessage(result) buttonString:@"OK"];
+}
+
+- (void)confirmSDKExamplesImport:(id)sender {
+    (void)sender;
+    if (![self isSDKExamplesRoot] || sdkExamplesImportInFlight) return;
+    if (!TLinkJSExamplesImportAvailable()) {
+        [self showSDKExamplesImportResult:@{@"code":@"unsupported"}];
+        return;
+    }
+    UIAlertController *confirm = [UIAlertController alertControllerWithTitle:@"Import SDK v2 Examples"
+        message:@"Copy the packaged examples into a new SDK v2 Examples folder. Existing files will not be merged or replaced, and nothing will run."
+        preferredStyle:UIAlertControllerStyleAlert];
+    [confirm addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    __weak AdderPopOverViewController *weakSelf = self;
+    [confirm addAction:[UIAlertAction actionWithTitle:@"Import" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+        [weakSelf submitSDKExamplesImport];
+    }]];
+    [self presentViewController:confirm animated:YES completion:nil];
+}
+
+- (void)submitSDKExamplesImport {
+    if (![self isSDKExamplesRoot] || sdkExamplesImportInFlight || !self.viewIfLoaded.window || self.isBeingDismissed) return;
+    NSString *licenseError = nil;
+    if (![[SCLicenseLifecycleCoordinator sharedCoordinator] cachedFeatureAllowed:@"script" reason:&licenseError]) {
+        [Util showAlertBoxWithOneOption:self title:@"License Required"
+            message:[licenseError isEqualToString:@"license_status_loading"] ? @"License status is loading. Please try again."
+                : @"The script feature is not enabled by this license." buttonString:@"OK"];
+        return;
+    }
+    if (!TLinkJSExamplesImportAvailable()) {
+        [self showSDKExamplesImportResult:@{@"code":@"unsupported"}];
+        return;
+    }
+    sdkExamplesImportInFlight = YES;
+    sdkExamplesImportButton.enabled = NO;
+    __weak AdderPopOverViewController *weakSelf = self;
+    __weak ScriptListViewController *weakList = upperLevel;
+    BOOL submitted = TLinkJSExamplesImportSubmit(^(NSDictionary *result) {
+        AdderPopOverViewController *owner = weakSelf;
+        ScriptListViewController *list = weakList;
+        NSString *code = result[@"code"];
+        if ([code isEqualToString:@"ok"] || [code isEqualToString:@"outcome_uncertain"]) {
+            if (list.viewIfLoaded.window && !list.isBeingDismissed) [list refreshTable];
+        }
+        if (!owner) return;
+        owner->sdkExamplesImportInFlight = NO;
+        owner->sdkExamplesImportButton.enabled = YES;
+        [owner showSDKExamplesImportResult:result];
+    });
+    if (!submitted) {
+        sdkExamplesImportInFlight = NO;
+        sdkExamplesImportButton.enabled = YES;
+        [self showSDKExamplesImportResult:@{@"code":@"busy"}];
+    }
 }
 
 - (IBAction)createScriptButtonClick:(id)sender {
