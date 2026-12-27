@@ -3,6 +3,7 @@
 #include "../shared/jsruntime/TLinkJSDeviceDarwin.h"
 #include "../shared/jsruntime/TLinkJSDeviceBindings.h"
 #include "../shared/jsruntime/TLinkJSStatusBindings.h"
+#include "../shared/jsruntime/TLinkJSSettingsBindings.h"
 #include "../shared/jsruntime/TLinkJSScreenBindings.h"
 #include "../shared/jsruntime/TLinkJSAppDarwin.h"
 #include "../shared/jsruntime/TLinkJSSDKBootstrap.h"
@@ -13,6 +14,7 @@
 #include <limits>
 namespace D=TLinkJSSDK::Device;
 namespace S=TLinkSystemStatus;
+namespace Q=TLinkDeviceSettings;
 static bool licensed=true,monitoring=false,throwLevel=false,disableOnLevel=false,missingDevice=false;
 static float level=-1;static NSInteger state=0;
 static unsigned factoryCalls=0,monitorReads=0,levelReads=0,stateReads=0,writes=0,licenseCalls=0;
@@ -36,6 +38,9 @@ BOOL TLinkLicenseFeatureAllowed(NSString *feature,NSString **error){(void)error;
 @end
 static unsigned screenFactories=0,screenReads=0;
 static bool nilScreen=false,badScreen=false,changingScreen=false,throwScreen=false,stopOnScreen=false;
+static unsigned brightnessReads=0,brightnessWrites=0;
+static CGFloat observedBrightness=0.25;
+static bool changingBrightness=false,throwBrightness=false,stopOnBrightness=false;
 @interface UIScreen:NSObject
 + (id)mainScreen;
 - (CGRect)bounds;
@@ -43,6 +48,8 @@ static bool nilScreen=false,badScreen=false,changingScreen=false,throwScreen=fal
 - (id)fixedCoordinateSpace;
 - (CGFloat)scale;
 - (CGFloat)nativeScale;
+- (CGFloat)brightness;
+- (void)setBrightness:(CGFloat)value;
 @end
 @implementation UIScreen
 + (id)mainScreen{++screenFactories;return nilScreen?nil:[UIScreen new];}
@@ -50,6 +57,10 @@ static bool nilScreen=false,badScreen=false,changingScreen=false,throwScreen=fal
 - (id)fixedCoordinateSpace{return self;}
 - (CGFloat)scale{return 3;}
 - (CGFloat)nativeScale{return 3;}
+- (CGFloat)brightness{++brightnessReads;if(stopOnBrightness)stopped=D::Code::Cancelled;
+    if(throwBrightness)@throw [NSException exceptionWithName:@"fixture" reason:@"brightness" userInfo:nil];
+    return changingBrightness?(brightnessReads%2?0.25:0.75):observedBrightness;}
+- (void)setBrightness:(CGFloat)value{++brightnessWrites;observedBrightness=value;}
 - (CGRect)nativeBounds{++screenReads;if(stopOnScreen)stopped=D::Code::Cancelled;
     if(throwScreen)@throw [NSException exceptionWithName:@"fixture" reason:@"screen" userInfo:nil];
     return CGRectMake(badScreen?1:0,0,changingScreen?1080+screenReads:1080,1920);}
@@ -61,7 +72,7 @@ static NSDictionary *query(const D::ProviderPtr &provider){return D::invokeBatte
 static NSDictionary *screenQuery(const D::ProviderPtr &provider){return D::invokeScreen(@[],provider,[]{return stopped;});}
 int main(){@autoreleasepool{
     assert(!factoryCalls&&!monitorReads&&!levelReads&&!stateReads&&!writes&&!licenseCalls);
-    assert(!screenFactories&&!screenReads);
+    assert(!screenFactories&&!screenReads&&!brightnessReads&&!brightnessWrites);
     assert(D::Darwin::screenSupport()==D::Code::OK&&!screenFactories&&!screenReads);
     assert(D::Darwin::screenSupportWithClass(Nil)==D::Code::Unsupported);
     assert(D::Darwin::screenSupportWithClass(NSObject.class)==D::Code::Unsupported);
@@ -143,6 +154,31 @@ int main(){@autoreleasepool{
     assert([reply[@"value"][@"memory"][@"physicalBytes"][@"value"] isEqual:@"18446744073709551615"]);
     assert([reply[@"value"][@"osVersion"][@"status"] isEqual:@"unavailable"]&&reply[@"value"][@"storage"][@"totalBytes"]==NSNull.null);
     TLinkRegisterSDKAppRunningRoot();
+    auto settingsProvider=D::nativeProvider("rootfull","native");assert(settingsProvider);
+    const unsigned beforeSettings=brightnessReads;
+    NSDictionary *settingsCaps=TLinkJSSDKCapabilities(@"rootfull",@"native")[@"features"][@"settings.read"];
+    assert([settingsCaps[@"backendAvailable"] boolValue]&&brightnessReads==beforeSettings);
+    reply=D::invokeSettings(@[],settingsProvider,[]{return stopped;});
+    assert([reply[@"ok"] boolValue]&&[reply[@"value"][@"schema"] isEqual:@"device_settings_v2"]&&[reply[@"value"][@"readOnly"] boolValue]);
+    assert([reply[@"value"][@"brightness"][@"value"] doubleValue]==0.25&&![reply[@"value"][@"brightness"][@"writeSupported"] boolValue]);
+    for(NSString *key in @[@"absoluteVolume",@"rotationLock",@"autoBrightness",@"timezone"])
+        assert([reply[@"value"][key][@"status"] isEqual:@"unsupported"]&&reply[@"value"][key][@"value"]==NSNull.null&&![reply[@"value"][key][@"writeSupported"] boolValue]);
+    changingBrightness=true;reply=D::invokeSettings(@[],settingsProvider,[]{return stopped;});changingBrightness=false;
+    assert([reply[@"value"][@"brightness"][@"status"] isEqual:@"inconsistent"]&&reply[@"value"][@"brightness"][@"value"]==NSNull.null);
+    observedBrightness=std::numeric_limits<CGFloat>::quiet_NaN();reply=D::invokeSettings(@[],settingsProvider,[]{return stopped;});observedBrightness=0.25;
+    assert([reply[@"value"][@"brightness"][@"status"] isEqual:@"unavailable"]&&reply[@"value"][@"brightness"][@"value"]==NSNull.null);
+    throwBrightness=true;reply=D::invokeSettings(@[],settingsProvider,[]{return stopped;});throwBrightness=false;
+    assert([reply[@"ok"] boolValue]&&[reply[@"value"][@"brightness"][@"status"] isEqual:@"unavailable"]);
+    stopOnBrightness=true;assert([D::invokeSettings(@[],settingsProvider,[]{return stopped;})[@"code"] isEqual:@"cancelled"]);stopOnBrightness=false;stopped=D::Code::OK;
+    const unsigned settingsDone=brightnessReads;
+    for(id args in @[@[@1],@{},NSNull.null])assert([D::invokeSettings(args,settingsProvider,[]{return stopped;})[@"code"] isEqual:@"invalid_argument"]);
+    licensed=false;assert([D::invokeSettings(@[],settingsProvider,[]{return stopped;})[@"code"] isEqual:@"license_required"]&&brightnessReads==settingsDone);licensed=true;
+    {Q::Admission a,b,c,d;assert(a&&b&&c&&d);assert([D::invokeSettings(@[],settingsProvider,[]{return stopped;})[@"code"] isEqual:@"busy"]&&brightnessReads==settingsDone);}
+    {auto parent=std::make_shared<TLinkNativeBudget>(nullptr,1,8192);TLinkNativeBudgetScope scope(parent);
+        assert([D::invokeSettings(@[],settingsProvider,[]{return stopped;})[@"code"] isEqual:@"timeout"]&&brightnessReads==settingsDone);}
+    {auto parent=std::make_shared<TLinkNativeBudget>(nullptr,TLinkNativeDeadline(5),16);TLinkNativeBudgetScope scope(parent);
+        assert([D::invokeSettings(@[],settingsProvider,[]{return stopped;})[@"code"] isEqual:@"output_limit"]&&TLinkCurrentNativeBudget()==parent);}
+    assert(!brightnessWrites&&!Q::pending());
     NSString *root=[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
     @try{
         assert([[NSFileManager defaultManager] createDirectoryAtPath:root withIntermediateDirectories:YES attributes:nil error:nil]);
@@ -193,6 +229,30 @@ int main(){@autoreleasepool{
         assert(!TLinkJSSDKRun(unsupportedStatus,statusBundle,@"rootfull",@"helper",@"no-status-rpc",^NSString *{return nil;},
             ^(NSString *l,NSString *m){(void)l;(void)m;},^BOOL{return YES;}));
         assert(unsupportedStatus.exception&&[unsupportedStatus[@"result"] isUndefined]&&factoryCalls==statusInitial);
+        NSString *settingsPath=[root stringByAppendingPathComponent:@"Settings.tl"];
+        assert([[NSFileManager defaultManager] createDirectoryAtPath:settingsPath withIntermediateDirectories:YES attributes:nil error:nil]);
+        NSMutableDictionary *settingsManifest=[manifest mutableCopy];settingsManifest[@"profile"]=@"rich";settingsManifest[@"requiredCapabilities"]=@[@"settings.read"];
+        assert([[NSJSONSerialization dataWithJSONObject:settingsManifest options:0 error:nil] writeToFile:[settingsPath stringByAppendingPathComponent:@"manifest.json"] atomically:YES]);
+        assert([@"this.result=device.settings.read();this.invalid=device.settings.read({});" writeToFile:[settingsPath stringByAppendingPathComponent:@"main.js"] atomically:YES encoding:NSUTF8StringEncoding error:nil]);
+        TLinkJSManifest *settingsBundle=[TLinkJSManifest openBundle:settingsPath error:&error];assert(settingsBundle);
+        for(NSString *platform in @[@"rootfull",@"trollstore"]){
+            if([platform isEqual:@"rootfull"])TLinkRegisterSDKAppRunningRoot();else TLinkRegisterSDKAppRunningTroll();
+            const unsigned before=brightnessReads;JSContext *context=[JSContext new];
+            assert(TLinkJSSDKRun(context,settingsBundle,platform,@"native",@"settings",^NSString *{return nil;},
+                ^(NSString *l,NSString *m){(void)l;(void)m;},^BOOL{return YES;}));
+            assert([context[@"result"][@"ok"] toBool]&&[[context[@"result"][@"value"][@"schema"] toString] isEqual:@"device_settings_v2"]&&brightnessReads==before+2);
+            assert([[context[@"invalid"][@"code"] toString] isEqual:@"invalid_argument"]);
+            JSValue *late=[context[@"device"][@"settings"] invokeMethod:@"read" withArguments:@[]];
+            assert([[late[@"code"] toString] isEqual:@"cancelled"]&&brightnessReads==before+2);
+            licensed=false;JSContext *denied=[JSContext new];
+            assert(!TLinkJSSDKRun(denied,settingsBundle,platform,@"native",@"denied-settings",^NSString *{return nil;},
+                ^(NSString *l,NSString *m){(void)l;(void)m;},^BOOL{return YES;}));
+            assert(denied.exception&&[denied[@"result"] isUndefined]&&brightnessReads==before+2);licensed=true;
+        }
+        const unsigned settingsInitial=brightnessReads;JSContext *unsupportedSettings=[JSContext new];
+        assert(!TLinkJSSDKRun(unsupportedSettings,settingsBundle,@"rootfull",@"helper",@"no-settings-rpc",^NSString *{return nil;},
+            ^(NSString *l,NSString *m){(void)l;(void)m;},^BOOL{return YES;}));
+        assert(unsupportedSettings.exception&&[unsupportedSettings[@"result"] isUndefined]&&brightnessReads==settingsInitial);
         TLinkRegisterSDKAppRunningRoot();const unsigned initial=factoryCalls;JSContext *helper=[JSContext new];
         assert(!TLinkJSSDKRun(helper,bundle,@"rootfull",@"helper",@"no-battery-rpc",^NSString *{return nil;},
             ^(NSString *l,NSString *m){(void)l;(void)m;},^BOOL{return YES;}));
@@ -204,6 +264,6 @@ int main(){@autoreleasepool{
             ^(NSString *l,NSString *m){(void)l;(void)m;},^BOOL{return YES;}));
         assert(missing.exception&&[missing[@"battery"] isUndefined]&&factoryCalls==initial);
     }@finally{[[NSFileManager defaultManager] removeItemAtPath:root error:nil];}
-    assert(!writes&&!S::pending()&&!TLinkCurrentNativeBudget());
-    puts("SDK v2 battery/screen Foundation/JSCore/current registration, UIDevice double and actual G1 sampler checks PASS; iOS/device unqualified.");
+    assert(!writes&&!brightnessWrites&&!S::pending()&&!Q::pending()&&!TLinkCurrentNativeBudget());
+    puts("SDK v2 battery/screen/status/settings Foundation/JSCore/current registration and controlled getters PASS; iOS/device unqualified.");
 }return 0;}

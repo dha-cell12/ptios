@@ -510,6 +510,20 @@ S1 admission, a 2s cooperative ceiling and 16KiB/inherited output limits apply.
 Helper is unsupported. No monitoring/service/settings effects or unique device/user
 identifiers are acquired; S1 legacy native contracts remain unchanged. See [S4a](js-sdk-v2-s4-system-status.md).
 
+S4b adds native Root/TrollStore `device.settings.read()` with no arguments.
+It directly reuses the read-only S2a sampler/normalizers/formatter, with Root
+task-25 and TrollStore automation. `device_settings_v2` is partial, non-atomic,
+uncached and explicitly `readOnly:true`/`deviceQualified:false`. Brightness uses
+normalized 0..1 units with two finite/in-range observations agreeing within 1e-6;
+low-power mode uses two agreeing boolean observations. Inconsistent samples have
+null values, not a guessed latest state. Absolute volume, rotation lock,
+auto-brightness and timezone stay unsupported; every `writeSupported` is false
+and no setter method is installed. Field verified/device flags remain false.
+Registered runtime identity, metadata-only capability discovery, native run/
+endpoint/stop/revoke checks, the S2a four-slot admission, 500ms cooperative ceiling
+and 8KiB/inherited output bounds apply. Helper stays unsupported, and production
+mutation policy is unchanged. See [S4b](js-sdk-v2-s4-settings-read.md).
+
 ## Independent consumers and retirement blocker
 
 Preserve external task IDs/legacy bytes, TCP/WSS, Rust remote bridge,

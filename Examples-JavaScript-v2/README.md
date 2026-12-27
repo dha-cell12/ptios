@@ -1,5 +1,10 @@
 # SDK v2 staged runtime example
 
+`SettingsRead.tl` performs one native Rich `device.settings.read()` query on
+Rootfull/TrollStore. Brightness is normalized 0..1; inconsistent/unsupported
+fields stay explicit and every write flag is false. It invokes no setter and
+uses no capture or input. Helper is unsupported; Apple/device pending.
+
 `SystemStatus.tl` performs one native Rich `device.system.status()` observation
 on Rootfull/TrollStore. It keeps byte counts as decimal strings and reports
 missing fields/services as unknown or unavailable. It never enables monitoring,

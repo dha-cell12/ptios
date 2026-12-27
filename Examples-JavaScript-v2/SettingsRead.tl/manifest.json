@@ -1,0 +1,11 @@
+{
+  "name": "SDK v2 read-only settings",
+  "runtime": "javascriptcore",
+  "apiVersion": 2,
+  "entry": "main.js",
+  "coordinateSpace": "native-pixels",
+  "execution": "native",
+  "profile": "rich",
+  "requiredCapabilities": ["settings.read"],
+  "optionalCapabilities": []
+}

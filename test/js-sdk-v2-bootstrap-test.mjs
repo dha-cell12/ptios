@@ -15,7 +15,7 @@ const touchOperations = parseRegistry(await readSource('shared/jsruntime/TLinkJS
 const validManifest = {name: 'Fixture', runtime: 'javascriptcore', apiVersion: 2, entry: 'main.js',
   coordinateSpace: 'native-pixels', execution: 'auto', profile: 'core',
   requiredCapabilities: ['runtime.info', 'module.require'], optionalCapabilities: ['screen.capture']};
-function create({platform = 'rootfull', execution = 'native', required, files, denied = [], manifest: selectedManifest, touch, app, battery, screen, capture, status} = {}) {
+function create({platform = 'rootfull', execution = 'native', required, files, denied = [], manifest: selectedManifest, touch, app, battery, screen, capture, status, settings} = {}) {
   const context = vm.createContext({});
   const features = Object.fromEntries(available.map(name => [name, {apiAvailable: true, backendAvailable: true,
     authorized: !denied.includes(name), qualification: 'not_run', reason: 'shared_runtime_component'}]));
@@ -37,7 +37,9 @@ function create({platform = 'rootfull', execution = 'native', required, files, d
   }
   if(!['wait.color','screen.capture','frame.findColor'].every(name=>manifest.requiredCapabilities.includes(name)||manifest.optionalCapabilities.includes(name)))
     features['wait.color']={...features['wait.color'],authorized:false,authorizationCode:'permission_denied',reason:'manifest_declaration_required'};
-  const calls = {reads: [], sleep: [], logs: [], touch: [], systemInfo: [], appRunning: [], appInfo: [], appState: [], appList: [], battery: [], screen: [], storage: [], file: [], create: [], capture: [], frameClose: [], framePick: [], frameScan: [], status: []}, state = {stopCode: null, nowMs: 100};
+  const calls = {reads: [], sleep: [], logs: [], touch: [], systemInfo: [], appRunning: [], appInfo: [], appState: [], appList: [], battery: [], screen: [], storage: [], file: [], create: [], capture: [], frameClose: [], framePick: [], frameScan: [], status: [], settings: []}, state = {stopCode: null, nowMs: 100};
+  features['settings.read']={apiAvailable:true,backendAvailable:!!settings&&execution==='native'&&settings.available!==false,
+    authorized:!!settings&&settings.authorized!==false,qualification:'not_run',reason:'partial_read_only_settings_observer',authorizationCode:'license_required'};
   features['system.status']={apiAvailable:true,backendAvailable:!!status&&execution==='native'&&status.available!==false,
     authorized:!!status&&status.authorized!==false,qualification:'not_run',reason:'partial_s1_status_observer',authorizationCode:'license_required'};
   features['wait.app']={apiAvailable:true,backendAvailable:!!app&&execution==='native'&&app.available!==false,
@@ -51,6 +53,8 @@ function create({platform = 'rootfull', execution = 'native', required, files, d
     capabilities: {contractVersion: 2, runtime: platform, execution, features},
     stopCode: () => state.stopCode,
     waitClock:()=>({ok:true,code:'ok',value:state.nowMs}),
+    settingsRead:args=>{calls.settings.push(args);return {ok:true,code:'ok',value:{schema:'device_settings_v2',version:2,status:'partial',readOnly:true,deviceQualified:false,
+      brightness:{status:'available',value:0.5,unit:'normalized_0_1',writeSupported:false},absoluteVolume:{status:'unsupported',value:null,writeSupported:false}}};},
     systemStatus:args=>{calls.status.push(args);return {ok:true,code:'ok',value:{schema:'system_status_v2',version:2,status:'partial',atomic:false,cache:'none',deviceQualified:false,
       memory:{physicalBytes:{status:'available',value:'18446744073709551615'}},services:[{name:'streamd',status:'unknown',verified:false}]}};},
     storageRead:(id,path)=>{calls.storage.push({id,path});
@@ -773,3 +777,27 @@ for(const platform of ['rootfull','trollstore']){
   for(const key of ['touch','appRunning','capture','create','battery','screen'])assert.deepEqual(f.calls[key],[]);
 }
 console.log('SDK v2 partial system.status shared example, strict calls, unknown services and preflight/helper refusal PASS (simulated hosts).');
+for(const platform of ['rootfull','trollstore']){
+  const f=create({platform,settings:{},files:{'main.js':''}});f.install();
+  const result=f.context.device.settings.read();assert.equal(result.value.schema,'device_settings_v2');assert.equal(result.value.readOnly,true);
+  assert.equal(result.value.brightness.value,0.5);assert.equal(result.value.absoluteVolume.value,null);assert.equal(result.value.brightness.writeSupported,false);
+  for(const args of [[undefined],[null],[{}],[1],[true],['brightness'],[1,2]])assert.equal(f.context.device.settings.read(...args).code,'invalid_argument');
+  assert.equal(f.calls.settings.length,1);assert.equal(Object.isFrozen(f.context.device.settings),true);
+  for(const name of ['write','set','brightness','rotationLock'])assert.equal(f.context.device.settings[name],undefined);
+  f.state.stopCode='cancelled';assert.equal(f.context.device.settings.read().code,'cancelled');assert.equal(f.calls.settings.length,1);
+}
+for(const settings of [{available:false},{authorized:false}]){
+  const f=create({required:['settings.read'],settings,files:{'main.js':'throw new Error("must not run")'}});
+  assert.throws(()=>f.install(),settings.available===false?/unsupported/:/license_required/);assert.deepEqual(f.calls.reads,[]);assert.deepEqual(f.calls.settings,[]);
+}
+const helperSettings=create({execution:'helper',required:['settings.read'],settings:{},files:{'main.js':''}});
+assert.throws(()=>helperSettings.install(),/unsupported/);assert.deepEqual(helperSettings.calls.reads,[]);assert.deepEqual(helperSettings.calls.settings,[]);
+const settingsBase='Examples-JavaScript-v2/SettingsRead.tl/';
+const settingsManifest=JSON.parse(await readSource(settingsBase+'manifest.json'));
+const settingsFiles={'main.js':await readSource(settingsBase+'main.js')};
+for(const platform of ['rootfull','trollstore']){
+  const f=create({platform,manifest:settingsManifest,files:settingsFiles,settings:{}});
+  assert.equal(f.install().run().readOnly,true);assert.equal(f.calls.settings.length,1);
+  for(const key of ['touch','capture','create','battery','screen','status'])assert.deepEqual(f.calls[key],[]);
+}
+console.log('SDK v2 read-only settings shared example, strict calls, closed setters and preflight/helper refusal PASS (simulated hosts).');

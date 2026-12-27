@@ -2,12 +2,14 @@
 #include "TLinkJSAppCore.h"
 #include "../TLinkSystemStatus.h"
 #include "../TLinkScreenGeometry.h"
+#include "../TLinkDeviceSettings.h"
 
 namespace TLinkJSSDK { namespace Device {
 using App::Code;using App::Platform;using App::Stop;using App::Clock;
 using Battery=TLinkSystemStatus::Battery;
 using Screen=TLinkScreenGeometry::Sample;
 using Status=TLinkSystemStatus::Raw;
+using Settings=TLinkDeviceSettings::Raw;
 inline Status statusFields(Status value){
     using namespace TLinkSystemStatus;
     value.os=value.os&&value.major>0&&value.major<=999&&value.minor>=0&&value.minor<=999&&value.patch>=0&&value.patch<=999;
@@ -26,6 +28,8 @@ struct Endpoint {
     std::function<Code(Screen &,const std::function<bool()> &)> screen;
     Stop statusSupport;
     std::function<Code(Status &,const std::function<bool()> &)> status;
+    Stop settingsSupport;
+    std::function<Code(Settings &,const std::function<bool()> &)> settings;
 };
 using EndpointPtr=std::shared_ptr<const Endpoint>;
 inline std::mutex &endpointMutex(){static std::mutex mutex;return mutex;}
@@ -38,6 +42,7 @@ inline EndpointPtr endpointSnapshot(){std::lock_guard<std::mutex> lock(endpointM
 struct Result {Code code=Code::BackendUnavailable;Battery battery;uint64_t startedMs=0,completedMs=0;};
 struct ScreenResult {Code code=Code::BackendUnavailable;Screen screen;uint64_t startedMs=0,completedMs=0;};
 struct StatusResult {Code code=Code::BackendUnavailable;Status status;Platform platform=Platform::None;uint64_t startedMs=0,completedMs=0;};
+struct SettingsResult {Code code=Code::BackendUnavailable;Settings settings;Platform platform=Platform::None;uint64_t startedMs=0,completedMs=0;};
 inline bool validScreen(const Screen &s){
     using namespace TLinkScreenGeometry;
     return s.valid&&validPixels(s.nativePixels)&&validSize(s.ui)&&validSize(s.fixed)&&validScale(s.scale)&&validScale(s.nativeScale)&&
@@ -54,9 +59,10 @@ public:
         if(!endpoint_||!endpoint_->authorize)return Code::Unsupported;
         const bool screen=operation==Operation::ScreenSize;
         const bool status=operation==Operation::SystemStatus;
-        if(operation!=Operation::SystemBattery&&!screen&&!status)return Code::Unsupported;
-        const Stop &support=status?endpoint_->statusSupport:screen?endpoint_->screenSupport:endpoint_->support;
-        if(!support||(status?!bool(endpoint_->status):screen?!bool(endpoint_->screen):!bool(endpoint_->battery)))return Code::Unsupported;
+        const bool settings=operation==Operation::SettingsRead;
+        if(operation!=Operation::SystemBattery&&!screen&&!status&&!settings)return Code::Unsupported;
+        const Stop &support=settings?endpoint_->settingsSupport:status?endpoint_->statusSupport:screen?endpoint_->screenSupport:endpoint_->support;
+        if(!support||(settings?!bool(endpoint_->settings):status?!bool(endpoint_->status):screen?!bool(endpoint_->screen):!bool(endpoint_->battery)))return Code::Unsupported;
         if(endpointSnapshot()!=endpoint_)return Code::ContextChanged;
         Code code=support();if(code==Code::OK)code=endpoint_->authorize();
         if(closed_.load(std::memory_order_acquire))return Code::Cancelled;
@@ -94,14 +100,23 @@ public:
             result.status=statusFields(sample);result.platform=endpoint_->platform;return Code::OK;
         });
     }
+    SettingsResult settings(const Stop &stop,const Clock &clock=App::nowMs){
+        TLinkDeviceSettings::Admission admission;return settingsUnderAdmission(stop,clock,admission);
+    }
+    SettingsResult settingsUnderAdmission(const Stop &stop,const Clock &clock,const TLinkDeviceSettings::Admission &admission){
+        return observe<SettingsResult>(Operation::SettingsRead,stop,clock,admission,[&](SettingsResult &result,const std::function<bool()> &halt){
+            Settings sample;const auto code=endpoint_->settings(sample,halt);if(code!=Code::OK)return code;
+            result.settings=sample;result.platform=endpoint_->platform;return Code::OK;
+        });
+    }
 private:
-    template<class R,class Reader> R observe(Operation operation,const Stop &stop,const Clock &clock,
-        const TLinkSystemStatus::Admission &admission,const Reader &reader){
+    template<class R,class Token,class Reader> R observe(Operation operation,const Stop &stop,const Clock &clock,
+        const Token &admission,const Reader &reader){
         R result;if(!stop){result.code=Code::Cancelled;return result;}if(!clock)return result;
         try{
             const uint64_t start=clock();uint64_t previous=start;constexpr uint64_t exact=9007199254740991ULL;
             if(start>exact)return result;
-            uint32_t ceiling=2000;size_t count=0;const auto contracts=Contracts(count);
+            uint32_t ceiling=operation==Operation::SettingsRead?500:2000;size_t count=0;const auto contracts=Contracts(count);
             for(size_t i=0;i<count;++i)if(contracts[i].operation==operation)ceiling=std::min(ceiling,contracts[i].deadlineMs);
             Code latched=Code::OK;
             const auto check=[&]()->Code{

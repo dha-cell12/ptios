@@ -140,6 +140,15 @@
             return admission.ok ? host.systemStatus([]) : admission;
         };
     }
+    if (typeof host.settingsRead === 'function') {
+        device.settings = {
+            read: function () {
+                if (arguments.length) return fail('invalid_argument', 'settings.read takes no arguments');
+                var admission = requireCapabilities(['settings.read']);
+                return admission.ok ? host.settingsRead([]) : admission;
+            }
+        };
+    }
     if (typeof host.appRunning === 'function') {
         device.app = {
             running: function (options) {

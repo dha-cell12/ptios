@@ -9,6 +9,7 @@
 // helper app queries remain unsupported.
 // system.battery uses a licensed native read-only observer; helper is unsupported.
 // system.status reuses partial S1 observations; peer services remain unobserved.
+// settings.read reuses S2a paired read-only samples; no setters are exposed.
 // screen.size observes native-display pixels; capture/UI mapping is unverified.
 // wait.until is shared ES5 composition; wait.app requires the app.state provider.
 // wait.color owns/closes each temporary frame and requires capture/findColor intent.

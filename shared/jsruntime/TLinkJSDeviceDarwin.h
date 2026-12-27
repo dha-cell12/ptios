@@ -51,6 +51,7 @@ inline Code readBattery(Battery &out,const std::function<bool()> &stop){
 }
 }}}
 #include "TLinkJSStatusDarwin.h"
+#include "TLinkJSSettingsDarwin.h"
 namespace TLinkJSSDK { namespace Device {
 inline void registerDarwinEndpoint(Platform platform,Stop authorize){
     Endpoint endpoint;endpoint.platform=platform;endpoint.authorize=std::move(authorize);
@@ -58,6 +59,7 @@ inline void registerDarwinEndpoint(Platform platform,Stop authorize){
     endpoint.screenSupport=Darwin::screenSupport;endpoint.screen=Darwin::readScreen;
     endpoint.statusSupport=Darwin::statusSupport;
     endpoint.status=[](Status &out,const std::function<bool()> &stop){return Darwin::readStatus(out,stop,Darwin::readBattery);};
+    endpoint.settingsSupport=Darwin::settingsSupport;endpoint.settings=Darwin::readSettings;
     installEndpoint(std::move(endpoint));
 }
 }}
