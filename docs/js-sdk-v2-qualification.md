@@ -34,9 +34,10 @@ Contract/evidence: [SDK v2 contract](js-sdk-v2-contract.md).
 | S4 | Outstanding | Runtime capability snapshots/preflight and proven Rich subset still required. |
 | S4a system.status | Root/TrollStore native source wired | Direct S1 sampler/formatter reuse, partial/null fields, decimal uint64 bytes, all peer services unobserved, checked final battery and shared Device/S1 lifecycle/admission. Helper unsupported; Apple/device pending. |
 | S4b settings.read | Root/TrollStore native source wired | Direct S2a read-only sampler/formatter, paired brightness/power observations, explicit unsupported/inconsistent fields, closed setters, shared S2a admission and 500ms/run gates. Helper unsupported; Apple/device pending. |
+| S4c screen.geometry | Root/TrollStore native source wired | Direct G1 live sampler, separate UI/fixed/native units, repeated field/generation agreement, explicit unknown capture/orientation/mapping, shared Device/S1 admission and run gates. No frame query/transform; helper unsupported; Apple/device pending. |
 | S5 | Outstanding | Common packaged v2 example suite and complete regression still required. |
 | Q0 components | PASS on Windows/Node | Contract, arguments, actual ES5 module/bootstrap code, same on-disk example across three simulated identities, exact inverse/source-wiring gates. |
-| Native C++ SDK fixtures | PASS on Windows MSVC | Visual Studio 2019 BuildTools x64 enabled; `check-js-sdk-runtime.mjs --require-native` now executes nineteen C++ executables, including owned FileHandle, publication fencing, frame leases/RGB/scans/multi-color, partial status and read-only settings lifecycle. Actual Darwin providers and iOS behavior remain pending. |
+| Native C++ SDK fixtures | PASS on Windows MSVC | Visual Studio 2019 BuildTools x64 enabled; `check-js-sdk-runtime.mjs --require-native` now executes twenty C++ executables, including owned FileHandle, publication fencing, frame leases/RGB/scans/multi-color, partial status/settings and live geometry lifecycle. Actual Darwin providers and iOS behavior remain pending. |
 | Q1 components | NOT RUN locally | Requires macOS Foundation/JavaScriptCore and Clang; CI is wired, not dispatched. Includes registered default-native endpoint, revoke/missing-client/terminal fixtures with fakes. |
 | Q1 actual three runners | NOT RUN | Production v2 branches are source-wired, but full actual runner execution has not run on Apple. |
 | Q2 Root/helper and TrollStore observe/enforced packages | NOT RUN | No exact-candidate Apple builds or artifacts produced. |
@@ -143,6 +144,13 @@ SDK contract/Node/source, nineteen C++ executables and the existing S2a settings
 and mutation-candidate portable/source regressions on Windows. Current-registration
 and shared JSCore fixtures are wired and NOT RUN locally. Production mutation
 stays closed; S3 completion, remaining S4 providers and S5 remain outstanding.
+
+The [S4c live display geometry continuation](js-sdk-v2-s4-screen-geometry.md)
+passes SDK contract/Node/source, twenty C++ executables and existing G1 portable/
+TestHost regressions on Windows. The same native Rich example executes in both
+simulated identities without capture/input effects. Current-registration/G1
+and shared JSCore fixtures are wired and NOT RUN locally; no actual device
+mapping, orientation or qualification is claimed. S3/S4/S5 remain incomplete.
 
 The baseline inventories 121 pre-existing checkers. This batch verifies their
 presence and the selected unchanged native/protocol source boundaries, not

@@ -11,6 +11,7 @@
 // system.status reuses partial S1 observations; peer services remain unobserved.
 // settings.read reuses S2a paired read-only samples; no setters are exposed.
 // screen.size observes native-display pixels; capture/UI mapping is unverified.
+// screen.geometry reuses G1 live samples; frame queries/UI transforms are unavailable.
 // wait.until is shared ES5 composition; wait.app requires the app.state provider.
 // wait.color owns/closes each temporary frame and requires capture/findColor intent.
 // storage.readText/readJSON/exists read only the pinned bundle/storage descriptor.

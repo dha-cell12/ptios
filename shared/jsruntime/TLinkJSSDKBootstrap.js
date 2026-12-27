@@ -65,6 +65,14 @@
             }
         };
     }
+    if (typeof host.screenGeometry === 'function') {
+        device.screen = device.screen || {};
+        device.screen.geometry = function () {
+            if (arguments.length) return fail('invalid_argument', 'screen.geometry takes no arguments; only live display observation is supported');
+            var admission = requireCapabilities(['screen.geometry']);
+            return admission.ok ? host.screenGeometry([]) : admission;
+        };
+    }
     if (typeof host.screenCapture === 'function' && typeof host.frameClose === 'function') {
         device.screen = device.screen || {};
         var freezeFrame = Object.freeze;

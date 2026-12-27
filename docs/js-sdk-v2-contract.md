@@ -524,6 +524,19 @@ endpoint/stop/revoke checks, the S2a four-slot admission, 500ms cooperative ceil
 and 8KiB/inherited output bounds apply. Helper stays unsupported, and production
 mutation policy is unchanged. See [S4b](js-sdk-v2-s4-settings-read.md).
 
+S4c adds native Root/TrollStore `device.screen.geometry()` with no arguments,
+including no options object. It uses the same licensed G1 sampler as screen.size:
+two valid live samples must agree in fields and observed generation. UI points,
+fixed reference points, native-display pixels and scale/nativeScale are reported
+independently in a partial `screen_geometry_v2` value. Continuous edge coordinates
+never imply pixel indices or a capture/touch transform. Capture sizes are null;
+orientation is unknown, UI mapping unsupported and all verification/rotation/
+capture-context flags remain false. Capabilities declare liveDisplay only, no
+frame queries/conversion/capture requirement and qualification not_run. S1
+four-slot admission, two-second cooperative ceiling, 4KiB/inherited output bounds,
+run/endpoint/stop/revoke checks and metadata-only discovery apply. Helper remains
+unsupported and no legacy wire/frame IDs are exposed. See [S4c](js-sdk-v2-s4-screen-geometry.md).
+
 ## Independent consumers and retirement blocker
 
 Preserve external task IDs/legacy bytes, TCP/WSS, Rust remote bridge,

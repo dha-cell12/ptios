@@ -80,6 +80,10 @@ int main(){@autoreleasepool{
     TLinkRegisterSDKAppRunningRoot();auto provider=D::nativeProvider("rootfull","native");assert(provider);
     NSDictionary *caps=TLinkJSSDKCapabilities(@"rootfull",@"native");
     assert([caps[@"features"][@"screen.size"][@"backendAvailable"] boolValue]&&!screenFactories&&!screenReads&&!factoryCalls);
+    NSDictionary *geometryCaps=caps[@"features"][@"screen.geometry"];
+    assert([geometryCaps[@"backendAvailable"] boolValue]&&[geometryCaps[@"supportedQueries"] isEqual:@[@"liveDisplay"]]);
+    assert(![geometryCaps[@"frameQueries"] boolValue]&&![geometryCaps[@"conversion"] boolValue]&&![geometryCaps[@"requiresCapture"] boolValue]);
+    assert(!screenFactories&&!screenReads&&!factoryCalls);
     NSDictionary *reply=query(provider);
     assert([reply[@"ok"] boolValue]&&![reply[@"value"][@"monitoringEnabled"] boolValue]);
     assert(reply[@"value"][@"levelPercent"]==NSNull.null&&reply[@"value"][@"charging"]==NSNull.null);
@@ -128,6 +132,31 @@ int main(){@autoreleasepool{
         assert([screenQuery(provider)[@"code"] isEqual:@"timeout"]&&screenFactories==screenDenied);}
     {auto parent=std::make_shared<TLinkNativeBudget>(nullptr,TLinkNativeDeadline(5),16);TLinkNativeBudgetScope scope(parent);
         assert([screenQuery(provider)[@"code"] isEqual:@"output_limit"]&&TLinkCurrentNativeBudget()==parent);}
+    const unsigned beforeGeometry=screenFactories;
+    reply=D::invokeGeometry(@[],provider,[]{return stopped;});
+    assert([reply[@"ok"] boolValue]&&[reply[@"value"][@"schema"] isEqual:@"screen_geometry_v2"]&&screenFactories==beforeGeometry+2);
+    assert([reply[@"value"][@"uiPoints"][@"width"] doubleValue]==360&&[reply[@"value"][@"referencePoints"][@"height"] doubleValue]==640);
+    assert([reply[@"value"][@"nativeDisplayPixels"][@"width"] doubleValue]==1080&&[reply[@"value"][@"nativeScale"] doubleValue]==3);
+    assert(reply[@"value"][@"capturePixels"]==NSNull.null&&reply[@"value"][@"capturePoints"]==NSNull.null);
+    assert([reply[@"value"][@"orientation"] isEqual:@"unknown"]&&[reply[@"value"][@"uiMapping"] isEqual:@"unsupported"]);
+    for(NSString *key in @[@"verified",@"deviceQualified",@"pixelsVerified",@"contextStable",@"rotationTracked",@"atomic"])
+        assert(![reply[@"value"][key] boolValue]);
+    const unsigned geometryDone=screenFactories;
+    for(id args in @[@[@{}],@[@{@"frameId":@1}],@[@1],@{},NSNull.null])
+        assert([D::invokeGeometry(args,provider,[]{return stopped;})[@"code"] isEqual:@"invalid_argument"]);
+    assert([D::invokeScreen(@[],provider,[]{return stopped;},TLinkJSSDK::Operation::SettingsRead)[@"code"] isEqual:@"invalid_argument"]&&screenFactories==geometryDone);
+    {S::Admission a,b,c,d;assert(a&&b&&c&&d);assert([D::invokeGeometry(@[],provider,[]{return stopped;})[@"code"] isEqual:@"busy"]&&screenFactories==geometryDone);}
+    licensed=false;assert([D::invokeGeometry(@[],provider,[]{return stopped;})[@"code"] isEqual:@"license_required"]&&screenFactories==geometryDone);licensed=true;
+    {auto parent=std::make_shared<TLinkNativeBudget>(nullptr,1,4096);TLinkNativeBudgetScope scope(parent);
+        assert([D::invokeGeometry(@[],provider,[]{return stopped;})[@"code"] isEqual:@"timeout"]&&screenFactories==geometryDone);}
+    {auto parent=std::make_shared<TLinkNativeBudget>(nullptr,TLinkNativeDeadline(5),16);TLinkNativeBudgetScope scope(parent);
+        assert([D::invokeGeometry(@[],provider,[]{return stopped;})[@"code"] isEqual:@"output_limit"]&&TLinkCurrentNativeBudget()==parent);}
+    nilScreen=true;assert([D::invokeGeometry(@[],provider,[]{return stopped;})[@"code"] isEqual:@"backend_unavailable"]);nilScreen=false;
+    badScreen=true;assert([D::invokeGeometry(@[],provider,[]{return stopped;})[@"code"] isEqual:@"backend_unavailable"]);badScreen=false;
+    changingScreen=true;assert([D::invokeGeometry(@[],provider,[]{return stopped;})[@"code"] isEqual:@"context_changed"]);changingScreen=false;
+    throwScreen=true;assert([D::invokeGeometry(@[],provider,[]{return stopped;})[@"code"] isEqual:@"backend_unavailable"]);throwScreen=false;
+    stopOnScreen=true;assert([D::invokeGeometry(@[],provider,[]{return stopped;})[@"code"] isEqual:@"cancelled"]);stopOnScreen=false;stopped=D::Code::OK;
+    assert(!S::pending()&&!TLinkCurrentNativeBudget());
     monitoring=false;const unsigned statusBefore=factoryCalls;
     reply=D::invokeStatus(@[],provider,[]{return stopped;});
     assert([reply[@"ok"] boolValue]&&[reply[@"value"][@"schema"] isEqual:@"system_status_v2"]&&factoryCalls==statusBefore+2);
@@ -253,6 +282,31 @@ int main(){@autoreleasepool{
         assert(!TLinkJSSDKRun(unsupportedSettings,settingsBundle,@"rootfull",@"helper",@"no-settings-rpc",^NSString *{return nil;},
             ^(NSString *l,NSString *m){(void)l;(void)m;},^BOOL{return YES;}));
         assert(unsupportedSettings.exception&&[unsupportedSettings[@"result"] isUndefined]&&brightnessReads==settingsInitial);
+        NSString *geometryPath=[root stringByAppendingPathComponent:@"Geometry.tl"];
+        assert([[NSFileManager defaultManager] createDirectoryAtPath:geometryPath withIntermediateDirectories:YES attributes:nil error:nil]);
+        NSMutableDictionary *geometryManifest=[manifest mutableCopy];geometryManifest[@"profile"]=@"rich";geometryManifest[@"requiredCapabilities"]=@[@"screen.geometry"];
+        assert([[NSJSONSerialization dataWithJSONObject:geometryManifest options:0 error:nil] writeToFile:[geometryPath stringByAppendingPathComponent:@"manifest.json"] atomically:YES]);
+        assert([@"this.result=device.screen.geometry();this.invalid=device.screen.geometry({frameId:1});this.explicitUndefined=device.screen.geometry(undefined);" writeToFile:[geometryPath stringByAppendingPathComponent:@"main.js"] atomically:YES encoding:NSUTF8StringEncoding error:nil]);
+        TLinkJSManifest *geometryBundle=[TLinkJSManifest openBundle:geometryPath error:&error];assert(geometryBundle);
+        for(NSString *platform in @[@"rootfull",@"trollstore"]){
+            if([platform isEqual:@"rootfull"])TLinkRegisterSDKAppRunningRoot();else TLinkRegisterSDKAppRunningTroll();
+            const unsigned before=screenFactories;JSContext *context=[JSContext new];
+            assert(TLinkJSSDKRun(context,geometryBundle,platform,@"native",@"geometry",^NSString *{return nil;},
+                ^(NSString *l,NSString *m){(void)l;(void)m;},^BOOL{return YES;}));
+            assert([context[@"result"][@"ok"] toBool]&&[[context[@"result"][@"value"][@"schema"] toString] isEqual:@"screen_geometry_v2"]&&screenFactories==before+2);
+            assert([context[@"result"][@"value"][@"capturePixels"] isNull]&&![context[@"result"][@"value"][@"deviceQualified"] toBool]);
+            assert([[context[@"invalid"][@"code"] toString] isEqual:@"invalid_argument"]&&[[context[@"explicitUndefined"][@"code"] toString] isEqual:@"invalid_argument"]);
+            JSValue *late=[context[@"device"][@"screen"] invokeMethod:@"geometry" withArguments:@[]];
+            assert([[late[@"code"] toString] isEqual:@"cancelled"]&&screenFactories==before+2);
+            licensed=false;JSContext *denied=[JSContext new];
+            assert(!TLinkJSSDKRun(denied,geometryBundle,platform,@"native",@"denied-geometry",^NSString *{return nil;},
+                ^(NSString *l,NSString *m){(void)l;(void)m;},^BOOL{return YES;}));
+            assert(denied.exception&&[denied[@"result"] isUndefined]&&screenFactories==before+2);licensed=true;
+        }
+        const unsigned geometryInitial=screenFactories;JSContext *unsupportedGeometry=[JSContext new];
+        assert(!TLinkJSSDKRun(unsupportedGeometry,geometryBundle,@"rootfull",@"helper",@"no-geometry-rpc",^NSString *{return nil;},
+            ^(NSString *l,NSString *m){(void)l;(void)m;},^BOOL{return YES;}));
+        assert(unsupportedGeometry.exception&&[unsupportedGeometry[@"result"] isUndefined]&&screenFactories==geometryInitial);
         TLinkRegisterSDKAppRunningRoot();const unsigned initial=factoryCalls;JSContext *helper=[JSContext new];
         assert(!TLinkJSSDKRun(helper,bundle,@"rootfull",@"helper",@"no-battery-rpc",^NSString *{return nil;},
             ^(NSString *l,NSString *m){(void)l;(void)m;},^BOOL{return YES;}));
@@ -265,5 +319,5 @@ int main(){@autoreleasepool{
         assert(missing.exception&&[missing[@"battery"] isUndefined]&&factoryCalls==initial);
     }@finally{[[NSFileManager defaultManager] removeItemAtPath:root error:nil];}
     assert(!writes&&!brightnessWrites&&!S::pending()&&!Q::pending()&&!TLinkCurrentNativeBudget());
-    puts("SDK v2 battery/screen/status/settings Foundation/JSCore/current registration and controlled getters PASS; iOS/device unqualified.");
+    puts("SDK v2 battery/screen/geometry/status/settings Foundation/JSCore/current registration and controlled getters PASS; iOS/device unqualified.");
 }return 0;}

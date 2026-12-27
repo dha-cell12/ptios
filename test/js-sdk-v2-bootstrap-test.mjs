@@ -15,7 +15,7 @@ const touchOperations = parseRegistry(await readSource('shared/jsruntime/TLinkJS
 const validManifest = {name: 'Fixture', runtime: 'javascriptcore', apiVersion: 2, entry: 'main.js',
   coordinateSpace: 'native-pixels', execution: 'auto', profile: 'core',
   requiredCapabilities: ['runtime.info', 'module.require'], optionalCapabilities: ['screen.capture']};
-function create({platform = 'rootfull', execution = 'native', required, files, denied = [], manifest: selectedManifest, touch, app, battery, screen, capture, status, settings} = {}) {
+function create({platform = 'rootfull', execution = 'native', required, files, denied = [], manifest: selectedManifest, touch, app, battery, screen, capture, status, settings, geometry} = {}) {
   const context = vm.createContext({});
   const features = Object.fromEntries(available.map(name => [name, {apiAvailable: true, backendAvailable: true,
     authorized: !denied.includes(name), qualification: 'not_run', reason: 'shared_runtime_component'}]));
@@ -37,7 +37,10 @@ function create({platform = 'rootfull', execution = 'native', required, files, d
   }
   if(!['wait.color','screen.capture','frame.findColor'].every(name=>manifest.requiredCapabilities.includes(name)||manifest.optionalCapabilities.includes(name)))
     features['wait.color']={...features['wait.color'],authorized:false,authorizationCode:'permission_denied',reason:'manifest_declaration_required'};
-  const calls = {reads: [], sleep: [], logs: [], touch: [], systemInfo: [], appRunning: [], appInfo: [], appState: [], appList: [], battery: [], screen: [], storage: [], file: [], create: [], capture: [], frameClose: [], framePick: [], frameScan: [], status: [], settings: []}, state = {stopCode: null, nowMs: 100};
+  const calls = {reads: [], sleep: [], logs: [], touch: [], systemInfo: [], appRunning: [], appInfo: [], appState: [], appList: [], battery: [], screen: [], storage: [], file: [], create: [], capture: [], frameClose: [], framePick: [], frameScan: [], status: [], settings: [], geometry: []}, state = {stopCode: null, nowMs: 100};
+  features['screen.geometry']={apiAvailable:true,backendAvailable:!!geometry&&execution==='native'&&geometry.available!==false,
+    authorized:!!geometry&&geometry.authorized!==false,qualification:'not_run',reason:'partial_live_display_geometry',authorizationCode:'license_required',
+    supportedQueries:['liveDisplay'],frameQueries:false,conversion:false,requiresCapture:false};
   features['settings.read']={apiAvailable:true,backendAvailable:!!settings&&execution==='native'&&settings.available!==false,
     authorized:!!settings&&settings.authorized!==false,qualification:'not_run',reason:'partial_read_only_settings_observer',authorizationCode:'license_required'};
   features['system.status']={apiAvailable:true,backendAvailable:!!status&&execution==='native'&&status.available!==false,
@@ -53,6 +56,10 @@ function create({platform = 'rootfull', execution = 'native', required, files, d
     capabilities: {contractVersion: 2, runtime: platform, execution, features},
     stopCode: () => state.stopCode,
     waitClock:()=>({ok:true,code:'ok',value:state.nowMs}),
+    screenGeometry:args=>{calls.geometry.push(args);return {ok:true,code:'ok',value:{schema:'screen_geometry_v2',version:2,status:'partial',mode:'liveDisplay',
+      uiPoints:{width:360,height:640},referencePoints:{width:360,height:640},nativeDisplayPixels:{width:1080,height:1920},scale:3,nativeScale:3,
+      origin:'top_left',coordinates:'continuous_edges',capturePixels:null,capturePoints:null,orientation:'unknown',uiMapping:'unsupported',
+      verified:false,deviceQualified:false,rotationTracked:false,pixelsVerified:false,contextStable:false,atomic:false,cache:'none',consistency:'endpoint_samples_equal'}};},
     settingsRead:args=>{calls.settings.push(args);return {ok:true,code:'ok',value:{schema:'device_settings_v2',version:2,status:'partial',readOnly:true,deviceQualified:false,
       brightness:{status:'available',value:0.5,unit:'normalized_0_1',writeSupported:false},absoluteVolume:{status:'unsupported',value:null,writeSupported:false}}};},
     systemStatus:args=>{calls.status.push(args);return {ok:true,code:'ok',value:{schema:'system_status_v2',version:2,status:'partial',atomic:false,cache:'none',deviceQualified:false,
@@ -801,3 +808,39 @@ for(const platform of ['rootfull','trollstore']){
   for(const key of ['touch','capture','create','battery','screen','status'])assert.deepEqual(f.calls[key],[]);
 }
 console.log('SDK v2 read-only settings shared example, strict calls, closed setters and preflight/helper refusal PASS (simulated hosts).');
+for(const platform of ['rootfull','trollstore']){
+  const f=create({platform,geometry:{},screen:{},files:{'main.js':''}});f.install();
+  const value=f.context.device.screen.geometry().value;
+  assert.equal(value.schema,'screen_geometry_v2');assert.equal(value.mode,'liveDisplay');
+  assert.equal(value.uiPoints.width,360);assert.equal(value.referencePoints.height,640);assert.equal(value.nativeDisplayPixels.width,1080);
+  assert.equal(value.capturePixels,null);assert.equal(value.capturePoints,null);assert.equal(value.orientation,'unknown');assert.equal(value.uiMapping,'unsupported');
+  for(const field of ['verified','deviceQualified','rotationTracked','pixelsVerified','contextStable','atomic'])assert.equal(value[field],false);
+  let getters=0;const legacy={get frameId(){++getters;return 7;}};
+  for(const args of [[undefined],[null],[{}],[1],[true],['native'],[legacy],[{convert:{from:'ui_points',to:'capture_pixels',point:[1,2]}}],[1,2]])
+    assert.equal(f.context.device.screen.geometry(...args).code,'invalid_argument');
+  assert.equal(getters,0);assert.equal(f.calls.geometry.length,1);assert.equal(f.calls.geometry[0].length,0);
+  assert.equal(Object.isFrozen(f.context.device.screen),true);
+  const caps=f.context.device.runtime.capabilities().value.features['screen.geometry'];
+  assert.equal(caps.qualification,'not_run');assert.deepEqual(Array.from(caps.supportedQueries),['liveDisplay']);
+  assert.equal(caps.frameQueries,false);assert.equal(caps.conversion,false);assert.equal(caps.requiresCapture,false);
+  assert.equal(f.context.device.screen.size().value.width,1080); // Installing geometry preserves size/capture methods.
+  f.state.stopCode='cancelled';assert.equal(f.context.device.screen.geometry().code,'cancelled');assert.equal(f.calls.geometry.length,1);
+}
+for(const geometry of [{available:false},{authorized:false}]){
+  const f=create({required:['screen.geometry'],geometry,files:{'main.js':'throw new Error("must not run")'}});
+  assert.throws(()=>f.install(),geometry.available===false?/unsupported/:/license_required/);
+  assert.deepEqual(f.calls.reads,[]);assert.deepEqual(f.calls.geometry,[]);
+}
+const helperGeometry=create({execution:'helper',required:['screen.geometry'],geometry:{},files:{'main.js':''}});
+assert.throws(()=>helperGeometry.install(),/unsupported/);assert.deepEqual(helperGeometry.calls.reads,[]);assert.deepEqual(helperGeometry.calls.geometry,[]);
+const optionalGeometry=create({manifest:{...validManifest,optionalCapabilities:['screen.geometry']},files:{'main.js':'module.exports=device.screen.geometry();'}});
+assert.equal(optionalGeometry.install().run().code,'unsupported');assert.deepEqual(optionalGeometry.calls.geometry,[]);
+const geometryBase='Examples-JavaScript-v2/ScreenGeometry.tl/';
+const geometryManifest=JSON.parse(await readSource(geometryBase+'manifest.json'));
+const geometryFiles={'main.js':await readSource(geometryBase+'main.js')};
+for(const platform of ['rootfull','trollstore']){
+  const f=create({platform,manifest:geometryManifest,files:geometryFiles,geometry:{}});
+  assert.equal(f.install().run().nativeDisplayPixels.width,1080);assert.equal(f.calls.geometry.length,1);
+  for(const key of ['touch','appRunning','capture','framePick','frameScan','create','battery','screen','status','settings'])assert.deepEqual(f.calls[key],[]);
+}
+console.log('SDK v2 live geometry shared example, explicit units/unknown mapping, strict calls and preflight/helper refusal PASS (simulated hosts).');

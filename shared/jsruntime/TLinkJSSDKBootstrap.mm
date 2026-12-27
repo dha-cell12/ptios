@@ -130,14 +130,19 @@ NSDictionary *TLinkJSSDKCapabilitiesWithTouch(NSString *platform,NSString *execu
                 @"authorized":@(appAuthorization==AppCode::OK),@"authorizationCode":appCode,@"qualification":@"not_run",
                 @"reason":appReason};
         }
-        if(contracts[i].operation==TLinkJSSDK::Operation::SystemBattery||contracts[i].operation==TLinkJSSDK::Operation::ScreenSize||contracts[i].operation==TLinkJSSDK::Operation::SystemStatus||contracts[i].operation==TLinkJSSDK::Operation::SettingsRead){
+        if(contracts[i].operation==TLinkJSSDK::Operation::SystemBattery||contracts[i].operation==TLinkJSSDK::Operation::ScreenSize||contracts[i].operation==TLinkJSSDK::Operation::ScreenGeometry||contracts[i].operation==TLinkJSSDK::Operation::SystemStatus||contracts[i].operation==TLinkJSSDK::Operation::SettingsRead){
             using DeviceCode=TLinkJSSDK::Device::Code;const auto status=TLinkJSSDK::Device::availability(deviceProvider,contracts[i].operation);
             NSString *code=[NSString stringWithUTF8String:TLinkJSSDK::App::name(status)];
             features[name]=@{@"apiAvailable":@YES,@"backendAvailable":@(deviceProvider&&status!=DeviceCode::Unsupported&&status!=DeviceCode::BackendUnavailable),
                 @"authorized":@(status==DeviceCode::OK),@"authorizationCode":code,@"qualification":@"not_run",
                 @"reason":status==DeviceCode::OK?(contracts[i].operation==TLinkJSSDK::Operation::ScreenSize?@"native_display_size_observer":
                     contracts[i].operation==TLinkJSSDK::Operation::SystemStatus?@"partial_s1_status_observer":
-                    contracts[i].operation==TLinkJSSDK::Operation::SettingsRead?@"partial_read_only_settings_observer":@"read_only_battery_observer"):code};
+                    contracts[i].operation==TLinkJSSDK::Operation::SettingsRead?@"partial_read_only_settings_observer":
+                    contracts[i].operation==TLinkJSSDK::Operation::ScreenGeometry?@"partial_live_display_geometry":@"read_only_battery_observer"):code};
+            if(contracts[i].operation==TLinkJSSDK::Operation::ScreenGeometry){
+                NSMutableDictionary *feature=[features[name] mutableCopy];feature[@"supportedQueries"]=@[@"liveDisplay"];
+                feature[@"frameQueries"]=@NO;feature[@"conversion"]=@NO;feature[@"requiresCapture"]=@NO;features[name]=feature;
+            }
         }
         if(contracts[i].operation==TLinkJSSDK::Operation::WaitApp){
             using AppCode=TLinkJSSDK::App::Code;const auto status=TLinkJSSDK::App::availability(appProvider,TLinkJSSDK::Operation::AppState);
@@ -306,6 +311,12 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
     host[@"screenSize"]=^NSDictionary *(JSValue *arguments){
         if(!active->load(std::memory_order_acquire))return SDKFailure(@"cancelled");
         return TLinkJSSDK::Device::invokeScreen([arguments toObject],deviceProvider,[active,stop]{
+            return active->load(std::memory_order_acquire)?TLinkJSSDK::App::stopped(stop()):TLinkJSSDK::Device::Code::Cancelled;
+        });
+    };
+    host[@"screenGeometry"]=^NSDictionary *(JSValue *arguments){
+        if(!active->load(std::memory_order_acquire))return SDKFailure(@"cancelled");
+        return TLinkJSSDK::Device::invokeGeometry([arguments toObject],deviceProvider,[active,stop]{
             return active->load(std::memory_order_acquire)?TLinkJSSDK::App::stopped(stop()):TLinkJSSDK::Device::Code::Cancelled;
         });
     };

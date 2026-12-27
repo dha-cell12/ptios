@@ -57,7 +57,7 @@ public:
     Code availability(Operation operation=Operation::SystemBattery)const{
         if(closed_.load(std::memory_order_acquire))return Code::Cancelled;
         if(!endpoint_||!endpoint_->authorize)return Code::Unsupported;
-        const bool screen=operation==Operation::ScreenSize;
+        const bool screen=operation==Operation::ScreenSize||operation==Operation::ScreenGeometry;
         const bool status=operation==Operation::SystemStatus;
         const bool settings=operation==Operation::SettingsRead;
         if(operation!=Operation::SystemBattery&&!screen&&!status&&!settings)return Code::Unsupported;
@@ -84,12 +84,13 @@ public:
         TLinkSystemStatus::Admission admission;return screenUnderAdmission(stop,clock,admission);
     }
     ScreenResult screenUnderAdmission(const Stop &stop,const Clock &clock,const TLinkSystemStatus::Admission &admission){
-        return observe<ScreenResult>(Operation::ScreenSize,stop,clock,admission,[&](ScreenResult &result,const std::function<bool()> &halt){
-            Screen sample;const Code observed=endpoint_->screen(sample,halt);
-            if(observed!=Code::OK)return observed;
-            if(!validScreen(sample))return Code::BackendUnavailable;
-            result.screen=sample;return Code::OK;
-        });
+        return observeScreen(Operation::ScreenSize,stop,clock,admission);
+    }
+    ScreenResult geometry(const Stop &stop,const Clock &clock=App::nowMs){
+        TLinkSystemStatus::Admission admission;return geometryUnderAdmission(stop,clock,admission);
+    }
+    ScreenResult geometryUnderAdmission(const Stop &stop,const Clock &clock,const TLinkSystemStatus::Admission &admission){
+        return observeScreen(Operation::ScreenGeometry,stop,clock,admission);
     }
     StatusResult status(const Stop &stop,const Clock &clock=App::nowMs){
         TLinkSystemStatus::Admission admission;return statusUnderAdmission(stop,clock,admission);
@@ -110,6 +111,14 @@ public:
         });
     }
 private:
+    ScreenResult observeScreen(Operation operation,const Stop &stop,const Clock &clock,const TLinkSystemStatus::Admission &admission){
+        return observe<ScreenResult>(operation,stop,clock,admission,[&](ScreenResult &result,const std::function<bool()> &halt){
+            Screen sample;const Code observed=endpoint_->screen(sample,halt);
+            if(observed!=Code::OK)return observed;
+            if(!validScreen(sample))return Code::BackendUnavailable;
+            result.screen=sample;return Code::OK;
+        });
+    }
     template<class R,class Token,class Reader> R observe(Operation operation,const Stop &stop,const Clock &clock,
         const Token &admission,const Reader &reader){
         R result;if(!stop){result.code=Code::Cancelled;return result;}if(!clock)return result;

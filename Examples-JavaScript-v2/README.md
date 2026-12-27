@@ -1,5 +1,11 @@
 # SDK v2 staged runtime example
 
+`ScreenGeometry.tl` performs one native Rich `device.screen.geometry()` query
+on Rootfull/TrollStore. UI/fixed points, native-display pixels and scales retain
+their units; orientation and capture/UI mapping remain explicitly unverified.
+It captures nothing and performs no input/app effects. Helper is unsupported;
+Apple/device execution is pending.
+
 `SettingsRead.tl` performs one native Rich `device.settings.read()` query on
 Rootfull/TrollStore. Brightness is normalized 0..1; inconsistent/unsupported
 fields stay explicit and every write flag is false. It invokes no setter and
