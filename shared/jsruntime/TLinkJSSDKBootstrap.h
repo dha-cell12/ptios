@@ -14,6 +14,7 @@
 // screen.geometry reuses G1 live samples; frame queries/UI transforms are unavailable.
 // wait.until is shared ES5 composition; wait.app requires the app.state provider.
 // wait.color owns/closes each temporary frame and requires capture/findColor intent.
+// wait.image uses a private bounded capture/match/close probe on an existing ImageHandle.
 // storage.readText/readJSON/exists read only the pinned bundle/storage descriptor.
 // image.open opens a bounded pinned bundle/assets image; private run-local close.
 FOUNDATION_EXPORT NSDictionary *TLinkJSSDKCapabilities(NSString *platform, NSString *execution);

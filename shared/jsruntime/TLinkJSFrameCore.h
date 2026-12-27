@@ -66,6 +66,14 @@ inline bool validImagePlan(const NativeValue &frame,const Image::Payload &image,
         r.width>0&&r.height>0&&r.width<=frame.width-r.x&&r.height<=frame.height-r.y&&
         plan.minScorePermille>=0&&plan.minScorePermille<=1000&&matchComparisons(image,plan)!=0;
 }
+// Before an explicit visual-wait capture, reject any ROI that could not fit
+// a supported native frame, or any image/search combination over the work cap.
+inline bool validImageProbePlan(const Image::Payload &image,const ImagePlan &plan){
+    const auto &r=plan.region;size_t pixels=0;
+    return r.x>=0&&r.y>=0&&r.width>0&&r.height>0&&r.x<8192&&r.y<8192&&
+        r.width<=8192-r.x&&r.height<=8192-r.y&&TLinkImagePixels(size_t(r.x+r.width),size_t(r.y+r.height),8*1024*1024,&pixels)&&
+        plan.minScorePermille>=0&&plan.minScorePermille<=1000&&matchComparisons(image,plan)!=0;
+}
 inline bool validImageMatch(const Image::Payload &image,const ImagePlan &plan,const ImageMatch &value){
     if(value.scorePermille<0||value.scorePermille>1000||value.matched!=(value.scorePermille>=plan.minScorePermille))return false;
     if(!value.matched)return value.point.x==0&&value.point.y==0;
@@ -436,6 +444,15 @@ public:
             const auto driver=driver_;if(!driver)return Code::Cancelled;
             code=driver->validateCrop(frame,check);if(code!=Code::OK)return code;
             code=localPick(frameToken,clock);return code==Code::OK?images->localLease(image):code;
+        }catch(...){return Code::BackendUnavailable;}
+    }
+    Code admitImageProbe(const Image::Lease &image,const ImagePlan &plan,const Stop &stop){
+        if(!owned())return Code::OwnerMismatch;
+        try{
+            const auto images=images_.lock();if(!images)return Code::Unsupported;
+            Code code=checkMatch(stop);if(code!=Code::OK)return code;
+            code=images->admitLease(image,stop);if(code!=Code::OK)return code;
+            return validImageProbePlan(image.value,plan)?Code::OK:Code::InvalidArgument;
         }catch(...){return Code::BackendUnavailable;}
     }
     ImageResult matchImage(uint64_t frameToken,const Image::Lease &image,const ImagePlan &plan,const Stop &stop,const Clock &clock=App::nowMs){

@@ -88,6 +88,6 @@ exact padded ROI scalar oracle cases. Apple-only branches were not executed.
   follows merely from fixtures. Existing exact historical source guards remain;
   S3l has its own reversible delta ahead of S3k, no frozen hash updated.
 
-Next: `device.wait.image(image, scanOptions, timing)` using the existing
+Next: [S3m device.wait.image](js-sdk-v2-s3-wait-image.md) using the existing
 owned ImageHandle and repeated bounded captures, with no image reread or
 implicit retry of terminal errors. Screenshot/OCR/UI Rich remain separate.

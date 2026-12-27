@@ -71,6 +71,7 @@ assert.match(tsPart,/TLinkSDKOwnedFrameScan[\s\S]*TLinkSDKCropOwnedImage/);
 for(const part of [rootPart,tsPart])assert.doesNotMatch(part,/captureStoredFrame|imdecode|TLinkScriptRunTask|TLinkEnsureFrameRGBA|imageWithContentsOfFile/);
 assert.match(kernel,/std::memcpy/);
 assert.match(binding,/invokeCrop[\s\S]*run->crop[\s\S]*admitCropPublication/);
-assert.match(binding,/lease.origin==Image::Origin::Asset&&!assetDeclared[\s\S]*lease.origin==Image::Origin::Crop&&!cropDeclared/);
+assert.match(binding,/imageOriginAllowed[\s\S]*lease.origin==Image::Origin::Asset&&assetDeclared[\s\S]*lease.origin==Image::Origin::Crop&&cropDeclared/);
+assert.match(binding,/invokeMatch[\s\S]*!imageOriginAllowed\(lease,assetDeclared,cropDeclared\)/);
 assert.match(bootstrapNative,/requiresAnyImageSource[\s\S]*image.open[\s\S]*frame.crop/);
 console.log('SDK v2 crop-only common example, exact data ROI, opaque independent handle, provenance, no recapture/reopen and historical inverse PASS.');

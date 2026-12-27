@@ -339,6 +339,13 @@
     // The host captures this object privately; it is not an SDK global.
     var api = {touch: touch, batch: batch, milliseconds: milliseconds, wait: wait, frameCapture: frameCapture, framePick: framePick, frameFind: frameFind, frameIsColors: frameIsColors, appRunning: appRunning, appList: appList, bundleId: bundleId, storagePath: storagePath, storageText: storageText, storageJSON: storageJSON};
     api.frameMulti = frameMulti;
+    api.waitImageTiming = function (options) {
+        var input=frameData(options===undefined?{}:options, ['timeoutMs','intervalMs']);
+        if (!input) return invalid('Expected data-only wait timing');
+        var timeout=frameField(input,'timeoutMs',5000), interval=frameField(input,'intervalMs',100);
+        if (!scanInteger(timeout,0,300000)||!scanInteger(interval,1,60000)) return invalid('Invalid wait timing');
+        return {ok:true,code:'ok',value:{timeoutMs:timeout,intervalMs:interval}};
+    };
     api.frameCrop = function (value) {
         var region = frameData(value, ['x', 'y', 'width', 'height', 'space']);
         if (!region || frameField(region, 'space', 'frame-pixels') !== 'frame-pixels' ||

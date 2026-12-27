@@ -196,6 +196,20 @@ runner unit; zero failures/retries. Strict SDK ran 23 C++ fixtures, crop oracle
 1,176 cases. Manifest 110 checks, 0 unsupported. Actual Apple Q1, package Q2 and
 device Q3 remain NOT RUN locally.
 
+The [S3m owned image wait continuation](js-sdk-v2-s3-wait-image.md) passes
+shared Node/source/contract, 24 C++ executables, existing Smart Wait v1 and
+modern image/color and TrollStore frame regressions on Windows MSVC. It uses a
+single private native capture/match/close probe per observation with absolute
+monotonic deadline clipping, current image provenance and no asset reread.
+Actual Apple Foundation/JSCore asset/crop wait, budget TLS and cleanup fixtures
+are wired and NOT RUN locally. No package/device qualification is claimed.
+
+S3m Windows MSVC regression: **111/111 exit PASS** (345s) in one run,
+110 independent manifest checkers plus diagnostics runner unit, with no
+failures or retries. The final cross-thread capture admission fix was in place
+before the strict SDK runtime checker executed. The manifest lists 110 checks,
+0 unsupported. Actual Apple Q1, package Q2 and device Q3 remain NOT RUN.
+
 The baseline inventories 121 pre-existing checkers. This batch verifies their
 presence and the selected unchanged native/protocol source boundaries, not
 that all 121 regressions have run. No native parity, hard-stop, owned-leak,

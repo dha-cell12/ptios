@@ -1,5 +1,6 @@
 #pragma once
 #include "TLinkJSFrameCore.h"
+#include "TLinkJSWaitImageProbe.h"
 #include "TLinkJSStorageFileBindings.h"
 #include "../TLinkNativeBudget.h"
 #include <climits>
@@ -155,26 +156,30 @@ inline NSDictionary *invokeMulti(const std::shared_ptr<Run> &run,id tokenValue,i
     }catch(...){return failure(Code::BackendUnavailable);}}
     @catch(__unused NSException *exception){return failure(Code::BackendUnavailable);}}
 }
+inline bool readImagePlan(id arguments,ImagePlan &plan){
+    if(![arguments isKindOfClass:NSDictionary.class]||[arguments count]!=3)return false;
+    id region=arguments[@"region"];
+    return [region isKindOfClass:NSDictionary.class]&&[region count]==4&&
+        readScanInt(region[@"x"],0,INT_MAX,plan.region.x)&&readScanInt(region[@"y"],0,INT_MAX,plan.region.y)&&
+        readScanInt(region[@"width"],1,INT_MAX,plan.region.width)&&readScanInt(region[@"height"],1,INT_MAX,plan.region.height)&&
+        readScanInt(arguments[@"minScorePermille"],0,1000,plan.minScorePermille)&&readScanInt(arguments[@"step"],1,MaxFindStep,plan.step);
+}
+inline bool imageOriginAllowed(const Image::Lease &lease,bool assetDeclared,bool cropDeclared){
+    return (lease.origin==Image::Origin::Asset&&assetDeclared)||(lease.origin==Image::Origin::Crop&&cropDeclared);
+}
 inline NSDictionary *invokeMatch(const std::shared_ptr<Run> &run,const std::shared_ptr<Image::Run> &images,
     id frameValue,id imageValue,id arguments,bool assetDeclared,bool cropDeclared,const Stop &stop){
     @autoreleasepool{@try{try{
-        double frameToken=0,imageToken=0;
+        double frameToken=0,imageToken=0;ImagePlan plan;
         if(!run||!images||!Storage::integerNumber(frameValue,1,double(MaxToken),frameToken)||
-            !Storage::integerNumber(imageValue,1,double(Image::MaxToken),imageToken)||
-            ![arguments isKindOfClass:NSDictionary.class]||[arguments count]!=3)return failure(Code::InvalidArgument);
-        ImagePlan plan;id region=arguments[@"region"];
-        if(![region isKindOfClass:NSDictionary.class]||[region count]!=4||
-            !readScanInt(region[@"x"],0,INT_MAX,plan.region.x)||!readScanInt(region[@"y"],0,INT_MAX,plan.region.y)||
-            !readScanInt(region[@"width"],1,INT_MAX,plan.region.width)||!readScanInt(region[@"height"],1,INT_MAX,plan.region.height)||
-            !readScanInt(arguments[@"minScorePermille"],0,1000,plan.minScorePermille)||
-            !readScanInt(arguments[@"step"],1,MaxFindStep,plan.step))return failure(Code::InvalidArgument);
+            !Storage::integerNumber(imageValue,1,double(Image::MaxToken),imageToken)||!readImagePlan(arguments,plan))return failure(Code::InvalidArgument);
         auto parent=TLinkCurrentNativeBudget();auto budget=parent?std::make_shared<TLinkNativeBudget>(TLinkNativeDeadline(3),parent):
             std::make_shared<TLinkNativeBudget>(nullptr,TLinkNativeDeadline(3),1024);
         TLinkNativeBudgetScope scope(budget);const Stop check=[&]{return budgetCode(stop,budget);};
         Code code=check();if(code!=Code::OK)return failure(code);
         if(!budget->outputAllowed(512))return failure(Code::OutputLimit);
         Image::Lease lease;code=images->acquire(uint64_t(imageToken),lease,check);if(code!=Code::OK)return failure(code);
-        if((lease.origin==Image::Origin::Asset&&!assetDeclared)||(lease.origin==Image::Origin::Crop&&!cropDeclared))return failure(Code::PermissionDenied);
+        if(!imageOriginAllowed(lease,assetDeclared,cropDeclared))return failure(Code::PermissionDenied);
         const auto result=run->matchImage(uint64_t(frameToken),lease,plan,check);if(result.code!=Code::OK)return failure(result.code);
         const auto &match=result.value;
         id rect=match.matched?(id)@{@"x":@(match.point.x),@"y":@(match.point.y),@"width":@(lease.value.width),
@@ -184,6 +189,44 @@ inline NSDictionary *invokeMatch(const std::shared_ptr<Run> &run,const std::shar
         NSData *encoded=[NSJSONSerialization dataWithJSONObject:reply options:0 error:nil];
         if(!encoded||encoded.length>512||!budget->outputAllowed(encoded.length))return failure(Code::OutputLimit);
         code=run->admitMatchPublication(uint64_t(frameToken),lease,check);return code==Code::OK?reply:failure(code);
+    }catch(...){return failure(Code::BackendUnavailable);}}
+    @catch(__unused NSException *exception){return failure(Code::BackendUnavailable);}}
+}
+inline NSDictionary *invokeWaitImageProbe(const std::shared_ptr<Run> &run,const std::shared_ptr<Image::Run> &images,
+    id imageValue,id arguments,id deadlineValue,bool assetDeclared,bool cropDeclared,const Stop &stop){
+    @autoreleasepool{@try{try{
+        double imageToken=0,deadlineNumber=0;ImagePlan plan;
+        if(!run||!images||!Storage::integerNumber(imageValue,1,double(Image::MaxToken),imageToken)||
+            !Storage::integerNumber(deadlineValue,0,double(MaxToken),deadlineNumber)||!readImagePlan(arguments,plan))return failure(Code::InvalidArgument);
+        const auto deadline=imageProbeDeadline(uint64_t(deadlineNumber),TLinkNativeNowNs());
+        if(deadline.code!=Code::OK)return failure(deadline.code);
+        auto parent=TLinkCurrentNativeBudget();
+        auto budget=parent?std::make_shared<TLinkNativeBudget>(deadline.ceilingNs,parent):std::make_shared<TLinkNativeBudget>(nullptr,deadline.ceilingNs,512);
+        TLinkNativeBudgetScope scope(budget);const Stop check=[&]{return budgetCode(stop,budget);};
+        Code code=check();if(code!=Code::OK)return failure(code);
+        if(!budget->outputAllowed(128))return failure(Code::OutputLimit);
+        // Validate the existing handle and its origin before any screen acquisition.
+        Image::Lease lease;code=images->acquire(uint64_t(imageToken),lease,check);if(code!=Code::OK)return failure(code);
+        if(!imageOriginAllowed(lease,assetDeclared,cropDeclared))return failure(Code::PermissionDenied);
+        const auto result=probeImage(*run,lease,plan,check,
+            [&]{
+                auto child=std::make_shared<TLinkNativeBudget>(TLinkNativeDeadline(5),budget);TLinkNativeBudgetScope stage(child);
+                // Capture can synchronously dispatch its admission callback to the native main queue.
+                // Image::Run is owner-thread-only; validate its lease here and in probeImage around capture.
+                Result rejected;rejected.code=images->localLease(lease);if(rejected.code!=Code::OK)return rejected;
+                const Stop captureStop=[&]{return budgetCode(stop,child);};
+                return run->capture(MaxTTL,captureStop);
+            },[&](uint64_t frameToken){
+                auto child=std::make_shared<TLinkNativeBudget>(TLinkNativeDeadline(3),budget);TLinkNativeBudgetScope stage(child);
+                const Stop matchStop=[&]{return budgetCode(stop,child);};
+                return run->matchImage(frameToken,lease,plan,matchStop);
+            });
+        if(result.code!=Code::OK)return failure(result.code);
+        NSDictionary *reply=@{@"ok":@YES,@"code":@"ok",@"value":@(result.matched)};
+        NSData *encoded=[NSJSONSerialization dataWithJSONObject:reply options:0 error:nil];
+        if(!encoded||encoded.length>128||!budget->outputAllowed(encoded.length))return failure(Code::OutputLimit);
+        // Probe already retired its frame; only current image authority and caller stop remain.
+        code=run->admitImageProbe(lease,plan,check);return code==Code::OK?reply:failure(code);
     }catch(...){return failure(Code::BackendUnavailable);}}
     @catch(__unused NSException *exception){return failure(Code::BackendUnavailable);}}
 }

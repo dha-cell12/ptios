@@ -1,0 +1,11 @@
+{
+  "name": "SDK v2 owned image wait",
+  "runtime": "javascriptcore",
+  "apiVersion": 2,
+  "entry": "main.js",
+  "coordinateSpace": "native-pixels",
+  "execution": "native",
+  "profile": "core",
+  "requiredCapabilities": ["module.require", "image.open", "image.close", "wait.image", "screen.capture", "frame.matchImage"],
+  "optionalCapabilities": []
+}

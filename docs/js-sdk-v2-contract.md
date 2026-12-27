@@ -58,6 +58,8 @@ task ID, global release-all, `TLinkauto` facade or timing alias. The standard
 script globals are `device`, a bundle-local `require` and
 `console.log/info/warn/error`.
 
+S3m adds `device.wait.image(image,scanOptions,timing?)` as a shared bounded wait over an already-owned native ImageHandle. See [S3m](js-sdk-v2-s3-wait-image.md). Each admitted probe acquires one fresh native frame, matches it using the fixed-scale S3k provider, then closes the temporary frame before returning/sleep. The absolute monotonic wait deadline clips both child native budgets, and image provenance/licensing/geometry/work are checked before capture. Only wait success/miss metadata escapes; no asset re-open, frame token or coordinates.
+
 S3l adds native `frame.crop({x,y,width,height,space?})`, returning the same opaque owned ImageHandle with independent native pixels. See [S3l](js-sdk-v2-s3-frame-crop.md). The source ROI is contained in the live stored frame, bounded to 4 Mi pixels, copied exactly once into a charged compact BGRA/RGBA payload, and validated again before publication. Crop-only scripts declare `frame.crop` and `screen.capture`, not `image.open`; native matching checks immutable asset/crop origin against its corresponding intent.
 
 S3k adds native `frame.matchImage(image, options)` over already-opened private ImageHandle and current FrameHandle. See [S3k](js-sdk-v2-s3-frame-match.md): explicit contained frame ROI, integer permille threshold (default 900) and step (default 1), fixed scale 1, a single completed best RGB SAD result, native work/TTL/dual-owner fences, no recapture or reread. Root private templates now use the production BGRA renderer to share the exact stored RGB metric with TrollStore RGBA. Legacy image match routes are unchanged.

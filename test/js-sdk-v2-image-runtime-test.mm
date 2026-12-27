@@ -10,6 +10,7 @@
 #include "../shared/TLinkNativeBudget.h"
 #include <cassert>
 #include <cstdio>
+#include <thread>
 #include <fcntl.h>
 #include <unistd.h>
 using namespace TLinkJSSDK;
@@ -23,14 +24,19 @@ static NSData *jpeg(){
     assert(destination);CGImageDestinationAddImage(destination,image,nullptr);assert(CGImageDestinationFinalize(destination));
     CFRelease(destination);CGImageRelease(image);CFRelease(source);return data;
 }
-static NSDictionary *manifest(BOOL authorized=YES,BOOL cropOnly=NO){return @{@"name":@"Image fixture",@"runtime":@"javascriptcore",@"apiVersion":@2,@"entry":@"main.js",
-    @"coordinateSpace":@"native-pixels",@"execution":@"auto",@"profile":@"core",
-    @"requiredCapabilities":authorized?(cropOnly?@[@"frame.crop",@"image.close",@"screen.capture",@"frame.matchImage",@"frame.close"]:@[@"image.open",@"image.close",@"screen.capture",@"frame.matchImage",@"frame.close"]):@[],@"optionalCapabilities":@[]};}
+static NSDictionary *manifest(BOOL authorized=YES,BOOL cropOnly=NO,BOOL waitImage=NO,NSString *omit=nil){
+    NSMutableArray *required=[(authorized?(cropOnly?@[@"frame.crop",@"image.close",@"screen.capture",@"frame.matchImage",@"frame.close"]:
+        @[@"image.open",@"image.close",@"screen.capture",@"frame.matchImage",@"frame.close"]):@[]) mutableCopy];
+    if(waitImage)[required addObject:@"wait.image"];
+    if(omit)[required removeObject:omit];
+    return @{@"name":@"Image fixture",@"runtime":@"javascriptcore",@"apiVersion":@2,@"entry":@"main.js",
+        @"coordinateSpace":@"native-pixels",@"execution":@"auto",@"profile":@"core",@"requiredCapabilities":required,@"optionalCapabilities":@[]};
+}
 static void put(NSString *path,NSData *bytes){assert([bytes writeToFile:path atomically:YES]);}
-static TLinkJSManifest *project(NSString *root,NSString *source,BOOL declared=YES,BOOL cropOnly=NO){
+static TLinkJSManifest *project(NSString *root,NSString *source,BOOL declared=YES,BOOL cropOnly=NO,BOOL waitImage=NO,NSString *omit=nil){
     NSString *path=[root stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
     assert([[NSFileManager defaultManager] createDirectoryAtPath:[path stringByAppendingPathComponent:@"assets"] withIntermediateDirectories:YES attributes:nil error:nil]);
-    put([path stringByAppendingPathComponent:@"manifest.json"],[NSJSONSerialization dataWithJSONObject:manifest(declared,cropOnly) options:0 error:nil]);
+    put([path stringByAppendingPathComponent:@"manifest.json"],[NSJSONSerialization dataWithJSONObject:manifest(declared,cropOnly,waitImage,omit) options:0 error:nil]);
     put([path stringByAppendingPathComponent:@"main.js"],[source dataUsingEncoding:NSUTF8StringEncoding]);
     if(!cropOnly)put([path stringByAppendingPathComponent:@"assets/sample.png"],png());
     return [TLinkJSManifest openBundle:path error:nil];
@@ -66,18 +72,29 @@ int main(){@autoreleasepool{
     };
     auto driver=std::make_shared<Frame::Driver>();driver->image=image;driver->authorize=[] {return Frame::Code::OK;};
     driver->authorizeMatch=image->authorize;driver->authorizeCrop=image->authorize;
-    uint32_t issued=0,liveFrame=0;unsigned captures=0,matches=0,crops=0;
+    uint32_t issued=0,liveFrame=0;unsigned captures=0,matches=0,crops=0,releases=0,waitMisses=0;
+    bool waitFixture=false;uint64_t expectedDeadlineNs=0;std::shared_ptr<TLinkNativeCancellation> cancelAfterCapture;
     driver->capture=[&](uint32_t,Frame::NativeValue &out,const Frame::Stop &stop){
         auto code=stop();if(code!=Frame::Code::OK)return code;
-        liveFrame=++issued;++captures;out={liveFrame,2,2,Frame::Format::RGBA};return Frame::Code::OK;
+        if(waitFixture){
+            assert(!liveFrame&&TLinkCurrentNativeBudget());if(expectedDeadlineNs)assert(TLinkCurrentNativeBudget()->deadline()<=expectedDeadlineNs);
+            // TrollStore capture invokes admission synchronously on the UIKit main queue.
+            // The fixture can run its JSC on main, so reproduce the cross-thread callback explicitly.
+            Frame::Code callback=Frame::Code::BackendUnavailable;
+            std::thread admission([&]{@autoreleasepool{callback=stop();}});admission.join();
+            if(callback!=Frame::Code::OK)return callback;
+        }
+        liveFrame=++issued;++captures;out={liveFrame,2,2,Frame::Format::RGBA};if(cancelAfterCapture)cancelAfterCapture->cancel();return Frame::Code::OK;
     };
-    driver->release=[&](uint32_t identifier){if(identifier!=liveFrame)return 0;liveFrame=0;return 1;};
+    driver->release=[&](uint32_t identifier){if(identifier!=liveFrame)return 0;liveFrame=0;++releases;return 1;};
     driver->validateMatch=[&](const Frame::NativeValue &value,const Frame::Stop &stop){
         const auto code=stop();return code!=Frame::Code::OK?code:value.id==liveFrame?Frame::Code::OK:Frame::Code::Expired;
     };
     driver->validateCrop=driver->validateMatch;
     driver->matchImage=[&](const Frame::NativeValue &frame,const Image::Payload &payload,const Frame::ImagePlan &plan,Frame::ImageMatch &out,const Frame::Stop &stop){
         ++matches;if(frame.id!=liveFrame)return Frame::Code::Expired;
+        if(waitFixture){assert(TLinkCurrentNativeBudget());if(expectedDeadlineNs)assert(TLinkCurrentNativeBudget()->deadline()<=expectedDeadlineNs);}
+        if(waitMisses){--waitMisses;out=Frame::ImageMatch{};return stop();}
         return Frame::matchPixels(frame,fixtureFrame.data(),8,fixtureFrame.size(),payload,plan,out,stop);
     };
     driver->cropImage=[&](const Frame::NativeValue &frame,const Frame::Region &region,Image::Payload &out,const Frame::Stop &stop){
@@ -123,6 +140,29 @@ int main(){@autoreleasepool{
             JSContext *cropCtx=[JSContext new];assert(execute(cropCtx,project(root,cropBody,YES,YES),platform,@"native")&&!cropCtx.exception);
             assert(decodes==beforeCropDecodes&&crops==beforeCrops+1&&live==0&&!liveFrame);
             assert([[[cropCtx evaluateScript:@"keptCrop.close()"] toObject][@"value"][@"alreadyClosed"] boolValue]);
+            NSString *waitSource=@"var i=device.image.open('sample.png');if(!i.ok)throw Error(i.code);"
+                @"var o={region:{x:0,y:0,width:2,height:2},minScorePermille:1000};"
+                @"var w=device.wait.image(i.value,o,{timeoutMs:5000,intervalMs:1});"
+                @"if(!w.ok||w.value.kind!=='image'||w.value.attempts!==3||w.value.rect!==undefined)throw Error('wait');"
+                @"if(device.wait.image({},o).code!=='owner_mismatch'||!i.value.close().ok||device.wait.image(i.value,o).code!=='expired')throw Error('wait identity');";
+            auto waiting=project(root,waitSource,YES,NO,YES);
+            const unsigned beforeWaitCaptures=captures,beforeWaitMatches=matches,beforeWaitReleases=releases;const size_t beforeWaitDecodes=decodes;
+            waitFixture=true;waitMisses=2;JSContext *waitCtx=[JSContext new];assert(execute(waitCtx,waiting,platform,@"native")&&!waitCtx.exception);
+            assert(captures==beforeWaitCaptures+3&&matches==beforeWaitMatches+3&&releases==beforeWaitReleases+3&&decodes==beforeWaitDecodes+1&&!liveFrame&&live==0);
+            const unsigned afterWait=captures;const size_t afterWaitDecode=decodes;
+            for(NSString *missing in @[@"screen.capture",@"frame.matchImage",@"image.open"]){
+                JSContext *incomplete=[JSContext new];assert(!execute(incomplete,project(root,waitSource,YES,NO,YES,missing),platform,@"native")&&incomplete.exception);
+            }
+            JSContext *unsupportedWait=[JSContext new];assert(!execute(unsupportedWait,waiting,@"rootfull",@"helper")&&unsupportedWait.exception);
+            gate=Image::Code::LicenseRequired;JSContext *deniedWait=[JSContext new];assert(!execute(deniedWait,waiting,platform,@"native")&&deniedWait.exception);gate=Image::Code::OK;
+            assert(captures==afterWait&&decodes==afterWaitDecode);
+            // Crop-origin wait requires no asset declaration and may run after source frame close.
+            waitFixture=false;
+            NSString *cropWait=@"var f=device.screen.capture().value;var o={x:0,y:0,width:1,height:1},i=f.crop(o);"
+                @"if(!i.ok||!f.close().ok)throw Error('crop');var w=device.wait.image(i.value,{region:o,minScorePermille:1000},{timeoutMs:0});"
+                @"if(!w.ok||w.value.attempts!==1||!i.value.close().ok)throw Error('crop wait');";
+            JSContext *cropWaitCtx=[JSContext new];assert(execute(cropWaitCtx,project(root,cropWait,YES,YES,YES),platform,@"native")&&!cropWaitCtx.exception);
+            assert(captures==afterWait+2&&decodes==afterWaitDecode&&!liveFrame&&live==0);
             // Native binding refuses origin substitution even when the token is genuine.
             auto images=std::make_shared<Image::Run>(image);auto frames=std::make_shared<Frame::Run>(driver,images);
             const Frame::Stop okay=[] {return Frame::Code::OK;};const auto ff=frames->capture(5000,okay);assert(ff.code==Frame::Code::OK);
@@ -135,7 +175,21 @@ int main(){@autoreleasepool{
             assert([Frame::invokeMatch(frames,images,@(ff.token),@(asset.token),options,false,true,okay)[@"code"] isEqual:@"permission_denied"]);
             assert([Frame::invokeMatch(frames,images,@(ff.token),@(cc.token),options,true,false,okay)[@"code"] isEqual:@"permission_denied"]);
             assert([Frame::invokeMatch(frames,images,@(ff.token),@(cc.token),options,false,true,okay)[@"ok"] boolValue]);
-            frames->closeAll();images->closeAll();assert(live==0&&!liveFrame);
+            assert(frames->close(ff.token).code==Frame::Code::OK&&!liveFrame);
+            waitFixture=true;const unsigned directBefore=captures;
+            assert([Frame::invokeWaitImageProbe(frames,images,@(asset.token),options,@0,false,true,okay)[@"code"] isEqual:@"permission_denied"]);
+            assert([Frame::invokeWaitImageProbe(frames,images,@(cc.token),options,@0,true,false,okay)[@"code"] isEqual:@"permission_denied"]);
+            assert([Frame::invokeWaitImageProbe(frames,images,@(cc.token),options,@(App::nowMs()-1),false,true,okay)[@"code"] isEqual:@"timeout"]);
+            assert(captures==directBefore);
+            const uint64_t deadlineMs=App::nowMs()+3000;expectedDeadlineNs=deadlineMs*1000000;
+            assert([Frame::invokeWaitImageProbe(frames,images,@(cc.token),options,@(deadlineMs),false,true,okay)[@"value"] boolValue]);
+            expectedDeadlineNs=0;assert(captures==directBefore+1&&!liveFrame);
+            const unsigned beforeCancelMatches=matches,beforeCancelReleases=releases;
+            cancelAfterCapture=std::make_shared<TLinkNativeCancellation>();
+            {auto parent=std::make_shared<TLinkNativeBudget>(cancelAfterCapture,TLinkNativeDeadline(5),512);TLinkNativeBudgetScope scope(parent);
+                assert([Frame::invokeWaitImageProbe(frames,images,@(cc.token),options,@0,false,true,okay)[@"code"] isEqual:@"cancelled"]);}
+            cancelAfterCapture.reset();assert(captures==directBefore+2&&matches==beforeCancelMatches&&releases==beforeCancelReleases+1&&!liveFrame);
+            waitFixture=false;frames->closeAll();images->closeAll();assert(live==0&&!liveFrame);
             NSString *external=[root stringByAppendingPathComponent:NSUUID.UUID.UUIDString];put(external,png());
             NSString *symlinkPath=[assets stringByAppendingPathComponent:@"symlink.png"];
             NSString *hardPath=[assets stringByAppendingPathComponent:@"hard.png"];

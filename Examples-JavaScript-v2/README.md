@@ -1,5 +1,12 @@
 # SDK v2 staged runtime example
 
+`WaitImage.tl` defaults to preview without opening an image or capturing. Enable
+its `scenario.json` after selecting a suitable bundled template and ROI. It
+opens the ImageHandle just once, runs the bounded `wait.image`, and closes the
+image afterward. Every native poll closes its temporary frame, no touch occurs.
+Same bundle for native Root/TrollStore; helper and Apple/device qualification
+remain separate.
+
 `FrameCrop.tl` captures once, crops an exact small frame-pixel ROI into a private
 ImageHandle, matches it against the same retained frame, then closes the frame
 and independent image. No asset path declaration or input action is needed.

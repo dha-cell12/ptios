@@ -336,7 +336,7 @@
         };
     }
     if (typeof waitFactory === 'function' && typeof host.waitClock === 'function' && typeof host.sleep === 'function') {
-        device.wait = waitFactory(host, prepare, requireCapabilities, device);
+        device.wait = waitFactory(host, prepare, requireCapabilities, device, imageGet);
     }
     freeze(device);
     // Run preflight before creating/evaluating any user module, including main.

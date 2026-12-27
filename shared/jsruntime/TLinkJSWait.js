@@ -1,13 +1,14 @@
 // Private ES5 synchronous composition. The host clock is monotonic, never Date.now.
-(function (host, prepare, requireCapabilities, device) {
+(function (host, prepare, requireCapabilities, device, imageGet) {
     'use strict';
     var deadlines = [], previous = null;
+    var floor=Math.floor, min=Math.min, finite=isFinite, define=Object.defineProperty;
     function fail(code, message) { return {ok: false, code: code, error: message, retryable: false}; }
     function clock() {
         var reply = host.waitClock();
         if (!reply || reply.ok !== true) return reply && reply.ok === false ? reply : fail('backend_unavailable', 'Wait clock unavailable');
         var now = reply.value;
-        if (typeof now !== 'number' || !isFinite(now) || Math.floor(now) !== now || now < 0 ||
+        if (typeof now !== 'number' || !finite(now) || floor(now) !== now || now < 0 ||
             now > 9007199254740991 || (previous !== null && now < previous))
             return fail('backend_unavailable', 'Invalid monotonic wait clock');
         previous = now;
@@ -24,7 +25,7 @@
         var start = stamp.value, last = start, attempts = 0, progress = false;
         if (start > 9007199254740991 - options.timeoutMs) return fail('backend_unavailable', 'Wait deadline overflow');
         var parent = deadlines.length ? deadlines[deadlines.length - 1] : null;
-        var deadline = parent === null ? start + options.timeoutMs : Math.min(parent, start + options.timeoutMs);
+        var deadline = parent === null ? start + options.timeoutMs : min(parent, start + options.timeoutMs);
         function finish(matched, now) {
             var value = {schema: 'wait_v2', kind: kind, matched: matched, attempts: attempts,
                 elapsedMs: now - start, timeoutMs: options.timeoutMs};
@@ -36,7 +37,17 @@
             var stamp = clock(); if (!stamp.ok) return stamp;
             return (parent !== null && stamp.value >= parent) || (options.timeoutMs !== 0 && stamp.value >= deadline) ? finish(false, stamp.value) : null;
         }
-        deadlines.push(deadline);
+        // A positive wait and a nested zero-probe use the same absolute
+        // steady-clock epoch as the native budget. Top-level zero has no
+        // wait deadline but still uses existing native operation ceilings.
+        function probeDeadline() {
+            var stop = stopped(); if (stop) return stop;
+            var stamp = clock(); if (!stamp.ok) return stamp;
+            var ceiling = options.timeoutMs === 0 ? parent : deadline;
+            if (ceiling === null) return {ok:true,code:'ok',value:0};
+            return stamp.value >= ceiling ? finish(false,stamp.value) : {ok:true,code:'ok',value:ceiling};
+        }
+        define(deadlines,deadlines.length,{value:deadline,writable:true,configurable:true,enumerable:true});
         try {
             for (;;) {
                 stop = stopped(); if (stop) return stop;
@@ -47,23 +58,29 @@
                 if ((parent !== null && now >= parent) ||
                     (now >= deadline && (options.timeoutMs !== 0 || attempts !== 0))) return finish(false, now);
                 attempts++;
-                var observed = predicate(attempts, boundary); // Programming exceptions propagate unchanged.
+                var observed = predicate(attempts, boundary, probeDeadline); // Programming exceptions propagate unchanged.
                 stop = stopped(); if (stop) return stop;
                 stamp = clock(); if (!stamp.ok) return stamp;
                 now = stamp.value;
-                if (observed && observed.ok === false && typeof observed.code === 'string') return observed;
+                if (observed && observed.ok === false && typeof observed.code === 'string') {
+                    // A native observation clipped by this wait's actual
+                    // deadline yields the normal wait timeout, not a retry.
+                    if (kind === 'image' && observed.code === 'timeout' &&
+                        ((parent !== null && now >= parent) || (options.timeoutMs !== 0 && now >= deadline))) return finish(false,now);
+                    return observed;
+                }
                 if (observed && observed.ok === true && typeof observed.value === 'boolean') observed = observed.value;
                 if (typeof observed !== 'boolean') throw new TypeError('Wait predicate must return boolean or Result<boolean>');
                 if ((parent !== null && now >= parent) || (options.timeoutMs !== 0 && now >= deadline)) return finish(false, now);
                 if (observed) return finish(true, now);
                 if (now >= deadline) return finish(false, now);
-                var pause = Math.min(options.intervalMs, deadline - now);
+                var pause = min(options.intervalMs, deadline - now);
                 var slept = host.sleep(pause);
                 stop = stopped(); if (stop) return stop;
                 if (!slept || slept.ok !== true) return slept && slept.ok === false ? slept : fail('backend_unavailable', 'Wait sleep unavailable');
                 last = now; progress = true;
             }
-        } finally { deadlines.pop(); }
+        } finally { deadlines.length--; }
     }
     function until(predicate, options) {
         if (arguments.length < 1 || arguments.length > 2 || typeof predicate !== 'function')
@@ -110,5 +127,23 @@
             return result.value.matched;
         }, prepared.value, 'color');
     }
-    return {until: until, app: app, color: color};
+    function image(handle, options, timing) {
+        if (arguments.length < 2 || arguments.length > 3) return fail('invalid_argument', 'wait.image requires ImageHandle, scan options and optional timing');
+        var scan = prepare.frameMatch(options); if (!scan.ok) return scan;
+        var prepared = prepare.waitImageTiming(timing); if (!prepared.ok) return prepared;
+        var admission = requireCapabilities(['wait.image', 'screen.capture', 'frame.matchImage']); if (!admission.ok) return admission;
+        if (!imageGet || typeof host.waitImageProbe !== 'function') return fail('unsupported', 'Owned image wait provider unavailable');
+        var token = handle && typeof handle === 'object' ? imageGet(handle) : undefined;
+        if (token === undefined) return fail('owner_mismatch', 'Expected this run\'s ImageHandle');
+        return run(function (attempt, boundary, probeDeadline) {
+            var deadline = probeDeadline(); if (!deadline.ok) return deadline;
+            // One private typed native probe: validates image first, owns exactly
+            // one temporary frame, matches, retires it, returns only boolean.
+            var result = host.waitImageProbe(token, scan.value, deadline.value);
+            if (!result || result.ok !== true) return result && result.ok === false ? result : fail('backend_unavailable', 'Invalid image observation');
+            if (typeof result.value !== 'boolean') return fail('backend_unavailable', 'Invalid image observation');
+            return result.value;
+        }, prepared.value, 'image');
+    }
+    return {until: until, app: app, color: color, image: image};
 })

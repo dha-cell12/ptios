@@ -19,6 +19,7 @@ run(process.execPath, ['test/js-sdk-v2-module-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-bootstrap-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-wait-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-wait-color-test.mjs']);
+run(process.execPath, ['test/js-sdk-v2-wait-image-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-adoption-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-input-broker-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-native-touch-test.mjs']);
@@ -97,6 +98,8 @@ try {
     compileCore('test/js-sdk-v2-frame-match-core-test.cpp',matchCore,false);run(matchCore,[]);
     const cropCore=join(temp,windows?'crop-core.exe':'crop-core');
     compileCore('test/js-sdk-v2-frame-crop-core-test.cpp',cropCore,false);run(cropCore,[]);
+    const waitImageCore=join(temp,windows?'wait-image-core.exe':'wait-image-core');
+    compileCore('test/js-sdk-v2-wait-image-core-test.cpp',waitImageCore,false);run(waitImageCore,[]);
   }else console.log(`SDK v2 native C++ touch/system/app fixtures SKIP: ${compiler} not found. Use CXX or --require-native to require compilation; no native PASS claimed.`);
   if(!apple){
     console.log('SDK v2 JavaScript/source Q0 PASS. Q1 Foundation/JSCore fixtures SKIP: require macOS/Xcode.');
@@ -180,4 +183,4 @@ try {
     run(deviceRuntime,[]);
   }
 } finally { await rm(temp, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}); }
-console.log('S2/S3 typed providers (including private image open/close, frame.matchImage and frame.crop) and S4a/b/c partial status/read-only settings/live geometry are source-wired. Apple/device evidence, remaining S3 visual waits/vision/storage, Rich providers and S5 remain outstanding; no physical qualification is claimed.');
+console.log('S2/S3 typed providers (including private image open/close, frame.matchImage, frame.crop and wait.image) and S4a/b/c partial status/read-only settings/live geometry are source-wired. Apple/device evidence, remaining S3 vision/storage, Rich providers and S5 remain outstanding; no physical qualification is claimed.');

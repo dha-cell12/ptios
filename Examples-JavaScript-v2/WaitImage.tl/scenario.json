@@ -1,0 +1,5 @@
+{
+  "enabled": false,
+  "scan": {"region": {"x": 0, "y": 0, "width": 64, "height": 64}, "minScorePermille": 950, "step": 1},
+  "timing": {"timeoutMs": 5000, "intervalMs": 100}
+}
