@@ -120,10 +120,10 @@ function create({platform = 'rootfull', execution = 'native', required, files, d
     systemBattery: args=>{calls.battery.push(args);return {ok:true,code:'ok',value:{schema:'battery_v2',status:'partial',
       monitoringEnabled:!!battery?.monitoring,levelPercent:battery?.monitoring?50:null,charging:battery?.monitoring?false:null,
       levelStatus:battery?.monitoring?'available':'unknown',chargingStatus:battery?.monitoring?'available':'unknown',deviceQualified:false}};},
-    systemInfo: args => {calls.systemInfo.push(args);return {ok:true,code:'ok',value:{schema:'system_info_v2',
+    systemInfo: args => {calls.systemInfo.push(args);return state.systemInfoOutcome??{ok:true,code:'ok',value:{schema:'system_info_v2',
       source:'NSProcessInfo',atomic:false,startedMonoMs:1,completedMonoMs:2,osVersion:{major:26,minor:1,patch:0},
       cpu:{logicalCount:8,activeCount:6},physicalMemoryBytes:'18446744073709551615'}};},
-    sleep: ms => {calls.sleep.push(ms);state.nowMs+=ms;return {ok: true, code: 'ok', value: {requestedMs: ms, elapsedMs: ms}};},
+    sleep: ms => {calls.sleep.push(ms);if(!state.sleepNoProgress)state.nowMs+=ms;return {ok: true, code: 'ok', value: {requestedMs: ms, elapsedMs: ms}};},
     readModule: path => {
       calls.reads.push(path);
       return Object.hasOwn(files ?? {}, path) ? {ok: true, id: path, source: files[path]} : {ok: false, code: 'not_found'};
@@ -213,14 +213,22 @@ assert.equal(optionalSystemDenied.context.device.system.info().code,'permission_
 assert.deepEqual(optionalSystemDenied.calls.systemInfo,[]);
 const timedOut=create({files:{'main.js':''}});timedOut.install();timedOut.state.stopCode='timeout';
 assert.equal(timedOut.context.device.system.info().code,'timeout');assert.deepEqual(timedOut.calls.systemInfo,[]);
+function assertQualified(fixture,name,platform,execution){
+  const marks=fixture.calls.logs.filter(x=>x.message.includes('[SDK_V2_TEST_PASS]'));
+  assert.deepEqual(marks,[{level:'log',message:'[SDK_V2_TEST_PASS] '+name+' api=2 runtime='+platform+' execution='+execution+' run=fixture'}]);
+  if(execution==='helper')assert.ok(fixture.calls.logs.every(x=>!/[\r\n]/.test(x.message)),'All canonical helper log messages form one record');
+}
+function noQualification(fixture){assert.ok(!fixture.calls.logs.some(x=>x.message.includes('[SDK_V2_TEST_PASS]')));}
 const systemExample='Examples-JavaScript-v2/SystemInfo.tl/';
 const systemManifest=JSON.parse(await readSource(systemExample+'manifest.json'));
 const systemFiles={'main.js':await readSource(systemExample+'main.js')};
 for(const [platform,execution] of [['rootfull','native'],['rootfull','helper'],['trollstore','native']]){
   const f=create({platform,execution,manifest:systemManifest,files:systemFiles});
-  assert.equal(f.install().run().schema,'system_info_v2');assert.equal(f.calls.systemInfo.length,1);
+  assert.equal(f.install().run().schema,'system_info_v2');assert.equal(f.calls.systemInfo.length,1);assertQualified(f,'SystemInfo',platform,execution);
   assert.deepEqual(f.calls.touch,[]);assert.deepEqual(f.calls.sleep,[]);
 }
+const wrongSystem=create({execution:'helper',manifest:systemManifest,files:systemFiles});wrongSystem.state.systemInfoOutcome={ok:true,value:{schema:'system_info_v2'}};
+assert.throws(()=>wrongSystem.install().run(),/System info contract mismatch/);noQualification(wrongSystem);
 for(const platform of ['rootfull','trollstore']){
   const f=create({platform,files:{'main.js':''},app:{}});f.install();
   assert.equal(f.context.device.app.running().ok,true);assert.equal(f.calls.appRunning[0].limit,64);
@@ -407,8 +415,11 @@ for (const [platform, execution] of [['rootfull', 'native'], ['rootfull', 'helpe
   const fixture = create({platform, execution, files: exampleFiles, manifest: exampleManifest});
   fixture.install().run();
   assert.deepEqual(fixture.calls.sleep, [20], 'The same on-disk example requests milliseconds in every identity');
+  assertQualified(fixture,'Runtime',platform,execution);
   assert.match(fixture.calls.logs[0].message, /Tiếng Việt/);
 }
+const wrongRuntime=create({execution:'helper',manifest:exampleManifest,files:{...exampleFiles,'lib/unicode.json':'{"message":"wrong"}'}});
+assert.throws(()=>wrongRuntime.install().run(),/Runtime module fixture mismatch/);noQualification(wrongRuntime);
 const templateHeader = await readSource('shared/jsruntime/TLinkJSBundleTemplate.h');
 const templateBody = templateHeader.slice(templateHeader.indexOf('return @"if('));
 const templateSource = [...templateBody.matchAll(/@?"(?:\\.|[^"\\])*"/g)].map(m => JSON.parse(m[0].replace(/^@/, ''))).join('');
@@ -475,12 +486,14 @@ const waitManifest=JSON.parse(await readSource(waitExample+'manifest.json'));
 const waitFiles={'main.js':await readSource(waitExample+'main.js')};
 for(const [platform,execution] of [['rootfull','native'],['rootfull','helper'],['trollstore','native']]){
   const f=create({platform,execution,files:waitFiles,manifest:waitManifest});
-  assert.equal(f.install().run().attempts,3);assert.deepEqual(f.calls.sleep,[1,1]);
+  assert.equal(f.install().run().attempts,3);assert.deepEqual(f.calls.sleep,[1,1]);assertQualified(f,'Wait',platform,execution);
   assert.equal(Object.isFrozen(f.context.device.wait),true);assert.equal(f.context.waitUntil,undefined);
   for(const key of ['touch','appRunning','appInfo','appState','appList','battery','screen'])assert.deepEqual(f.calls[key],[]);
   f.state.stopCode='cancelled';let probes=0;
   assert.equal(f.context.device.wait.until(()=>{probes++;return true;}).code,'cancelled');assert.equal(probes,0);
 }
+const wrongWait=create({execution:'helper',manifest:waitManifest,files:waitFiles});wrongWait.state.sleepNoProgress=true;
+assert.throws(()=>wrongWait.install().run(),/backend_unavailable/);noQualification(wrongWait);
 const waitDenied=create({required:['wait.until'],denied:['wait.until'],files:waitFiles});
 assert.throws(()=>waitDenied.install(),/permission_denied/);assert.deepEqual(waitDenied.calls.reads,[]);assert.deepEqual(waitDenied.calls.sleep,[]);
 const waitAppExample='Examples-JavaScript-v2/WaitApp.tl/';
@@ -521,9 +534,11 @@ const storageManifest=JSON.parse(await readSource(storageExample+'manifest.json'
 const storageFiles=Object.fromEntries(await Promise.all(['main.js','storage/message.txt','storage/config.json'].map(async path=>[path,await readSource(storageExample+path)])));
 for(const [platform,execution] of [['rootfull','native'],['rootfull','helper'],['trollstore','native']]){
   const f=create({platform,execution,manifest:storageManifest,files:storageFiles});
-  assert.equal(f.install().run().message,storageFiles['storage/message.txt']);assert.equal(f.calls.storage.length,3);
+  assert.equal(f.install().run().message,storageFiles['storage/message.txt']);assert.equal(f.calls.storage.length,3);assertQualified(f,'StorageRead',platform,execution);
   for(const key of ['touch','appRunning','appInfo','appState','appList','battery','screen','sleep'])assert.deepEqual(f.calls[key],[]);
 }
+const wrongStorage=create({execution:'helper',manifest:storageManifest,files:{...storageFiles,'storage/message.txt':'wrong'}});
+assert.throws(()=>wrongStorage.install().run(),/Storage read fixture mismatch/);noQualification(wrongStorage);
 console.log('SDK v2 bootstrap behavior PASS across three simulated host identities; actual runner/device qualification not claimed.');
 
 // Owned read-only FileHandle: no native token or legacy mutable/path surface.
@@ -554,10 +569,13 @@ const handleManifest=JSON.parse(await readSource(handleExample+'manifest.json'))
 const handleFiles=Object.fromEntries(await Promise.all(['main.js','storage/data.txt'].map(async name=>[name,await readSource(handleExample+name)])));
 for(const [platform,execution] of [['rootfull','native'],['rootfull','helper'],['trollstore','native']]){
  const f=create({platform,execution,manifest:handleManifest,files:handleFiles});
- const result=f.install().run();assert.equal(result.first,'one');assert.equal(result.base64,'b25l');
+ const result=f.install().run();assert.equal(result.first,'one');assert.equal(result.base64,'b25l');assertQualified(f,'StorageHandle',platform,execution);
  assert.deepEqual(f.calls.file.map(call=>call.method),['open','readLine','seek','readBase64','close']);
 }
 
+const wrongHandle=create({execution:'helper',manifest:handleManifest,files:{...handleFiles,'storage/data.txt':'wrong\n'}});
+assert.throws(()=>wrongHandle.install().run(),/File line fixture mismatch/);noQualification(wrongHandle);
+assert.deepEqual(wrongHandle.calls.file.map(x=>x.method),['open','readLine','close']);
 const [fileBindingSource,fileBootstrapSource,fileManifestSource,fileEngineSource]=await Promise.all([
  'shared/jsruntime/TLinkJSStorageFileBindings.h','shared/jsruntime/TLinkJSSDKBootstrap.mm',
  'shared/jsruntime/TLinkJSManifest.mm','shared/TLinkJSFileHandle.mm'].map(readSource));

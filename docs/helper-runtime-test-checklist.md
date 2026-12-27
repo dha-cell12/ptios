@@ -25,6 +25,18 @@ Do not enable admin RPC for the default safe regression run.
 
 Expected: JSON output, daemon reachable, one active session at most.
 
+## SDK v2 independent local read-only helper regression (S5e)
+
+After explicitly importing the exact current SDK v2 Examples to a new managed
+folder on an authorized Rootfull lab device, use:
+
+    /usr/libexec/tlinkauto-jsd --client-run-sdk-v2-regression --repeat 1 --json
+
+Five read-only examples, exact per-run version/identity/state/log proof, no
+standalone native RPC, no new permission. This is not the legacy safe suite
+or device qualification. See [S5e](js-sdk-v2-s5-helper-qualification.md) for setup,
+fixed path, remaining legacy cases and pass criteria.
+
 ## Safe regression
 
 ```sh

@@ -6,6 +6,6 @@
   "coordinateSpace": "native-pixels",
   "execution": "auto",
   "profile": "core",
-  "requiredCapabilities": ["wait.until"],
+  "requiredCapabilities": ["runtime.info", "wait.until"],
   "optionalCapabilities": []
 }

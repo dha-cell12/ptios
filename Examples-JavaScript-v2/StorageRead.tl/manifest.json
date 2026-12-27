@@ -6,6 +6,6 @@
   "coordinateSpace": "native-pixels",
   "execution": "auto",
   "profile": "core",
-  "requiredCapabilities": ["storage.readText", "storage.readJSON", "storage.exists"],
+  "requiredCapabilities": ["runtime.info", "storage.readText", "storage.readJSON", "storage.exists"],
   "optionalCapabilities": []
 }

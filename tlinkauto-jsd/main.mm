@@ -1,6 +1,7 @@
 #import <Foundation/Foundation.h>
 #import "TLinkJSHelperServer.h"
 #import "../pccontrol/jsruntime/TLinkJSHelperProtocol.h"
+#include "TLinkJSHelperV2QualificationNative.h"
 #include <stdio.h>
 #include <string.h>
 #include <sys/socket.h>
@@ -207,6 +208,25 @@ static NSDictionary *TLinkJSDRunRegression(NSString *suite, NSUInteger repeat, N
 
 int main(int argc, char *argv[], char *envp[]) {
     @autoreleasepool {
+        if (argc >= 2 && strcmp(argv[1], "--client-run-sdk-v2-regression") == 0) {
+            using namespace TLinkJSSDK::HelperQualification;
+            unsigned repeat=1;bool sawRepeat=false,sawJSON=false,valid=true;
+            for(int i=2;i<argc;++i){
+                if(strcmp(argv[i],"--repeat")==0 && !sawRepeat && i+1<argc){
+                    sawRepeat=true;if(!repeatCount(argv[++i],repeat)){valid=false;break;}
+                }else if(strcmp(argv[i],"--json")==0 && !sawJSON){sawJSON=true;}
+                else {valid=false;break;}
+            }
+            NSDictionary *report=nil;
+            if(!valid)report=Native::failure(@"usage: --client-run-sdk-v2-regression [--repeat 1..20] [--json]");
+#if (defined(TLINK_ROOTLESS_RUNTIME) && TLINK_ROOTLESS_RUNTIME) || (defined(TLINK_ROOTHIDE_RUNTIME) && TLINK_ROOTHIDE_RUNTIME)
+            else report=Native::failure(@"unsupported_bootstrap_import");
+#else
+            else report=Native::runSuite(repeat);
+#endif
+            TLinkJSDPrintJSON(report);
+            return [report[@"ok"] boolValue]?0:2;
+        }
         TLinkJSHelperServer *server = [[TLinkJSHelperServer alloc] init];
         if (argc >= 4 && strcmp(argv[1], "--run-script") == 0) {
             NSString *scriptPath = [NSString stringWithUTF8String:argv[2]];

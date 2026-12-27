@@ -24,6 +24,8 @@ S5c migrates new native TrollStore recordings from generated JavaScript v1 into 
 
 S5d removes the live TrollStore v1 example seed/manual compatibility importer and legacy bundle writer; new production TIPA ships only the canonical v2 example resource. Historical v1 JS source remains a separate explicitly staged lab fixture, while Root helper CLI and legacy TestHost consumers still block total runtime retirement. See [S5d audit](js-sdk-v2-s5-legacy-example-retirement.md).
 
+S5e adds a separate strictly correlated Root helper v2 local regression for five common read-only examples, verifying exact canonical input hashes before/after and exact evidence from one retired run (no native RPC/receipt lane). Old CLI, Root legacy examples and TestHost coverage remain. See [S5e](js-sdk-v2-s5-helper-qualification.md).
+
 ## Registry and evidence
 
 `shared/jsruntime/TLinkJSContract.def` is the operation registry: stable SDK IDs,

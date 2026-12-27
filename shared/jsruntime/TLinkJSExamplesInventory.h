@@ -6,7 +6,7 @@ namespace TLinkJSSDK { namespace ExamplesImport {
 struct Row {const char *path; size_t bytes; const char *sha256;};
 constexpr size_t BundleCount=33, FileCount=87, AutoBundleCount=6;
 constexpr size_t MaxFileBytes=1024*1024, MaxSuiteBytes=8*1024*1024;
-constexpr char InventorySHA256[]="4a1da7477ca652124cfecc053461302cc30936f61081df6b7e97d27e4742f582";
+constexpr char InventorySHA256[]="3a283900371bb681d89c17350baecee9cd7972424f2027c16df4ea56651cb737";
 inline const Row *rows(size_t &count){
     static constexpr Row inventory[]={
         {"AppInfo.tl/bundle.json", 37, "f24c1008cb653a60436be2f060893c546607c6567761440b45ef3d3308d7a162"},
@@ -44,8 +44,8 @@ inline const Row *rows(size_t &count){
         {"RunningApps.tl/main.js", 448, "9fb9bc50359264321804327951b0242b4a1bf1195210b03f6ac024dcaa0a49bb"},
         {"RunningApps.tl/manifest.json", 273, "7fe1cd11b1ed37bed7b25a70af6f4da140d754738e2f36c2f6535b15a84b09ec"},
         {"Runtime.tl/lib/unicode.json", 68, "87b4521a72653eeb9be3c503bb5825cf320011a614d028506bcf53567a2a3389"},
-        {"Runtime.tl/lib/workflow.js", 504, "c59f12439d25059e3c895367193107e9d63fca495139c25d6e491bd6f9f993b8"},
-        {"Runtime.tl/main.js", 186, "5a5709b35de2d0f80de69aaf1e27dd06a53cc0335dd3eb816bef431366a87f0e"},
+        {"Runtime.tl/lib/workflow.js", 1006, "dd5a4ea947f58ba6c23b2189101993d1c00a425dcbdc07ddb88daa820c2b59c4"},
+        {"Runtime.tl/main.js", 917, "76089fe796380daa989e5df4051bcab77879aef27074857870cba935a7a3c492"},
         {"Runtime.tl/manifest.json", 302, "b6194b2f98893cd59f3fcb57d6b353f45d0b27dbecac2e7285a046895b05e091"},
         {"ScreenDescribe.tl/main.js", 259, "41662b27749b8795a35289c325d36220f99e3fe2868d0ea9636896389ace1885"},
         {"ScreenDescribe.tl/manifest.json", 350, "de511aa434a1ea1c072d704d8606e918618fceb10828ca4f010d23733084a4c5"},
@@ -66,22 +66,22 @@ inline const Row *rows(size_t &count){
         {"StorageCreate.tl/main.js", 500, "8ab35a16f104b074ce61539c316a4aedef84eb7c42f16665f9d60e333d1f41f6"},
         {"StorageCreate.tl/manifest.json", 379, "702fe3b4ee7ad5670ea36b9212a259d1588328a501edb14f4683b4a3e601a39e"},
         {"StorageCreate.tl/storage/README.txt", 104, "7ce708aece94149b1f296d8e22f8a1bd112367777f59dfd03fc13d686e836c8d"},
-        {"StorageHandle.tl/main.js", 486, "957b5a24ccfa9603b36c5093fa876e325fbb702a61f503e6b731c879cc48170b"},
+        {"StorageHandle.tl/main.js", 1671, "fc5c9b6c2ea83ecb4ac1cecf3233e3befd5366daa4ef6898aa3b8bf24882fc14"},
         {"StorageHandle.tl/manifest.json", 318, "4d89aa8b996aafc40d4df83ce4c1725453e448ae20159a24b50e6e0d4e928e6a"},
         {"StorageHandle.tl/storage/data.txt", 8, "c3f9c8c283a2b1f2f1896f27a01cbe3cddc0c9d93f752e4639035a0f5b36f6e8"},
-        {"StorageRead.tl/main.js", 521, "5cecd112522f36ad88568817b001a3a468ded9b179f84a4489fd53be77ad78ef"},
-        {"StorageRead.tl/manifest.json", 314, "9089c1f451573b1b820d90db0da711b0615f83c0ce0f160f469f574ef51499c6"},
+        {"StorageRead.tl/main.js", 1514, "d9a1ac3f4775beeaaf95235b5d0e746f711e9a85c2687224da738fbbbf38f6eb"},
+        {"StorageRead.tl/manifest.json", 330, "ac4b2f08afdecd962f60ac40daa90dea536d01be5b29500db083d1a88d04f53b"},
         {"StorageRead.tl/storage/config.json", 50, "7df0f0227a5a4a51b22e90f456cfb828ff973aeee13abf2805cdb588df210afd"},
         {"StorageRead.tl/storage/message.txt", 31, "0d26ea0972faaf81c4a152931031b1f05c094adb4e81b072e00b730741cd61e2"},
-        {"SystemInfo.tl/main.js", 405, "857586441c5942b98d7b46f94d2442ed307eb934438b3e139bc80c144aa8a659"},
-        {"SystemInfo.tl/manifest.json", 262, "709370018c794ccea43803d32f77d138c30e7f5234bf2ba008d77456345ce774"},
+        {"SystemInfo.tl/main.js", 2006, "a11237877385817d70e19d2651fd0f9b2f7a8854e58ad6bd1977efcdeba5e508"},
+        {"SystemInfo.tl/manifest.json", 278, "dddbaaaac33b709f521bd5c46e9eb9cbfd63d84c0fc63c506f5e77fe66abb352"},
         {"SystemStatus.tl/main.js", 422, "ba6a7d62539a16987500a26215a2467e6eb82d4cee5ef171fcbc7d3685b57a08"},
         {"SystemStatus.tl/manifest.json", 276, "95c4f4b66283ad2d59e6c7109c7fb959172c361e78f28cc8bc429574d76a6c30"},
         {"Touch.tl/main.js", 594, "ac4ec2722195fc461969681c965c1d643b2c60530118e9c170e1bc3a34ddba5d"},
         {"Touch.tl/manifest.json", 299, "dc313922da52d6a93eaf3250cdb5e6131097fcccf19399d3f37b1937e82afb9b"},
         {"Touch.tl/scenario.json", 325, "2fb7cc7b597b35b735c629b11a7f73bf64ee48c5b3c88cfb39305fa2a38b545c"},
-        {"Wait.tl/main.js", 441, "cc62a11f746f06bce82f09344e98e7ad0c5566bfbd6350f694565a86bcc11084"},
-        {"Wait.tl/manifest.json", 272, "d7298142bc7d96c1ad950972b0197a5486a4ba8c8faa4fc16d34c068e2e36e36"},
+        {"Wait.tl/main.js", 1650, "de99df4d183b088e5ebce90f94ea116d08c10ed7e7cf90777c99d753d13a2ce8"},
+        {"Wait.tl/manifest.json", 288, "f1855a75847af6be4dc6470e8f56345b71efdc445c4123cd5192d7cfbddac172"},
         {"WaitApp.tl/main.js", 371, "b783fe7644baebe69f8f1c5a049c2d1a1e555a5ce7cfce2bb742227ae9a80c08"},
         {"WaitApp.tl/manifest.json", 291, "cdda7736b8f60f69de214d13e328bc8f89d8e1470816011351ede19f8292e23e"},
         {"WaitColor.tl/main.js", 517, "2ac5fd4a7de1cd0c17932dc6d0a21d6b92f59cea1fbbd9753ac40c1c789bf22e"},

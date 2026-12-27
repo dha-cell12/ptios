@@ -26,6 +26,7 @@ run(process.execPath, ['test/js-sdk-v2-adoption-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-examples-package-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-examples-import-source-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-examples-legacy-retirement-test.mjs']);
+run(process.execPath, ['test/js-sdk-v2-helper-qualification-source-test.mjs']);
 run(process.execPath, ['test/recorded-replay-source-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-input-broker-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-native-touch-test.mjs']);
@@ -128,6 +129,8 @@ try {
     compileCore('test/js-sdk-v2-describe-context-core-test.cpp',describeContextCore,false);run(describeContextCore,[]);
     const importPolicy=join(temp,windows?'examples-import-policy.exe':'examples-import-policy');
     compileCore('test/js-sdk-v2-examples-import-policy-test.cpp',importPolicy,false);run(importPolicy,[]);
+    const helperQualification=join(temp,windows?'helper-qualification.exe':'helper-qualification');
+    compileCore('test/js-sdk-v2-helper-qualification-core-test.cpp',helperQualification,false);run(helperQualification,[]);
     const recordedReplay=join(temp,windows?'recorded-replay-core.exe':'recorded-replay-core');
     compileCore('test/recorded-replay-core-test.cpp',recordedReplay,false);run(recordedReplay,[]);
   }else console.log(`SDK v2 native C++ touch/system/app fixtures SKIP: ${compiler} not found. Use CXX or --require-native to require compilation; no native PASS claimed.`);
@@ -153,6 +156,12 @@ try {
       '-fsanitize=address,undefined','-fno-omit-frame-pointer','-framework','Foundation','-framework','CoreFoundation',
       resolve(root,'test/recorded-replay-troll-runtime-test.mm'),'-o',recordedAdapter]);
     run(recordedAdapter,[]);
+    const helperQualificationRuntime=join(temp,'helper-qualification-runtime');
+    run('xcrun',['clang++','-std=c++14','-fobjc-arc','-fobjc-arc-exceptions','-Wall','-Wextra','-Werror','-Wno-nullability-completeness',
+      '-fsanitize=address,undefined','-fno-omit-frame-pointer','-framework','Foundation','-framework','CoreFoundation','-framework','JavaScriptCore',
+      resolve(root,'shared/jsruntime/TLinkJSManifest.mm'),resolve(root,'shared/jsruntime/TLinkJSSDKBootstrap.mm'),resolve(root,'shared/TLinkJSFileHandle.mm'),
+      resolve(root,'pccontrol/jsruntime/TLinkJSHelperProtocol.mm'),resolve(root,'test/js-sdk-v2-helper-qualification-runtime-test.mm'),'-o',helperQualificationRuntime]);
+    run(helperQualificationRuntime,[resolve(root,'Examples-JavaScript-v2')]);
     const binary = join(temp, 'bundle-test');
     run('xcrun', ['clang++', '-std=c++14', '-fobjc-arc', '-fobjc-arc-exceptions', '-Wall', '-Wextra', '-Werror',
       '-Wno-nullability-completeness', '-fsanitize=address,undefined', '-fno-omit-frame-pointer',

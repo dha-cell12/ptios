@@ -6,6 +6,6 @@
   "coordinateSpace": "native-pixels",
   "execution": "auto",
   "profile": "core",
-  "requiredCapabilities": ["system.info"],
+  "requiredCapabilities": ["runtime.info", "system.info"],
   "optionalCapabilities": []
 }

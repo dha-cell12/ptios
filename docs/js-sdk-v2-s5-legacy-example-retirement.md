@@ -96,9 +96,7 @@ behavior and legacy-free staging/verification including stale TIPA trees.
 CI still syntax-checks the historical source fixtures and validates the
 canonical package inventory. No gate is weakened.
 
-Next S5e: add a separate explicitly chosen v2 helper CLI qualification
-suite for the common read-only Runtime/StorageRead/StorageHandle/SystemInfo/Wait
-projects and establish equivalent coverage of the legacy-only cases. Keep
+The next [S5e checkpoint](js-sdk-v2-s5-helper-qualification.md) adds a separate explicitly chosen v2 helper CLI qualification suite for the common read-only Runtime/StorageRead/StorageHandle/SystemInfo/Wait projects. Equivalent coverage of the legacy-only cases remains pending. Keep
 Root old fixture layout, helper v1 routes and actual v1 TestHost fixtures until
 that independent migration has evidence, not merely matching method names.
 After removing all producers and qualifying the retained tests, audit dynamic

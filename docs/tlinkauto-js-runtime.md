@@ -229,7 +229,8 @@ Safe demos intended for repeated validation:
 
 ## Native regression harness
 
-The helper regression harness is built into `tlinkauto-jsd` so the iOS package does not depend on Python:
+The helper regression harness is built into `tlinkauto-jsd` so the iOS package does not depend on Python. S5e adds a separate explicit v2 read-only qualification entrance,
+`--client-run-sdk-v2-regression [--repeat 1..20] [--json]`, for the current imported canonical five examples. See [S5e](js-sdk-v2-s5-helper-qualification.md). The existing legacy harness below remains unchanged:
 
 ```sh
 /usr/libexec/tlinkauto-jsd --client-run-regression <safe|phase7|all|test-list> [--repeat N] [--json]
