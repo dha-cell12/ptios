@@ -6,6 +6,7 @@
 #import "../shared/jsruntime/TLinkJSSources.h"
 #include "../shared/jsruntime/TLinkJSContract.h"
 #include "../shared/jsruntime/TLinkJSSystemInfoBindings.h"
+#include "../shared/TLinkNativeBudget.h"
 #include <sys/stat.h>
 #include <unistd.h>
 #include <cstdio>

@@ -271,6 +271,10 @@ static void sdkImageCases(){
             sawBlue|=c[0]==0&&c[1]==0&&c[2]==255;sawWhite|=c[0]==255&&c[1]==255&&c[2]==255;
         }
         assert(sawRed&&sawGreen&&sawBlue&&sawWhite);
+        const auto frameBaseline=sTLinkVisionMemory.stats().frames;
+        // ARC snapshots returned by the native frame adapters may survive store
+        // removal until this pool drains. Check final charges after that boundary.
+        @autoreleasepool{
         NSData *original=captureFixture.rgbaData;captureFixture.rgbaData=[NSData dataWithBytes:lease.value.bytes length:lease.value.length];
         Frame::Run frames(driver,run);const auto frame=frames.capture(5000,stop);
         captureFixture.rgbaData=original;assert(frame.code==Frame::Code::OK);
@@ -312,6 +316,9 @@ static void sdkImageCases(){
         assert(run->localLease(cropLease)==Image::Code::OK&&frames.crop(frame.token,{0,0,1,1},stop).code==Frame::Code::Expired);
         assert(run->close(crop.token).code==Image::Code::OK);cropLease=Image::Lease{};
         lease=Image::Lease{};
+        assert(!sTLinkFrames.count()&&sTLinkImages.count()==legacyCount);
+        }
+        assert(sTLinkVisionMemory.stats().frames==frameBaseline);
         assert(TLinkOpenScriptFrameRun(a,a.currentRun+1));
         assert(run->admitPublication(opened.token,stop)==Image::Code::ContextChanged);
         assert(run->open(produce,stop).code==Image::Code::ContextChanged);
