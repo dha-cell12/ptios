@@ -192,16 +192,24 @@ int main(){@autoreleasepool{
         const NSUInteger capturesBeforeMulti=captureCalls;JSContext *multi=[JSContext new];
         assert(run(multi,bundle(root,multiSource,multiManifest),@"rootfull",@"native")&&[multi[@"done"] toBool]&&live.empty()&&captureCalls==capturesBeforeMulti+1);
         {auto driver=TLinkSDKRootFrameDriver("native-multi-validation");auto nativeRun=std::make_shared<Run>(driver);
-            const auto captured=nativeRun->capture(5000,[]{return Code::OK;});assert(captured.code==Code::OK);
+            assert(!TLinkCurrentNativeBudget());
+            const NSUInteger capturesBefore=captureCalls,scansBefore=scanCalls;
+            // The Root adapter requires the budget installed by the typed binding.
+            // Exercise that entry point here, as the JSCore cases above do.
+            NSDictionary *captured=invokeCapture(nativeRun,@{@"format":@"native",@"ttlMs":@5000},[]{return Code::OK;});
+            assert([captured[@"ok"] boolValue]&&captureCalls==capturesBefore+1&&live.size()==1&&!TLinkCurrentNativeBudget());
+            NSNumber *token=captured[@"value"][@"token"];assert([token isKindOfClass:NSNumber.class]);
             NSDictionary *point=@{@"dx":@0,@"dy":@0,@"red":@4,@"green":@2,@"blue":@2};
             NSDictionary *valid=@{@"region":@{@"x":@2,@"y":@2,@"width":@3,@"height":@3},@"points":@[point],@"tolerance":@0,@"step":@1};
             for(id badPoint in @[@{@"dx":@YES,@"dy":@0,@"red":@4,@"green":@2,@"blue":@2},
                 @{@"dx":@0.5,@"dy":@0,@"red":@4,@"green":@2,@"blue":@2},NSNull.null]){
                 NSMutableDictionary *invalid=[valid mutableCopy];invalid[@"points"]=@[point,badPoint];
-                assert([invokeMulti(nativeRun,@(captured.token),invalid,[]{return Code::OK;})[@"code"] isEqual:@"invalid_argument"]);
+                assert([invokeMulti(nativeRun,token,invalid,[]{return Code::OK;})[@"code"] isEqual:@"invalid_argument"]);
+                assert(scanCalls==scansBefore&&!TLinkCurrentNativeBudget());
             }
-            assert([invokeMulti(nativeRun,@(captured.token),valid,[]{return Code::OK;})[@"ok"] boolValue]);
-            assert(nativeRun->close(captured.token).code==Code::OK&&live.empty());}
+            assert([invokeMulti(nativeRun,token,valid,[]{return Code::OK;})[@"ok"] boolValue]);
+            assert(scanCalls==scansBefore+1&&!TLinkCurrentNativeBudget());
+            assert(nativeRun->close([token unsignedLongLongValue]).code==Code::OK&&live.empty()&&!TLinkCurrentNativeBudget());}
         // Simulated TrollStore identity uses a bound driver, not the Root registration.
         auto troll=std::make_shared<Driver>();troll->platform=Platform::TrollStore;troll->authorize=[]{return Code::OK;};
         unsigned used=0;bool released=false;
