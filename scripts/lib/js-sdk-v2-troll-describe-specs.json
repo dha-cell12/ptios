@@ -1,0 +1,15 @@
+{
+  "path": "stream-app/streamd/POCSocketServer.mm",
+  "beforeHash": "9a9f646ba1dadacc5870424d6bf7cd7159205812bfcfa810c4a6c12265cfb496",
+  "currentHash": "7c43fbde70f5c7994db42a90d36d1c991198a346552cc85c5b4a55814bd367b5",
+  "edits": [
+    {
+      "current": "    // BEGIN SDK v2 S3q stored-frame geometry description.\n    driver->authorizeDescribe=authority;\n    driver->describeGeometry=[session,owner,generation,authority](const NativeValue &expected,\n        TLinkScreenGeometry::Snapshot &out,const Stop &stop)->Code{\n        @try{try{\n            if(!stop)return Code::Cancelled;\n            Code code=stop();if(code!=Code::OK)return code;\n            code=authority();if(code!=Code::OK)return code;\n            if(!owner.valid()||!generation||!valid(expected)||expected.format!=Format::RGBA)return Code::OwnerMismatch;\n            TLinkFrameObject *frame=TLinkFrameForId(expected.id);\n            if(!frame)return Code::Expired;\n            if(frame.frameId!=expected.id||frame.ownerGeneration!=generation||!frame->owner.matches(owner))return Code::OwnerMismatch;\n            if(frame.width!=expected.width||frame.height!=expected.height)return Code::ContextChanged;\n            if(!TLinkFrameLifecycle::fresh(frame.createdMonoMs,frame.expiresMonoMs,TLinkFrameNowMs(),0))return Code::Expired;\n            // G1 geometry is immutable after frame publication; no pixel\n            // admission/materialization, live observation, or screen capture.\n            const auto pending=frame->geometry;\n            if(!pending.captured||pending.pixels.width!=expected.width||pending.pixels.height!=expected.height)return Code::ContextChanged;\n            code=stop();if(code!=Code::OK)return code;\n            code=authority();if(code!=Code::OK)return code;\n            @synchronized(session){\n                if(session.licenseRevoked)return Code::LicenseRequired;\n                if(session.stopRequested)return Code::Cancelled;\n                if(!session.frameRunOpen||session.frameRunGeneration!=generation||owner.session!=([session.sessionId UTF8String]?:\"\")||\n                    owner.run!=std::to_string((long long)session.currentRun))return Code::ContextChanged;\n                TLinkFrameObject *live=TLinkFrameForId(expected.id);\n                code=nativeBudgetStop();if(code!=Code::OK)return code;\n                if(!live)return Code::Expired;\n                if(live!=frame)return Code::ContextChanged;\n                if(!TLinkFrameLifecycle::fresh(live.createdMonoMs,live.expiresMonoMs,TLinkFrameNowMs(),0))return Code::Expired;\n                out=pending;return Code::OK;\n            }\n        }catch(...){return Code::BackendUnavailable;}}\n        @catch(__unused NSException *exception){return Code::BackendUnavailable;}\n    };\n    // END SDK v2 S3q stored-frame geometry description.\n",
+      "before": ""
+    },
+    {
+      "current": "endpoint.authorizeScreenshot=TLinkSDKFrameAuthority;endpoint.authorizeDescribe=TLinkSDKFrameAuthority;",
+      "before": "endpoint.authorizeScreenshot=TLinkSDKFrameAuthority;"
+    }
+  ]
+}

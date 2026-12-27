@@ -256,6 +256,21 @@ plus Node/source/example checks. Root/TS frame/modern image, native-budget/
 OCR and historical inverse gates passed. Manifest 110 checks, 0 unsupported.
 Actual Apple Q1, iOS package Q2 and physical device Q3 remain NOT RUN locally.
 
+The [S3q partial screen description](js-sdk-v2-s3-screen-describe.md)
+adds one private owned capture + stored G1 metadata + optional typed Tesseract
+OCR on the same frame. Strict capture/describe/optional OCR manifest intent,
+native ownership/final join and mandatory release; no raw lane, AX or
+foreground-context claim, inline pixels, mapping or atomic result.
+
+S3q final Windows/MSVC regression: **111/111 exit PASS** (388s), one
+complete pass on the final executable/source candidate, 110 manifest checkers
+plus diagnostics runner unit; zero failures/retries. Strict SDK ran 28 portable
+C++ executables plus Node/source/common example; current Root/TrollStore
+frame/OCR, G1, D1, native budget, external RAW and frozen historical gates
+passed. Manifest 110 checks, 0 unsupported. Independent source review found
+no concrete Apple compile/link blocker, but Apple Q1 Foundation/JSCore,
+Q2 iOS build/package and Q3 physical device remain NOT RUN on Windows.
+
 The baseline inventories 121 pre-existing checkers. This batch verifies their
 presence and the selected unchanged native/protocol source boundaries, not
 that all 121 regressions have run. No native parity, hard-stop, owned-leak,

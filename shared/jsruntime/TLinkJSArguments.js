@@ -395,6 +395,22 @@
             return invalid('Invalid OCR language, whitelist, options or scaled region');
         return {ok:true,code:'ok',value:{region:region.value,language:language,psm:psm,scaleUp:scale,thresholdMode:threshold,whitelist:whitelist}};
     };
+    api.screenDescribe = function (options) {
+        var input=frameData(options===undefined?{}:options,['timeoutMs','maxOutputBytes','ocr','ocrTimeoutMs']);
+        if (!input) return invalid('Expected data-only screen description options');
+        var timeout=frameField(input,'timeoutMs',3000), output=frameField(input,'maxOutputBytes',65536);
+        var raw=frameField(input,'ocr',null), ocrTimeout=frameField(input,'ocrTimeoutMs',1500), ocr=null;
+        if (!scanInteger(timeout,50,4000)||!scanInteger(output,8192,65536)||!scanInteger(ocrTimeout,25,3000)||
+            (raw===null&&jsonDescriptor(input,'ocrTimeoutMs'))) return invalid('Invalid description or optional OCR deadline/output bound');
+        if (raw!==null) {
+            var prepared=api.frameOCR(raw);if (!prepared.ok) return prepared;
+            var r=prepared.value.region;
+            if (r.x>=8192||r.y>=8192||r.width>8192-r.x||r.height>8192-r.y||(r.x+r.width)*(r.y+r.height)>16777216)
+                return invalid('OCR ROI cannot fit a supported native frame');
+            ocr=prepared.value;
+        }
+        return {ok:true,code:'ok',value:{timeoutMs:timeout,maxOutputBytes:output,ocr:ocr,ocrTimeoutMs:ocrTimeout}};
+    };
     api.screenScreenshot = function (options) {
         var input=frameData(options,['path','format','quality','region']);
         if (!input) return invalid('Expected data-only screenshot options');

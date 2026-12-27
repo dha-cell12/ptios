@@ -96,6 +96,32 @@ static void sdkFramePickCases(const shared_ptr<ZXFrameObject> &frame){
     assert(validateSDKOwnedRootFrame(owner,expected,stop)==Code::OK);
     eraseOnSnapshot=true;assert(validateSDKOwnedRootFrame(owner,expected,stop)==Code::Expired);eraseOnSnapshot=false;gFrameStore[1]=frame;
     auto foreign=owner;foreign.runId="other";std::vector<Color> withheld;
+    // Real G1 capture metadata provider: exact immutable snapshot, no live observation.
+    {namespace Geometry=TLinkScreenGeometry;
+        const auto originalGeometry=frame->geometry;
+        Geometry::Snapshot beforeGeometry,afterGeometry;beforeGeometry.sample.valid=true;
+        beforeGeometry.sample.ui={4,4};beforeGeometry.sample.fixed={4,4};beforeGeometry.sample.nativePixels={8,8};
+        beforeGeometry.sample.scale=2;beforeGeometry.sample.nativeScale=2;beforeGeometry.sample.interfaceOrientation=Geometry::Orientation::Portrait;
+        beforeGeometry.generation=11;beforeGeometry.observedMs=colorClock-20;afterGeometry=beforeGeometry;afterGeometry.observedMs=colorClock-10;
+        frame->geometry=Geometry::captured(beforeGeometry,afterGeometry,{8,8});
+        Geometry::Snapshot described;
+        {TLinkImageWork a(gImageCompute),b(gImageCompute);assert(describeSDKOwnedRootFrameGeometry(owner,expected,described,stop)==Code::OK);}
+        assert(described.captured&&described.contextStable&&!described.uiMappingVerified&&described.captureOrientation==Geometry::Orientation::Unknown&&
+            Geometry::equal(described.sample,beforeGeometry.sample)&&Geometry::equal(described.pixels,{8,8})&&described.generation==11&&described.observedMs==colorClock-20);
+        afterGeometry.generation=12;frame->geometry=Geometry::captured(beforeGeometry,afterGeometry,{8,8});
+        assert(describeSDKOwnedRootFrameGeometry(owner,expected,described,stop)==Code::OK&&described.captured&&!described.contextStable&&!described.uiMappingVerified);
+        frame->geometry.pixels.width=7;assert(describeSDKOwnedRootFrameGeometry(owner,expected,described,stop)==Code::BackendUnavailable&&described.pixels.width==8);
+        frame->geometry=Geometry::captured(beforeGeometry,afterGeometry,{8,8});
+        assert(describeSDKOwnedRootFrameGeometry(foreign,expected,described,stop)==Code::OwnerMismatch);
+        eraseOnSnapshot=true;assert(describeSDKOwnedRootFrameGeometry(owner,expected,described,stop)==Code::Expired);eraseOnSnapshot=false;gFrameStore[1]=frame;
+        frame->expiresAtMs=colorClock;assert(describeSDKOwnedRootFrameGeometry(owner,expected,described,stop)==Code::Expired);frame->expiresAtMs=colorClock+5000;
+        const Stop cancelled=[] {return Code::Cancelled;};assert(describeSDKOwnedRootFrameGeometry(owner,expected,described,cancelled)==Code::Cancelled);
+        // Store metadata accepts a valid capture beyond the separate color-scan ceiling.
+        auto large=expected;large.width=4096;large.height=3072;frame->width=large.width;frame->height=large.height;
+        frame->geometry=Geometry::captured(beforeGeometry,afterGeometry,{4096,3072});
+        assert(describeSDKOwnedRootFrameGeometry(owner,large,described,stop)==Code::OK&&described.pixels.width==4096);
+        frame->width=expected.width;frame->height=expected.height;frame->geometry=originalGeometry;assert(captures==before);
+    }
     assert(readSDKOwnedRootFramePixels(foreign,expected,points,withheld,stop)==Code::OwnerMismatch&&withheld.empty());
     assert(readSDKOwnedRootFramePixels(owner,expected,{{0,0},{8,0}},withheld,stop)==Code::InvalidArgument&&withheld.empty());
     frame->expiresAtMs=colorClock;assert(validateSDKOwnedRootFrame(owner,expected,stop)==Code::Expired);frame->expiresAtMs=colorClock+5000;

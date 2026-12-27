@@ -4864,6 +4864,42 @@ static TLinkJSSDK::Frame::DriverPtr TLinkSDKFrameDriver(TLinkScriptSession *sess
     };
     driver->validateScreenshot=driver->validatePick;
     // END SDK v2 S3p owned-frame screenshot encoding.
+    // BEGIN SDK v2 S3q stored-frame geometry description.
+    driver->authorizeDescribe=authority;
+    driver->describeGeometry=[session,owner,generation,authority](const NativeValue &expected,
+        TLinkScreenGeometry::Snapshot &out,const Stop &stop)->Code{
+        @try{try{
+            if(!stop)return Code::Cancelled;
+            Code code=stop();if(code!=Code::OK)return code;
+            code=authority();if(code!=Code::OK)return code;
+            if(!owner.valid()||!generation||!valid(expected)||expected.format!=Format::RGBA)return Code::OwnerMismatch;
+            TLinkFrameObject *frame=TLinkFrameForId(expected.id);
+            if(!frame)return Code::Expired;
+            if(frame.frameId!=expected.id||frame.ownerGeneration!=generation||!frame->owner.matches(owner))return Code::OwnerMismatch;
+            if(frame.width!=expected.width||frame.height!=expected.height)return Code::ContextChanged;
+            if(!TLinkFrameLifecycle::fresh(frame.createdMonoMs,frame.expiresMonoMs,TLinkFrameNowMs(),0))return Code::Expired;
+            // G1 geometry is immutable after frame publication; no pixel
+            // admission/materialization, live observation, or screen capture.
+            const auto pending=frame->geometry;
+            if(!pending.captured||pending.pixels.width!=expected.width||pending.pixels.height!=expected.height)return Code::ContextChanged;
+            code=stop();if(code!=Code::OK)return code;
+            code=authority();if(code!=Code::OK)return code;
+            @synchronized(session){
+                if(session.licenseRevoked)return Code::LicenseRequired;
+                if(session.stopRequested)return Code::Cancelled;
+                if(!session.frameRunOpen||session.frameRunGeneration!=generation||owner.session!=([session.sessionId UTF8String]?:"")||
+                    owner.run!=std::to_string((long long)session.currentRun))return Code::ContextChanged;
+                TLinkFrameObject *live=TLinkFrameForId(expected.id);
+                code=nativeBudgetStop();if(code!=Code::OK)return code;
+                if(!live)return Code::Expired;
+                if(live!=frame)return Code::ContextChanged;
+                if(!TLinkFrameLifecycle::fresh(live.createdMonoMs,live.expiresMonoMs,TLinkFrameNowMs(),0))return Code::Expired;
+                out=pending;return Code::OK;
+            }
+        }catch(...){return Code::BackendUnavailable;}}
+        @catch(__unused NSException *exception){return Code::BackendUnavailable;}
+    };
+    // END SDK v2 S3q stored-frame geometry description.
     auto image=std::make_shared<TLinkJSSDK::Image::Driver>();
     image->authorize=authority;image->decode=TLinkSDKDecodeOwnedImage;driver->image=std::move(image);
     return driver;
@@ -4871,7 +4907,7 @@ static TLinkJSSDK::Frame::DriverPtr TLinkSDKFrameDriver(TLinkScriptSession *sess
 __attribute__((constructor)) static void TLinkRegisterSDKFrame(){
     using namespace TLinkJSSDK::Frame;
     Endpoint endpoint;endpoint.platform=Platform::TrollStore;endpoint.authorize=TLinkSDKFrameAuthority;endpoint.authorizePick=TLinkSDKFrameAuthority;
-    endpoint.authorizeScan=TLinkSDKFrameAuthority;endpoint.authorizeImage=TLinkSDKFrameAuthority;endpoint.authorizeMatch=TLinkSDKFrameAuthority;endpoint.authorizeCrop=TLinkSDKFrameAuthority;endpoint.authorizeOCR=TLinkSDKFrameAuthority;endpoint.authorizeScreenshot=TLinkSDKFrameAuthority;
+    endpoint.authorizeScan=TLinkSDKFrameAuthority;endpoint.authorizeImage=TLinkSDKFrameAuthority;endpoint.authorizeMatch=TLinkSDKFrameAuthority;endpoint.authorizeCrop=TLinkSDKFrameAuthority;endpoint.authorizeOCR=TLinkSDKFrameAuthority;endpoint.authorizeScreenshot=TLinkSDKFrameAuthority;endpoint.authorizeDescribe=TLinkSDKFrameAuthority;
     installEndpoint(std::move(endpoint));
 }
 // END SDK v2 TrollStore typed capture adapter.

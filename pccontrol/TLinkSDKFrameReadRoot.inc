@@ -3,6 +3,7 @@
 #include "../shared/jsruntime/TLinkJSFrameMatch.h"
 #include "../shared/jsruntime/TLinkJSFrameScreenshotDarwin.h"
 #include "../shared/TLinkNativeFrameCapture.h"
+#include "../shared/TLinkScreenGeometry.h"
 #include "TesseractOCRTask.h"
 static TLinkJSSDK::Frame::Code zx_sdkOwnedFrame(const TLinkNativeFrameCaptureRequest &owner,
     const TLinkJSSDK::Frame::NativeValue &expected,ZXFrameRef &snapshot,const TLinkJSSDK::Frame::Stop &stop){
@@ -198,5 +199,30 @@ TLinkJSSDK::Frame::Code encodeSDKOwnedRootFrameScreenshot(const TLinkNativeFrame
     if(current!=snapshot)return Code::ContextChanged;
     code=zx_sdkOwnedFrameFinal(expected,snapshot);
     if(code==Code::OK){out=std::move(pending);}
+    return code;
+}
+
+// S3q: return only the immutable G1 snapshot already carried by the owned frame.
+// No live screen observation, pixel copy, image-compute admission or recapture.
+TLinkJSSDK::Frame::Code describeSDKOwnedRootFrameGeometry(const TLinkNativeFrameCaptureRequest &owner,
+    const TLinkJSSDK::Frame::NativeValue &expected,TLinkScreenGeometry::Snapshot &out,const TLinkJSSDK::Frame::Stop &stop){
+    using namespace TLinkJSSDK::Frame;
+    if(!stop)return Code::Cancelled;
+    Code code=stop();if(code!=Code::OK)return code;
+    if(owner.sessionId.empty()||owner.runId.empty()||owner.runtime!="sdk-v2-rootnative"||!valid(expected)||expected.format!=Format::BGRA)return Code::OwnerMismatch;
+    auto snapshot=zx_snapshotFrame(expected.id);
+    code=stop();if(code!=Code::OK)return code;
+    if(!snapshot)return Code::Expired;
+    if(snapshot->frameId!=expected.id||snapshot->ownerSessionId!=owner.sessionId||
+        snapshot->ownerRunId!=owner.runId||snapshot->ownerRuntime!=owner.runtime)return Code::OwnerMismatch;
+    if(snapshot->width!=expected.width||snapshot->height!=expected.height)return Code::ContextChanged;
+    const uint64_t now=zx_nowMs();if(now<snapshot->createdAtMs||now>=snapshot->expiresAtMs)return Code::Expired;
+    // Metadata is not subject to the separate 8Mi-pixel color scan budget.
+    const auto geometry=snapshot->geometry;
+    if(!geometry.captured||!TLinkScreenGeometry::validPixels(geometry.pixels)||
+        geometry.pixels.width!=double(expected.width)||geometry.pixels.height!=double(expected.height))return Code::BackendUnavailable;
+    code=stop();if(code!=Code::OK)return code;
+    code=zx_sdkOwnedFrameFinal(expected,snapshot);
+    if(code==Code::OK){out=geometry;}
     return code;
 }

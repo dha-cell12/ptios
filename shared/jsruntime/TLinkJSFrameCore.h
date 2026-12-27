@@ -4,6 +4,7 @@
 #include "../TLinkImageStorage.h"
 #include "../TLinkOCRPolicy.h"
 #include "../TLinkUTF8TailWindow.h"
+#include "../TLinkScreenGeometry.h"
 #include <array>
 #include <thread>
 #include <vector>
@@ -271,9 +272,11 @@ struct Driver {
     Stop authorizeScreenshot;
     std::function<Code(const NativeValue &,const ScreenshotPlan &,ScreenshotValue &,const Stop &)> encodeScreenshot;
     std::function<Code(const NativeValue &,const Stop &)> validateScreenshot;
+    Stop authorizeDescribe;
+    std::function<Code(const NativeValue &,TLinkScreenGeometry::Snapshot &,const Stop &)> describeGeometry;
 };
 using DriverPtr=std::shared_ptr<const Driver>;
-struct Endpoint {Platform platform=Platform::None;Stop authorize;std::function<DriverPtr(const std::string &)> makeRun;Stop authorizePick,authorizeScan,authorizeImage,authorizeMatch,authorizeCrop,authorizeOCR,authorizeScreenshot;};
+struct Endpoint {Platform platform=Platform::None;Stop authorize;std::function<DriverPtr(const std::string &)> makeRun;Stop authorizePick,authorizeScan,authorizeImage,authorizeMatch,authorizeCrop,authorizeOCR,authorizeScreenshot,authorizeDescribe;};
 using EndpointPtr=std::shared_ptr<const Endpoint>;
 inline std::mutex &endpointMutex(){static std::mutex value;return value;}
 inline EndpointPtr &endpointSlot(){static EndpointPtr value;return value;}
@@ -297,6 +300,11 @@ inline Code availability(const std::string &platform,const std::string &executio
             if(!endpoint->authorizeImage||!endpoint->authorizeCrop)return Code::Unsupported;
             Code status=endpoint->authorize();if(status==Code::OK)status=endpoint->authorizeImage();
             if(status==Code::OK)status=endpoint->authorizeCrop();
+            return endpointSnapshot()==endpoint?status:Code::ContextChanged;
+        }
+        if(op==Operation::ScreenDescribe){
+            if(!endpoint->authorizeDescribe)return Code::Unsupported;
+            Code status=endpoint->authorize();if(status==Code::OK)status=endpoint->authorizeDescribe();
             return endpointSnapshot()==endpoint?status:Code::ContextChanged;
         }
         if(op==Operation::ScreenScreenshot){
@@ -385,6 +393,12 @@ class Run {
         Code code=stop();if(code!=Code::OK)return code;if(!active_)return Code::Cancelled;
         code=driver->authorize();if(code!=Code::OK)return code;if(!active_)return Code::Cancelled;
         code=driver->authorizeMatch();if(code==Code::OK)code=stop();return active_?code:Code::Cancelled;
+    }
+    Code checkDescribe(const Stop &stop){
+        Code code=check(stop);if(code!=Code::OK)return code;
+        if(!active_||!driver_)return Code::Cancelled;
+        if(!driver_->authorizeDescribe||!driver_->describeGeometry)return Code::Unsupported;
+        code=driver_->authorizeDescribe();if(code==Code::OK)code=stop();return active_?code:Code::Cancelled;
     }
     Code checkScreenshot(const Stop &stop){
         Code code=check(stop);if(code!=Code::OK)return code;
@@ -534,6 +548,23 @@ public:
             Code code=checkScan(op,stop);if(code!=Code::OK)return code;
             // Same last native live-store admission as S3f, after scan authority/stop.
             return admitPickPublication(token,stop,clock);
+        }catch(...){return Code::BackendUnavailable;}
+    }
+    Code admitDescribe(const Stop &stop){
+        if(!owned())return Code::OwnerMismatch;
+        try{return checkDescribe(stop);}catch(...){return Code::BackendUnavailable;}
+    }
+    Code storedGeometry(uint64_t token,TLinkScreenGeometry::Snapshot &out,const Stop &stop,const Clock &clock=App::nowMs){
+        if(!owned())return Code::OwnerMismatch;
+        try{
+            Code code=checkDescribe(stop);if(code!=Code::OK)return code;
+            NativeValue frame;code=localPick(token,clock,&frame);if(code!=Code::OK)return code;
+            const Stop local=[&]{const auto state=stop();return state==Code::OK?localPick(token,clock):state;};
+            const auto driver=driver_;if(!driver)return Code::Cancelled;
+            TLinkScreenGeometry::Snapshot pending;
+            // Adapter internally checks authority and rejoins the exact live store after reading the snapshot.
+            code=driver->describeGeometry(frame,pending,local);if(code!=Code::OK)return code;
+            code=localPick(token,clock);if(code==Code::OK)out=pending;return code;
         }catch(...){return Code::BackendUnavailable;}
     }
     Code admitScreenshotProbe(const ScreenshotPlan &plan,const Stop &stop){

@@ -349,6 +349,24 @@ static void sdkFrameCases(){
         assert(run.pick(made.token,{{0,0},{2,0}},stop,clock).code==Code::InvalidArgument);
         NativeValue foreign=made.value;foreign.id=unrelated;std::vector<Color> withheld;
         assert(driver->pick(foreign,points,withheld,stop)==Code::OwnerMismatch&&withheld.empty());
+        // S3q reads immutable G1 metadata only. Held pixel bytes may be absent
+        // without forcing materialization or an unrelated live observation.
+        TLinkScreenGeometry::Snapshot geometry;
+        {
+            TLinkFrameObject *held=TLinkFrameForId(made.value.id);assert(held);
+            const auto original=held->geometry;NSData *heldPixels=held.rgbaData;held.rgbaData=nil;
+            assert(driver->describeGeometry(made.value,geometry,stop)==Code::OK);
+            held.rgbaData=heldPixels;
+            assert(geometry.captured&&geometry.pixels.width==2&&geometry.pixels.height==2&&
+                geometry.generation==original.generation&&geometry.observedMs==original.observedMs&&
+                TLinkScreenGeometry::equal(geometry.sample,original.sample)&&geometry.contextStable==original.contextStable&&
+                geometry.uiMappingVerified==original.uiMappingVerified&&geometry.captureOrientation==original.captureOrientation);
+        }
+        TLinkScreenGeometry::Snapshot withheldGeometry;
+        assert(driver->describeGeometry(foreign,withheldGeometry,stop)==Code::OwnerMismatch&&!withheldGeometry.captured);
+        NativeValue wrongGeometry=made.value;wrongGeometry.width=1;
+        assert(driver->describeGeometry(wrongGeometry,withheldGeometry,stop)==Code::ContextChanged&&!withheldGeometry.captured);
+        assert(driver->describeGeometry(made.value,withheldGeometry,[]{return Code::Cancelled;})==Code::Cancelled&&!withheldGeometry.captured);
         FindPlan search;search.region={0,0,2,2};search.color={100,111,122};Match hit;
         const auto found=run.findColor(made.token,search,stop,clock);assert(found.code==Code::OK&&found.value.matched&&found.value.point.x==1&&found.value.point.y==1);
         search.step=2;const auto missing=run.findColor(made.token,search,stop,clock);assert(missing.code==Code::OK&&!missing.value.matched);
@@ -366,11 +384,13 @@ static void sdkFrameCases(){
         assert(captureCalls==beforeReads&&renderCalls==beforeRender);
         sdkFrameLicensed=NO;const auto denied=run.capture(1000,stop,clock);assert(denied.code==Code::LicenseRequired);
         assert(run.pick(made.token,points,stop,clock).code==Code::LicenseRequired);
+        assert(driver->describeGeometry(made.value,withheldGeometry,stop)==Code::LicenseRequired&&!withheldGeometry.captured);
         assert(run.close(made.token).code==Code::OK&&!TLinkFrameForId(made.value.id)&&TLinkFrameForId(unrelated));
         sdkFrameLicensed=YES;
         const auto older=run.capture(1000,stop,clock);assert(older.code==Code::OK);
         assert(TLinkOpenScriptFrameRun(a,2));assert(run.capture(1000,stop,clock).code==Code::ContextChanged);
         assert(run.pick(older.token,points,stop,clock).code==Code::ContextChanged);
+        assert(driver->describeGeometry(older.value,withheldGeometry,stop)==Code::ContextChanged&&!withheldGeometry.captured);
         assert(run.close(older.token).code==Code::OK&&TLinkFrameForId(unrelated));
         auto nextDriver=TLinkSDKFrameDriver(a);Run next(nextDriver);const auto nextFrame=next.capture(1000,stop,clock);assert(nextFrame.code==Code::OK);
         unsigned readPolls=0;std::vector<Color> noPrefix;
@@ -391,6 +411,13 @@ static void sdkFrameCases(){
             return Code::OK;
         });
         assert(scanStatus==Code::Expired&&!noHit.matched&&TLinkFrameForId(unrelated));
+        assert(next.close(nextFrame.token).code==Code::OK);
+        const auto geometryFrame=next.capture(1000,stop,clock);assert(geometryFrame.code==Code::OK);
+        unsigned geometryPolls=0;
+        assert(nextDriver->describeGeometry(geometryFrame.value,withheldGeometry,[&]{
+            if(++geometryPolls==2)sTLinkFrames.release(geometryFrame.value.id,false);
+            return Code::OK;
+        })==Code::Expired&&!withheldGeometry.captured&&TLinkFrameForId(unrelated));
         next.closeAll();assert(sTLinkFrames.count()==1);run.closeAll();
         TLinkReleaseScriptFrameOwner(b,YES,NO);assert(sTLinkFrames.count()==0);
     }

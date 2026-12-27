@@ -3,6 +3,7 @@
 #include "../../shared/TLinkNativeFrameCapture.h"
 #include "../../shared/TLinkNativeFrameRelease.h"
 #include "../../shared/TLinkNativeBudget.h"
+#include "../../shared/TLinkScreenGeometry.h"
 // Image.h undefines Objective-C YES/NO for OpenCV; keep this seam typed.
 extern bool captureStoredFrame(const TLinkNativeFrameCaptureRequest &,uint32_t &,TLinkNativeFrameCaptureValue &,NSError **);
 extern size_t releaseStoredFrames(const TLinkNativeFrameReleaseRequest &);
@@ -77,6 +78,15 @@ static TLinkJSSDK::Frame::Code TLinkSDKRootScreenshotAuthority(){
     @try{
         const Code code=TLinkSDKRootFrameAuthority();if(code!=Code::OK)return code;
         NSString *denial=nil;return TLinkRootfullLicenseTaskAllowed(29,&denial)?Code::OK:Code::LicenseRequired;
+    }@catch(__unused NSException *exception){return Code::BackendUnavailable;}
+}
+extern TLinkJSSDK::Frame::Code describeSDKOwnedRootFrameGeometry(const TLinkNativeFrameCaptureRequest &,
+    const TLinkJSSDK::Frame::NativeValue &,TLinkScreenGeometry::Snapshot &,const TLinkJSSDK::Frame::Stop &);
+static TLinkJSSDK::Frame::Code TLinkSDKRootDescribeAuthority(){
+    using TLinkJSSDK::Frame::Code;
+    @try{
+        const Code code=TLinkSDKRootFrameAuthority();if(code!=Code::OK)return code;
+        NSString *denial=nil;return TLinkRootfullLicenseTaskAllowed(25,&denial)?Code::OK:Code::LicenseRequired;
     }@catch(__unused NSException *exception){return Code::BackendUnavailable;}
 }
 static TLinkJSSDK::Frame::DriverPtr TLinkSDKRootFrameDriver(const std::string &run){
@@ -239,6 +249,19 @@ static TLinkJSSDK::Frame::DriverPtr TLinkSDKRootFrameDriver(const std::string &r
         }catch(...){return Code::BackendUnavailable;}}
         @catch(__unused NSException *exception){return Code::BackendUnavailable;}
     };
+    driver->authorizeDescribe=TLinkSDKRootDescribeAuthority;
+    driver->describeGeometry=[owner](const NativeValue &expected,TLinkScreenGeometry::Snapshot &out,const Stop &stop)->Code{
+        @try{try{
+            Code code=stop();if(code!=Code::OK)return code;
+            code=TLinkSDKRootDescribeAuthority();if(code!=Code::OK)return code;
+            // The provider calls checked after reading metadata, then makes the final exact native-store join.
+            const Stop checked=[&]{Code state=stop();if(state!=Code::OK)return state;state=TLinkSDKRootDescribeAuthority();return state==Code::OK?stop():state;};
+            TLinkScreenGeometry::Snapshot pending;code=describeSDKOwnedRootFrameGeometry(owner,expected,pending,checked);
+            if(code==Code::OK){out=pending;}
+            return code;
+        }catch(...){return Code::BackendUnavailable;}}
+        @catch(__unused NSException *exception){return Code::BackendUnavailable;}
+    };
     auto image=std::make_shared<TLinkJSSDK::Image::Driver>();
     image->authorize=TLinkSDKRootImageAuthority;image->decode=decodeSDKOwnedRootImage;driver->image=std::move(image);
     return driver;
@@ -247,5 +270,5 @@ __attribute__((constructor)) static void TLinkRegisterSDKRootFrame(){
     using namespace TLinkJSSDK::Frame;
     Endpoint endpoint;endpoint.platform=Platform::Rootfull;endpoint.authorize=TLinkSDKRootFrameAuthority;
     endpoint.makeRun=TLinkSDKRootFrameDriver;endpoint.authorizePick=TLinkSDKRootFramePickAuthority;
-    endpoint.authorizeScan=TLinkSDKRootFramePickAuthority;endpoint.authorizeImage=TLinkSDKRootImageAuthority;endpoint.authorizeMatch=TLinkSDKRootMatchAuthority;endpoint.authorizeCrop=TLinkSDKRootCropAuthority;endpoint.authorizeOCR=TLinkSDKRootOCRAuthority;endpoint.authorizeScreenshot=TLinkSDKRootScreenshotAuthority;installEndpoint(std::move(endpoint));
+    endpoint.authorizeScan=TLinkSDKRootFramePickAuthority;endpoint.authorizeImage=TLinkSDKRootImageAuthority;endpoint.authorizeMatch=TLinkSDKRootMatchAuthority;endpoint.authorizeCrop=TLinkSDKRootCropAuthority;endpoint.authorizeOCR=TLinkSDKRootOCRAuthority;endpoint.authorizeScreenshot=TLinkSDKRootScreenshotAuthority;endpoint.authorizeDescribe=TLinkSDKRootDescribeAuthority;installEndpoint(std::move(endpoint));
 }

@@ -166,6 +166,16 @@
                 }}));
         };
     }
+    if (typeof host.screenDescribe === 'function') {
+        device.screen = device.screen || {};
+        device.screen.describe = function (options) {
+            if (arguments.length > 1) return fail('invalid_argument', 'screen.describe takes at most one options record');
+            var plan=prepare.screenDescribe(options);if (!plan.ok) return plan;
+            var required=plan.value.ocr===null?['screen.capture','screen.describe']:['screen.capture','screen.describe','ocr.tesseract'];
+            var admission=requireCapabilities(required);
+            return admission.ok ? host.screenDescribe(plan.value) : admission;
+        };
+    }
     if (typeof host.screenScreenshot === 'function') {
         device.screen = device.screen || {};
         device.screen.screenshot = function (options) {

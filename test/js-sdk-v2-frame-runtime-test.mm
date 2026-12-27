@@ -2,6 +2,7 @@
 #import <JavaScriptCore/JavaScriptCore.h>
 #import "../shared/jsruntime/TLinkJSSDKBootstrap.h"
 #include "../shared/jsruntime/TLinkJSFrameBindings.h"
+#include "../shared/TLinkScreenGeometry.h"
 #include <cassert>
 #include <cstdio>
 #include <map>
@@ -14,7 +15,7 @@ static BOOL kept=NO;
 @implementation Screen
 + (BOOL)isKeeping{return kept;}
 @end
-static BOOL scriptLicensed=YES,automationLicensed=YES,colorLicensed=YES;
+static BOOL scriptLicensed=YES,automationLicensed=YES,colorLicensed=YES,geometryLicensed=YES;
 static NSUInteger captureCalls=0,pickCalls=0,scanCalls=0;
 static uint32_t lastId=0;
 #include "../shared/TLinkNativeFrameCapture.h"
@@ -22,7 +23,7 @@ static uint32_t lastId=0;
 static std::map<uint32_t,TLinkNativeFrameCaptureRequest> live;
 static bool cancelAfter=false;
 static std::shared_ptr<TLinkNativeCancellation> cancelToken;
-static BOOL TLinkRootfullLicenseTaskAllowed(NSInteger task,NSString **error){(void)error;assert(task==19||task==66||task==69||task==48||task==68||task==91||task==29);return task==19?scriptLicensed:(task==66||task==48||task==68||task==91||task==29)?automationLicensed:colorLicensed;}
+static BOOL TLinkRootfullLicenseTaskAllowed(NSInteger task,NSString **error){(void)error;assert(task==19||task==66||task==69||task==48||task==68||task==91||task==29||task==25);return task==19?scriptLicensed:task==25?geometryLicensed:(task==66||task==48||task==68||task==91||task==29)?automationLicensed:colorLicensed;}
 bool captureStoredFrame(const TLinkNativeFrameCaptureRequest &request,uint32_t &publishedId,TLinkNativeFrameCaptureValue &value,NSError **error){
     (void)error;assert(TLinkCurrentNativeBudget()&&request.bgra&&!request.gray&&request.ttlMs>=1&&request.ttlMs<=5000);
     assert(!request.sessionId.empty()&&request.sessionId==request.runId&&request.runtime=="sdk-v2-rootnative");
@@ -89,6 +90,7 @@ Code cropSDKOwnedRootFrameImage(const TLinkNativeFrameCaptureRequest &,const Nat
 bool TLinkSDKFrameOCRAvailable(){return false;}
 Code ocrSDKOwnedRootFrame(const TLinkNativeFrameCaptureRequest &,const NativeValue &,const OCRPlan &,OCRValue &,const Stop &){return Code::Unsupported;}
 Code encodeSDKOwnedRootFrameScreenshot(const TLinkNativeFrameCaptureRequest &,const NativeValue &,const ScreenshotPlan &,ScreenshotValue &,const Stop &){return Code::BackendUnavailable;}
+Code describeSDKOwnedRootFrameGeometry(const TLinkNativeFrameCaptureRequest &,const NativeValue &,TLinkScreenGeometry::Snapshot &,const Stop &){return Code::BackendUnavailable;}
 #include "../pccontrol/jsruntime/TLinkSDKFrameRoot.inc"
 static NSDictionary *manifest(){return @{@"name":@"Frame fixture",@"runtime":@"javascriptcore",@"apiVersion":@2,@"entry":@"main.js",
     @"coordinateSpace":@"native-pixels",@"execution":@"auto",@"profile":@"core",
@@ -105,6 +107,10 @@ static BOOL run(JSContext *ctx,TLinkJSManifest *project,NSString *platform,NSStr
         ^(NSString *level,NSString *message){(void)level;(void)message;},^BOOL{return YES;});
 }
 int main(){@autoreleasepool{
+    assert(TLinkSDKRootDescribeAuthority()==Code::OK);
+    geometryLicensed=NO;assert(TLinkSDKRootDescribeAuthority()==Code::LicenseRequired);geometryLicensed=YES;
+    automationLicensed=NO;assert(TLinkSDKRootDescribeAuthority()==Code::LicenseRequired);automationLicensed=YES;
+    scriptLicensed=NO;assert(TLinkSDKRootDescribeAuthority()==Code::LicenseRequired);scriptLicensed=YES;
     assert(TLinkSDKRootScreenshotAuthority()==Code::OK);
     automationLicensed=NO;assert(TLinkSDKRootScreenshotAuthority()==Code::LicenseRequired);automationLicensed=YES;
     scriptLicensed=NO;assert(TLinkSDKRootScreenshotAuthority()==Code::LicenseRequired);scriptLicensed=YES;

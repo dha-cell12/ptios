@@ -618,3 +618,9 @@ providers and result/admission semantics, then S3 owned resources/storage,
 S4 Rich providers and S5 replay/example retirement/packaging. Execute full
 regression plus Q2/Q3 against the exact candidate. Source/Node checks alone
 do not complete the S1 device-dependent exit criteria or Core.
+
+S3q adds partial, native-only screen.describe(options?). One private owned capture,
+exact stored G1 geometry, optional caller-declared typed OCR, closed before
+publication. AX/foreground context, inline image, raw ID and UI mapping stay
+explicitly unsupported. No atomic/device verification claim; existing v1 D1
+external routes unchanged. See [S3q](js-sdk-v2-s3-screen-describe.md).

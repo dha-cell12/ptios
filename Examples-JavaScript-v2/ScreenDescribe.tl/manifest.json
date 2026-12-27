@@ -1,0 +1,17 @@
+{
+  "name": "SDK v2 screen description",
+  "runtime": "javascriptcore",
+  "apiVersion": 2,
+  "entry": "main.js",
+  "coordinateSpace": "native-pixels",
+  "execution": "native",
+  "profile": "rich",
+  "requiredCapabilities": [
+    "module.require",
+    "screen.capture",
+    "screen.describe"
+  ],
+  "optionalCapabilities": [
+    "ocr.tesseract"
+  ]
+}
