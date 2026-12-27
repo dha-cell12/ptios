@@ -1,0 +1,16 @@
+{
+  "name": "SDK v2 owned Tesseract text wait",
+  "runtime": "javascriptcore",
+  "apiVersion": 2,
+  "entry": "main.js",
+  "coordinateSpace": "native-pixels",
+  "execution": "native",
+  "profile": "rich",
+  "requiredCapabilities": [
+    "module.require",
+    "wait.text",
+    "screen.capture",
+    "ocr.tesseract"
+  ],
+  "optionalCapabilities": []
+}

@@ -130,5 +130,5 @@ the observed failure; a second full regression was not run, so this is not a
 single clean 111/111 final-tree run. Manifest 110 checks, 0 unsupported. Q1/Q2/Q3
 remain NOT RUN locally.
 
-Next: evaluate a bounded typed wait.text based on this provider and remaining
+Next: [S3o bounded typed wait.text](js-sdk-v2-s3-wait-text.md) is now source-wired; evaluate remaining
 screenshot/storage/Rich operations after checking qualification evidence.

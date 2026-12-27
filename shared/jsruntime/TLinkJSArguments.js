@@ -366,8 +366,8 @@
         }
         return true;
     }
-    function ocrWhitelist(value) {
-        if (typeof value !== 'string' || value.length > 256) return false;
+    function ocrString(value, limit, allowEmpty) {
+        if (typeof value !== 'string' || value.length > limit || (!allowEmpty && !value.length)) return false;
         var bytes = 0;
         for (var i = 0; i < value.length; ++i) {
             var c = ocrCode(value,i);
@@ -378,10 +378,11 @@
                 bytes += 4;
             } else if (c >= 0xdc00 && c <= 0xdfff) return false;
             else bytes += c < 0x80 ? 1 : c < 0x800 ? 2 : 3;
-            if (bytes > 256) return false;
+            if (bytes > limit) return false;
         }
         return true;
     }
+    function ocrWhitelist(value) { return ocrString(value,256,true); }
     api.frameOCR = function (options) {
         var input = frameData(options, ['region','language','psm','scaleUp','thresholdMode','whitelist']);
         if (!input) return invalid('Expected data-only OCR options');
@@ -393,6 +394,21 @@
             !scanInteger(scale,1,4) || !scanInteger(threshold,0,2) || region.value.width > 4000000 / scale / scale / region.value.height)
             return invalid('Invalid OCR language, whitelist, options or scaled region');
         return {ok:true,code:'ok',value:{region:region.value,language:language,psm:psm,scaleUp:scale,thresholdMode:threshold,whitelist:whitelist}};
+    };
+    api.waitText = function (expected, options) {
+        if (!ocrString(expected,512,false)) return invalid('Expected nonempty bounded UTF-8 literal text');
+        var input = frameData(options, ['region','language','psm','scaleUp','thresholdMode','whitelist','matchMode','caseMode','minConfidence']);
+        if (!input) return invalid('Expected data-only wait.text OCR and match options');
+        var ocr = api.frameOCR({region:frameField(input,'region'),language:frameField(input,'language','eng'),
+            psm:frameField(input,'psm',7),scaleUp:frameField(input,'scaleUp',2),thresholdMode:frameField(input,'thresholdMode',0),whitelist:frameField(input,'whitelist','')});
+        if (!ocr.ok) return ocr;
+        var r=ocr.value.region;
+        if (r.x>=8192 || r.y>=8192 || r.width>8192-r.x || r.height>8192-r.y || (r.x+r.width)*(r.y+r.height)>16777216)
+            return invalid('OCR ROI cannot fit a supported native frame');
+        var mode=frameField(input,'matchMode','contains'), casing=frameField(input,'caseMode','exact'), confidence=frameField(input,'minConfidence',null);
+        if ((mode!=='contains'&&mode!=='equals') || (casing!=='exact'&&casing!=='ascii-insensitive') ||
+            (confidence!==null&&!scanInteger(confidence,0,100))) return invalid('Invalid literal match mode, case mode or confidence');
+        return {ok:true,code:'ok',value:{ocr:ocr.value,search:{expected:expected,matchMode:mode,caseMode:casing,minConfidence:confidence}}};
     };
     api.frameMatch = function (options) {
         var input = frameData(options, ['region', 'minScorePermille', 'step']);

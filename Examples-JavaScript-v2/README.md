@@ -1,5 +1,12 @@
 # SDK v2 staged runtime example
 
+`WaitText.tl` defaults to preview without capture. Configure expected literal
+text, frame-pixel OCR ROI, installed model, case mode, confidence and timing
+in `scenario.json` before enabling. Every admitted typed Tesseract observation
+captures one owned frame, matches privately and closes the frame; only wait
+summary escapes. No input, raw task, regex or helper route. Native Root/TrollStore
+only; actual Apple and device qualification remain separate.
+
 `FrameOCR.tl` defaults to preview without capture. Enable its `scenario.json`
 only after choosing an explicit frame-pixel text ROI and installed Tesseract
 language. It captures once, runs typed `frame.ocr` and closes the same frame;

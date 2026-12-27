@@ -1,6 +1,7 @@
 #pragma once
 #include "TLinkJSFrameCore.h"
 #include "TLinkJSWaitImageProbe.h"
+#include "TLinkJSWaitTextProbe.h"
 #include "TLinkJSStorageFileBindings.h"
 #include "../TLinkNativeBudget.h"
 #include <climits>
@@ -276,6 +277,56 @@ inline NSDictionary *invokeWaitImageProbe(const std::shared_ptr<Run> &run,const 
         if(!encoded||encoded.length>128||!budget->outputAllowed(encoded.length))return failure(Code::OutputLimit);
         // Probe already retired its frame; only current image authority and caller stop remain.
         code=run->admitImageProbe(lease,plan,check);return code==Code::OK?reply:failure(code);
+    }catch(...){return failure(Code::BackendUnavailable);}}
+    @catch(__unused NSException *exception){return failure(Code::BackendUnavailable);}}
+}
+inline bool readTextPlan(id arguments,TextPlan &plan){
+    if(![arguments isKindOfClass:NSDictionary.class]||[arguments count]!=4||
+        !readOCRString(arguments[@"expected"],MaxWaitTextBytes,plan.expected))return false;
+    id mode=arguments[@"matchMode"],casing=arguments[@"caseMode"],threshold=arguments[@"minConfidence"];
+    if(![mode isKindOfClass:NSString.class]||![casing isKindOfClass:NSString.class])return false;
+    if([mode isEqual:@"contains"])plan.mode=TextMatchMode::Contains;
+    else if([mode isEqual:@"equals"])plan.mode=TextMatchMode::Equals;
+    else return false;
+    if([casing isEqual:@"exact"])plan.casing=TextCaseMode::Exact;
+    else if([casing isEqual:@"ascii-insensitive"])plan.casing=TextCaseMode::ASCIIInsensitive;
+    else return false;
+    if(threshold==NSNull.null)plan.minConfidence=-1;
+    else if(!readScanInt(threshold,0,100,plan.minConfidence))return false;
+    return validTextPlan(plan);
+}
+inline NSDictionary *invokeWaitTextProbe(const std::shared_ptr<Run> &run,id ocrOptions,id textOptions,id deadlineValue,const Stop &stop){
+    @autoreleasepool{@try{try{
+        double deadlineNumber=0;OCRPlan plan;TextPlan search;
+        if(!run||!Storage::integerNumber(deadlineValue,0,double(MaxToken),deadlineNumber)||
+            !readOCRPlan(ocrOptions,plan)||!readTextPlan(textOptions,search))return failure(Code::InvalidArgument);
+        // Same absolute monotonic conversion and 8s per-observation ceiling as visual wait.image.
+        const auto deadline=imageProbeDeadline(uint64_t(deadlineNumber),TLinkNativeNowNs());
+        if(deadline.code!=Code::OK)return failure(deadline.code);
+        auto parent=TLinkCurrentNativeBudget();auto budget=parent?std::make_shared<TLinkNativeBudget>(deadline.ceilingNs,parent):
+            std::make_shared<TLinkNativeBudget>(nullptr,deadline.ceilingNs,MaxOCRReplyBytes);
+        TLinkNativeBudgetScope scope(budget);const Stop check=[&]{return budgetCode(stop,budget);};
+        Code code=check();if(code!=Code::OK)return failure(code);
+        if(!budget->outputAllowed(128))return failure(Code::OutputLimit);
+        const auto result=probeText(*run,plan,search,check,
+            [&]{
+                auto child=std::make_shared<TLinkNativeBudget>(TLinkNativeDeadline(5),budget);TLinkNativeBudgetScope stage(child);
+                // Native capture admission can run on the UIKit main queue; this
+                // callback must not consult owner-thread Frame::Run state.
+                const Stop captureStop=[&]{return budgetCode(stop,child);};
+                return run->capture(MaxTTL,captureStop);
+            },[&](uint64_t frameToken){
+                uint64_t leaseDeadline=0;const auto state=run->ocrDeadline(frameToken,leaseDeadline);
+                if(state!=Code::OK)return TextProbeResult{state,false};
+                auto child=std::make_shared<TLinkNativeBudget>(std::min(TLinkNativeDeadline(5),leaseDeadline),budget);
+                TLinkNativeBudgetScope stage(child);const Stop ocrStop=[&]{return budgetCode(stop,child);};
+                return observeOCRText(*run,frameToken,plan,search,ocrStop);
+            });
+        if(result.code!=Code::OK)return failure(result.code);
+        NSDictionary *reply=@{@"ok":@YES,@"code":@"ok",@"value":@(result.matched)};
+        NSData *encoded=[NSJSONSerialization dataWithJSONObject:reply options:0 error:nil];
+        if(!encoded||encoded.length>128||!budget->outputAllowed(encoded.length))return failure(Code::OutputLimit);
+        code=run->admitOCRProbe(plan,check);return code==Code::OK?reply:failure(code);
     }catch(...){return failure(Code::BackendUnavailable);}}
     @catch(__unused NSException *exception){return failure(Code::BackendUnavailable);}}
 }

@@ -229,6 +229,19 @@ the observed failure; a second full regression was not run, so this is not a
 single clean 111/111 final-tree run. Manifest 110 checks, 0 unsupported. Q1/Q2/Q3
 remain NOT RUN locally.
 
+The [S3o Tesseract wait.text](js-sdk-v2-s3-wait-text.md) uses the existing owned
+frame capture and OCR adapter in one private observation, with strict bounded
+literal matching, actual deadline/frame-TTL clipping and exact cleanup. Root/TS
+native engine/worker and legacy OCR paths remain unchanged. Apple controlled
+Foundation/JSCore and package/device Q2/Q3 remain NOT RUN locally.
+
+S3o final Windows/MSVC regression: **111/111 exit PASS** (340s), one
+full run on the final candidate, 110 manifest checkers plus diagnostic runner
+unit; zero failures/retries. Strict SDK executed 26 portable C++ executables,
+including the 3,000-case literal matcher oracle. Native-budget/exact frozen
+OCR helper, OCR P0/P1 and Root/TS OCR checkers passed. Manifest 110 checks,
+0 unsupported. Actual Apple Q1, package Q2 and device Q3 remain NOT RUN locally.
+
 The baseline inventories 121 pre-existing checkers. This batch verifies their
 presence and the selected unchanged native/protocol source boundaries, not
 that all 121 regressions have run. No native parity, hard-stop, owned-leak,

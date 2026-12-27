@@ -65,7 +65,7 @@
                 if (observed && observed.ok === false && typeof observed.code === 'string') {
                     // A native observation clipped by this wait's actual
                     // deadline yields the normal wait timeout, not a retry.
-                    if (kind === 'image' && observed.code === 'timeout' &&
+                    if ((kind === 'image' || kind === 'text') && observed.code === 'timeout' &&
                         ((parent !== null && now >= parent) || (options.timeoutMs !== 0 && now >= deadline))) return finish(false,now);
                     return observed;
                 }
@@ -145,5 +145,20 @@
             return result.value;
         }, prepared.value, 'image');
     }
-    return {until: until, app: app, color: color, image: image};
+    function text(expected, options, timing) {
+        if (arguments.length < 2 || arguments.length > 3) return fail('invalid_argument', 'wait.text requires literal text, OCR options and optional timing');
+        var prepared = prepare.waitText(expected, options); if (!prepared.ok) return prepared;
+        var wait = prepare.waitImageTiming(timing); if (!wait.ok) return wait;
+        var admission = requireCapabilities(['wait.text','screen.capture','ocr.tesseract']); if (!admission.ok) return admission;
+        if (typeof host.waitTextProbe !== 'function') return fail('unsupported', 'Owned Tesseract text wait unavailable');
+        return run(function (attempt, boundary, probeDeadline) {
+            var deadline=probeDeadline();if (!deadline.ok) return deadline;
+            // One private typed capture/OCR/literal-match/close probe; no OCR text or handle leaves native.
+            var result=host.waitTextProbe(prepared.value.ocr,prepared.value.search,deadline.value);
+            if (!result || result.ok !== true) return result && result.ok === false ? result : fail('backend_unavailable', 'Invalid text observation');
+            if (typeof result.value !== 'boolean') return fail('backend_unavailable', 'Invalid text observation');
+            return result.value;
+        },wait.value,'text');
+    }
+    return {until: until, app: app, color: color, image: image, text: text};
 })

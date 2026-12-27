@@ -82,6 +82,14 @@ inline bool validOCRPlan(const NativeValue &frame,const OCRPlan &plan){
         r.width>0&&r.height>0&&r.width<=frame.width-r.x&&r.height<=frame.height-r.y&&
         TLinkOCRPlanImage(uint64_t(r.width),uint64_t(r.height),plan.scaleUp,true,image);
 }
+// Before a visual wait captures, the ROI must fit at least one supported native
+// frame geometry and meet the same strict OCR work/options policy.
+inline bool validOCRProbePlan(const OCRPlan &plan){
+    const auto &r=plan.region;size_t pixels=0;TLinkOCRImagePlan image;
+    return validOCROptions(plan)&&r.x>=0&&r.y>=0&&r.x<8192&&r.y<8192&&r.width>0&&r.height>0&&
+        r.width<=8192-r.x&&r.height<=8192-r.y&&TLinkImagePixels(size_t(r.x+r.width),size_t(r.y+r.height),16*1024*1024,&pixels)&&
+        TLinkOCRPlanImage(uint64_t(r.width),uint64_t(r.height),plan.scaleUp,true,image);
+}
 inline bool validOCRValue(const OCRValue &value){
     return validOCRString(value.text,MaxOCRTextBytes)&&std::isfinite(value.confidence)&&
         (value.confidence==-1||(value.confidence>=0&&value.confidence<=100));
@@ -455,6 +463,14 @@ public:
             Code code=checkScan(op,stop);if(code!=Code::OK)return code;
             // Same last native live-store admission as S3f, after scan authority/stop.
             return admitPickPublication(token,stop,clock);
+        }catch(...){return Code::BackendUnavailable;}
+    }
+    // Provider and pre-capture geometry admission; no native image acquisition.
+    Code admitOCRProbe(const OCRPlan &plan,const Stop &stop){
+        if(!owned())return Code::OwnerMismatch;
+        try{
+            if(!validOCRProbePlan(plan))return Code::InvalidArgument;
+            return checkOCR(stop);
         }catch(...){return Code::BackendUnavailable;}
     }
     // Owner-thread lease deadline, used to cap the native worker's inherited budget.
