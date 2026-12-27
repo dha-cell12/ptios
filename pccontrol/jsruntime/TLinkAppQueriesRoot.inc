@@ -13,6 +13,8 @@ __attribute__((constructor)) static void TLinkRegisterSDKAppRunningRoot(){
         NSString *denial=nil;return TLinkRootfullLicenseTaskAllowed(32,&denial)?Code::OK:Code::LicenseRequired;
     },[]{
         NSString *denial=nil;return TLinkRootfullLicenseTaskAllowed(53,&denial)?Code::OK:Code::LicenseRequired;
+    },[]{
+        NSString *denial=nil;return TLinkRootfullLicenseTaskAllowed(34,&denial)?Code::OK:Code::LicenseRequired;
     });
     TLinkJSSDK::Device::registerDarwinEndpoint(Platform::Rootfull,[]{
         NSString *denial=nil;return TLinkRootfullLicenseTaskAllowed(25,&denial)?Code::OK:Code::LicenseRequired;

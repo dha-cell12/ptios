@@ -20,7 +20,7 @@ static float level=-1;static NSInteger state=0;
 static unsigned factoryCalls=0,monitorReads=0,levelReads=0,stateReads=0,writes=0,licenseCalls=0;
 static D::Code stopped=D::Code::OK;
 BOOL TLinkRootfullLicenseTaskAllowed(NSInteger task,NSString **error){(void)error;
-    assert(task==25||task==32||task==33||task==53);++licenseCalls;return licensed;}
+    assert(task==25||task==32||task==33||task==53||task==34);++licenseCalls;return licensed;}
 BOOL TLinkLicenseFeatureAllowed(NSString *feature,NSString **error){(void)error;assert([feature isEqual:@"automation"]);++licenseCalls;return licensed;}
 @interface UIDevice:NSObject
 + (id)currentDevice;

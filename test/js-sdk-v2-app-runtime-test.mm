@@ -17,10 +17,11 @@ static bool licensed=true;
 static bool infoLicensed=true;
 static bool stateLicensed=true;
 static bool listLicensed=true;
+static bool foregroundLicensed=true;
 static bool nativeSupport=true;
 static A::Code callerStop=A::Code::OK;
-BOOL TLinkRootfullLicenseTaskAllowed(NSInteger task,NSString **error){assert(task==25||task==33||task==32||task==53);(void)error;++licenseCalls;
-    return licensed&&(task!=33||infoLicensed)&&(task!=32||stateLicensed)&&(task!=53||listLicensed);}
+BOOL TLinkRootfullLicenseTaskAllowed(NSInteger task,NSString **error){assert(task==25||task==33||task==32||task==53||task==34);(void)error;++licenseCalls;
+    return licensed&&(task!=33||infoLicensed)&&(task!=32||stateLicensed)&&(task!=53||listLicensed)&&(task!=34||foregroundLicensed);}
 BOOL TLinkLicenseFeatureAllowed(NSString *feature,NSString **error){assert([feature isEqual:@"automation"]);(void)error;++licenseCalls;return licensed;}
 static void collect(void *,Q::RunningObservation &out,const std::function<bool()> &stop){
     ++queries;assert(TLinkCurrentNativeBudget());assert(!stop());
@@ -73,6 +74,9 @@ int main(){@autoreleasepool{
     assert(!queries&&!infoQueries&&!stateQueries&&!listQueries&&!licenseCalls&&!supportChecks); // Registration never probes apps.
     TLinkRegisterSDKAppRunningRoot();
     auto provider=A::nativeProvider("rootfull","native");assert(provider);
+    auto installed=A::endpointSnapshot();assert(installed->authorizeFrontmost&&installed->frontmostSupport&&installed->frontmost);
+    foregroundLicensed=false;assert(installed->authorizeFrontmost()==A::Code::LicenseRequired);foregroundLicensed=true;
+    assert(installed->authorizeFrontmost()==A::Code::OK);
     NSDictionary *catalog=A::invokeList(@{@"limit":@1},provider,[]{return callerStop;});
     assert([catalog[@"ok"] boolValue]&&[catalog[@"value"][@"items"] count]==1&&listQueries==1);
     assert([catalog[@"value"][@"items"][0] count]==1&&!catalog[@"raw"]&&!catalog[@"parts"]&&![catalog[@"value"][@"complete"] boolValue]);

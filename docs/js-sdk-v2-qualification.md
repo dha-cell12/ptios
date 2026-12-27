@@ -271,6 +271,21 @@ passed. Manifest 110 checks, 0 unsupported. Independent source review found
 no concrete Apple compile/link blocker, but Apple Q1 Foundation/JSCore,
 Q2 iOS build/package and Q3 physical device remain NOT RUN on Windows.
 
+The [S4d direct foreground bundle observation](js-sdk-v2-s4-frontmost.md)
+adds native Core app.frontmost() with explicit manifest admission, direct
+SpringBoard/SBS samples only and partial bundle/known-source/timestamps.
+Two absent observations are unknown/null, changes fail context_changed,
+no PID, raw routes, cached app result, app launch or screen pixel provenance.
+
+S4d final Windows/MSVC regression: **111/111 exit PASS** (350s), one
+complete pass on final executable/source candidate; 110 manifest checkers
+plus diagnostics runner unit, zero failures/retries. Strict SDK ran 29 native
+portable C++ suites plus Node/source/example; existing A2/AX, D1/G1, ROOT/TS,
+RAW, licensing and native-budget checkers passed. Manifest 110 checks, 0
+unsupported. Independent source audit found no concrete Apple compiler/link
+blocker. Actual Apple Q1 Foundation/JSCore and direct Darwin fixture, Q2 iOS
+build/package and Q3 physical device remain NOT RUN on Windows.
+
 The baseline inventories 121 pre-existing checkers. This batch verifies their
 presence and the selected unchanged native/protocol source boundaries, not
 that all 121 regressions have run. No native parity, hard-stop, owned-leak,

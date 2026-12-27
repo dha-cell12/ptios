@@ -1,0 +1,14 @@
+{
+  "name": "SDK v2 foreground app observation",
+  "runtime": "javascriptcore",
+  "apiVersion": 2,
+  "entry": "main.js",
+  "coordinateSpace": "native-pixels",
+  "execution": "native",
+  "profile": "core",
+  "requiredCapabilities": [
+    "module.require",
+    "app.frontmost"
+  ],
+  "optionalCapabilities": []
+}

@@ -13,6 +13,8 @@ __attribute__((constructor)) static void TLinkRegisterSDKAppRunningTroll(){
         NSString *error=nil;return TLinkLicenseFeatureAllowed(@"automation",&error)?Code::OK:Code::LicenseRequired;
     },[]{
         NSString *error=nil;return TLinkLicenseFeatureAllowed(@"automation",&error)?Code::OK:Code::LicenseRequired;
+    },[]{
+        NSString *error=nil;return TLinkLicenseFeatureAllowed(@"automation",&error)?Code::OK:Code::LicenseRequired;
     });
     TLinkJSSDK::Device::registerDarwinEndpoint(Platform::TrollStore,[]{
         NSString *error=nil;return TLinkLicenseFeatureAllowed(@"automation",&error)?Code::OK:Code::LicenseRequired;

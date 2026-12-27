@@ -15,14 +15,14 @@ inline Code availability(const ProviderPtr &provider,Operation operation=Operati
     @try{try{return provider?provider->availability(operation):Code::Unsupported;}catch(...){return Code::BackendUnavailable;}}
     @catch(__unused NSException *exception){return Code::BackendUnavailable;}
 }
-template<class Query,class Box>inline NSDictionary *invokePrepared(Operation operation,const ProviderPtr &provider,const Stop &stop,Query query,Box box){
+template<class Query,class Box>inline NSDictionary *invokePrepared(Operation operation,const ProviderPtr &provider,const Stop &stop,Query query,Box box,size_t maxReplyBytes=32768){
     @try{try{
         if(!stop)return failure(Code::Cancelled);
         Code code=stop();if(code!=Code::OK)return failure(code);
         if(!provider)return failure(Code::Unsupported);
         auto parent=TLinkCurrentNativeBudget();
         auto budget=parent?std::make_shared<TLinkNativeBudget>(TLinkNativeDeadline(0.5),parent):
-            std::make_shared<TLinkNativeBudget>(nullptr,TLinkNativeDeadline(0.5),32768);
+            std::make_shared<TLinkNativeBudget>(nullptr,TLinkNativeDeadline(0.5),maxReplyBytes);
         TLinkNativeBudgetScope scope(budget);
         const Stop check=[&]{
             const Code caller=stop();if(caller!=Code::OK)return caller;
@@ -37,7 +37,7 @@ template<class Query,class Box>inline NSDictionary *invokePrepared(Operation ope
         code=check();if(code!=Code::OK)return failure(code);
         code=availability(provider,operation);if(code!=Code::OK)return failure(code);
         NSData *encoded=[NSJSONSerialization dataWithJSONObject:reply options:0 error:nil];
-        if(!encoded||encoded.length>32768||!budget->outputAllowed(encoded.length))return failure(Code::OutputLimit);
+        if(!encoded||encoded.length>maxReplyBytes||!budget->outputAllowed(encoded.length))return failure(Code::OutputLimit);
         code=availability(provider,operation);if(code!=Code::OK)return failure(code);
         code=check();return code==Code::OK?reply:failure(code);
     }catch(...){return failure(Code::BackendUnavailable);}}
@@ -104,6 +104,25 @@ inline NSDictionary *invokeState(id input,const ProviderPtr &provider,const Stop
                 @"pid":state.runningObserved?(id)@(state.pid):NSNull.null,@"startedMonoMs":@(result.startedMs),@"completedMonoMs":@(result.completedMs),
                 @"warnings":@[@"unobserved_is_not_stopped",@"device_qualification_pending"]};
         });
+    }catch(...){return failure(Code::BackendUnavailable);}}
+    @catch(__unused NSException *exception){return failure(Code::BackendUnavailable);}
+}
+inline NSDictionary *invokeFrontmost(id input,const ProviderPtr &provider,const Stop &stop){
+    @try{try{
+        if(![input isKindOfClass:NSArray.class]||[input count]!=0)return failure(Code::InvalidArgument);
+        return invokePrepared(Operation::AppFrontmost,provider,stop,[&](const Stop &check,const TLinkAppQueries::BindingAdmission &binding){
+            return provider->frontmostUnderBinding(check,nowMs,binding);
+        },[](const Result &result)->NSDictionary *{
+            const auto &sample=result.foreground.sample;
+            return @{@"schema":@"app_frontmost_v2",@"status":@"partial",@"complete":@NO,@"verified":@NO,@"deviceQualified":@NO,
+                @"atomic":@NO,@"cache":@"none",@"source":[NSString stringWithUTF8String:frontmostSourceName(sample.source)],
+                @"bundleId":sample.observed?(id)[NSString stringWithUTF8String:sample.bundleId.c_str()]:NSNull.null,
+                @"state":sample.observed?@"foreground_observed":@"unknown",
+                @"consistency":sample.observed?@"endpoint_samples_equal_unverified":@"unknown",
+                @"startedMonoMs":@(result.startedMs),@"firstObservedMonoMs":@(result.foreground.firstMs),
+                @"observedMonoMs":@(result.foreground.lastMs),@"completedMonoMs":@(result.completedMs),
+                @"warnings":@[@"foreground_bundle_only_not_ui_state",@"device_qualification_pending"]};
+        },1024);
     }catch(...){return failure(Code::BackendUnavailable);}}
     @catch(__unused NSException *exception){return failure(Code::BackendUnavailable);}
 }

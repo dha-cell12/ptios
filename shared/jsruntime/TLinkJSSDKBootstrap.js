@@ -242,6 +242,14 @@
             }
         };
     }
+    if (typeof host.appFrontmost === 'function') {
+        device.app = device.app || {};
+        device.app.frontmost = function () {
+            if (arguments.length) return fail('invalid_argument', 'app.frontmost takes no arguments');
+            var admission = requireCapabilities(['app.frontmost']);
+            return admission.ok ? host.appFrontmost([]) : admission;
+        };
+    }
     if (typeof host.appInfo === 'function') {
         device.app = device.app || {};
         device.app.info = function (bundleId) {

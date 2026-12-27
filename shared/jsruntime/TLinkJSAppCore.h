@@ -29,6 +29,26 @@ using Stop=std::function<Code()>;
 using Clock=std::function<uint64_t()>;
 inline uint64_t nowMs(){return uint64_t(std::chrono::duration_cast<std::chrono::milliseconds>(
     std::chrono::steady_clock::now().time_since_epoch()).count());}
+enum class FrontmostSource {Unknown,RootSpringBoard,TrollSBSCopy,TrollSBSMainDisplay};
+struct FrontmostSample {FrontmostSource source=FrontmostSource::Unknown;bool observed=false;std::string bundleId;};
+using FrontmostReader=std::function<Code(FrontmostSample &,const std::function<bool()> &)>;
+struct FrontmostObservation {FrontmostSample sample;uint64_t firstMs=0,lastMs=0;};
+inline const char *frontmostSourceName(FrontmostSource source){
+    switch(source){
+        case FrontmostSource::RootSpringBoard:return "springboard_in_process";
+        case FrontmostSource::TrollSBSCopy:return "sbs_direct_display_identifier";
+        case FrontmostSource::TrollSBSMainDisplay:return "sbs_direct_main_display_identifier";
+        default:return "unsupported";
+    }
+}
+inline bool validFrontmost(Platform platform,const FrontmostSample &sample){
+    const bool source=(platform==Platform::Rootfull&&sample.source==FrontmostSource::RootSpringBoard)||
+        (platform==Platform::TrollStore&&(sample.source==FrontmostSource::TrollSBSCopy||sample.source==FrontmostSource::TrollSBSMainDisplay));
+    return source&&(sample.observed?TLinkAppQueries::bundle(sample.bundleId):sample.bundleId.empty());
+}
+inline bool equalFrontmost(const FrontmostSample &a,const FrontmostSample &b){
+    return a.source==b.source&&a.observed==b.observed&&a.bundleId==b.bundleId;
+}
 struct Endpoint {
     Platform platform=Platform::None;
     Stop authorize;
@@ -40,6 +60,8 @@ struct Endpoint {
     std::function<Code(const std::string &,Info &,const std::function<bool()> &)> info;
     std::function<Code(const std::string &,State &,const std::function<bool()> &)> state;
     std::function<Code(size_t,Catalog &,const std::function<bool()> &)> list;
+    Stop authorizeFrontmost,frontmostSupport;
+    FrontmostReader frontmost;
 };
 using EndpointPtr=std::shared_ptr<const Endpoint>;
 inline std::mutex &endpointMutex(){static std::mutex mutex;return mutex;}
@@ -55,6 +77,7 @@ struct Result {
     Info info;
     State state;
     Catalog catalog;
+    FrontmostObservation foreground;
     uint64_t startedMs=0,completedMs=0;
 };
 class Provider {
@@ -67,16 +90,41 @@ public:
         if(closed_.load(std::memory_order_acquire))return Code::Cancelled;
         if(!endpoint_)return Code::Unsupported;
         const Stop *authorize=nullptr;
-        if(operation==Operation::AppRunning&&endpoint_->running)authorize=&endpoint_->authorize;
+        if(operation==Operation::AppFrontmost&&endpoint_->frontmost&&endpoint_->frontmostSupport)authorize=&endpoint_->authorizeFrontmost;
+        else if(operation==Operation::AppRunning&&endpoint_->running)authorize=&endpoint_->authorize;
         else if(operation==Operation::AppInfo&&endpoint_->info)authorize=&endpoint_->authorizeInfo;
         else if(operation==Operation::AppState&&endpoint_->state)authorize=&endpoint_->authorizeState;
         else if(operation==Operation::AppList&&endpoint_->list)authorize=&endpoint_->authorizeList;
         if(!authorize||!*authorize)return Code::Unsupported;
         if(endpointSnapshot()!=endpoint_)return Code::ContextChanged;
-        if(endpoint_->support){const Code support=endpoint_->support(operation);if(support!=Code::OK)return support;}
+        if(operation==Operation::AppFrontmost){const Code support=endpoint_->frontmostSupport();if(support!=Code::OK)return support;}
+        else if(endpoint_->support){const Code support=endpoint_->support(operation);if(support!=Code::OK)return support;}
         const Code code=(*authorize)();
         if(closed_.load(std::memory_order_acquire))return Code::Cancelled;
         return endpointSnapshot()==endpoint_?code:Code::ContextChanged;
+    }
+    Result frontmost(const Stop &stop,const Clock &clock=nowMs){
+        TLinkAppQueries::BindingAdmission binding;return frontmostUnderBinding(stop,clock,binding);
+    }
+    Result frontmostUnderBinding(const Stop &stop,const Clock &clock,const TLinkAppQueries::BindingAdmission &binding){
+        Result result=observeUnderBinding(Operation::AppFrontmost,stop,clock,binding,[&](Result &pending,const std::function<bool()> &stopped){
+            FrontmostSample first,last;
+            if(stopped())return Code::Cancelled;
+            Code code=endpoint_->frontmost(first,stopped);if(code!=Code::OK)return code;
+            if(stopped())return Code::Cancelled;
+            const uint64_t firstMs=clock();
+            if(!validFrontmost(endpoint_->platform,first))return Code::BackendUnavailable;
+            if(stopped())return Code::Cancelled;
+            code=endpoint_->frontmost(last,stopped);if(code!=Code::OK)return code;
+            if(stopped())return Code::Cancelled;
+            const uint64_t lastMs=clock();
+            if(!validFrontmost(endpoint_->platform,last)||lastMs<firstMs)return Code::BackendUnavailable;
+            if(!equalFrontmost(first,last))return Code::ContextChanged;
+            pending.foreground={std::move(last),firstMs,lastMs};return Code::OK;
+        });
+        if(result.code!=Code::OK){Result failure;failure.code=result.code;return failure;}
+        if(result.foreground.firstMs<result.startedMs||result.foreground.lastMs>result.completedMs)return Result{};
+        return result;
     }
     // Preserve the A2 500ms backend ceiling and both shared admission domains.
     // All observations remain partial, including an empty successful inventory.

@@ -624,3 +624,9 @@ exact stored G1 geometry, optional caller-declared typed OCR, closed before
 publication. AX/foreground context, inline image, raw ID and UI mapping stay
 explicitly unsupported. No atomic/device verification claim; existing v1 D1
 external routes unchanged. See [S3q](js-sdk-v2-s3-screen-describe.md).
+
+S4d adds native Core app.frontmost() with explicit manifest capability, no
+arguments and two bounded direct Root SpringBoard/TrollStore SBS observations.
+Equal nonempty bundle/source is unverified foreground_observed; two absent
+results are unknown/null; changes fail context_changed. No PID, process scan,
+cache, raw fallback, app launch or pixel/app provenance. See [S4d](js-sdk-v2-s4-frontmost.md).
