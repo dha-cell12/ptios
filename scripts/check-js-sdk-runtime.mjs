@@ -31,6 +31,7 @@ run(process.execPath, ['test/js-sdk-v2-frame-multi-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-image-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-frame-match-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-frame-crop-test.mjs']);
+run(process.execPath, ['test/js-sdk-v2-frame-ocr-test.mjs']);
 const requireApple=process.argv.includes('--require-apple');
 const requireNative=process.argv.includes('--require-native');
 if(process.argv.slice(2).some(arg=>!['--require-apple','--require-native'].includes(arg)))throw new Error('Usage: check-js-sdk-runtime.mjs [--require-apple] [--require-native]');
@@ -100,6 +101,8 @@ try {
     compileCore('test/js-sdk-v2-frame-crop-core-test.cpp',cropCore,false);run(cropCore,[]);
     const waitImageCore=join(temp,windows?'wait-image-core.exe':'wait-image-core');
     compileCore('test/js-sdk-v2-wait-image-core-test.cpp',waitImageCore,false);run(waitImageCore,[]);
+    const ocrCore=join(temp,windows?'frame-ocr-core.exe':'frame-ocr-core');
+    compileCore('test/js-sdk-v2-frame-ocr-core-test.cpp',ocrCore,false);run(ocrCore,[]);
   }else console.log(`SDK v2 native C++ touch/system/app fixtures SKIP: ${compiler} not found. Use CXX or --require-native to require compilation; no native PASS claimed.`);
   if(!apple){
     console.log('SDK v2 JavaScript/source Q0 PASS. Q1 Foundation/JSCore fixtures SKIP: require macOS/Xcode.');
@@ -139,6 +142,13 @@ try {
       resolve(root,'shared/jsruntime/TLinkJSManifest.mm'),resolve(root,'shared/jsruntime/TLinkJSSDKBootstrap.mm'),resolve(root,'shared/TLinkJSFileHandle.mm'),
       resolve(root,'test/js-sdk-v2-frame-runtime-test.mm'),'-o',frameRuntime]);
     run(frameRuntime,[]);
+    const ocrRuntime=join(temp,'frame-ocr-sdk-runtime');
+    run('xcrun',['clang++','-std=c++14','-fobjc-arc','-fobjc-arc-exceptions','-Wall','-Wextra','-Werror',
+      '-Wno-nullability-completeness','-fsanitize=address,undefined','-fno-omit-frame-pointer',
+      '-framework','Foundation','-framework','CoreFoundation','-framework','JavaScriptCore',
+      resolve(root,'shared/jsruntime/TLinkJSManifest.mm'),resolve(root,'shared/jsruntime/TLinkJSSDKBootstrap.mm'),resolve(root,'shared/TLinkJSFileHandle.mm'),
+      resolve(root,'test/js-sdk-v2-frame-ocr-runtime-test.mm'),'-o',ocrRuntime]);
+    run(ocrRuntime,[]);
     const imageRuntime=join(temp,'image-sdk-runtime');
     run('xcrun',['clang++','-std=c++14','-fobjc-arc','-fobjc-arc-exceptions','-Wall','-Wextra','-Werror',
       '-Wno-nullability-completeness','-fsanitize=address,undefined','-fno-omit-frame-pointer',
@@ -183,4 +193,4 @@ try {
     run(deviceRuntime,[]);
   }
 } finally { await rm(temp, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}); }
-console.log('S2/S3 typed providers (including private image open/close, frame.matchImage, frame.crop and wait.image) and S4a/b/c partial status/read-only settings/live geometry are source-wired. Apple/device evidence, remaining S3 vision/storage, Rich providers and S5 remain outstanding; no physical qualification is claimed.');
+console.log('S2/S3 typed providers (including private image open/close, frame.matchImage, frame.crop, wait.image and frame.ocr) and S4a/b/c partial status/read-only settings/live geometry are source-wired. Apple/device evidence, remaining S3 vision/storage, Rich providers and S5 remain outstanding; no physical qualification is claimed.');

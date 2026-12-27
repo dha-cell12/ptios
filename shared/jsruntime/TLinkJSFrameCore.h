@@ -2,6 +2,8 @@
 #include "TLinkJSAppCore.h"
 #include "TLinkJSImageCore.h"
 #include "../TLinkImageStorage.h"
+#include "../TLinkOCRPolicy.h"
+#include "../TLinkUTF8TailWindow.h"
 #include <array>
 #include <thread>
 #include <vector>
@@ -51,6 +53,39 @@ inline bool validCropPayload(const NativeValue &frame,const Region &region,const
 }
 struct ImagePlan {Region region;int minScorePermille=900,step=1;};
 struct ImageMatch {bool matched=false;Point point;int scorePermille=0;};
+constexpr size_t MaxOCRTextBytes=16*1024,MaxOCRWhitelistBytes=256,MaxOCRReplyBytes=64*1024;
+struct OCRPlan {Region region;std::string language="eng",whitelist;int psm=7,scaleUp=2,thresholdMode=0;};
+struct OCRValue {std::string text;double confidence=-1;};
+inline bool validOCRLanguage(const std::string &language){
+    if(language.size()<2||language.size()>50)return false;
+    std::array<std::string,3> parts;size_t count=0,start=0;
+    for(size_t i=0;i<=language.size();++i){
+        if(i<language.size()&&language[i]!='+')continue;
+        if(count==parts.size()||i-start<2||i-start>16)return false;
+        for(size_t j=start;j<i;++j){const char c=language[j];if(!(c>='a'&&c<='z')&&(j==start||!((c>='0'&&c<='9')||c=='_')))return false;}
+        const auto token=language.substr(start,i-start);
+        for(size_t j=0;j<count;++j)if(parts[j]==token)return false;
+        parts[count++]=token;start=i+1;
+    }return count>0;
+}
+inline bool validOCRString(const std::string &text,size_t cap){
+    return text.size()<=cap&&text.find('\0')==std::string::npos&&
+        TLinkUTF8TailWindow::validUTF8(reinterpret_cast<const uint8_t *>(text.data()),text.size());
+}
+inline bool validOCROptions(const OCRPlan &plan){
+    return validOCRLanguage(plan.language)&&validOCRString(plan.whitelist,MaxOCRWhitelistBytes)&&
+        (plan.psm==6||plan.psm==7||plan.psm==8)&&plan.scaleUp>=1&&plan.scaleUp<=4&&plan.thresholdMode>=0&&plan.thresholdMode<=2;
+}
+inline bool validOCRPlan(const NativeValue &frame,const OCRPlan &plan){
+    const auto &r=plan.region;TLinkOCRImagePlan image;
+    return valid(frame)&&validOCROptions(plan)&&r.x>=0&&r.y>=0&&r.x<frame.width&&r.y<frame.height&&
+        r.width>0&&r.height>0&&r.width<=frame.width-r.x&&r.height<=frame.height-r.y&&
+        TLinkOCRPlanImage(uint64_t(r.width),uint64_t(r.height),plan.scaleUp,true,image);
+}
+inline bool validOCRValue(const OCRValue &value){
+    return validOCRString(value.text,MaxOCRTextBytes)&&std::isfinite(value.confidence)&&
+        (value.confidence==-1||(value.confidence>=0&&value.confidence<=100));
+}
 inline uint64_t matchComparisons(const Image::Payload &image,const ImagePlan &plan){
     const auto &r=plan.region;
     if(!Image::valid(image)||image.width>r.width||image.height>r.height||plan.step<1||plan.step>MaxFindStep)return 0;
@@ -166,9 +201,12 @@ struct Driver {
     Stop authorizeCrop;
     std::function<Code(const NativeValue &,const Region &,Image::Payload &,const Stop &)> cropImage;
     std::function<Code(const NativeValue &,const Stop &)> validateCrop;
+    Stop authorizeOCR;
+    std::function<Code(const NativeValue &,const OCRPlan &,OCRValue &,const Stop &)> ocr;
+    std::function<Code(const NativeValue &,const Stop &)> validateOCR;
 };
 using DriverPtr=std::shared_ptr<const Driver>;
-struct Endpoint {Platform platform=Platform::None;Stop authorize;std::function<DriverPtr(const std::string &)> makeRun;Stop authorizePick,authorizeScan,authorizeImage,authorizeMatch,authorizeCrop;};
+struct Endpoint {Platform platform=Platform::None;Stop authorize;std::function<DriverPtr(const std::string &)> makeRun;Stop authorizePick,authorizeScan,authorizeImage,authorizeMatch,authorizeCrop,authorizeOCR;};
 using EndpointPtr=std::shared_ptr<const Endpoint>;
 inline std::mutex &endpointMutex(){static std::mutex value;return value;}
 inline EndpointPtr &endpointSlot(){static EndpointPtr value;return value;}
@@ -192,6 +230,11 @@ inline Code availability(const std::string &platform,const std::string &executio
             if(!endpoint->authorizeImage||!endpoint->authorizeCrop)return Code::Unsupported;
             Code status=endpoint->authorize();if(status==Code::OK)status=endpoint->authorizeImage();
             if(status==Code::OK)status=endpoint->authorizeCrop();
+            return endpointSnapshot()==endpoint?status:Code::ContextChanged;
+        }
+        if(op==Operation::FrameOCR){
+            if(!endpoint->authorizeOCR)return Code::Unsupported;
+            Code status=endpoint->authorize();if(status==Code::OK)status=endpoint->authorizeOCR();
             return endpointSnapshot()==endpoint?status:Code::ContextChanged;
         }
         if(op==Operation::FrameMatchImage){
@@ -230,6 +273,7 @@ struct ColorResult {Code code=Code::BackendUnavailable;std::vector<Color> colors
 struct ScanResult {Code code=Code::BackendUnavailable;Match value;};
 struct MultiResult {Code code=Code::BackendUnavailable;MultiMatch value;};
 struct ImageResult {Code code=Code::BackendUnavailable;ImageMatch value;};
+struct OCRResult {Code code=Code::BackendUnavailable;OCRValue value;};
 class Run {
     struct Entry {uint64_t token=0,created=0,expires=0;NativeValue value;};
     std::array<Entry,MaxFrames> items_{};
@@ -268,6 +312,12 @@ class Run {
         Code code=stop();if(code!=Code::OK)return code;if(!active_)return Code::Cancelled;
         code=driver->authorize();if(code!=Code::OK)return code;if(!active_)return Code::Cancelled;
         code=driver->authorizeMatch();if(code==Code::OK)code=stop();return active_?code:Code::Cancelled;
+    }
+    Code checkOCR(const Stop &stop){
+        Code code=check(stop);if(code!=Code::OK)return code;
+        if(!active_||!driver_)return Code::Cancelled;
+        if(!driver_->authorizeOCR||!driver_->ocr||!driver_->validateOCR)return Code::Unsupported;
+        code=driver_->authorizeOCR();if(code==Code::OK)code=stop();return active_?code:Code::Cancelled;
     }
     Code checkCrop(const Stop &stop){
         if(!active_||!stop)return Code::Cancelled;
@@ -405,6 +455,44 @@ public:
             Code code=checkScan(op,stop);if(code!=Code::OK)return code;
             // Same last native live-store admission as S3f, after scan authority/stop.
             return admitPickPublication(token,stop,clock);
+        }catch(...){return Code::BackendUnavailable;}
+    }
+    // Owner-thread lease deadline, used to cap the native worker's inherited budget.
+    Code ocrDeadline(uint64_t token,uint64_t &deadlineNs,const Clock &clock=App::nowMs)const{
+        if(!owned())return Code::OwnerMismatch;
+        if(!active_)return Code::Cancelled;
+        try{
+            const Code code=localPick(token,clock);if(code!=Code::OK)return code;
+            for(const auto &entry:items_)if(entry.token==token){
+                if(entry.expires>uint64_t(INT64_MAX)/1000000)return Code::BackendUnavailable;
+                deadlineNs=entry.expires*1000000;return Code::OK;
+            }return Code::Expired;
+        }catch(...){return Code::BackendUnavailable;}
+    }
+    OCRResult ocr(uint64_t frameToken,const OCRPlan &plan,const Stop &stop,const Clock &clock=App::nowMs){
+        OCRResult result;if(!owned()){result.code=Code::OwnerMismatch;return result;}
+        try{
+            result.code=checkOCR(stop);if(result.code!=Code::OK)return result;
+            NativeValue frame;result.code=localPick(frameToken,clock,&frame);if(result.code!=Code::OK)return result;
+            if(!validOCRPlan(frame,plan)){result.code=Code::InvalidArgument;return result;}
+            // Native adapters must not invoke this owner-thread callback on their OCR worker.
+            const Stop local=[&]{const auto code=stop();return code==Code::OK?localPick(frameToken,clock):code;};
+            const auto driver=driver_;if(!driver){result.code=Code::Cancelled;return result;}
+            OCRValue pending;result.code=driver->ocr(frame,plan,pending,local);if(result.code!=Code::OK)return result;
+            if(pending.text.size()>MaxOCRTextBytes){result.code=Code::OutputLimit;return result;}
+            if(!validOCRValue(pending)){result.code=Code::BackendUnavailable;return result;}
+            result.code=admitOCRPublication(frameToken,stop,clock);if(result.code==Code::OK)result.value=std::move(pending);
+        }catch(...){result.code=Code::BackendUnavailable;}
+        return result;
+    }
+    Code admitOCRPublication(uint64_t frameToken,const Stop &stop,const Clock &clock=App::nowMs){
+        if(!owned())return Code::OwnerMismatch;
+        try{
+            Code code=checkOCR(stop);if(code!=Code::OK)return code;
+            NativeValue frame;code=localPick(frameToken,clock,&frame);if(code!=Code::OK)return code;
+            const Stop local=[&]{const auto state=stop();return state==Code::OK?localPick(frameToken,clock):state;};
+            const auto driver=driver_;if(!driver)return Code::Cancelled;
+            code=driver->validateOCR(frame,local);return code==Code::OK?local():code;
         }catch(...){return Code::BackendUnavailable;}
     }
     Image::Result crop(uint64_t frameToken,const Region &region,const Stop &stop,const Clock &clock=App::nowMs){

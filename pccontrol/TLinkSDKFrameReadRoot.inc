@@ -2,6 +2,7 @@
 #include "../shared/jsruntime/TLinkJSFramePixels.h"
 #include "../shared/jsruntime/TLinkJSFrameMatch.h"
 #include "../shared/TLinkNativeFrameCapture.h"
+#include "TesseractOCRTask.h"
 static TLinkJSSDK::Frame::Code zx_sdkOwnedFrame(const TLinkNativeFrameCaptureRequest &owner,
     const TLinkJSSDK::Frame::NativeValue &expected,ZXFrameRef &snapshot,const TLinkJSSDK::Frame::Stop &stop){
     using namespace TLinkJSSDK::Frame;
@@ -110,4 +111,70 @@ TLinkJSSDK::Frame::Code matchSDKOwnedRootFrameImage(const TLinkNativeFrameCaptur
     if(current!=frame)return Code::ContextChanged;
     code=zx_sdkOwnedFrameFinal(expected,frame);if(code==Code::OK)out=pending;
     return code;
+}
+
+// SDK frame OCR: caller-owned frame identity, one existing grayscale ROI copy,
+// existing serialized engine. Never carry a caller-thread SDK Stop into OCR queue.
+TLinkJSSDK::Frame::Code ocrSDKOwnedRootFrame(const TLinkNativeFrameCaptureRequest &owner,
+    const TLinkJSSDK::Frame::NativeValue &expected,const TLinkJSSDK::Frame::OCRPlan &plan,
+    TLinkJSSDK::Frame::OCRValue &out,const TLinkJSSDK::Frame::Stop &stop){
+    using namespace TLinkJSSDK::Frame;
+    if(!validOCRPlan(expected,plan))return Code::InvalidArgument;
+    if(!stop)return Code::Cancelled;
+    Code code=stop();if(code!=Code::OK)return code;
+    if(!TLinkSDKFrameOCRAvailable())return Code::Unsupported;
+    ZXFrameRef frame;code=zx_sdkOwnedFrame(owner,expected,frame,stop);if(code!=Code::OK)return code;
+    static_assert(MaxOCRTextBytes==kTLinkSDKFrameOCRMaxTextBytes,"SDK OCR output cap mismatch");
+    TLinkOCRImagePlan memoryPlan;
+    if(!TLinkOCRPlanImage(uint64_t(plan.region.width),uint64_t(plan.region.height),plan.scaleUp,true,memoryPlan))return Code::InvalidArgument;
+    // Visible ROI/scaled/provider grayscale allocations are charged for the entire native call.
+    // The existing bounded engine admission still accounts opaque traineddata/engine work.
+    auto charge=zx_reservePayload(TLinkImageKind::Image,size_t(memoryPlan.visibleBytes));if(!charge)return Code::Busy;
+    TLinkNativeFrameOCRRequest request;request.frameId=expected.id;request.x=plan.region.x;request.y=plan.region.y;
+    request.width=plan.region.width;request.height=plan.region.height;request.coord=@"pixel";request.maxAgeMs=5000;
+    request.psm=plan.psm;request.oem=1;request.scaleUp=plan.scaleUp;request.thresholdMode=plan.thresholdMode;
+    request.lang=[[NSString alloc] initWithBytes:plan.language.data() length:plan.language.size() encoding:NSUTF8StringEncoding];
+    request.whitelist=[[NSString alloc] initWithBytes:plan.whitelist.data() length:plan.whitelist.size() encoding:NSUTF8StringEncoding];
+    if(!request.lang||!request.whitelist)return Code::InvalidArgument;
+    Code copyCode=Code::OK;
+    const TLinkSDKFrameOCRCopy copy=[&](cv::Mat &gray,uint64_t *age,NSError **error){
+        // Same steady budget is propagated by TLinkNativeDispatchSync. Owner tuple
+        // and native frame maps are safe to rejoin on that worker; script Run is not.
+        const Stop workerStop=[] {return nativeBudgetStop();};
+        ZXFrameRef current;copyCode=zx_sdkOwnedFrame(owner,expected,current,workerStop);
+        if(copyCode!=Code::OK)return false;
+        if(current!=frame){copyCode=Code::ContextChanged;return false;}
+        const bool copied=zx_copyFrameGrayRegionForOCR(expected.id,request.x,request.y,request.width,request.height,
+            request.coord,request.maxAgeMs,gray,age,error,request.scaleUp);
+        copyCode=zx_sdkOwnedFrameFinal(expected,frame);
+        if(copyCode!=Code::OK)return false;
+        if(!copied){
+            // Existing copier emits this exact busy failure; no legacy reply parsing.
+            copyCode=error&&[(*error).localizedDescription isEqual:@"1;;image_compute_busy\r\n"]?Code::Busy:Code::BackendUnavailable;
+            return false;
+        }
+        if(gray.empty()||gray.cols!=request.width||gray.rows!=request.height){copyCode=Code::BackendUnavailable;return false;}
+        return true;
+    };
+    TLinkNativeFrameOCRValue value;NSError *error=nil;
+    const bool ready=recognizeSDKFrameWithTesseract(request,copy,value,&error);
+    code=stop();if(code!=Code::OK)return code;
+    code=zx_sdkOwnedFrameFinal(expected,frame);if(code!=Code::OK)return code;
+    if(copyCode!=Code::OK)return copyCode;
+    if(!ready){
+        NSString *kind=error.userInfo[@"tlinkOCRErrorCode"];
+        if([kind isEqual:@"ocr_busy"])return Code::Busy;
+        if([kind isEqual:@"disabled"])return Code::Unsupported;
+        if([kind isEqual:@"ocr_output_limit"])return Code::OutputLimit;
+        if([kind isEqual:@"ocr_cancelled_or_timed_out"])return Code::Timeout;
+        return Code::BackendUnavailable;
+    }
+    NSData *text=[value.text dataUsingEncoding:NSUTF8StringEncoding allowLossyConversion:false];
+    if(!text)return Code::BackendUnavailable;
+    if(text.length>MaxOCRTextBytes)return Code::OutputLimit;
+    OCRValue pending;if(text.length)pending.text.assign(static_cast<const char *>(text.bytes),text.length);
+    pending.confidence=value.confidence;
+    if(!validOCRValue(pending))return Code::BackendUnavailable;
+    code=stop();if(code!=Code::OK)return code;
+    code=zx_sdkOwnedFrameFinal(expected,frame);if(code==Code::OK)out=std::move(pending);return code;
 }

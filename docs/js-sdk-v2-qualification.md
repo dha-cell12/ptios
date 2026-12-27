@@ -210,6 +210,25 @@ failures or retries. The final cross-thread capture admission fix was in place
 before the strict SDK runtime checker executed. The manifest lists 110 checks,
 0 unsupported. Actual Apple Q1, package Q2 and device Q3 remain NOT RUN.
 
+The [S3n stored-frame Tesseract OCR](js-sdk-v2-s3-frame-ocr.md) wires Root native
+and TrollStore native with strict ROI/model/result, remaining frame TTL and
+exact final owner/store join, reusing their existing engine/worker and budgets.
+No recapture, raw task tunnel, path or helper permission is added. Apple-only
+Foundation/JSCore, actual Root OCR engine/TS worker fixtures and iOS Q2/Q3
+remain NOT RUN locally.
+
+Windows/MSVC full collection: **110/111 PASS, 1 FAIL** (450s; 110 manifest
+checkers plus diagnostic runner unit). The sole failure was the exact frozen
+legacy OCR error-helper source in check-native-budget-safety. Restored both
+legacy error helper and legacy result formatter byte-for-byte versus HEAD,
+with separate SDK-only structured error handling. No gate was weakened.
+After correction, **7/7 targeted final checkers PASS**: strict SDK (25 C++
+executables + Node/source), native-budget, OCR, OCR P0/P1, frame-vision and
+modern-image. Independent Root/TS targeted checks also passed. This resolves
+the observed failure; a second full regression was not run, so this is not a
+single clean 111/111 final-tree run. Manifest 110 checks, 0 unsupported. Q1/Q2/Q3
+remain NOT RUN locally.
+
 The baseline inventories 121 pre-existing checkers. This batch verifies their
 presence and the selected unchanged native/protocol source boundaries, not
 that all 121 regressions have run. No native parity, hard-stop, owned-leak,

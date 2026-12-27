@@ -114,5 +114,5 @@ Node/source cases. Full 110 manifest checkers + diagnostic runner unit: **111/11
 PASS** (345s) in one run; the final capture admission fix was in place before
 the strict SDK runtime checker. No retry or Apple Q1/Q2/Q3 claim.
 
-Next: evaluate typed frame.ocr/screenshot and remaining Rich providers after
+Next: [S3n typed frame.ocr](js-sdk-v2-s3-frame-ocr.md) is now source-wired. Evaluate screenshot and remaining Rich providers after
 checking existing Apple evidence and contracts. Q1/Q2/Q3 remain separate.

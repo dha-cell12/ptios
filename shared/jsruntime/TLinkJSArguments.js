@@ -354,6 +354,46 @@
             return invalid('Expected integer crop rectangle in frame pixels');
         return {ok: true, code: 'ok', value: {x: region.x, y: region.y, width: region.width, height: region.height}};
     };
+    var ocrSplit = Function.prototype.call.bind(String.prototype.split);
+    var ocrTest = Function.prototype.call.bind(RegExp.prototype.test);
+    var ocrCode = Function.prototype.call.bind(String.prototype.charCodeAt);
+    function ocrLanguage(value) {
+        if (typeof value !== 'string' || value.length < 2 || value.length > 50) return false;
+        var parts = ocrSplit(value, '+');
+        if (parts.length < 1 || parts.length > 3) return false;
+        for (var i = 0; i < parts.length; ++i) {
+            if (!ocrTest(/^[a-z][a-z0-9_]{1,15}$/, parts[i]) || ocrTest(/[^a-z0-9_]/, parts[i]) || jsonIndex(parts, parts[i]) !== i) return false;
+        }
+        return true;
+    }
+    function ocrWhitelist(value) {
+        if (typeof value !== 'string' || value.length > 256) return false;
+        var bytes = 0;
+        for (var i = 0; i < value.length; ++i) {
+            var c = ocrCode(value,i);
+            if (c === 0) return false;
+            if (c >= 0xd800 && c <= 0xdbff) {
+                var low = ocrCode(value,++i);
+                if (!(low >= 0xdc00 && low <= 0xdfff)) return false;
+                bytes += 4;
+            } else if (c >= 0xdc00 && c <= 0xdfff) return false;
+            else bytes += c < 0x80 ? 1 : c < 0x800 ? 2 : 3;
+            if (bytes > 256) return false;
+        }
+        return true;
+    }
+    api.frameOCR = function (options) {
+        var input = frameData(options, ['region','language','psm','scaleUp','thresholdMode','whitelist']);
+        if (!input) return invalid('Expected data-only OCR options');
+        var region = api.frameCrop(frameField(input, 'region'));
+        if (!region.ok) return region;
+        var language=frameField(input,'language','eng'), whitelist=frameField(input,'whitelist','');
+        var psm=frameField(input,'psm',7), scale=frameField(input,'scaleUp',2), threshold=frameField(input,'thresholdMode',0);
+        if (!ocrLanguage(language) || !ocrWhitelist(whitelist) || !scanInteger(psm,6,8) ||
+            !scanInteger(scale,1,4) || !scanInteger(threshold,0,2) || region.value.width > 4000000 / scale / scale / region.value.height)
+            return invalid('Invalid OCR language, whitelist, options or scaled region');
+        return {ok:true,code:'ok',value:{region:region.value,language:language,psm:psm,scaleUp:scale,thresholdMode:threshold,whitelist:whitelist}};
+    };
     api.frameMatch = function (options) {
         var input = frameData(options, ['region', 'minScorePermille', 'step']);
         if (!input) return invalid('Expected matchImage data options');

@@ -1,0 +1,17 @@
+{
+  "enabled": false,
+  "options": {
+    "region": {
+      "x": 0,
+      "y": 0,
+      "width": 335,
+      "height": 120,
+      "space": "frame-pixels"
+    },
+    "language": "eng",
+    "psm": 7,
+    "scaleUp": 2,
+    "thresholdMode": 0,
+    "whitelist": ""
+  }
+}

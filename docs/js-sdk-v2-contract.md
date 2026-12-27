@@ -58,6 +58,8 @@ task ID, global release-all, `TLinkauto` facade or timing alias. The standard
 script globals are `device`, a bundle-local `require` and
 `console.log/info/warn/error`.
 
+S3n adds native `frame.ocr(options)` using the existing owned FrameHandle and Tesseract backend; manifest capability `ocr.tesseract` plus `screen.capture`. It takes a strict contained frame-pixel ROI and bounded model/PSM/scale/threshold/whitelist options, returns typed text/confidence only, clips OCR to frame expiry and existing worker budgets, and checks live ownership before publication. No implicit capture, path, helper or raw task; see [S3n](js-sdk-v2-s3-frame-ocr.md).
+
 S3m adds `device.wait.image(image,scanOptions,timing?)` as a shared bounded wait over an already-owned native ImageHandle. See [S3m](js-sdk-v2-s3-wait-image.md). Each admitted probe acquires one fresh native frame, matches it using the fixed-scale S3k provider, then closes the temporary frame before returning/sleep. The absolute monotonic wait deadline clips both child native budgets, and image provenance/licensing/geometry/work are checked before capture. Only wait success/miss metadata escapes; no asset re-open, frame token or coordinates.
 
 S3l adds native `frame.crop({x,y,width,height,space?})`, returning the same opaque owned ImageHandle with independent native pixels. See [S3l](js-sdk-v2-s3-frame-crop.md). The source ROI is contained in the live stored frame, bounded to 4 Mi pixels, copied exactly once into a charged compact BGRA/RGBA payload, and validated again before publication. Crop-only scripts declare `frame.crop` and `screen.capture`, not `image.open`; native matching checks immutable asset/crop origin against its corresponding intent.

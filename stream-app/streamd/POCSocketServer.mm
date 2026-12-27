@@ -4682,6 +4682,11 @@ template<class Action>static TLinkJSSDK::Frame::Code TLinkSDKOwnedFrameScan(TLin
 // END SDK v2 S3g TrollStore stored-frame scan.
 // BEGIN SDK v2 S3j private image adapter.
 #include "TLinkSDKImageTroll.inc"
+// BEGIN SDK v2 S3n stored-frame OCR declaration.
+static TLinkJSSDK::Frame::Code TLinkSDKRunOwnedFrameOCR(TLinkFrameObject *,
+    const TLinkJSSDK::Frame::NativeValue &,const TLinkJSSDK::Frame::OCRPlan &,
+    TLinkJSSDK::Frame::OCRValue &,const TLinkJSSDK::Frame::Stop &);
+// END SDK v2 S3n stored-frame OCR declaration.
 static TLinkJSSDK::Frame::DriverPtr TLinkSDKFrameDriver(TLinkScriptSession *session){
     using namespace TLinkJSSDK::Frame;
     if(!session)return {};
@@ -4811,6 +4816,34 @@ static TLinkJSSDK::Frame::DriverPtr TLinkSDKFrameDriver(TLinkScriptSession *sess
     };
     driver->validateCrop=driver->validatePick; // Same current TS script/automation and frame generation.
     // END SDK v2 S3l exact frame crop.
+    // BEGIN SDK v2 S3n stored-frame OCR driver.
+    driver->authorizeOCR=authority;
+    driver->ocr=[session,owner,generation,authority](const NativeValue &expected,const OCRPlan &plan,
+        OCRValue &out,const Stop &stop)->Code{
+        @try{try{
+            if(!stop)return Code::Cancelled;
+            if(!validOCRPlan(expected,plan))return Code::InvalidArgument;
+            Code code=authority();if(code!=Code::OK)return code;
+            TLinkFrameRequestOwner request(session);
+            if(request.generation!=generation||!request.owner.matches(owner)||request.stopped())return Code::ContextChanged;
+            const auto previous=sTLinkFrameRequestOwner;sTLinkFrameRequestOwner=&request;
+            @try{
+                TLinkFrameObject *frame=nil;NSData *pixels=nil;int row=0;
+                code=TLinkSDKFramePixelSnapshot(owner,generation,expected,frame,pixels,row,stop);if(code!=Code::OK)return code;
+                TLinkFrameReadScope read(frame,0);
+                const Stop check=[&]{
+                    Code state=stop();if(state==Code::OK)state=authority();if(state!=Code::OK)return state;
+                    return TLinkSDKFramePixelFinal(session,owner,generation,expected,frame,pixels,row);
+                };
+                OCRValue pending;code=TLinkSDKRunOwnedFrameOCR(frame,expected,plan,pending,check);if(code!=Code::OK)return code;
+                code=check();if(code!=Code::OK)return code;
+                out=std::move(pending);return Code::OK;
+            }@finally{sTLinkFrameRequestOwner=previous;}
+        }catch(...){return Code::BackendUnavailable;}}
+        @catch(__unused NSException *exception){return Code::BackendUnavailable;}
+    };
+    driver->validateOCR=driver->validatePick;
+    // END SDK v2 S3n stored-frame OCR driver.
     auto image=std::make_shared<TLinkJSSDK::Image::Driver>();
     image->authorize=authority;image->decode=TLinkSDKDecodeOwnedImage;driver->image=std::move(image);
     return driver;
@@ -4818,7 +4851,7 @@ static TLinkJSSDK::Frame::DriverPtr TLinkSDKFrameDriver(TLinkScriptSession *sess
 __attribute__((constructor)) static void TLinkRegisterSDKFrame(){
     using namespace TLinkJSSDK::Frame;
     Endpoint endpoint;endpoint.platform=Platform::TrollStore;endpoint.authorize=TLinkSDKFrameAuthority;endpoint.authorizePick=TLinkSDKFrameAuthority;
-    endpoint.authorizeScan=TLinkSDKFrameAuthority;endpoint.authorizeImage=TLinkSDKFrameAuthority;endpoint.authorizeMatch=TLinkSDKFrameAuthority;endpoint.authorizeCrop=TLinkSDKFrameAuthority;
+    endpoint.authorizeScan=TLinkSDKFrameAuthority;endpoint.authorizeImage=TLinkSDKFrameAuthority;endpoint.authorizeMatch=TLinkSDKFrameAuthority;endpoint.authorizeCrop=TLinkSDKFrameAuthority;endpoint.authorizeOCR=TLinkSDKFrameAuthority;
     installEndpoint(std::move(endpoint));
 }
 // END SDK v2 TrollStore typed capture adapter.

@@ -1,0 +1,16 @@
+{
+  "name": "SDK v2 owned frame Tesseract OCR",
+  "runtime": "javascriptcore",
+  "apiVersion": 2,
+  "entry": "main.js",
+  "coordinateSpace": "native-pixels",
+  "execution": "native",
+  "profile": "rich",
+  "requiredCapabilities": [
+    "module.require",
+    "screen.capture",
+    "frame.close",
+    "ocr.tesseract"
+  ],
+  "optionalCapabilities": []
+}

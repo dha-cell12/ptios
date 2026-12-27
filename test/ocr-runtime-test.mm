@@ -18,11 +18,13 @@ static std::atomic<bool> holdCopy{false}, failInit{false}, slowInit{false}, pres
 static dispatch_semaphore_t entered, releaseCopy;
 static void zx_tessMemoryPressure(void);
 static unsigned clones = 0, resizes = 0;
+static NSString *sdkRecognizedTextOverride=nil;
 static NSString *const UIApplicationDidReceiveMemoryWarningNotification = @"fixture.memory.warning";
 #define CV_8UC1 0
 namespace cv {
 struct Size { int width,height; Size(int w,int h):width(w),height(h){} };
-struct Mat {
+class Mat {
+public:
     int cols=0,rows=0; uint8_t *data=nullptr; size_t step[1]={0};
     std::shared_ptr<std::vector<uint8_t>> storage;
     Mat(){} Mat(int h,int w):cols(w),rows(h),storage(std::make_shared<std::vector<uint8_t>>(size_t(h)*w,23)) { data=storage->data();step[0]=size_t(w); }
@@ -104,7 +106,7 @@ struct FixtureEngine { unsigned clears=0; size_t imageBytes=0; void Clear(){++cl
     if(throwCPP.exchange(false))throw std::runtime_error("fixture recognition failure");
     return ![self.delegate shouldCancelImageRecognitionForTesseract:self];
 }
-- (NSString *)recognizedText{return [NSString stringWithFormat:@" %@ \n",@"fixture result"];}
+- (NSString *)recognizedText{return sdkRecognizedTextOverride?:[NSString stringWithFormat:@" %@ \n",@"fixture result"];}
 - (NSArray *)recognizedBlocksByIteratorLevel:(G8PageIteratorLevel)level{(void)level;G8RecognizedBlock *block=[G8RecognizedBlock new];block.confidence=83;return @[block];}
 @end
 static bool zx_copyFrameGrayRegionForOCR(uint32_t,int,int,int w,int h,NSString *,uint64_t,cv::Mat &out,uint64_t *age,NSError **error,int scale) {
@@ -153,6 +155,30 @@ int main(){@autoreleasepool{
     assert(engines==0&&images==0);
     frameOCRResultCases();
     typedOCRCases();
+    // SDK-only ROI producer uses the same queued engine with no legacy ROI or wire result.
+    {TLinkNativeFrameOCRRequest r;r.width=r.height=16;r.scaleUp=1;r.lang=@"eng";
+        NSError *error=nil;TLinkNativeFrameOCRValue v;unsigned copied=0;const unsigned prior=roiCalls.load();
+        auto token=std::make_shared<TLinkNativeCancellation>();auto budget=std::make_shared<TLinkNativeBudget>(token,TLinkNativeDeadline(3),16384);
+        const TLinkSDKFrameOCRCopy copy=[&](cv::Mat &gray,uint64_t *age,NSError **){
+            assert(TLinkCurrentNativeBudget()==budget);++copied;gray=cv::Mat(16,16);*age=42;return true;
+        };
+        unsigned modelChecks=0;
+        const ZXTessSDKModelExists exists=[&](NSString *path){++modelChecks;assert([path isEqual:@"/var/mobile/Library/TLinkauto/tessdata/eng.traineddata"]);return true;};
+        {TLinkNativeBudgetScope scope(budget);assert(TLinkSDKFrameOCRAvailable()&&zx_tessRecognizeSDKFrameWithModels(r,copy,v,&error,exists));}
+        assert(!error&&copied==1&&modelChecks==1&&roiCalls==prior&&[v.text isEqual:@"fixture result"]&&v.confidence==83&&v.body.length==0&&!v.columns);
+        sdkRecognizedTextOverride=@"\uFEFFfixture result";
+        {TLinkNativeBudgetScope scope(budget);assert(zx_tessRecognizeSDKFrameWithModels(r,copy,v,&error,exists));}
+        assert([v.text isEqual:sdkRecognizedTextOverride]&&copied==2&&modelChecks==2);sdkRecognizedTextOverride=nil;
+        const unsigned beforeMissingRecognition=recognizes.load();r.lang=@"eng+vie";unsigned checks=0;
+        const ZXTessSDKModelExists missing=[&](NSString *path){++checks;return [path isEqual:@"/var/mobile/Library/TLinkauto/tessdata/eng.traineddata"];};
+        {TLinkNativeBudgetScope scope(budget);assert(!zx_tessRecognizeSDKFrameWithModels(r,copy,v,&error,missing));}
+        assert(checks==2&&copied==2&&roiCalls==prior&&recognizes==beforeMissingRecognition&&[error.userInfo[@"tlinkOCRErrorCode"] isEqual:@"ocr_model_missing"]);
+        checks=0;r.lang=@"eng+../bad";
+        {TLinkNativeBudgetScope scope(budget);assert(!zx_tessRecognizeSDKFrameWithModels(r,copy,v,&error,missing));}
+        assert(checks==0&&copied==2&&recognizes==beforeMissingRecognition&&[error.userInfo[@"tlinkOCRErrorCode"] isEqual:@"bad_format"]);
+        r.lang=@"eng";token->cancel();{TLinkNativeBudgetScope scope(budget);assert(!zx_tessRecognizeSDKFrameWithModels(r,copy,v,&error,exists));}
+        assert(copied==2&&modelChecks==2&&roiCalls==prior&&recognizes==beforeMissingRecognition&&[error.userInfo[@"tlinkOCRErrorCode"] isEqual:@"ocr_cancelled_or_timed_out"]);purge();
+    }
     fputs("OCR runtime: actual task orchestration/cache/conversion and vendor nil cleanup\n",stderr);
     for(unsigned n=0;n<1000;++n){@autoreleasepool{NSString *value=run([NSString stringWithFormat:@"list-%u",n]);assert([value componentsSeparatedByString:@";;"].count==6);assert(engines<=2);}}
     assert(images==0&&engines==2&&maxEngines<=2);

@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <unordered_map>
 #include "modern-image-fixture.h"
+#include "../pccontrol/TesseractOCRTask.h"
 using namespace std;
 #include "ModernPayload.inc"
 using ZXPointColor=TLinkColorPoint;
@@ -58,6 +59,18 @@ static double FixtureFrameColorSeconds(){return freezeColorClock?1.0:TLinkImageN
 #undef zx_nowMs
 #include "ModernBatch.inc"
 #include "ModernFindFresh.inc"
+// Controlled CV/OCR engine double; the exact SDK owner/TTL adapter is compiled below.
+static unsigned sdkOCRCopies=0;static bool sdkOCRBusy=false;
+bool zx_copyFrameGrayRegionForOCR(uint32_t frameId,int,int,int w,int h,NSString *,uint64_t,cv::Mat &gray,uint64_t *age,NSError **error,int){
+    if(sdkOCRBusy){if(error)*error=zx_frameError(@"1;;image_compute_busy\r\n");return false;}
+    if(!gFrameStore.count(frameId))return false;
+    ++sdkOCRCopies;gray=cv::Mat(w,h);if(age)*age=1;return true;
+}
+bool TLinkSDKFrameOCRAvailable(){return true;}
+bool recognizeSDKFrameWithTesseract(const TLinkNativeFrameOCRRequest &,const TLinkSDKFrameOCRCopy &copy,TLinkNativeFrameOCRValue &value,NSError **error){
+    cv::Mat gray;uint64_t age=0;if(!copy(gray,&age,error))return false;
+    assert(!gray.empty()&&age==1);value.text=@"fixture OCR";value.confidence=83;return true;
+}
 #define zx_nowMs FixtureFrameColorNow
 #define TLinkImageNowSeconds FixtureFrameColorSeconds
 #include "FrameColorUnderTest.inc"
@@ -136,6 +149,13 @@ static void sdkFramePickCases(const shared_ptr<ZXFrameObject> &frame){
         eraseOnSnapshot=true;assert(matchSDKOwnedRootFrameImage(owner,expected,image,match,matched,stop)==Code::Expired);
         eraseOnSnapshot=false;gFrameStore[1]=frame;frame->bgra=std::move(original);frame->createdAtMs=created;frame->expiresAtMs=expires;freezeColorClock=false;
         image=TLinkJSSDK::Image::Payload{};assert(sdkImageMemory.stats().total==0&&captures==before);
+        freezeColorClock=true;frame->createdAtMs=colorClock-10;frame->expiresAtMs=colorClock+5000;
+        OCRPlan ocr;ocr.region={1,1,2,2};ocr.scaleUp=1;OCRValue text;const unsigned copies=sdkOCRCopies;
+        assert(ocrSDKOwnedRootFrame(owner,expected,ocr,text,stop)==Code::OK&&text.text=="fixture OCR"&&text.confidence==83&&sdkOCRCopies==copies+1);
+        assert(ocrSDKOwnedRootFrame(foreign,expected,ocr,text,stop)==Code::OwnerMismatch&&sdkOCRCopies==copies+1);
+        sdkOCRBusy=true;assert(ocrSDKOwnedRootFrame(owner,expected,ocr,text,stop)==Code::Busy&&sdkOCRCopies==copies+1);sdkOCRBusy=false;
+        gFrameStore.erase(1);assert(ocrSDKOwnedRootFrame(owner,expected,ocr,text,stop)==Code::Expired&&sdkOCRCopies==copies+1);
+        gFrameStore[1]=frame;frame->createdAtMs=created;frame->expiresAtMs=expires;freezeColorClock=false;
     }
     puts("S3f/g/k Root actual retained BGRA runtime adapter: owner, stride, ordered scans, exact decoded match, TTL, eviction and no recapture PASS.");
 }

@@ -63,6 +63,28 @@ static void ocrFrameCases(){
     a1DeferredRetirementCase(helpers);
     TLinkScriptSession *a=session(@"ocr-a"),*b=session(@"ocr-b");
     @autoreleasepool{
+        // Typed SDK provider reuses the isolated transport but refuses global
+        // wire IDs, invalid ROIs, and results from an evicted snapshot.
+        {
+            using namespace TLinkJSSDK::Frame;
+            a1Capture();
+            auto sdkDriver=TLinkSDKFrameDriver(a);assert(sdkDriver&&sdkDriver->ocr&&sdkDriver->validateOCR);
+            Run sdk(sdkDriver);const TLinkJSSDK::Frame::Stop okay=[] {return Code::OK;};
+            auto first=sdk.capture(5000,okay);assert(first.code==Code::OK);
+            const unsigned originalCaptures=captureCalls;
+            OCRPlan plan;plan.region={0,0,1,1};plan.scaleUp=1;plan.psm=7;
+            const auto recognized=sdk.ocr(first.token,plan,okay);
+            assert(recognized.code==Code::OK&&recognized.value.text.find("FRAME A")==0&&recognized.value.confidence==98.25);
+            assert(captureCalls==originalCaptures);
+            a1AwaitRetirement(helpers,0,"typed OCR success");
+            OCRPlan invalid=plan;invalid.region.width=5;
+            assert(sdk.ocr(first.token,invalid,okay).code==Code::InvalidArgument&&captureCalls==originalCaptures);
+            sdkFrameLicensed=NO;assert(sdk.ocr(first.token,plan,okay).code==Code::LicenseRequired);sdkFrameLicensed=YES;
+            a1PrepareFault=6;const auto discarded=sdk.ocr(first.token,plan,okay);a1PrepareFault=0;
+            assert(discarded.code==Code::Expired&&discarded.value.text.empty()&&captureCalls==originalCaptures);
+            sdk.closeAll();a1AwaitRetirement(helpers,0,"typed OCR evicted before publication");
+            clearFrames();
+        }
         a1Capture();const uint32_t identifier=frameId(TLinkScriptRunOwnedFrameTask(a,66,@"1;;0;;5000"));assert(identifier);
         a1Capture(66);const unsigned captured=captureCalls;
         NSDictionary *reply=TLinkScriptTaskResult(a,91,a1Request(identifier));

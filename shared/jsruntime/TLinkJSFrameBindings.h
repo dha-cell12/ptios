@@ -156,6 +156,55 @@ inline NSDictionary *invokeMulti(const std::shared_ptr<Run> &run,id tokenValue,i
     }catch(...){return failure(Code::BackendUnavailable);}}
     @catch(__unused NSException *exception){return failure(Code::BackendUnavailable);}}
 }
+inline bool readOCRString(id value,size_t cap,std::string &out){
+    if(![value isKindOfClass:NSString.class]||[value length]>cap)return false;
+    NSData *data=[value dataUsingEncoding:NSUTF8StringEncoding allowLossyConversion:NO];
+    if(!data||data.length>cap)return false;
+    std::string text;if(data.length)text.assign(static_cast<const char *>(data.bytes),data.length);
+    if(!validOCRString(text,cap))return false;
+    out.swap(text);return true;
+}
+inline bool readOCRPlan(id arguments,OCRPlan &plan){
+    if(![arguments isKindOfClass:NSDictionary.class]||[arguments count]!=6)return false;
+    id region=arguments[@"region"];
+    return [region isKindOfClass:NSDictionary.class]&&[region count]==4&&
+        readScanInt(region[@"x"],0,INT_MAX,plan.region.x)&&readScanInt(region[@"y"],0,INT_MAX,plan.region.y)&&
+        readScanInt(region[@"width"],1,INT_MAX,plan.region.width)&&readScanInt(region[@"height"],1,INT_MAX,plan.region.height)&&
+        readOCRString(arguments[@"language"],50,plan.language)&&readOCRString(arguments[@"whitelist"],MaxOCRWhitelistBytes,plan.whitelist)&&
+        readScanInt(arguments[@"psm"],6,8,plan.psm)&&readScanInt(arguments[@"scaleUp"],1,4,plan.scaleUp)&&
+        readScanInt(arguments[@"thresholdMode"],0,2,plan.thresholdMode)&&validOCROptions(plan);
+}
+inline NSString *ocrText(const std::string &text){
+    if(text.empty())return @"";
+    size_t prefix=0;const auto *bytes=reinterpret_cast<const uint8_t *>(text.data());
+    while(text.size()-prefix>=3&&bytes[prefix]==0xef&&bytes[prefix+1]==0xbb&&bytes[prefix+2]==0xbf)prefix+=3;
+    NSString *suffix=prefix==text.size()?@"":[[NSString alloc] initWithBytes:bytes+prefix length:text.size()-prefix encoding:NSUTF8StringEncoding];
+    if(!suffix||!prefix)return suffix;
+    return [[@"" stringByPaddingToLength:prefix/3 withString:@"\ufeff" startingAtIndex:0] stringByAppendingString:suffix];
+}
+inline NSDictionary *invokeOCR(const std::shared_ptr<Run> &run,id tokenValue,id arguments,const Stop &stop){
+    @autoreleasepool{@try{try{
+        double token=0;OCRPlan plan;
+        if(!run||!Storage::integerNumber(tokenValue,1,double(MaxToken),token)||!readOCRPlan(arguments,plan))return failure(Code::InvalidArgument);
+        if(!stop)return failure(Code::Cancelled);
+        Code code=stop();if(code!=Code::OK)return failure(code);
+        uint64_t leaseDeadline=0;code=run->ocrDeadline(uint64_t(token),leaseDeadline);if(code!=Code::OK)return failure(code);
+        const uint64_t deadline=std::min(TLinkNativeDeadline(5),leaseDeadline);
+        auto parent=TLinkCurrentNativeBudget();auto budget=parent?std::make_shared<TLinkNativeBudget>(deadline,parent):
+            std::make_shared<TLinkNativeBudget>(nullptr,deadline,MaxOCRReplyBytes);
+        TLinkNativeBudgetScope scope(budget);const Stop check=[&]{return budgetCode(stop,budget);};
+        code=check();if(code!=Code::OK)return failure(code);
+        if(!budget->outputAllowed(128))return failure(Code::OutputLimit);
+        const auto result=run->ocr(uint64_t(token),plan,check);if(result.code!=Code::OK)return failure(result.code);
+        NSString *text=ocrText(result.value.text);if(!text)return failure(Code::BackendUnavailable);
+        id confidence=result.value.confidence==-1?(id)NSNull.null:@(result.value.confidence);
+        NSDictionary *reply=@{@"ok":@YES,@"code":@"ok",@"value":@{@"engine":@"tesseract",@"text":text,@"confidence":confidence}};
+        NSData *encoded=[NSJSONSerialization dataWithJSONObject:reply options:0 error:nil];
+        if(!encoded||encoded.length>MaxOCRReplyBytes||!budget->outputAllowed(encoded.length))return failure(Code::OutputLimit);
+        code=run->admitOCRPublication(uint64_t(token),check);return code==Code::OK?reply:failure(code);
+    }catch(...){return failure(Code::BackendUnavailable);}}
+    @catch(__unused NSException *exception){return failure(Code::BackendUnavailable);}}
+}
 inline bool readImagePlan(id arguments,ImagePlan &plan){
     if(![arguments isKindOfClass:NSDictionary.class]||[arguments count]!=3)return false;
     id region=arguments[@"region"];

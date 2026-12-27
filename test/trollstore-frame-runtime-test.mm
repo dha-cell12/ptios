@@ -182,6 +182,12 @@ static BOOL TLinkReadRGBA(NSData *data,int width,int height,int row,int x,int y,
 #include "FrameImageHandlerUnderTest.inc"
 #ifdef TLINK_TEST_FRAME_OCR
 #include "trollstore-ocr-frame-runtime-support.inc"
+#else
+// The generic frame-only fixture does not link the isolated OCR worker.
+// Dedicated TLINK_TEST_FRAME_OCR builds the actual current adapter and engine stub.
+static TLinkJSSDK::Frame::Code TLinkSDKRunOwnedFrameOCR(TLinkFrameObject *,
+    const TLinkJSSDK::Frame::NativeValue &,const TLinkJSSDK::Frame::OCRPlan &,
+    TLinkJSSDK::Frame::OCRValue &,const TLinkJSSDK::Frame::Stop &){return TLinkJSSDK::Frame::Code::Unsupported;}
 #endif
 #include "../stream-app/streamd/TLinkScreenGeometryTroll.inc"
 static bool describeSwitchFrame=false,describeAdvanceRun=false;

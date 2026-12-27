@@ -137,6 +137,15 @@
                     var result = host.frameCrop(token, plan.value);
                     return result.ok ? wrapImage(result.value) : result;
                 },
+                ocr: function (options) {
+                    if (arguments.length !== 1) return fail('invalid_argument', 'ocr requires one frame-pixel options record');
+                    var plan = prepare.frameOCR(options);
+                    if (!plan.ok) return plan;
+                    var admission = requireCapabilities(['screen.capture','ocr.tesseract']);
+                    if (!admission.ok) return admission;
+                    if (typeof host.frameOCR !== 'function') return fail('unsupported', 'Owned native Tesseract unavailable');
+                    return host.frameOCR(token, plan.value);
+                },
                 matchImage: function (image, options) {
                     if (arguments.length !== 2) return fail('invalid_argument', 'matchImage requires ImageHandle and options');
                     var plan = prepare.frameMatch(options);

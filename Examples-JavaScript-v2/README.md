@@ -1,5 +1,11 @@
 # SDK v2 staged runtime example
 
+`FrameOCR.tl` defaults to preview without capture. Enable its `scenario.json`
+only after choosing an explicit frame-pixel text ROI and installed Tesseract
+language. It captures once, runs typed `frame.ocr` and closes the same frame;
+no input, raw task or file path. Native Root/TrollStore only, actual Apple and
+device qualification are separate.
+
 `WaitImage.tl` defaults to preview without opening an image or capturing. Enable
 its `scenario.json` after selecting a suitable bundled template and ROI. It
 opens the ImageHandle just once, runs the bounded `wait.image`, and closes the

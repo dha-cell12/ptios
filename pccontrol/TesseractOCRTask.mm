@@ -79,6 +79,12 @@ TLinkNativeFrameOCRValue TLinkFormatFrameOCRValue(NSString *text,double confiden
 }
 // END structured frame OCR result.
 
+// SDK-only typed failures, outside the frozen legacy wire/error helpers.
+static NSError *zx_tessSDKError(NSString *code,NSString *message){
+    return [NSError errorWithDomain:@"com.tlinkauto.tlinkautosp.ocr.sdkv2" code:999
+        userInfo:@{NSLocalizedDescriptionKey:message?:@"OCR failed.",@"tlinkOCRErrorCode":code?:@"ocr_error"}];
+}
+
 static NSString *zx_tessCheckLangs(void)
 {
     NSString *dir = [kZXTessdataRoot stringByAppendingPathComponent:@"tessdata"];
@@ -99,6 +105,9 @@ NSString *TLinkTesseractOCRLanguages(void)
 }
 
 #if ENABLE_TESSERACT_OCR
+static NSError *zx_tessRequestError(bool sdk,NSString *code,NSString *message){
+    return sdk?zx_tessSDKError(code,message):zx_tessError(code,message);
+}
 static dispatch_queue_t zx_tessQueue(void)
 {
     static dispatch_queue_t q;
@@ -211,14 +220,14 @@ static bool zx_tessRunOCR(cv::Mat &gray,
                                uint64_t frameAgeMs,
                                TLinkNativeFrameOCRValue &value,
                                NSError **error,
-                               TLinkOCRBudgetPtr requestBudget)
+                               TLinkOCRBudgetPtr requestBudget,bool sdkResult=false)
 {
     if (requestBudget->stopped()) return false;
     const uint64_t total0 = TLinkNativeNowNs(), prep0 = total0;
 
     TLinkOCRImagePlan plan;
     if (gray.empty() || gray.type() != CV_8UC1 || !TLinkOCRPlanImage(gray.cols, gray.rows, scaleUp, thresholdMode == 1 || thresholdMode == 2, plan)) {
-        if (error) *error = zx_tessError(@"ocr_scaled_image_too_large", @"OCR accepts at most 4,000,000 scaled pixels; reduce ROI or scale_up.");
+        if (error) *error = zx_tessRequestError(sdkResult,@"ocr_scaled_image_too_large", @"OCR accepts at most 4,000,000 scaled pixels; reduce ROI or scale_up.");
         return false;
     }
     cv::Mat work = gray;
@@ -240,13 +249,13 @@ static bool zx_tessRunOCR(cv::Mat &gray,
     if (requestBudget->stopped()) return false;
     double preprocessMs = (TLinkNativeNowNs() - prep0) / 1e6;
     if (!image) {
-        if (error) *error = zx_tessError(@"image_convert_failed", @"Failed to convert OCR region to UIImage.");
+        if (error) *error = zx_tessRequestError(sdkResult,@"image_convert_failed", @"Failed to convert OCR region to UIImage.");
         return false;
     }
 
     // Retain the complete prior engine identity, with an unambiguous encoding.
     NSData *identity = [NSJSONSerialization dataWithJSONObject:@[lang ?: @"vie", @(oem), @(psm), whitelist ?: @""] options:0 error:NULL];
-    if (!identity.length) { if (error) *error = zx_tessError(@"engine_identity_failed", @"Unable to encode engine configuration."); return false; }
+    if (!identity.length) { if (error) *error = zx_tessRequestError(sdkResult,@"engine_identity_failed", @"Unable to encode engine configuration."); return false; }
     std::string key((const char *)identity.bytes, identity.length);
     zx_tessObserveMemoryPressure();
     const uint64_t cacheEpoch = sZXTessEpoch.load();
@@ -260,7 +269,7 @@ static bool zx_tessRunOCR(cv::Mat &gray,
                                          absoluteDataPath:kZXTessdataRoot
                                                engineMode:zx_tessOEM(oem)];
         if (!tesseract || !tesseract.isEngineConfigured) {
-            if (error) *error = zx_tessError(@"engine_init_failed", @"Failed to initialize Tesseract. Check tessdata files and OEM compatibility.");
+            if (error) *error = zx_tessRequestError(sdkResult,@"engine_init_failed", @"Failed to initialize Tesseract. Check tessdata files and OEM compatibility.");
             return false;
         }
         tesseract.pageSegmentationMode = zx_tessPSM(psm);
@@ -291,11 +300,21 @@ static bool zx_tessRunOCR(cv::Mat &gray,
         if (requestBudget->stopped()) return false;
         double ocrMs = (TLinkNativeNowNs() - ocr0) / 1e6;
         if (!recognized) {
-            if (error) *error = zx_tessError(@"recognize_failed", @"Tesseract recognition failed.");
+            if (error) *error = zx_tessRequestError(sdkResult,@"recognize_failed", @"Tesseract recognition failed.");
             return false;
         }
 
         NSString *text = [tesseract.recognizedText ?: @"" stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        if(sdkResult){
+            // No Base64 or legacy wire columns in the direct typed SDK route.
+            NSData *utf8=[text dataUsingEncoding:NSUTF8StringEncoding allowLossyConversion:false];
+            if(!utf8){if(error)*error=zx_tessRequestError(sdkResult,@"ocr_invalid_text",@"OCR text is not valid UTF-8.");return false;}
+            if(utf8.length>kTLinkSDKFrameOCRMaxTextBytes){if(error)*error=zx_tessRequestError(sdkResult,@"ocr_output_limit",@"SDK OCR output exceeds 16 KiB.");return false;}
+            if(!TLinkNativeOutputAllowed(utf8.length))return false;
+            value.text=[text copy];
+            value.confidence=zx_tessMeanConfidence(tesseract);
+            return value.text!=nil;
+        }
         if (!TLinkNativeOutputAllowed(256 + 4 * (([text lengthOfBytesUsingEncoding:NSUTF8StringEncoding] + 2) / 3))) return false;
         double confidence = zx_tessMeanConfidence(tesseract);
         double totalMs = (TLinkNativeNowNs() - total0) / 1e6;
@@ -303,7 +322,7 @@ static bool zx_tessRunOCR(cv::Mat &gray,
         return true;
     } @finally { tesseract.delegate = nil; tesseract.image = nil; }
 }
-static bool zx_tessRecognizeFrame(const TLinkNativeFrameOCRRequest &request,TLinkNativeFrameOCRValue &value,NSError **error,TLinkOCRBudgetPtr requestBudget){
+static bool zx_tessRecognizeFrame(const TLinkNativeFrameOCRRequest &request,TLinkNativeFrameOCRValue &value,NSError **error,TLinkOCRBudgetPtr requestBudget,const TLinkSDKFrameOCRCopy &sdkCopy={}){
     const uint32_t frameId=request.frameId;const int x=request.x,y=request.y,w=request.width,h=request.height;
     NSString *lang=request.lang.length?request.lang:@"vie",*whitelist=request.whitelist?:@"",*coord=request.coord.length?request.coord:@"pixel";
     const int oem=request.oem,psm=request.psm,scaleUp=request.scaleUp,thresholdMode=request.thresholdMode;const uint64_t maxAgeMs=request.maxAgeMs?request.maxAgeMs:1000;
@@ -319,23 +338,28 @@ static bool zx_tessRecognizeFrame(const TLinkNativeFrameOCRRequest &request,TLin
                     if (requestBudget->stopped()) return;
                     cv::Mat gray;
                     uint64_t frameAgeMs = 0;
-                    if (!zx_copyFrameGrayRegionForOCR(frameId, x, y, w, h, coord, maxAgeMs, gray, &frameAgeMs, &blockErr, scaleUp)) return;
-                    ready = zx_tessRunOCR(gray, lang, oem, psm, whitelist, scaleUp, thresholdMode, frameAgeMs, completed, &blockErr, requestBudget);
+                    if (sdkCopy) {
+                        NSError *copyError=nil;
+                        const bool copied=sdkCopy(gray,&frameAgeMs,&copyError);
+                        blockErr=copyError;
+                        if(!copied)return;
+                    } else if (!zx_copyFrameGrayRegionForOCR(frameId, x, y, w, h, coord, maxAgeMs, gray, &frameAgeMs, &blockErr, scaleUp)) return;
+                    ready = zx_tessRunOCR(gray, lang, oem, psm, whitelist, scaleUp, thresholdMode, frameAgeMs, completed, &blockErr, requestBudget,bool(sdkCopy));
                 } @catch (NSException *exception) {
-                    blockErr = zx_tessError(@"ocr_exception", exception.reason ?: @"OCR failed.");
+                    blockErr = zx_tessRequestError(bool(sdkCopy),@"ocr_exception", exception.reason ?: @"OCR failed.");
                     zx_tessPurgeCache();
                 } @finally {
                     // A warning may arrive while this owner is in an opaque engine operation.
                     if (queuedEpoch != sZXTessEpoch.load()) zx_tessPurgeCache();
                 }
             } catch (const std::exception &exception) {
-                blockErr = zx_tessError(@"ocr_exception", [NSString stringWithUTF8String:exception.what()] ?: @"OCR failed.");
+                blockErr = zx_tessRequestError(bool(sdkCopy),@"ocr_exception", [NSString stringWithUTF8String:exception.what()] ?: @"OCR failed.");
                 zx_tessPurgeCache();
             }
         }
     });
     if (requestBudget->stopped()) {
-        if (error) *error = zx_tessError(@"ocr_cancelled_or_timed_out", @"OCR request cancelled or its 3-second cooperative budget expired.");
+        if (error) *error = zx_tessRequestError(bool(sdkCopy),@"ocr_cancelled_or_timed_out", @"OCR request cancelled or its 3-second cooperative budget expired.");
         return false;
     }
 
@@ -405,5 +429,65 @@ bool recognizeFrameWithTesseract(const TLinkNativeFrameOCRRequest &request,TLink
     if(!admission){sZXTessBusy.fetch_add(1);if(error)*error=zx_tessError(@"ocr_busy",@"Only two OCR requests may be active or queued.");return false;}
     auto requestBudget=std::make_shared<TLinkOCRRequestBudget>(TLinkCurrentNativeBudget(),enteredAt);
     return zx_tessRecognizeFrame(request,value,error,requestBudget);
+#endif
+}
+
+// SDK-only direct typed route, never formats or reparses a legacy task request.
+bool TLinkSDKFrameOCRAvailable(){
+#if ENABLE_TESSERACT_OCR
+    return true;
+#else
+    return false;
+#endif
+}
+#if ENABLE_TESSERACT_OCR
+using ZXTessSDKModelExists=std::function<bool(NSString *)>;
+// Validate every component before touching the fixed installed-model directory.
+// In particular, do not let Tesseract silently initialize only a subset of a
+// composite language. This is deliberately separate from the legacy loader.
+static bool zx_tessSDKModelsAvailable(NSString *language,const ZXTessSDKModelExists &exists,NSError **error){
+    NSArray<NSString *> *parts=[language componentsSeparatedByString:@"+"];
+    if(!exists||parts.count<1||parts.count>3||[NSSet setWithArray:parts].count!=parts.count){
+        if(error)*error=zx_tessSDKError(@"bad_format",@"Invalid SDK OCR language.");return false;
+    }
+    for(NSString *part in parts){
+        if(part.length<2||part.length>16){if(error)*error=zx_tessSDKError(@"bad_format",@"Invalid SDK OCR language.");return false;}
+        for(NSUInteger i=0;i<part.length;++i){
+            const unichar c=[part characterAtIndex:i];
+            if(!(c>='a'&&c<='z')&&(!i||!((c>='0'&&c<='9')||c=='_'))){
+                if(error)*error=zx_tessSDKError(@"bad_format",@"Invalid SDK OCR language.");return false;
+            }
+        }
+    }
+    NSString *dir=[kZXTessdataRoot stringByAppendingPathComponent:@"tessdata"];
+    for(NSString *part in parts){
+        if(!exists([dir stringByAppendingPathComponent:[part stringByAppendingString:@".traineddata"]])){
+            if(error)*error=zx_tessSDKError(@"ocr_model_missing",@"Requested SDK OCR language data is not installed.");return false;
+        }
+    }
+    return true;
+}
+static bool zx_tessRecognizeSDKFrameWithModels(const TLinkNativeFrameOCRRequest &request,const TLinkSDKFrameOCRCopy &copy,
+    TLinkNativeFrameOCRValue &value,NSError **error,const ZXTessSDKModelExists &exists){
+    value=TLinkNativeFrameOCRValue();
+    if(!copy){if(error)*error=zx_tessSDKError(@"bad_format",@"Owned SDK ROI missing.");return false;}
+    const uint64_t enteredAt=TLinkNativeNowNs();
+    TLinkOCRAdmission admission(sZXTessActive);
+    if(!admission){sZXTessBusy.fetch_add(1);if(error)*error=zx_tessSDKError(@"ocr_busy",@"Only two OCR requests may be active or queued.");return false;}
+    auto requestBudget=std::make_shared<TLinkOCRRequestBudget>(TLinkCurrentNativeBudget(),enteredAt);
+    if(requestBudget->stopped()){if(error)*error=zx_tessSDKError(@"ocr_cancelled_or_timed_out",@"OCR request cancelled or its budget expired.");return false;}
+    if(!zx_tessSDKModelsAvailable(request.lang,exists,error))return false;
+    return zx_tessRecognizeFrame(request,value,error,requestBudget,copy);
+}
+#endif
+bool recognizeSDKFrameWithTesseract(const TLinkNativeFrameOCRRequest &request,const TLinkSDKFrameOCRCopy &copy,TLinkNativeFrameOCRValue &value,NSError **error){
+#if !ENABLE_TESSERACT_OCR
+    value=TLinkNativeFrameOCRValue();
+    (void)request;(void)copy;if(error)*error=zx_tessSDKError(@"disabled",@"Tesseract OCR is not enabled in this build.");return false;
+#else
+    return zx_tessRecognizeSDKFrameWithModels(request,copy,value,error,[](NSString *path){
+        BOOL directory=false;
+        return [NSFileManager.defaultManager fileExistsAtPath:path isDirectory:&directory]&&!directory;
+    });
 #endif
 }

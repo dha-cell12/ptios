@@ -45,8 +45,10 @@ struct Stop {
     TLinkOCRRequestBudget budget;
     __strong TLinkFrameObject *frame=nil;
     uint64_t maxAge=0;
-    explicit Stop():budget(TLinkCurrentNativeBudget()){}
-    bool stopped(){return budget.stopped()||TLinkFrameStopped()||(frame&&TLinkFrameTooOld(frame,maxAge,nullptr));}
+    const TLinkJSSDK::Frame::Stop *sdk=nullptr;
+    explicit Stop(const TLinkJSSDK::Frame::Stop *check=nullptr):budget(TLinkCurrentNativeBudget()),sdk(check){}
+    bool stopped(){return budget.stopped()||TLinkFrameStopped()||(frame&&TLinkFrameTooOld(frame,maxAge,nullptr))||
+        (sdk&&(*sdk)()!=TLinkJSSDK::Frame::Code::OK);}
     NSData *error(){NSString *error=nil;if(frame&&TLinkFrameTooOld(frame,maxAge,&error))return TLinkError(error);return TLinkError(@"ocr_cancelled_or_timed_out");}
 };
 struct Bitmap {
@@ -108,20 +110,12 @@ struct SpawnSetup {
             !posix_spawn_file_actions_adddup2(&actions,resources.output.get(),OutputFD);
     }
 };
-static NSData *run(NSString *body){
-    Stop stop;if(stop.stopped())return stop.error();
-    if(body.length>MaxMetadata||[body lengthOfBytesUsingEncoding:NSUTF8StringEncoding]>MaxMetadata)return TLinkError(@"input_too_large");
-    NSString *raw=TLinkCleanPayload(body);
-    if([[raw lowercaseString] isEqualToString:@"check_langs"]){
-        NSData *result=TLinkSuccess([NSString stringWithFormat:@"check_langs;;%@",TLinkBase64String([TLinkAvailableTesseractLanguages() componentsJoinedByString:@","])]);
-        if(result.length>MaxResult||!TLinkNativeOutputAllowed(result.length))return TLinkError(@"ocr_response_too_large");
-        return stop.stopped()?stop.error():result;
-    }
-    Request request;if(!parse(body,request))return TLinkError(@"tesseract_invalid_options frame_id;;x;;y;;w;;h;;lang;;oem;;psm;;whitelist_b64;;scale_up;;threshold_mode;;coord;;max_age_ms");
+static NSData *runRequest(const Request &request,NSString *body,Stop &stop,TLinkFrameObject *expected=nil){
     auto resources=std::make_shared<Resources>();if(!resources->work)return TLinkError(@"ocr_busy");
     // No store/main mutex is held while drawing, transporting or waiting.
     resources->frame=TLinkFrameForId(request.frameId);TLinkFrameObject *frame=resources->frame;
     if(!frame)return TLinkError(@"frame_not_found");
+    if(expected&&frame!=expected)return TLinkError(@"frame_owner_mismatch");
     const auto caller=TLinkCurrentFrameOwner();
     if(frame->owner.valid()&&(!frame->owner.matches(caller)||!sTLinkFrameRequestOwner||frame.ownerGeneration!=sTLinkFrameRequestOwner->generation))return TLinkError(@"frame_owner_mismatch");
     // An owned caller may not borrow another raw client's unowned snapshot.
@@ -169,8 +163,20 @@ static NSData *run(NSString *body){
     NSMutableData *response=[NSMutableData dataWithLength:size_t(length)];
     if(!response||!readAll(resources->output.get(),response.mutableBytes,response.length,0,stopped))return stop.stopped()?stop.error():TLinkError(@"ocr_worker_invalid_response");
     if(!responseValid(response))return TLinkError(@"ocr_worker_invalid_response");
-    if(!TLinkNativeOutputAllowed(response.length))return TLinkError(@"ocr_response_too_large");
+    if(!stop.sdk&&!TLinkNativeOutputAllowed(response.length))return TLinkError(@"ocr_response_too_large");
     return stop.stopped()?stop.error():response;
+}
+static NSData *run(NSString *body){
+    Stop stop;if(stop.stopped())return stop.error();
+    if(body.length>MaxMetadata||[body lengthOfBytesUsingEncoding:NSUTF8StringEncoding]>MaxMetadata)return TLinkError(@"input_too_large");
+    NSString *raw=TLinkCleanPayload(body);
+    if([[raw lowercaseString] isEqualToString:@"check_langs"]){
+        NSData *result=TLinkSuccess([NSString stringWithFormat:@"check_langs;;%@",TLinkBase64String([TLinkAvailableTesseractLanguages() componentsJoinedByString:@","])]);
+        if(result.length>MaxResult||!TLinkNativeOutputAllowed(result.length))return TLinkError(@"ocr_response_too_large");
+        return stop.stopped()?stop.error():result;
+    }
+    Request request;if(!parse(body,request))return TLinkError(@"tesseract_invalid_options frame_id;;x;;y;;w;;h;;lang;;oem;;psm;;whitelist_b64;;scale_up;;threshold_mode;;coord;;max_age_ms");
+    return runRequest(request,body,stop);
 }
 }
 
@@ -200,3 +206,51 @@ int TLinkRunTesseractOCRWorker(void){
 static NSData *TLinkHandleTesseractOCRCompat(NSString *body){
     return TLinkFrameGuarded([&]{return TLinkFrameOCR::run(body);});
 }
+
+
+// BEGIN SDK v2 S3n typed stored-frame OCR. Internal metadata crosses only the
+// existing anonymous worker FD, never the task router or external responses.
+static TLinkJSSDK::Frame::Code TLinkSDKRunOwnedFrameOCR(TLinkFrameObject *frame,
+    const TLinkJSSDK::Frame::NativeValue &expected,const TLinkJSSDK::Frame::OCRPlan &plan,
+    TLinkJSSDK::Frame::OCRValue &out,const TLinkJSSDK::Frame::Stop &check){
+    using namespace TLinkJSSDK::Frame;
+    using TLinkFrameOCR::Request;
+    if(!frame||!validOCRPlan(expected,plan))return Code::InvalidArgument;
+    if(!check)return Code::Cancelled;
+    Code code=check();if(code!=Code::OK)return code;
+    Request request;request.frameId=expected.id;request.x=plan.region.x;request.y=plan.region.y;
+    request.width=plan.region.width;request.height=plan.region.height;request.oem=1;
+    request.psm=plan.psm;request.scale=plan.scaleUp;request.threshold=plan.thresholdMode;request.maxAge=0;
+    request.lang=[[NSString alloc] initWithBytes:plan.language.data() length:plan.language.size() encoding:NSUTF8StringEncoding];
+    request.whitelist=[[NSString alloc] initWithBytes:plan.whitelist.data() length:plan.whitelist.size() encoding:NSUTF8StringEncoding];
+    if(!request.lang||!request.whitelist)return Code::InvalidArgument;
+    // The worker only consumes language/options and the transported gray image;
+    // numeric fields use canonical decimal and the whitelist is encoded.
+    NSString *metadata=[NSString stringWithFormat:@"%u;;%d;;%d;;%d;;%d;;%@;;1;;%d;;%@;;%d;;%d;;pixel;;0",
+        request.frameId,request.x,request.y,request.width,request.height,request.lang,request.psm,
+        TLinkBase64String(request.whitelist),request.scale,request.threshold];
+    TLinkFrameOCR::Stop stop(&check);
+    NSData *response=TLinkFrameOCR::runRequest(request,metadata,stop,frame);
+    code=check();if(code!=Code::OK)return code;
+    if(!TLinkFrameOCR::responseValid(response))return Code::BackendUnavailable;
+    NSString *wire=[[NSString alloc] initWithData:response encoding:NSUTF8StringEncoding];
+    if(![wire hasPrefix:@"0;;"]){
+        if([wire isEqualToString:@"-1;;ocr_busy\r\n"]||[wire isEqualToString:@"-1;;image_memory_limit\r\n"]||
+            [wire isEqualToString:@"1;;ocr_busy\r\n"]||[wire isEqualToString:@"1;;image_memory_limit\r\n"])return Code::Busy;
+        if(stop.budget.stopped())return Code::Timeout;
+        if([wire containsString:@"ocr_response_too_large"])return Code::OutputLimit;
+        return Code::BackendUnavailable;
+    }
+    NSArray<NSString *> *parts=[[wire substringWithRange:NSMakeRange(3,wire.length-5)] componentsSeparatedByString:@";;"];
+    if(parts.count!=7)return Code::BackendUnavailable;
+    NSData *text=[[NSData alloc] initWithBase64EncodedString:parts[0] options:0];
+    if(!text)return Code::BackendUnavailable;
+    if(text.length>MaxOCRTextBytes)return Code::OutputLimit;
+    OCRValue pending;if(text.length)pending.text.assign(static_cast<const char *>(text.bytes),text.length);
+    const char *number=parts[1].UTF8String;char *end=nullptr;
+    if(!number)return Code::BackendUnavailable;
+    pending.confidence=strtod(number,&end);
+    if(!end||*end||!validOCRValue(pending))return Code::BackendUnavailable;
+    code=check();if(code==Code::OK)out=std::move(pending);return code;
+}
+// END SDK v2 S3n typed stored-frame OCR.

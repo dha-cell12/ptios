@@ -1,0 +1,19 @@
+{
+  "path": "stream-app/streamd/POCSocketServer.mm",
+  "beforeHash": "6b118d16cb9e902c60e15e011ab3d9b02b8cacba67933c6269cd6d0e9acf80ad",
+  "currentHash": "ac3a5eb04dde7c053072ed143b528434030e98d2767518dd58d138c9ef28b2b8",
+  "edits": [
+    {
+      "current": "// BEGIN SDK v2 S3n stored-frame OCR declaration.\nstatic TLinkJSSDK::Frame::Code TLinkSDKRunOwnedFrameOCR(TLinkFrameObject *,\n    const TLinkJSSDK::Frame::NativeValue &,const TLinkJSSDK::Frame::OCRPlan &,\n    TLinkJSSDK::Frame::OCRValue &,const TLinkJSSDK::Frame::Stop &);\n// END SDK v2 S3n stored-frame OCR declaration.\n",
+      "before": ""
+    },
+    {
+      "current": "    // BEGIN SDK v2 S3n stored-frame OCR driver.\n    driver->authorizeOCR=authority;\n    driver->ocr=[session,owner,generation,authority](const NativeValue &expected,const OCRPlan &plan,\n        OCRValue &out,const Stop &stop)->Code{\n        @try{try{\n            if(!stop)return Code::Cancelled;\n            if(!validOCRPlan(expected,plan))return Code::InvalidArgument;\n            Code code=authority();if(code!=Code::OK)return code;\n            TLinkFrameRequestOwner request(session);\n            if(request.generation!=generation||!request.owner.matches(owner)||request.stopped())return Code::ContextChanged;\n            const auto previous=sTLinkFrameRequestOwner;sTLinkFrameRequestOwner=&request;\n            @try{\n                TLinkFrameObject *frame=nil;NSData *pixels=nil;int row=0;\n                code=TLinkSDKFramePixelSnapshot(owner,generation,expected,frame,pixels,row,stop);if(code!=Code::OK)return code;\n                TLinkFrameReadScope read(frame,0);\n                const Stop check=[&]{\n                    Code state=stop();if(state==Code::OK)state=authority();if(state!=Code::OK)return state;\n                    return TLinkSDKFramePixelFinal(session,owner,generation,expected,frame,pixels,row);\n                };\n                OCRValue pending;code=TLinkSDKRunOwnedFrameOCR(frame,expected,plan,pending,check);if(code!=Code::OK)return code;\n                code=check();if(code!=Code::OK)return code;\n                out=std::move(pending);return Code::OK;\n            }@finally{sTLinkFrameRequestOwner=previous;}\n        }catch(...){return Code::BackendUnavailable;}}\n        @catch(__unused NSException *exception){return Code::BackendUnavailable;}\n    };\n    driver->validateOCR=driver->validatePick;\n    // END SDK v2 S3n stored-frame OCR driver.\n",
+      "before": ""
+    },
+    {
+      "current": "endpoint.authorizeCrop=TLinkSDKFrameAuthority;endpoint.authorizeOCR=TLinkSDKFrameAuthority;",
+      "before": "endpoint.authorizeCrop=TLinkSDKFrameAuthority;"
+    }
+  ]
+}

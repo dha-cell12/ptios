@@ -22,7 +22,7 @@ static uint32_t lastId=0;
 static std::map<uint32_t,TLinkNativeFrameCaptureRequest> live;
 static bool cancelAfter=false;
 static std::shared_ptr<TLinkNativeCancellation> cancelToken;
-static BOOL TLinkRootfullLicenseTaskAllowed(NSInteger task,NSString **error){(void)error;assert(task==19||task==66||task==69||task==48||task==68);return task==19?scriptLicensed:(task==66||task==48||task==68)?automationLicensed:colorLicensed;}
+static BOOL TLinkRootfullLicenseTaskAllowed(NSInteger task,NSString **error){(void)error;assert(task==19||task==66||task==69||task==48||task==68||task==91);return task==19?scriptLicensed:(task==66||task==48||task==68||task==91)?automationLicensed:colorLicensed;}
 bool captureStoredFrame(const TLinkNativeFrameCaptureRequest &request,uint32_t &publishedId,TLinkNativeFrameCaptureValue &value,NSError **error){
     (void)error;assert(TLinkCurrentNativeBudget()&&request.bgra&&!request.gray&&request.ttlMs>=1&&request.ttlMs<=5000);
     assert(!request.sessionId.empty()&&request.sessionId==request.runId&&request.runtime=="sdk-v2-rootnative");
@@ -86,6 +86,8 @@ Code matchSDKOwnedRootFrameImage(const TLinkNativeFrameCaptureRequest &,const Na
     const ImagePlan &,ImageMatch &,const Stop &){return Code::BackendUnavailable;}
 Code cropSDKOwnedRootFrameImage(const TLinkNativeFrameCaptureRequest &,const NativeValue &,const Region &,TLinkJSSDK::Image::Payload &,
     const Stop &){return Code::BackendUnavailable;}
+bool TLinkSDKFrameOCRAvailable(){return false;}
+Code ocrSDKOwnedRootFrame(const TLinkNativeFrameCaptureRequest &,const NativeValue &,const OCRPlan &,OCRValue &,const Stop &){return Code::Unsupported;}
 #include "../pccontrol/jsruntime/TLinkSDKFrameRoot.inc"
 static NSDictionary *manifest(){return @{@"name":@"Frame fixture",@"runtime":@"javascriptcore",@"apiVersion":@2,@"entry":@"main.js",
     @"coordinateSpace":@"native-pixels",@"execution":@"auto",@"profile":@"core",

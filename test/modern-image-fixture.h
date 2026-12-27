@@ -3,7 +3,8 @@
 #define TLINK_MODERN_IMAGE_FIXTURE_H
 namespace cv {
 struct Rect {int x,y,width,height;Rect(int px,int py,int w,int h):x(px),y(py),width(w),height(h){}};
-struct Mat {
+class Mat {
+public:
     int cols=0,rows=0;std::vector<unsigned char> bytes;
     Mat()=default;Mat(int w,int h):cols(w),rows(h),bytes(size_t(w)*h){}
     Mat operator()(Rect rect)const{
