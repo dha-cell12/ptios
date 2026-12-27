@@ -152,6 +152,21 @@ simulated identities without capture/input effects. Current-registration/G1
 and shared JSCore fixtures are wired and NOT RUN locally; no actual device
 mapping, orientation or qualification is claimed. S3/S4/S5 remain incomplete.
 
+The [S3j private owned assets continuation](js-sdk-v2-s3-image-open.md) passes
+shared ES5/Node/source, 21 C++ executables and focused existing image-storage,
+modern image/color and TrollStore frame regressions on Windows MSVC. It admits
+only manifest-declared, pinned bundle PNG/JPEG assets and retains a private
+native payload until exact close/terminal cleanup. Native Apple Foundation,
+ImageIO, JSCore and controlled TrollStore registration fixtures are wired and
+NOT RUN locally; actual Root/OpenCV/iOS/device qualification remains outstanding.
+Match/crop/OCR and remaining Core/Rich/S5 work are not implied.
+
+S3j full Windows MSVC regression: **111/111 exit PASS** (362s) in one pass on
+its final production/fixture candidate, 110 independent workflow checkers plus
+one diagnostics runner unit; no failures/retries in that run. SDK strict native
+executed 21 C++ fixtures. Manifest discovery: 110 checks, 0 unsupported.
+Apple/Q1, iOS package/Q2 and device/Q3 remain NOT RUN locally.
+
 The baseline inventories 121 pre-existing checkers. This batch verifies their
 presence and the selected unchanged native/protocol source boundaries, not
 that all 121 regressions have run. No native parity, hard-stop, owned-leak,

@@ -339,6 +339,11 @@
     // The host captures this object privately; it is not an SDK global.
     var api = {touch: touch, batch: batch, milliseconds: milliseconds, wait: wait, frameCapture: frameCapture, framePick: framePick, frameFind: frameFind, frameIsColors: frameIsColors, appRunning: appRunning, appList: appList, bundleId: bundleId, storagePath: storagePath, storageText: storageText, storageJSON: storageJSON};
     api.frameMulti = frameMulti;
+    api.imageAsset = function (value) {
+        var prepared = storagePath(value);
+        if (!prepared.ok) return prepared;
+        return /\.(png|jpe?g)$/i.test(value) ? prepared : invalid('Expected a PNG or JPEG asset-relative path');
+    };
     if (typeof module === 'object' && module.exports) module.exports = api;
     else global.__TLinkJSArguments = api;
 }(this));

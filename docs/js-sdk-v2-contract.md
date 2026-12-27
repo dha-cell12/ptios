@@ -58,6 +58,8 @@ task ID, global release-all, `TLinkauto` facade or timing alias. The standard
 script globals are `device`, a bundle-local `require` and
 `console.log/info/warn/error`.
 
+S3j adds native Rootfull/TrollStore `device.image.open(assetPath)` and opaque ImageHandle `close()`. See [S3j image assets](js-sdk-v2-s3-image-open.md). The asset is read only from the pinned bundle `assets/`, with explicit manifest intent, single-link descriptor containment, static upright PNG/JPEG, bounded encoded and decoded geometry, and native image compute/memory admission. No path, bytes, native ID, arbitrary task, legacy global store publication, capture, match, crop or OCR is exposed by this tranche. The helper remains unsupported.
+
 `device.runtime.apiVersion` is the read-only number `2`.
 `device.runtime.shouldStop()` returns a boolean without starting native work.
 Other operations use these result envelopes:

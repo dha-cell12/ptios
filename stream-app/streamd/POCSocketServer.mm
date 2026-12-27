@@ -4680,6 +4680,8 @@ template<class Action>static TLinkJSSDK::Frame::Code TLinkSDKOwnedFrameScan(TLin
     @catch(__unused NSException *exception){return Code::BackendUnavailable;}
 }
 // END SDK v2 S3g TrollStore stored-frame scan.
+// BEGIN SDK v2 S3j private image adapter.
+#include "TLinkSDKImageTroll.inc"
 static TLinkJSSDK::Frame::DriverPtr TLinkSDKFrameDriver(TLinkScriptSession *session){
     using namespace TLinkJSSDK::Frame;
     if(!session)return {};
@@ -4787,12 +4789,14 @@ static TLinkJSSDK::Frame::DriverPtr TLinkSDKFrameDriver(TLinkScriptSession *sess
         return code;
     };
     // END SDK v2 S3i TrollStore stored-frame multi-color.
+    auto image=std::make_shared<TLinkJSSDK::Image::Driver>();
+    image->authorize=authority;image->decode=TLinkSDKDecodeOwnedImage;driver->image=std::move(image);
     return driver;
 }
 __attribute__((constructor)) static void TLinkRegisterSDKFrame(){
     using namespace TLinkJSSDK::Frame;
     Endpoint endpoint;endpoint.platform=Platform::TrollStore;endpoint.authorize=TLinkSDKFrameAuthority;endpoint.authorizePick=TLinkSDKFrameAuthority;
-    endpoint.authorizeScan=TLinkSDKFrameAuthority;
+    endpoint.authorizeScan=TLinkSDKFrameAuthority;endpoint.authorizeImage=TLinkSDKFrameAuthority;
     installEndpoint(std::move(endpoint));
 }
 // END SDK v2 TrollStore typed capture adapter.

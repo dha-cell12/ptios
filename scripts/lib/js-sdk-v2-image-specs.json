@@ -1,0 +1,40 @@
+{
+  "sourceCommit": "6a837fe657b1688a8f087916e7abc1aabec5bf3b",
+  "phase": "S3j-owned-native-image",
+  "files": {
+    "stream-app/streamd/POCSocketServer.mm": {
+      "marker": "// BEGIN SDK v2 S3j private image adapter.",
+      "beforeHash": "38f88f669d9a16dbb86f7bc84bb3f08e63a85918cf5885a6bd19df650e252edc",
+      "currentHash": "68fc79dd124d51df3fddca0907010bd8a79e45c5bffcf60f26eecab7964b05c2",
+      "edits": [
+        {
+          "offset": 233184,
+          "before": "static TLinkJSSDK::Frame::DriverPtr TLinkSDKFrameDriver(TLinkScriptSession *session){",
+          "current": "// BEGIN SDK v2 S3j private image adapter.\n#include \"TLinkSDKImageTroll.inc\"\nstatic TLinkJSSDK::Frame::DriverPtr TLinkSDKFrameDriver(TLinkScriptSession *session){"
+        },
+        {
+          "offset": 240492,
+          "before": "    // END SDK v2 S3i TrollStore stored-frame multi-color.\n    return driver;",
+          "current": "    // END SDK v2 S3i TrollStore stored-frame multi-color.\n    auto image=std::make_shared<TLinkJSSDK::Image::Driver>();\n    image->authorize=authority;image->decode=TLinkSDKDecodeOwnedImage;driver->image=std::move(image);\n    return driver;"
+        },
+        {
+          "offset": 240991,
+          "before": "    endpoint.authorizeScan=TLinkSDKFrameAuthority;\n    installEndpoint",
+          "current": "    endpoint.authorizeScan=TLinkSDKFrameAuthority;endpoint.authorizeImage=TLinkSDKFrameAuthority;\n    installEndpoint"
+        }
+      ]
+    },
+    "pccontrol/Image.xm": {
+      "marker": "#include \"TLinkSDKImageRoot.inc\" // S3j private typed asset decode.\n",
+      "beforeHash": "fbb9cd380f5c4b0f568161b3c547d253e0ba90deb24ec8314aad01ead59b180d",
+      "currentHash": "98ec99f3ea5c7c9c56d2b98c13c303dfc413ded21b6aa04f8cbd01b0a52030d9",
+      "edits": [
+        {
+          "offset": 91493,
+          "before": "",
+          "current": "#include \"TLinkSDKImageRoot.inc\" // S3j private typed asset decode.\n"
+        }
+      ]
+    }
+  }
+}

@@ -235,6 +235,37 @@ static void initializeCapture(){
     captureFixture.width=2;captureFixture.height=2;captureFixture.bytesPerRow=8;
     captureFixture.rgbaData=[NSMutableData dataWithLength:16];
 }
+static void sdkImageCases(){
+    using namespace TLinkJSSDK;
+    @autoreleasepool{
+        NSData *png=[[NSData alloc] initWithBase64EncodedString:@"iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFElEQVR4nGP4z8DAAMIM/////w8AH+4F+7C4l8kAAAAASUVORK5CYII=" options:0];
+        auto a=session(@"sdk-image"),b=session(@"sdk-image-other");
+        auto driver=TLinkSDKFrameDriver(a),otherDriver=TLinkSDKFrameDriver(b);
+        assert(driver&&driver->image&&otherDriver&&otherDriver->image);
+        Image::Run run(driver->image),other(otherDriver->image);
+        const auto baseline=sTLinkVisionMemory.stats().total;
+        const auto legacyCount=sTLinkImages.count();
+        const auto captures=captureCalls.load();
+        const Image::Stop stop=[] {return Image::Code::OK;};
+        const Image::Run::Producer produce=[&](const Image::Driver &d,Image::Payload &out,const Image::Stop &check){
+            return d.decode(static_cast<const uint8_t *>(png.bytes),png.length,Image::Encoding::PNG,out,check);
+        };
+        const auto opened=run.open(produce,stop);
+        assert(opened.code==Image::Code::OK&&opened.width==2&&opened.height==2);
+        assert(sTLinkImages.count()==legacyCount&&sTLinkVisionMemory.stats().total>baseline&&captureCalls==captures);
+        assert(other.close(opened.token).code==Image::Code::OwnerMismatch);
+        assert(run.admitPublication(opened.token,stop)==Image::Code::OK);
+        assert(TLinkOpenScriptFrameRun(a,a.currentRun+1));
+        assert(run.admitPublication(opened.token,stop)==Image::Code::ContextChanged);
+        assert(run.open(produce,stop).code==Image::Code::ContextChanged);
+        assert(run.close(opened.token).code==Image::Code::OK&&run.close(opened.token).already);
+        assert(sTLinkVisionMemory.stats().total==baseline&&sTLinkImages.count()==legacyCount);
+        auto next=TLinkSDKFrameDriver(a);Image::Run nextRun(next->image);
+        sdkFrameLicensed=NO;assert(nextRun.open(produce,stop).code==Image::Code::LicenseRequired);sdkFrameLicensed=YES;
+        const auto nextImage=nextRun.open(produce,stop);assert(nextImage.code==Image::Code::OK);
+        nextRun.closeAll();assert(sTLinkVisionMemory.stats().total==baseline&&captureCalls==captures);
+    }
+}
 static void sdkFrameCases(){
     using namespace TLinkJSSDK::Frame;
     @autoreleasepool{
@@ -553,7 +584,7 @@ int main(int argc,char *argv[]){@autoreleasepool{
 #else
     (void)argc;(void)argv;
 #endif
-    initializeCapture();TLinkEnsureVisionStores();sdkFrameCases();lifetimeCases();ownerCases();
+    initializeCapture();TLinkEnsureVisionStores();sdkImageCases();sdkFrameCases();lifetimeCases();ownerCases();
     productionCancellationCases();matchingCancellationCases();publicationCases();imageTransactionCases();faultAndTimerCases();
 #ifdef TLINK_TEST_FRAME_OCR
     ocrFrameCases();

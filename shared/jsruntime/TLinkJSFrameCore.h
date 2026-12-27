@@ -1,5 +1,6 @@
 #pragma once
 #include "TLinkJSAppCore.h"
+#include "TLinkJSImageCore.h"
 #include "../TLinkImageStorage.h"
 #include <array>
 #include <thread>
@@ -113,9 +114,10 @@ struct Driver {
     std::function<Code(const NativeValue &,const FindPlan &,Match &,const Stop &)> find;
     std::function<Code(const NativeValue &,const ColorsPlan &,bool &,const Stop &)> testColors;
     std::function<Code(const NativeValue &,const MultiPlan &,MultiMatch &,const Stop &)> findMulti;
+    Image::DriverPtr image;
 };
 using DriverPtr=std::shared_ptr<const Driver>;
-struct Endpoint {Platform platform=Platform::None;Stop authorize;std::function<DriverPtr(const std::string &)> makeRun;Stop authorizePick,authorizeScan;};
+struct Endpoint {Platform platform=Platform::None;Stop authorize;std::function<DriverPtr(const std::string &)> makeRun;Stop authorizePick,authorizeScan,authorizeImage;};
 using EndpointPtr=std::shared_ptr<const Endpoint>;
 inline std::mutex &endpointMutex(){static std::mutex value;return value;}
 inline EndpointPtr &endpointSlot(){static EndpointPtr value;return value;}
@@ -131,6 +133,10 @@ inline Code availability(const std::string &platform,const std::string &executio
     try{
         const auto endpoint=endpointSnapshot();const auto requested=platformFor(platform,execution);
         if(requested==Platform::None||!endpoint||endpoint->platform!=requested||!endpoint->authorize)return Code::Unsupported;
+        if(op==Operation::ImageOpen||op==Operation::ImageClose){
+            if(!endpoint->authorizeImage)return Code::Unsupported;
+            const Code status=endpoint->authorizeImage();return endpointSnapshot()==endpoint?status:Code::ContextChanged;
+        }
         if(pickOperation(op)&&!endpoint->authorizePick)return Code::Unsupported;
         if(scanOperation(op)&&(!endpoint->authorizePick||!endpoint->authorizeScan))return Code::Unsupported;
         Code status=endpoint->authorize();if(status==Code::OK&&(pickOperation(op)||scanOperation(op)))status=endpoint->authorizePick();

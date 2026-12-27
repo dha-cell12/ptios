@@ -17,6 +17,15 @@ extern TLinkJSSDK::Frame::Code testSDKOwnedRootFrameColors(const TLinkNativeFram
     const TLinkJSSDK::Frame::NativeValue &,const TLinkJSSDK::Frame::ColorsPlan &,bool &,const TLinkJSSDK::Frame::Stop &);
 extern TLinkJSSDK::Frame::Code findSDKOwnedRootFrameMultiColor(const TLinkNativeFrameCaptureRequest &,
     const TLinkJSSDK::Frame::NativeValue &,const TLinkJSSDK::Frame::MultiPlan &,TLinkJSSDK::Frame::MultiMatch &,const TLinkJSSDK::Frame::Stop &);
+extern TLinkJSSDK::Image::Code decodeSDKOwnedRootImage(const uint8_t *,size_t,TLinkJSSDK::Image::Encoding,
+    TLinkJSSDK::Image::Payload &,const TLinkJSSDK::Image::Stop &);
+static TLinkJSSDK::Frame::Code TLinkSDKRootImageAuthority(){
+    using TLinkJSSDK::Frame::Code;
+    @try{
+        NSString *denial=nil;
+        return TLinkRootfullLicenseTaskAllowed(19,&denial)&&TLinkRootfullLicenseTaskAllowed(48,&denial)?Code::OK:Code::LicenseRequired;
+    }@catch(__unused NSException *exception){return Code::BackendUnavailable;}
+}
 static TLinkJSSDK::Frame::Code TLinkSDKRootFrameAuthority(){
     using TLinkJSSDK::Frame::Code;
     @try{
@@ -118,11 +127,13 @@ static TLinkJSSDK::Frame::DriverPtr TLinkSDKRootFrameDriver(const std::string &r
         }catch(...){return Code::BackendUnavailable;}}
         @catch(__unused NSException *exception){return Code::BackendUnavailable;}
     };
+    auto image=std::make_shared<TLinkJSSDK::Image::Driver>();
+    image->authorize=TLinkSDKRootImageAuthority;image->decode=decodeSDKOwnedRootImage;driver->image=std::move(image);
     return driver;
 }
 __attribute__((constructor)) static void TLinkRegisterSDKRootFrame(){
     using namespace TLinkJSSDK::Frame;
     Endpoint endpoint;endpoint.platform=Platform::Rootfull;endpoint.authorize=TLinkSDKRootFrameAuthority;
     endpoint.makeRun=TLinkSDKRootFrameDriver;endpoint.authorizePick=TLinkSDKRootFramePickAuthority;
-    endpoint.authorizeScan=TLinkSDKRootFramePickAuthority;installEndpoint(std::move(endpoint));
+    endpoint.authorizeScan=TLinkSDKRootFramePickAuthority;endpoint.authorizeImage=TLinkSDKRootImageAuthority;installEndpoint(std::move(endpoint));
 }

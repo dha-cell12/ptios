@@ -1713,3 +1713,4 @@ NSString* handleFindImageTaskFromRawData(UInt8 *eventData, NSError **error)
 #include "TLinkScreenDescribeCleanup.inc" // D1 allocation-safe rollback.
 
 #include "TLinkSDKFrameReadRoot.inc" // S3f owner-scoped stored pixel reads.
+#include "TLinkSDKImageRoot.inc" // S3j private typed asset decode.

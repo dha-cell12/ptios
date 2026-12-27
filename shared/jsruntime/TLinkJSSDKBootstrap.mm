@@ -15,6 +15,7 @@
 #include "TLinkJSStorageWriteBindings.h"
 #include "TLinkJSStorageCreatePOSIX.h"
 #include "TLinkJSFrameBindings.h"
+#include "TLinkJSImageBindings.h"
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -58,6 +59,7 @@ NSDictionary *TLinkJSSDKCapabilitiesWithTouch(NSString *platform,NSString *execu
     const auto frameCaptureAuth=TLinkJSSDK::Frame::availability(platform.UTF8String?:"",execution.UTF8String?:"");
     const auto framePickAuth=TLinkJSSDK::Frame::availability(platform.UTF8String?:"",execution.UTF8String?:"",TLinkJSSDK::Operation::FramePickColor);
     const auto frameScanAuth=TLinkJSSDK::Frame::availability(platform.UTF8String?:"",execution.UTF8String?:"",TLinkJSSDK::Operation::FrameFindColor);
+    const auto imageAuth=TLinkJSSDK::Frame::availability(platform.UTF8String?:"",execution.UTF8String?:"",TLinkJSSDK::Operation::ImageOpen);
     for(size_t i=0;i<count;++i){
         NSString *name=[NSString stringWithUTF8String:contracts[i].capability];
         BOOL touch=operation(contracts[i].operation);
@@ -89,6 +91,17 @@ NSDictionary *TLinkJSSDKCapabilitiesWithTouch(NSString *platform,NSString *execu
                 @"maxFindStep":@(contracts[i].operation==TLinkJSSDK::Operation::FrameFindColor||contracts[i].operation==TLinkJSSDK::Operation::FrameFindMultiColor?TLinkJSSDK::Frame::MaxFindStep:0),@"maxTolerance":@(scan?255:0),
                 @"maxPatternPoints":@(contracts[i].operation==TLinkJSSDK::Operation::FrameFindMultiColor?TLinkJSSDK::Frame::MaxPickPoints:0),
                 @"maxPatternComparisons":@(contracts[i].operation==TLinkJSSDK::Operation::FrameFindMultiColor?TLinkJSSDK::Frame::MaxFindSamples:0)};
+        }
+        if(contracts[i].operation==TLinkJSSDK::Operation::ImageOpen||contracts[i].operation==TLinkJSSDK::Operation::ImageClose){
+            using ImageCode=TLinkJSSDK::Image::Code;
+            const BOOL available=imageAuth!=ImageCode::Unsupported&&imageAuth!=ImageCode::BackendUnavailable;
+            const BOOL cleanup=contracts[i].operation==TLinkJSSDK::Operation::ImageClose;
+            NSString *code=[NSString stringWithUTF8String:TLinkJSSDK::App::name(imageAuth)];
+            features[name]=@{@"apiAvailable":@(available),@"backendAvailable":@(available),@"authorized":@(available&&(cleanup||imageAuth==ImageCode::OK)),
+                @"authorizationCode":code,@"qualification":@"not_run",@"reason":available?@"private_owned_native_asset":code,
+                @"formats":@[@"png",@"jpeg"],@"maxEncodedBytes":@(TLinkJSSDK::Image::MaxEncodedBytes),
+                @"maxPixels":@(TLinkJSSDK::Image::MaxPixels),@"maxHandlesPerRun":@(TLinkJSSDK::Image::MaxHandles),
+                @"handleMethods":@[@"close"],@"requiresManifestDeclaration":@(!cleanup)};
         }
         if(contracts[i].operation==TLinkJSSDK::Operation::WaitColor){
             using FrameCode=TLinkJSSDK::Frame::Code;const auto status=frameScanAuth;
@@ -163,7 +176,7 @@ static NSDictionary *SDKCapabilitiesForManifest(NSString *platform,NSString *exe
     NSMutableDictionary *snapshot=[TLinkJSSDKCapabilitiesWithTouch(platform,execution,driver) mutableCopy];
     NSMutableDictionary *features=[snapshot[@"features"] mutableCopy];
     const BOOL captureDeclared=[manifest[@"requiredCapabilities"] containsObject:@"screen.capture"]||[manifest[@"optionalCapabilities"] containsObject:@"screen.capture"];
-    for(NSString *name in @[@"storage.writeText",@"storage.writeJSON",@"screen.capture",@"frame.pickColor",@"frame.pickColors",@"frame.findColor",@"frame.isColors",@"frame.findMultiColor"]){
+    for(NSString *name in @[@"storage.writeText",@"storage.writeJSON",@"screen.capture",@"frame.pickColor",@"frame.pickColors",@"frame.findColor",@"frame.isColors",@"frame.findMultiColor",@"image.open"]){
         const BOOL pick=[name hasPrefix:@"frame."];
         if((!pick||captureDeclared)&&([manifest[@"requiredCapabilities"] containsObject:name]||[manifest[@"optionalCapabilities"] containsObject:name]))continue;
         NSMutableDictionary *feature=[features[name] mutableCopy];feature[@"authorized"]=@NO;feature[@"authorizationCode"]=@"permission_denied";
@@ -240,7 +253,26 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
     if(!TLinkJSSDKPreflightWithTouch(bundle.manifest,platform,execution,driver,&error)){
         context.exception=[JSValue valueWithNewErrorFromMessage:error.localizedDescription inContext:context];return NO;
     }
+    const auto imageEndpoint=TLinkJSSDK::Frame::endpointSnapshot();
     auto frameDriver=TLinkJSSDK::Frame::nativeDriver(platform.UTF8String?:"",execution.UTF8String?:"",runId.UTF8String?:"");
+    TLinkJSSDK::Image::DriverPtr imageDriver;
+    const auto rawImageDriver=frameDriver?frameDriver->image:TLinkJSSDK::Image::DriverPtr{};
+    if(imageEndpoint&&rawImageDriver&&rawImageDriver->authorize&&rawImageDriver->decode&&
+        TLinkJSSDK::Frame::endpointSnapshot()==imageEndpoint){
+        auto bound=std::make_shared<TLinkJSSDK::Image::Driver>(*rawImageDriver);
+        bound->authorize=[imageEndpoint,rawImageDriver]{
+            using ImageCode=TLinkJSSDK::Image::Code;
+            if(TLinkJSSDK::Frame::endpointSnapshot()!=imageEndpoint)return ImageCode::ContextChanged;
+            const auto code=rawImageDriver->authorize();
+            return TLinkJSSDK::Frame::endpointSnapshot()==imageEndpoint?code:ImageCode::ContextChanged;
+        };
+        imageDriver=std::move(bound);
+    }
+    const BOOL hasImage=imageDriver&&imageDriver->authorize&&imageDriver->decode;
+    if(!hasImage&&([bundle.manifest[@"requiredCapabilities"] containsObject:@"image.open"]||
+        [bundle.manifest[@"requiredCapabilities"] containsObject:@"image.close"])){
+        context.exception=[JSValue valueWithNewErrorFromMessage:@"owner_mismatch: Native image run is missing" inContext:context];return NO;
+    }
     const BOOL requiresPick=[bundle.manifest[@"requiredCapabilities"] containsObject:@"frame.pickColor"]||[bundle.manifest[@"requiredCapabilities"] containsObject:@"frame.pickColors"];
     const BOOL requiresVisual=[bundle.manifest[@"requiredCapabilities"] containsObject:@"wait.color"];
     const BOOL requiresFind=requiresVisual||[bundle.manifest[@"requiredCapabilities"] containsObject:@"frame.findColor"];
@@ -265,6 +297,7 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
     if(!hasPick||!frameDriver->authorizeScan||!frameDriver->find)[unbound addObject:@"wait.color"];
     if(!hasPick||!frameDriver->authorizeScan||!frameDriver->testColors)[unbound addObject:@"frame.isColors"];
     if(!hasPick||!frameDriver->authorizeScan||!frameDriver->findMulti)[unbound addObject:@"frame.findMultiColor"];
+    if(!hasImage)[unbound addObjectsFromArray:@[@"image.open",@"image.close"]];
     if(unbound.count){
         NSMutableDictionary *adjusted=[snapshot mutableCopy],*features=[snapshot[@"features"] mutableCopy];
         for(NSString *name in unbound){
@@ -281,11 +314,13 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
     auto files=std::make_shared<TLinkJSSDK::Storage::FileRun>(bundle);
     auto createQuota=std::make_shared<TLinkJSSDK::Storage::CreateRunQuota>();
     auto frames=std::make_shared<TLinkJSSDK::Frame::Run>(frameDriver);
+    auto images=std::make_shared<TLinkJSSDK::Image::Run>(imageDriver);
     struct ActiveScope {
         std::shared_ptr<std::atomic<bool>> value;TLinkJSSDK::Touch::DriverPtr driver;TLinkJSSDK::App::ProviderPtr app;TLinkJSSDK::Device::ProviderPtr device;
         std::shared_ptr<TLinkJSSDK::Storage::FileRun> files;std::shared_ptr<TLinkJSSDK::Frame::Run> frames;
-        ~ActiveScope(){value->store(false,std::memory_order_release);files->closeAll();frames->closeAll();if(device)device->close();if(app)app->close();if(driver){try{TLinkJSSDK::Touch::SafeDriver safe(*driver);safe.close();}catch(...){}}}
-    } activeScope{active,driver,appProvider,deviceProvider,files,frames};
+        std::shared_ptr<TLinkJSSDK::Image::Run> images;
+        ~ActiveScope(){value->store(false,std::memory_order_release);files->closeAll();frames->closeAll();images->closeAll();if(device)device->close();if(app)app->close();if(driver){try{TLinkJSSDK::Touch::SafeDriver safe(*driver);safe.close();}catch(...){}}}
+    } activeScope{active,driver,appProvider,deviceProvider,files,frames,images};
     NSMutableArray *touchOperations=[NSMutableArray array];
     size_t operationCount=0;const auto contracts=TLinkJSSDK::Contracts(operationCount);
     for(size_t i=0;i<operationCount;++i)if(TLinkJSSDK::Touch::operation(contracts[i].operation)){
@@ -405,6 +440,17 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
     host[@"frameClose"]=^NSDictionary *(JSValue *token){
         if(![token isNumber])return TLinkJSSDK::Frame::failure(TLinkJSSDK::Frame::Code::InvalidArgument);
         return TLinkJSSDK::Frame::invokeClose(frames,[token toObject]);
+    };
+    host[@"imageOpen"]=^NSDictionary *(JSValue *path){
+        if(NSString *code=pollStop())return SDKFailure(code);
+        if(![path isString])return TLinkJSSDK::Image::failure(TLinkJSSDK::Image::Code::InvalidArgument);
+        if(![bundle.manifest[@"requiredCapabilities"] containsObject:@"image.open"]&&![bundle.manifest[@"optionalCapabilities"] containsObject:@"image.open"])
+            return TLinkJSSDK::Image::failure(TLinkJSSDK::Image::Code::PermissionDenied);
+        return TLinkJSSDK::Image::invokeOpen(images,bundle,[path toObject],[pollStop]{return TLinkJSSDK::App::stopped(pollStop());});
+    };
+    host[@"imageClose"]=^NSDictionary *(JSValue *token){
+        if(![token isNumber])return TLinkJSSDK::Image::failure(TLinkJSSDK::Image::Code::InvalidArgument);
+        return TLinkJSSDK::Image::invokeClose(images,[token toObject]);
     };
     host[@"storageRead"]=^NSDictionary *(JSValue *operation,JSValue *path){
         if(NSString *code=pollStop())return SDKFailure(code);

@@ -123,6 +123,23 @@
                 }}));
         };
     }
+    if (typeof host.imageOpen === 'function' && typeof host.imageClose === 'function') {
+        var freezeImage = Object.freeze;
+        device.image = {open: function (path) {
+            if (arguments.length !== 1) return fail('invalid_argument', 'image.open requires one asset-relative path');
+            var prepared = prepare.imageAsset(path);
+            if (!prepared.ok) return prepared;
+            var admission = requireCapabilities(['image.open']);
+            if (!admission.ok) return admission;
+            var result = host.imageOpen(prepared.value);
+            if (!result.ok) return result;
+            var metadata = result.value, token = metadata.token;
+            return ok(freezeImage({width: metadata.width, height: metadata.height, deviceQualified: metadata.deviceQualified,
+                close: function () {
+                    return arguments.length ? fail('invalid_argument', 'close takes no arguments') : host.imageClose(token);
+                }}));
+        }};
+    }
     if (typeof host.systemInfo === 'function') {
         device.system = {
             info: function () {

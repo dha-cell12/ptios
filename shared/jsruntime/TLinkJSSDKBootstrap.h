@@ -15,6 +15,7 @@
 // wait.until is shared ES5 composition; wait.app requires the app.state provider.
 // wait.color owns/closes each temporary frame and requires capture/findColor intent.
 // storage.readText/readJSON/exists read only the pinned bundle/storage descriptor.
+// image.open opens a bounded pinned bundle/assets image; private run-local close.
 FOUNDATION_EXPORT NSDictionary *TLinkJSSDKCapabilities(NSString *platform, NSString *execution);
 FOUNDATION_EXPORT BOOL TLinkJSSDKRequested(NSDictionary *manifest);
 FOUNDATION_EXPORT BOOL TLinkJSSDKPreflight(NSDictionary *manifest, NSString *platform, NSString *execution, NSError **error);

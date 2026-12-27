@@ -2,6 +2,7 @@
 #include "TLinkJSContract.h"
 #include "TLinkJSStorageCreatePOSIX.h"
 #include "TLinkJSStorageCore.h"
+#include "TLinkJSImageCore.h"
 #include <cstring>
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -172,10 +173,10 @@ public:
         }
         return true;
     }
-    bool open(int root,NSString *relative,NSString *(^stop)(void),NSError **error){
+    bool open(int root,NSString *relative,NSString *(^stop)(void),NSError **error,NSString *folder=@"storage"){
         if(!TLinkJSStoragePath(relative)){TLinkJSReject(error,@"invalid_argument",@"Invalid storage-relative path");return false;}
         if(TLinkJSStorageStop(stop,error))return false;
-        parts_=[[@"storage/" stringByAppendingString:relative] componentsSeparatedByString:@"/"];
+        parts_=[[folder stringByAppendingFormat:@"/%@",relative] componentsSeparatedByString:@"/"];
         directories_.reserve(parts_.count);
         TLinkJSFD rootCopy(fcntl(root,F_DUPFD_CLOEXEC,0));
         if(rootCopy.value<0){TLinkJSReject(error,@"backend_unavailable",@"Bundle descriptor unavailable");return false;}
@@ -465,6 +466,39 @@ public:
     else {value=TLinkJSExactUTF8(data);if(!value)return failed(@"invalid_argument");}
     if(NSString *code=stop())return failed(code);
     return @{@"ok":@YES,@"code":@"ok",@"value":value};
+}
+- (NSData *)imageAssetAtRelativePath:(NSString *)relativePath stop:(NSString *(^)(void))stop error:(NSError **)error {
+    if(!TLinkJSStoragePath(relativePath)){TLinkJSReject(error,@"invalid_argument",@"Invalid asset-relative path");return nil;}
+    NSString *ext=relativePath.pathExtension.lowercaseString;
+    if(![@[@"png",@"jpeg",@"jpg"] containsObject:ext]){TLinkJSReject(error,@"invalid_argument",@"Unsupported asset format");return nil;}
+    if(![_manifest[@"requiredCapabilities"] containsObject:@"image.open"]&&![_manifest[@"optionalCapabilities"] containsObject:@"image.open"]){
+        TLinkJSReject(error,@"permission_denied",@"Image declaration required");return nil;
+    }
+    TLinkJSStorageWalk walk;if(!walk.open(_rootFD,relativePath,stop,error,@"assets"))return nil;
+    const struct stat initial=walk.initial;
+    if(initial.st_size<=0||(uint64_t)initial.st_size>TLinkJSSDK::Image::MaxEncodedBytes){
+        TLinkJSReject(error,initial.st_size<=0?@"invalid_argument":@"output_limit",@"Asset size invalid");return nil;
+    }
+    NSMutableData *data=[NSMutableData dataWithLength:NSUInteger(initial.st_size)];
+    if(!data){TLinkJSReject(error,@"backend_unavailable",@"Asset buffer unavailable");return nil;}
+    NSUInteger offset=0;
+    while(offset<data.length){
+        if(TLinkJSStorageStop(stop,error)||!walk.recheck(error))return nil;
+        const ssize_t n=read(walk.fd(),static_cast<uint8_t *>(data.mutableBytes)+offset,std::min(NSUInteger(8192),data.length-offset));
+        if(n<0&&errno==EINTR)continue;
+        if(n<=0){TLinkJSReject(error,@"context_changed",@"Asset changed while reading");return nil;}
+        offset+=NSUInteger(n);
+    }
+    uint8_t extra=0;ssize_t n;
+    do{if(TLinkJSStorageStop(stop,error))return nil;n=read(walk.fd(),&extra,1);}while(n<0&&errno==EINTR);
+    struct stat after{};
+    if(TLinkJSStorageStop(stop,error)||!walk.recheck(error))return nil;
+    if(n!=0||fstat(walk.fd(),&after)||initial.st_size!=after.st_size||
+        initial.st_mtimespec.tv_sec!=after.st_mtimespec.tv_sec||initial.st_mtimespec.tv_nsec!=after.st_mtimespec.tv_nsec||
+        initial.st_ctimespec.tv_sec!=after.st_ctimespec.tv_sec||initial.st_ctimespec.tv_nsec!=after.st_ctimespec.tv_nsec){
+        TLinkJSReject(error,@"context_changed",@"Asset changed while reading");return nil;
+    }
+    return data;
 }
 - (int)openStorageReadOnlyDescriptor:(NSString *)relativePath stop:(NSString *(^)(void))stop identity:(struct stat *)identity error:(NSError **)error {
     if(!identity){TLinkJSReject(error,@"invalid_argument",@"Storage descriptor identity required");return -1;}

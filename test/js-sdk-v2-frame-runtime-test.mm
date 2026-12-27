@@ -22,7 +22,7 @@ static uint32_t lastId=0;
 static std::map<uint32_t,TLinkNativeFrameCaptureRequest> live;
 static bool cancelAfter=false;
 static std::shared_ptr<TLinkNativeCancellation> cancelToken;
-static BOOL TLinkRootfullLicenseTaskAllowed(NSInteger task,NSString **error){(void)error;assert(task==19||task==66||task==69);return task==19?scriptLicensed:task==66?automationLicensed:colorLicensed;}
+static BOOL TLinkRootfullLicenseTaskAllowed(NSInteger task,NSString **error){(void)error;assert(task==19||task==66||task==69||task==48);return task==19?scriptLicensed:(task==66||task==48)?automationLicensed:colorLicensed;}
 bool captureStoredFrame(const TLinkNativeFrameCaptureRequest &request,uint32_t &publishedId,TLinkNativeFrameCaptureValue &value,NSError **error){
     (void)error;assert(TLinkCurrentNativeBudget()&&request.bgra&&!request.gray&&request.ttlMs>=1&&request.ttlMs<=5000);
     assert(!request.sessionId.empty()&&request.sessionId==request.runId&&request.runtime=="sdk-v2-rootnative");
@@ -78,6 +78,10 @@ Code findSDKOwnedRootFrameMultiColor(const TLinkNativeFrameCaptureRequest &owner
         if(all){found.matched=true;found.point={x,y};out=found;return Code::OK;}
     }out=found;return Code::OK;
 }
+// The image-specific Apple fixture runs a real ImageIO decoder; this frame fixture
+// links the actual root registration with a controlled native payload.
+TLinkJSSDK::Image::Code decodeSDKOwnedRootImage(const uint8_t *,size_t,TLinkJSSDK::Image::Encoding,
+    TLinkJSSDK::Image::Payload &,const TLinkJSSDK::Image::Stop &){return Code::BackendUnavailable;}
 #include "../pccontrol/jsruntime/TLinkSDKFrameRoot.inc"
 static NSDictionary *manifest(){return @{@"name":@"Frame fixture",@"runtime":@"javascriptcore",@"apiVersion":@2,@"entry":@"main.js",
     @"coordinateSpace":@"native-pixels",@"execution":@"auto",@"profile":@"core",

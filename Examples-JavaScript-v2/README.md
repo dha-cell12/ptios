@@ -1,5 +1,11 @@
 # SDK v2 staged runtime example
 
+`ImageOpen.tl` opens its own 2x2 PNG under `assets/` using an opaque native
+ImageHandle on Rootfull/TrollStore. It verifies decoded dimensions, closes in
+`finally`, does not capture or perform input, and publishes no raw ID or path.
+Helper is unsupported; matching/crop/OCR and actual Apple/device qualification
+remain separate.
+
 `ScreenGeometry.tl` performs one native Rich `device.screen.geometry()` query
 on Rootfull/TrollStore. UI/fixed points, native-display pixels and scales retain
 their units; orientation and capture/UI mapping remain explicitly unverified.
