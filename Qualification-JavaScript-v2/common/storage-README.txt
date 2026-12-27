@@ -1,0 +1,1 @@
+Explicit lab report destination. Each run creates a new fixed JSON file here; no overwrite, automatic retry or automatic device execution. Use a fresh manually provisioned project for a new observation.

@@ -24,6 +24,7 @@ try{
   run(process.env.PYTHON||(windows?'python':'python3'),['-m','unittest','discover','-s','test','-p','test_testhost_qualification.py','-v']);
   run(process.env.PYTHON||(windows?'python':'python3'),['-m','unittest','discover','-s','test','-p','test_testhost_evidence.py','-v']);
   run(process.execPath,['test/testhost-smart-wait-test.mjs']);
+  run(process.execPath,['test/js-sdk-v2-testhost-observations-test.mjs']);
   console.log('TestHost Q0 passed. Apple app compilation/package and all real-device qualification are NOT RUN by this checker.');
 }finally{
   assert.equal(dirname(temp),tempRoot);assert.ok(basename(temp).startsWith('tlink-testhost-'));

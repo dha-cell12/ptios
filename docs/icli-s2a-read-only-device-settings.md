@@ -180,3 +180,7 @@ The user-reported native main-thread/budget assertion failure and the related
 S2b1/L2 fixture audit are documented in
 [Apple fixture main-run-loop recovery](icli-apple-fixture-main-run-loop-recovery.md).
 Local 106/106 and focused /O2 regression PASS; Apple native remains NOT RUN.
+
+## SDK v2 manual observation companion (S5f)
+
+A separately prepared v2 DeviceSettings project now observes the typed v2 native payload and creates a versioned PARTIAL/FAIL report using create-exclusive managed storage. The historical v1 script and qualification remain intact; no independent device comparison or production promotion is claimed. See [S5f](js-sdk-v2-s5-testhost-observations.md).

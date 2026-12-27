@@ -1,0 +1,184 @@
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {link, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, unlink, writeFile} from 'node:fs/promises';
+import {spawnSync} from 'node:child_process';
+import {tmpdir} from 'node:os';
+import {join,relative,resolve,sep} from 'node:path';
+import {cases,contract,prepare,review,sourceFiles,strictJSON} from '../scripts/lib/testhost-sdk-v2-observations.mjs';
+import {root,readSource} from '../scripts/lib/js-sdk-v2-contract.mjs';
+
+const [bootstrapSource,argumentSource,moduleSource]=await Promise.all([
+  'shared/jsruntime/TLinkJSSDKBootstrap.js','shared/jsruntime/TLinkJSArguments.js','shared/jsruntime/TLinkJSModuleLoader.js'].map(readSource));
+const runtime=platform=>({platform,execution:'native',source:'registered_sdk_endpoint',deviceQualified:false});
+const field=(status,value,unit,source)=>({status,value,unit,source,supported:status!=='unsupported',verified:status==='available',
+  reliability:status==='available'?'reported':'unverified'});
+const software=()=>field('unknown',null,'version','ptios_version_not_embedded');
+const setting=(status,value,source,unit)=>({status,value,readSupported:status!=='unsupported',writeSupported:false,verified:false,
+  deviceQualified:false,source,unit,reliability:status==='available'?'reported':'unverified',
+  samplesAgree:status==='available'?true:status==='inconsistent'?false:null});
+function settings(platform){return {schema:'device_settings_v2',version:2,status:'partial',readOnly:true,atomic:false,cache:'none',runtime:runtime(platform),
+  startedMonoMs:100,completedMonoMs:101,brightnessSampleTolerance:0.000001,
+  brightness:setting('available',0.25,'UIScreen.mainScreen.brightness','normalized_0_1'),
+  lowPowerMode:setting('available',false,'NSProcessInfo.isLowPowerModeEnabled','boolean'),
+  absoluteVolume:setting('unsupported',null,'no_verified_absolute_volume_provider','normalized_0_1'),
+  volumeKind:'unsupported_no_audio_route_or_category_observed',rotationLock:setting('unsupported',null,'no_rotation_lock_provider','boolean'),
+  autoBrightness:setting('unsupported',null,'not_observed','boolean'),timezone:setting('unsupported',null,'not_requested_no_use_case','iana_identifier'),
+  warnings:['non_atomic_observation','external_changes_not_prevented','stable_samples_do_not_prove_unchanged_between_reads','device_qualification_pending'],
+  deviceQualified:false};}
+function status(platform){return {schema:'system_status_v2',version:2,status:'partial',atomic:false,cache:'none',runtime:runtime(platform),
+  startedMonoMs:100,completedMonoMs:101,byteEncoding:'uint64_decimal_string',osVersion:field('available','17.7.2','version','NSProcessInfo.operatingSystemVersion'),
+  hardwareMachine:field('available','iPhone10,6','model_code','uname.machine'),cpu:{logicalCount:field('available',6,'count','NSProcessInfo.processorCount'),
+    activeCount:field('available',4,'count','NSProcessInfo.activeProcessorCount')},memory:{physicalBytes:field('available','18446744073709551615','byte','NSProcessInfo.physicalMemory'),
+    availableBytes:field('unsupported',null,'byte','no_available_memory_provider')},
+  storage:{scope:'data_volume',status:'available',supported:true,reliability:'reported',source:'statfs.fixed_data_volume',totalBytes:'18446744073709551615',
+    freeBytes:'18446744073709551615',availableBytes:'922337203685477580',unit:'byte',condition:'low',lowThresholdPercent:5,verified:true},
+  uptime:field('available',123.5,'second','NSProcessInfo.systemUptime'),
+  battery:{monitoringEnabled:field('available',false,'boolean','UIDevice.isBatteryMonitoringEnabled'),
+    levelPercent:field('unknown',null,'percent','UIDevice.batteryLevel'),charging:field('unknown',null,'boolean','UIDevice.batteryState')},
+  lowPowerMode:field('available',false,'boolean','NSProcessInfo.isLowPowerModeEnabled'),softwareVersion:software(),
+  services:['springboard_bridge','streamd','tlinkautod','tlinkauto-jsd'].map(name=>({name,status:'unknown',verified:false,source:'not_observed',
+    observedMonoMs:null,version:software(),peerProbeSupported:false})),warnings:['non_atomic_observation','peer_service_state_not_observed','ptios_version_unknown'],
+  deviceQualified:false};}
+const fixture=(name,platform)=>name==='DeviceSettings'?settings(platform):status(platform);
+const temp=await realpath(await mkdtemp(join(tmpdir(),'ptios-testhost-v2-observations-')));
+const cli=(name,...args)=>spawnSync(process.execPath,['scripts/'+name,...args],{cwd:root,encoding:'utf8',timeout:30000});
+try{
+  const stage=join(temp,'lab-projects'),built=cli('prepare-testhost-sdk-v2-observations.mjs',stage);
+  assert.equal(built.status,0,built.stderr);assert.match(built.stdout,/Prepared 2 manual-only SDK v2 TestHost observation projects, 8 files/);
+  const expected=await sourceFiles();assert.match(built.stdout,new RegExp(expected.evidence.sha256));
+  for(const [relative,bytes] of expected.files)assert.deepEqual(await readFile(join(stage,...relative.split('/'))),bytes);
+  assert.deepEqual((await readdir(stage)).sort(),['DeviceSettings.tl','SystemStatus.tl']);
+  assert.notEqual(cli('prepare-testhost-sdk-v2-observations.mjs',stage).status,0);
+  for(const [path,bytes] of expected.files)assert.deepEqual(await readFile(join(stage,...path.split('/'))),bytes);
+  const linked=join(temp,'linked'),outside=join(temp,'outside');await mkdir(outside);
+  await symlink(outside,linked,process.platform==='win32'?'junction':'dir');
+  assert.notEqual(cli('prepare-testhost-sdk-v2-observations.mjs',linked).status,0);
+  assert.notEqual(cli('prepare-testhost-sdk-v2-observations.mjs',join(linked,'new')).status,0);
+  assert.deepEqual(await readdir(outside),[]);await unlink(linked);
+  const manifests=new Map(),modules=new Map();
+  for(const name of cases){
+    const bundle=join(stage,name+'.tl');
+    manifests.set(name,JSON.parse(await readFile(join(bundle,'manifest.json'),'utf8')));
+    modules.set(name,{'main.js':await readFile(join(bundle,'main.js'),'utf8'),'lib/observation.js':await readFile(join(bundle,'lib','observation.js'),'utf8')});
+  }
+  function actual(name,{platform='rootfull',execution='native',value=fixture(name,platform),exists=false,reply=null,throwQuery=false,writeOutcome=null,deny=null}={}){
+    const context=vm.createContext({}),calls={reads:[],observe:[],exists:[],writes:[],logs:[]};
+    const manifest=manifests.get(name),cfg=contract.configuration(name),files=modules.get(name),features=Object.fromEntries(manifest.requiredCapabilities.map(cap=>
+      [cap,{apiAvailable:true,backendAvailable:execution==='native'||cap!==cfg.capability,authorized:cap!==deny,authorizationCode:'permission_denied'}]));
+    let stored;
+    function observe(args){
+      calls.observe.push(args);assert.deepEqual(Array.from(args),[]);
+      if(throwQuery)throw Error('private diagnostic');
+      return reply??{ok:true,code:'ok',value};
+    }
+    const host={info:{apiVersion:2,engine:'JavaScriptCore',runtime:platform,execution,runId:'fixture-run',manifest},
+      capabilities:{features},stopCode:()=>null,
+      readModule(path){calls.reads.push(path);return Object.hasOwn(files,path)?{ok:true,id:path,source:files[path]}:{ok:false,code:'not_found'};},
+      settingsRead:observe,systemStatus:observe,
+      storageRead(id,path){assert.equal(id,85);assert.equal(path,cfg.path);calls.exists.push(path);return {ok:true,code:'ok',value:exists};},
+      storageCreate(id,path,data){assert.equal(id,83);assert.equal(path,cfg.path);calls.writes.push({path,data});
+        if(writeOutcome)return writeOutcome;
+        stored=data;return {ok:true,code:'ok',value:{bytesWritten:Buffer.byteLength(data),created:true,atomic:true,mode:'createExclusive',crashDurable:false}};}
+    };
+    const args=vm.runInContext('(function(){var module={exports:{}};'+argumentSource+';return module.exports;})()',context);
+    const loaderFactory=vm.runInContext(moduleSource,context),bootstrap=vm.runInContext(bootstrapSource,context);
+    let error=null,result;
+    try{result=bootstrap(vm.runInContext('this',context),host,args,loaderFactory,{log(s){calls.logs.push(s);}}).run();}
+    catch(e){error=String(e.message||e);}
+    return {calls,error,result,stored,report:stored?strictJSON(Buffer.from(stored)):null};
+  }
+  for(const name of cases)for(const platform of ['rootfull','trollstore']){
+    const f=actual(name,{platform});
+    assert.equal(f.error,null);assert.equal(f.result.status,'PARTIAL');assert.equal(f.result.device_verified,false);
+    assert.equal(f.calls.observe.length,1);assert.equal(f.calls.exists.length,1);assert.equal(f.calls.writes.length,1);
+    assert.deepEqual(f.calls.reads,['main.js','lib/observation.js']);assert.match(f.calls.logs.at(-1),/qualification remain pending/);
+    const report=contract.validateReport(name,f.report);assert.equal(report.status,'PARTIAL');
+    assert.equal(report.device_verified,false);assert.equal(report.qualification_complete,false);assert.equal(report.runtime_sha_verified,false);
+    assert.equal(report.runtime.platform,platform);assert.equal(report.testhost_ground_truth,'not_observed');
+    const reportPath=join(temp,name+'-'+platform+'.json');await writeFile(reportPath,f.stored,{flag:'wx'});
+    const reviewed=await review(reportPath);assert.equal(reviewed.structuralValid,true);assert.equal(reviewed.status,'PARTIAL');
+    assert.equal(reviewed.eligible_for_qualification,false);
+    const external=cli('review-testhost-sdk-v2-observation.mjs',reportPath);
+    assert.equal(external.status,0,external.stderr);assert.equal(JSON.parse(external.stdout).device_verified,false);
+  }
+  function bad(name,value){
+    const f=actual(name,{value});assert.match(f.error,/observation_contract_mismatch_failure_report_saved/);
+    assert.equal(f.calls.observe.length,1);assert.equal(f.calls.writes.length,1);assert.equal(f.report.status,'FAIL');
+    assert.equal(f.report[contract.configuration(name).field],null);assert.deepEqual(f.report.errors,['contract_mismatch']);
+    assert.equal(contract.validateReport(name,f.report).status,'FAIL');
+    return f;
+  }
+  for(const mutate of [
+    v=>v.version=true,v=>v.deviceQualified=true,v=>v.runtime.platform='trollstore',v=>v.brightness.value=1.1,
+    v=>v.brightness.value=NaN,v=>v.brightness.verified=true,v=>v.brightness.writeSupported=true,
+    v=>v.brightness.samplesAgree=false,v=>v.lowPowerMode.value=1,v=>v.absoluteVolume=setting('available',0.2,'no_verified_absolute_volume_provider','normalized_0_1'),
+    v=>v.rotationLock.value=false,v=>v.brightness.source='other',v=>v.completedMonoMs=600,v=>v.serialNumber='private',
+    v=>{delete v.timezone;},v=>v.warnings.push('unexpected')
+  ]){const v=settings('rootfull');mutate(v);bad('DeviceSettings',v);}
+  for(const state of ['unavailable','unsupported','inconsistent']){
+    const v=settings('rootfull');v.brightness=setting(state,null,'UIScreen.mainScreen.brightness','normalized_0_1');
+    assert.equal(actual('DeviceSettings',{value:v}).report.status,'PARTIAL');
+  }
+  let getters=0;const accessor=settings('rootfull');
+  Object.defineProperty(accessor.brightness,'value',{enumerable:true,get(){++getters;return 0.1;}});
+  bad('DeviceSettings',accessor);assert.equal(getters,0);
+  for(const mutate of [
+    v=>v.runtime.deviceQualified=true,v=>v.memory.physicalBytes.value='18446744073709551616',v=>v.memory.physicalBytes.value=2**60,
+    v=>v.memory.availableBytes=field('available','10','byte','no_available_memory_provider'),
+    v=>v.storage.freeBytes='18446744073709551616',v=>v.storage.availableBytes='0922337203685477580',
+    v=>v.storage.condition='normal',v=>v.storage.totalBytes='0',v=>v.storage.verified=false,
+    v=>v.cpu.activeCount.value=7,v=>v.osVersion.value='1000.0.0',v=>v.hardwareMachine.value='private host name',
+    v=>v.battery.levelPercent=field('available',50,'percent','UIDevice.batteryLevel'),
+    v=>v.services[0].status='running',v=>v.services[3].verified=true,v=>v.services[2].observedMonoMs=99,
+    v=>v.services[1].version.value='1.0',v=>v.services.pop(),v=>v.softwareVersion.status='available',
+    v=>v.uptime.value=-1,v=>v.completedMonoMs=2100,v=>v.hardwareMachine.serial='private'
+  ]){const v=status('rootfull');mutate(v);bad('SystemStatus',v);}
+  let s=status('rootfull');s.storage.availableBytes='922337203685477581';s.storage.condition='normal';
+  assert.equal(actual('SystemStatus',{value:s}).report.status,'PARTIAL');
+  s=status('rootfull');s.storage={...s.storage,status:'unavailable',reliability:'unverified',verified:false,totalBytes:null,freeBytes:null,availableBytes:null,condition:'unknown'};
+  s.battery={monitoringEnabled:field('unsupported',null,'boolean','UIDevice.isBatteryMonitoringEnabled'),
+    levelPercent:field('unsupported',null,'percent','UIDevice.batteryLevel'),charging:field('unsupported',null,'boolean','UIDevice.batteryState')};
+  assert.equal(actual('SystemStatus',{value:s}).report.status,'PARTIAL');
+  for(const name of cases){
+    let f=actual(name,{execution:'helper'});assert.match(f.error,/unsupported/);assert.deepEqual(f.calls.reads,[]);assert.deepEqual(f.calls.observe,[]);
+    for(const deny of [contract.configuration(name).capability,'storage.writeJSON']){
+      f=actual(name,{deny});assert.match(f.error,/permission_denied/);assert.deepEqual(f.calls.reads,[]);assert.deepEqual(f.calls.writes,[]);
+    }
+    f=actual(name,{exists:true});assert.match(f.error,/report_exists/);assert.equal(f.calls.observe.length,0);assert.equal(f.calls.writes.length,0);
+    f=actual(name,{reply:{ok:false,code:'backend_unavailable',error:'private secret'}});
+    assert.match(f.error,/failure_report_saved/);assert.deepEqual(f.report.errors,['backend_unavailable']);assert.ok(!f.stored.includes('private'));
+    f=actual(name,{throwQuery:true});assert.match(f.error,/failure_report_saved/);assert.deepEqual(f.report.errors,['observation_exception']);assert.ok(!f.stored.includes('private'));
+    for(const writeOutcome of [{ok:false,code:'outcome_uncertain'},{ok:false,code:'context_changed',reason:'destination_exists'},
+      {ok:false,code:'permission_denied'},{ok:true,code:'ok',value:{created:false,mode:'createExclusive',atomic:true,bytesWritten:1,crashDurable:false}}]){
+      f=actual(name,{writeOutcome});assert.ok(f.error);assert.equal(f.calls.writes.length,1);assert.equal(f.stored,undefined);
+      assert.ok(!f.calls.logs.some(l=>l.includes('report created')));
+    }
+  }
+  const failReport=bad('DeviceSettings',{...settings('rootfull'),deviceQualified:true}).report;
+  const failed=join(temp,'fail.json');await writeFile(failed,JSON.stringify(failReport));
+  assert.equal((await review(failed)).status,'FAIL');assert.equal(cli('review-testhost-sdk-v2-observation.mjs',failed).status,2);
+  const valid=actual('SystemStatus').report;
+  for(const mutate of [v=>v.device_verified=true,v=>v.qualification_complete=true,v=>v.runtime_sha_verified=true,
+    v=>v.testhost_ground_truth='observed',v=>v.independent_comparison='passed',v=>v.status='PASS',v=>v.runtime.execution='helper',
+    v=>v.errors=['observer_failed'],v=>v.extra='private']){
+    const r=JSON.parse(JSON.stringify(valid));mutate(r);assert.throws(()=>contract.validateReport('SystemStatus',r));
+  }
+  const malformed=join(temp,'malformed.json');
+  for(const text of ['{"schema":1,"\\u0073chema":2}', '\ufeff{}', '['.repeat(33)+'0'+']'.repeat(33), 'x'.repeat(32769)]){
+    await writeFile(malformed,text);await assert.rejects(review(malformed));assert.equal(cli('review-testhost-sdk-v2-observation.mjs',malformed).status,1);
+  }
+  const sourceReport=join(temp,'good.json');await writeFile(sourceReport,JSON.stringify(valid));
+  const hard=join(temp,'hard.json');await link(sourceReport,hard);
+  await assert.rejects(review(hard));await assert.rejects(review(sourceReport));
+  await unlink(hard);assert.equal((await review(sourceReport)).status,'PARTIAL');
+  // Production package/example inventory and legacy TestHost scan remain separate.
+  const packageSource=await readSource('scripts/lib/js-sdk-v2-examples.mjs');
+  assert.doesNotMatch(packageSource,/Qualification-JavaScript-v2|prepare-testhost-sdk-v2-observations/);
+  const oldRoot=await readSource('scripts/lib/js-sdk-v2-contract.mjs');
+  assert.doesNotMatch(oldRoot,/Qualification-JavaScript-v2/);
+  console.log('S5f actual staged ES5/SDK bootstrap companions, strict typed observation/fault/privacy/precision, exclusive report flow and offline review PASS (controlled source/host; no device).');
+}finally{
+  const rel=relative(resolve(await realpath(tmpdir())),resolve(temp));
+  assert.ok(rel.startsWith('ptios-testhost-v2-observations-')&&!rel.includes(sep)&&!(await lstat(temp)).isSymbolicLink());
+  await rm(temp,{recursive:true,force:true});
+}

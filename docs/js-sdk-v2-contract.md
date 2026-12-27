@@ -26,6 +26,8 @@ S5d removes the live TrollStore v1 example seed/manual compatibility importer an
 
 S5e adds a separate strictly correlated Root helper v2 local regression for five common read-only examples, verifying exact canonical input hashes before/after and exact evidence from one retired run (no native RPC/receipt lane). Old CLI, Root legacy examples and TestHost coverage remain. See [S5e](js-sdk-v2-s5-helper-qualification.md).
 
+S5f adds two independently staged native Rich v2 TestHost observation companions for typed device.settings.read and device.system.status, strict partial/failure report validation with create-exclusive storage, and offline structural review only. Seven legacy companions remain because the wider Q3 coverage has not been replaced. See [S5f](js-sdk-v2-s5-testhost-observations.md).
+
 ## Registry and evidence
 
 `shared/jsruntime/TLinkJSContract.def` is the operation registry: stable SDK IDs,

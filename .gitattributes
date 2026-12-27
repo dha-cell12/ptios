@@ -4,3 +4,9 @@ Examples-JavaScript-v2/**/*.json text eol=lf
 Examples-JavaScript-v2/**/*.txt text eol=lf
 Examples-JavaScript-v2/README.md text eol=lf
 Examples-JavaScript-v2/**/*.png -text
+
+# Manual-only SDK v2 qualification fixtures (not production package resources).
+Qualification-JavaScript-v2/**/*.js text eol=lf
+Qualification-JavaScript-v2/**/*.json text eol=lf
+Qualification-JavaScript-v2/**/*.txt text eol=lf
+Qualification-JavaScript-v2/README.md text eol=lf

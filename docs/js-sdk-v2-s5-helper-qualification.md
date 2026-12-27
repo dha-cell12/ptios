@@ -138,10 +138,7 @@ fixture can be declared superseded or package-isolated yet.
 | SmartWait.js | Real AX element appearance/disappearance and UI action; S4g unavailable; host deliberately SKIPs absent separate report. |
 | SystemStatus.js | Legacy status/report structure; v2 partial status is not the identical report contract. |
 
-Do not relabel old companions as v2 or synthesize a report. Next: migrate an
-actual TestHost/negative helper qualification tranche when v2 provides the
-correct data-only contract, explicit unsupported states and equivalent
-source/device evidence. Then separate legacy lab packaging without removing
+Do not relabel old companions as v2 or synthesize a report. The next [S5f checkpoint](js-sdk-v2-s5-testhost-observations.md) adds the independent v2 settings and system-status manual observations. Other TestHost/negative helper cases still require the correct typed contracts and independent source/device evidence. Then separate legacy lab packaging without removing
 active coverage or user's old installed examples. External Python/WebTango
 AsyncFunction/remote SDK, RAW recordings/task routes and native gates remain
 separate.

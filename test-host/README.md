@@ -27,6 +27,10 @@ Mặc định ký ad-hoc, không entitlement/provisioning profile. IPA này cầ
 
 Workflow `.github/workflows/test-host.yml` là **workflow_dispatch riêng**, tạo artifacts device/simulator sau Q0. Chưa dispatch trong batch này; không thay production workflow/package.
 
+## SDK v2 lab-only read-only observation companions (S5f)
+
+Separate DeviceSettings/SystemStatus API v2 projects are prepared offline from `Qualification-JavaScript-v2/`; nothing is automatically installed, imported, run or packaged. The exact typed observation is saved with create-exclusive storage into a fresh manually provisioned project. Review exported reports locally; a valid report remains PARTIAL and is not independent device/Q3 evidence. Keep all seven historical v1 companions for their distinct existing qualification. See [S5f setup, reports and independent comparison](../docs/js-sdk-v2-s5-testhost-observations.md).
+
 ## Offline qualification evidence review
 
 The external BuildInfo sidecar now also records the finished archive byte

@@ -23,7 +23,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Test qualification state, runner and Smart Wait fixtures
+      - name: Test qualification state, runner, Smart Wait and v2 observation fixtures
         run: |
           node scripts/check-testhost-qualification.mjs
           node scripts/check-settings-candidate-safety.mjs

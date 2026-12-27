@@ -1,0 +1,16 @@
+{
+  "name": "TestHost SDK v2 DeviceSettings observation",
+  "runtime": "javascriptcore",
+  "apiVersion": 2,
+  "entry": "main.js",
+  "coordinateSpace": "native-pixels",
+  "execution": "native",
+  "profile": "rich",
+  "requiredCapabilities": [
+    "runtime.info",
+    "settings.read",
+    "storage.exists",
+    "storage.writeJSON"
+  ],
+  "optionalCapabilities": []
+}

@@ -27,6 +27,7 @@ run(process.execPath, ['test/js-sdk-v2-examples-package-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-examples-import-source-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-examples-legacy-retirement-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-helper-qualification-source-test.mjs']);
+run(process.execPath, ['test/js-sdk-v2-testhost-observations-test.mjs']);
 run(process.execPath, ['test/recorded-replay-source-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-input-broker-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-native-touch-test.mjs']);
@@ -284,6 +285,14 @@ try {
       '-fsanitize=address,undefined','-fno-omit-frame-pointer','-framework','Foundation','-framework','CoreFoundation',
       resolve(root,'shared/TLinkAppQueriesDarwin.mm'),resolve(root,'test/js-sdk-v2-app-info-darwin-test.mm'),'-o',appInfoDarwin]);
     run(appInfoDarwin,[]);
+    const observationProjects=join(temp,'testhost-v2-observation-projects');
+    run(process.execPath,['scripts/prepare-testhost-sdk-v2-observations.mjs',observationProjects]);
+    const testhostObservationRuntime=join(temp,'testhost-observations-runtime');
+    run('xcrun',['clang++','-std=c++14','-fobjc-arc','-fobjc-arc-exceptions','-Wall','-Wextra','-Werror','-Wno-nullability-completeness',
+      '-fsanitize=address,undefined','-fno-omit-frame-pointer','-framework','Foundation','-framework','CoreFoundation','-framework','JavaScriptCore','-framework','CoreGraphics',
+      resolve(root,'shared/jsruntime/TLinkJSManifest.mm'),resolve(root,'shared/jsruntime/TLinkJSSDKBootstrap.mm'),resolve(root,'shared/TLinkJSFileHandle.mm'),
+      resolve(root,'shared/TLinkAppQueriesDarwin.mm'),resolve(root,'test/js-sdk-v2-testhost-observations-runtime-test.mm'),'-o',testhostObservationRuntime]);
+    run(testhostObservationRuntime,[observationProjects]);
     const deviceRuntime=join(temp,'device-runtime');
     run('xcrun',['clang++','-std=c++14','-fobjc-arc','-fobjc-arc-exceptions','-Wall','-Wextra','-Werror',
       '-Wno-nullability-completeness','-fsanitize=address,undefined','-fno-omit-frame-pointer',

@@ -104,3 +104,7 @@ native/fixture thay đổi PASS; đây không phải Objective-C++ compilation.
 không rerun CI, commit/push hoặc thao tác thiết bị trong lần sửa này.
 
 Đề nghị reviewer kiểm toàn bộ tracked/untracked diff, native provider privacy/byte units, bounded output và session/final stop; chạy Apple fixtures/build đúng candidate. Không tự đánh dấu VERIFIED hoặc chuyển L1.
+
+## SDK v2 manual observation companion (S5f)
+
+A separately prepared v2 SystemStatus project now observes the typed v2 native payload and creates a versioned PARTIAL/FAIL report using create-exclusive managed storage. The historical v1 script and qualification remain intact; no independent device comparison or production promotion is claimed. See [S5f](js-sdk-v2-s5-testhost-observations.md).
