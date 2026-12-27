@@ -279,8 +279,35 @@ static void sdkImageCases(){
         Image::Lease cropLease;assert(run->acquire(crop.token,cropLease,stop)==Image::Code::OK&&cropLease.origin==Image::Origin::Crop&&cropLease.originFrame==frame.token);
         assert(cropLease.value.bytes!=lease.value.bytes&&std::equal(cropLease.value.bytes,cropLease.value.bytes+4,lease.value.bytes)&&
             std::equal(cropLease.value.bytes+4,cropLease.value.bytes+8,lease.value.bytes+8));
+        // Native screenshot encoder uses this retained RGBA frame, never another capture.
+        Frame::ScreenshotPlan screenshot;screenshot.hasRegion=true;screenshot.region={0,0,1,2};
+        const auto screenshotBaseline=sTLinkVisionMemory.stats().images;
+        Frame::ScreenshotValue encoded;
+        assert(driver->encodeScreenshot&&driver->validateScreenshot&&
+            driver->encodeScreenshot(frame.value,screenshot,encoded,stop)==Frame::Code::OK);
+        assert(encoded.width==1&&encoded.height==2&&encoded.format==Frame::ScreenshotFormat::PNG&&encoded.charge&&
+            encoded.bytes.size()>8&&encoded.bytes[0]==0x89&&encoded.bytes[1]=='P'&&encoded.bytes[2]=='N'&&encoded.bytes[3]=='G');
+        NSData *pngOutput=[NSData dataWithBytes:encoded.bytes.data() length:encoded.bytes.size()];
+        CGImageSourceRef pngSource=CGImageSourceCreateWithData((__bridge CFDataRef)pngOutput,nullptr);assert(pngSource);
+        CGImageRef pngImage=CGImageSourceCreateImageAtIndex(pngSource,0,nullptr);assert(pngImage&&CGImageGetWidth(pngImage)==1&&CGImageGetHeight(pngImage)==2);
+        CGImageRelease(pngImage);CFRelease(pngSource);
+        assert(sTLinkVisionMemory.stats().images>screenshotBaseline);
+        encoded=Frame::ScreenshotValue{};assert(sTLinkVisionMemory.stats().images==screenshotBaseline);
+        screenshot.format=Frame::ScreenshotFormat::JPEG;screenshot.quality=85;screenshot.hasRegion=false;screenshot.region={};
+        assert(driver->encodeScreenshot(frame.value,screenshot,encoded,stop)==Frame::Code::OK&&encoded.width==2&&encoded.height==2&&
+            encoded.bytes.size()>2&&encoded.bytes[0]==0xff&&encoded.bytes[1]==0xd8&&encoded.charge);
+        encoded=Frame::ScreenshotValue{};assert(sTLinkVisionMemory.stats().images==screenshotBaseline);
+        assert(otherDriver->encodeScreenshot(frame.value,screenshot,encoded,stop)==Frame::Code::OwnerMismatch&&!encoded.charge);
+        sdkFrameLicensed=NO;
+        assert(driver->encodeScreenshot(frame.value,screenshot,encoded,stop)==Frame::Code::LicenseRequired&&!encoded.charge);
+        sdkFrameLicensed=YES;
+        screenshot.hasRegion=true;screenshot.region={0,0,3,2};
+        assert(driver->encodeScreenshot(frame.value,screenshot,encoded,stop)==Frame::Code::InvalidArgument&&!encoded.charge);
         assert(captureCalls==captures+1);
         assert(frames.close(frame.token).code==Frame::Code::OK);
+        screenshot.hasRegion=false;screenshot.region={};
+        assert(driver->encodeScreenshot(frame.value,screenshot,encoded,stop)==Frame::Code::Expired&&!encoded.charge);
+        assert(sTLinkVisionMemory.stats().images==screenshotBaseline);
         assert(run->localLease(cropLease)==Image::Code::OK&&frames.crop(frame.token,{0,0,1,1},stop).code==Frame::Code::Expired);
         assert(run->close(crop.token).code==Image::Code::OK);cropLease=Image::Lease{};
         lease=Image::Lease{};

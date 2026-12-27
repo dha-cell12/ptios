@@ -615,8 +615,15 @@ for(const [platform,execution] of [['rootfull','native'],['rootfull','helper'],[
 const [nativeCreate,createPOSIX,createBinding,createBootstrap]=await Promise.all([
  'shared/jsruntime/TLinkJSManifest.mm','shared/jsruntime/TLinkJSStorageCreatePOSIX.h','shared/jsruntime/TLinkJSStorageWriteBindings.h','shared/jsruntime/TLinkJSSDKBootstrap.mm'].map(readSource));
 assert.match(nativeCreate,/if\(_scriptsFD<0\)return fail\(@"permission_denied"/);
-assert.match(nativeCreate,/TLinkJSStrictJSON\(snapshot[\s\S]*Stage stageFile[\s\S]*publication.begin\(\)[\s\S]*publish\(walk.parent\(\),stageBytes,destinationBytes\)/);
-assert.match(nativeCreate,/publication.committed\(\)[\s\S]*ownedDestination[\s\S]*outcome_uncertain/);
+const transaction=nativeCreate.slice(nativeCreate.indexOf('static NSDictionary *TLinkJSCommitStorageBytes('),nativeCreate.indexOf('static NSString *TLinkJSScreenshotFailureCode('));
+const textWriter=nativeCreate.slice(nativeCreate.indexOf('- (NSDictionary *)createStorageAtRelativePath:'),nativeCreate.indexOf('- (NSDictionary *)createScreenshotAtRelativePath:'));
+const screenshotWriter=nativeCreate.slice(nativeCreate.indexOf('- (NSDictionary *)createScreenshotAtRelativePath:'));
+assert.match(textWriter,/TLinkJSStrictJSON\(snapshot[\s\S]*walk.open\(_scriptsFD,_rootFD[\s\S]*TLinkJSStorageDestinationFailure\(walk,destinationBytes\)[\s\S]*TLinkJSCommitStorageBytes\(walk,destinationBytes,snapshot,stop,nil,publication\)/);
+assert.match(transaction,/Stage stageFile[\s\S]*publication.begin\(\)[\s\S]*publish\(walk.parent\(\),stageBytes,destinationBytes\)/);
+assert.match(transaction,/publication.committed\(\)[\s\S]*ownedDestination[\s\S]*outcome_uncertain/);
+assert.match(transaction,/exactBytes\(\)[\s\S]*TLinkJSStorageStop\(authorize,&error\)[\s\S]*walk.recheck\(&error\)[\s\S]*stageFile.verified\(name/);
+assert.match(screenshotWriter,/screen.capture[\s\S]*screen.screenshot[\s\S]*walk.open\(_scriptsFD,_rootFD[\s\S]*TLinkJSStorageDestinationFailure\(walk,destinationBytes\)[\s\S]*TLinkJSStorageStop\(renew,&error\)[\s\S]*walk.recheck\(&error\)[\s\S]*produce\(&error\)[\s\S]*TLinkJSScreenshotSignature\(snapshot,formatSnapshot\)[\s\S]*TLinkJSCommitStorageBytes\(walk,destinationBytes,snapshot,check,renew,publication\)/);
+assert.equal((screenshotWriter.match(/walk\.open\(/g)||[]).length,1);
 assert.match(createPOSIX,/O_RDWR\|O_CREAT\|O_EXCL\|O_NOFOLLOW/);
 assert.match(createPOSIX,/renameatx_np\(directoryFD,source,directoryFD,destination,RENAME_EXCL\)/);
 assert.doesNotMatch(createPOSIX,/\b(?:renameat|rename|linkat|link|mkdirat|mkdir)\s*\(/);

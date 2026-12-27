@@ -1,0 +1,15 @@
+{
+  "name": "SDK v2 scoped screenshot",
+  "runtime": "javascriptcore",
+  "apiVersion": 2,
+  "entry": "main.js",
+  "coordinateSpace": "native-pixels",
+  "execution": "native",
+  "profile": "core",
+  "requiredCapabilities": [
+    "module.require",
+    "screen.capture",
+    "screen.screenshot"
+  ],
+  "optionalCapabilities": []
+}

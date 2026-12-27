@@ -138,6 +138,29 @@ static void sdkFramePickCases(const shared_ptr<ZXFrameObject> &frame){
         assert(matchSDKOwnedRootFrameImage(owner,expected,image,match,matched,stop)==Code::OK&&matched.matched&&matched.point.x==2&&matched.point.y==3&&matched.scorePermille==1000);
         TLinkJSSDK::Image::Payload cropped;
         const Region roi{2,3,2,2};assert(cropSDKOwnedRootFrameImage(owner,expected,roi,cropped,stop)==Code::OK);
+        // Actual ImageIO encoder from the exact retained BGRA ROI, with the native ledger.
+        const size_t beforeShot=sdkImageMemory.stats().images;
+        for(const auto format:{ScreenshotFormat::PNG,ScreenshotFormat::JPEG}){
+            ScreenshotPlan shot;shot.hasRegion=true;shot.region=roi;shot.format=format;shot.quality=85;
+            {ScreenshotValue encoded;assert(encodeSDKOwnedRootFrameScreenshot(owner,expected,shot,encoded,stop)==Code::OK);
+                assert(encoded.width==2&&encoded.height==2&&encoded.format==format&&encoded.charge&&!encoded.bytes.empty());
+                assert(sdkImageMemory.stats().images>beforeShot);
+                NSData *data=[NSData dataWithBytes:encoded.bytes.data() length:encoded.bytes.size()];
+                CGImageSourceRef source=CGImageSourceCreateWithData((__bridge CFDataRef)data,nullptr);assert(source&&CGImageSourceGetCount(source)==1);
+                CFStringRef actual=CGImageSourceGetType(source);assert(actual&&CFEqual(actual,format==ScreenshotFormat::PNG?CFSTR("public.png"):CFSTR("public.jpeg")));
+                CGImageRef decoded=CGImageSourceCreateImageAtIndex(source,0,nullptr);assert(decoded&&CGImageGetWidth(decoded)==2&&CGImageGetHeight(decoded)==2);
+                CGImageRelease(decoded);CFRelease(source);
+            }assert(sdkImageMemory.stats().images==beforeShot);
+            ScreenshotValue withheld;
+            assert(encodeSDKOwnedRootFrameScreenshot(foreign,expected,shot,withheld,stop)==Code::OwnerMismatch&&withheld.bytes.empty());
+            gFrameStore.erase(1);assert(encodeSDKOwnedRootFrameScreenshot(owner,expected,shot,withheld,stop)==Code::Expired&&withheld.bytes.empty());gFrameStore[1]=frame;
+            eraseOnSnapshot=true;assert(encodeSDKOwnedRootFrameScreenshot(owner,expected,shot,withheld,stop)==Code::Expired&&withheld.bytes.empty()&&!withheld.charge);
+            eraseOnSnapshot=false;gFrameStore[1]=frame;
+            const Stop cancelled=[] {return Code::Cancelled;};
+            assert(encodeSDKOwnedRootFrameScreenshot(owner,expected,shot,withheld,cancelled)==Code::Cancelled&&withheld.bytes.empty());
+            {TLinkImageWork a(gImageCompute),b(gImageCompute);assert(encodeSDKOwnedRootFrameScreenshot(owner,expected,shot,withheld,stop)==Code::Busy);}
+            assert(sdkImageMemory.stats().images==beforeShot&&captures==before);
+        }
         assert(cropped.width==2&&cropped.height==2&&cropped.stride==8&&cropped.length==16&&cropped.bytes!=image.bytes&&
             std::equal(cropped.bytes,cropped.bytes+cropped.length,image.bytes)&&sdkImageMemory.stats().images==32);
         assert(cropSDKOwnedRootFrameImage(foreign,expected,roi,cropped,stop)==Code::OwnerMismatch);

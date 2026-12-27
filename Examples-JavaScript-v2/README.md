@@ -1,5 +1,11 @@
 # SDK v2 staged runtime example
 
+`Screenshot.tl` defaults to preview without capture. Configure a new lowercase
+PNG/JPEG filename in its own `storage/` and an intended frame-pixel ROI before
+enabling `scenario.json`. It creates only one exclusive managed file, returns
+metadata (no pixels), and refuses existing names before capture. Native
+Root/TrollStore only; no album/raw task/helper, actual Apple/device separate.
+
 `WaitText.tl` defaults to preview without capture. Configure expected literal
 text, frame-pixel OCR ROI, installed model, case mode, confidence and timing
 in `scenario.json` before enabling. Every admitted typed Tesseract observation

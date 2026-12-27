@@ -4687,6 +4687,9 @@ static TLinkJSSDK::Frame::Code TLinkSDKRunOwnedFrameOCR(TLinkFrameObject *,
     const TLinkJSSDK::Frame::NativeValue &,const TLinkJSSDK::Frame::OCRPlan &,
     TLinkJSSDK::Frame::OCRValue &,const TLinkJSSDK::Frame::Stop &);
 // END SDK v2 S3n stored-frame OCR declaration.
+// BEGIN SDK v2 S3p screenshot encoder include.
+#include "../../shared/jsruntime/TLinkJSFrameScreenshotDarwin.h"
+// END SDK v2 S3p screenshot encoder include.
 static TLinkJSSDK::Frame::DriverPtr TLinkSDKFrameDriver(TLinkScriptSession *session){
     using namespace TLinkJSSDK::Frame;
     if(!session)return {};
@@ -4844,6 +4847,23 @@ static TLinkJSSDK::Frame::DriverPtr TLinkSDKFrameDriver(TLinkScriptSession *sess
     };
     driver->validateOCR=driver->validatePick;
     // END SDK v2 S3n stored-frame OCR driver.
+    // BEGIN SDK v2 S3p owned-frame screenshot encoding.
+    driver->authorizeScreenshot=authority;
+    driver->encodeScreenshot=[session,owner,generation,authority](const NativeValue &expected,const ScreenshotPlan &plan,
+        ScreenshotValue &out,const Stop &stop)->Code{
+        const size_t workBytes=screenshotWorkBytes(expected,plan);
+        if(!workBytes)return Code::InvalidArgument;
+        ScreenshotValue pending;
+        const auto code=TLinkSDKOwnedFrameScan(session,owner,generation,authority,expected,stop,
+            [&](const uint8_t *bytes,int row,size_t length,const Stop &check){
+                auto charge=sTLinkVisionMemory.reserve(TLinkImageKind::Image,workBytes);
+                if(!charge)return Code::Busy;
+                return encodeScreenshotPixels(expected,bytes,row,length,plan,std::move(charge),pending,check);
+            });
+        if(code==Code::OK){out=std::move(pending);}return code;
+    };
+    driver->validateScreenshot=driver->validatePick;
+    // END SDK v2 S3p owned-frame screenshot encoding.
     auto image=std::make_shared<TLinkJSSDK::Image::Driver>();
     image->authorize=authority;image->decode=TLinkSDKDecodeOwnedImage;driver->image=std::move(image);
     return driver;
@@ -4851,7 +4871,7 @@ static TLinkJSSDK::Frame::DriverPtr TLinkSDKFrameDriver(TLinkScriptSession *sess
 __attribute__((constructor)) static void TLinkRegisterSDKFrame(){
     using namespace TLinkJSSDK::Frame;
     Endpoint endpoint;endpoint.platform=Platform::TrollStore;endpoint.authorize=TLinkSDKFrameAuthority;endpoint.authorizePick=TLinkSDKFrameAuthority;
-    endpoint.authorizeScan=TLinkSDKFrameAuthority;endpoint.authorizeImage=TLinkSDKFrameAuthority;endpoint.authorizeMatch=TLinkSDKFrameAuthority;endpoint.authorizeCrop=TLinkSDKFrameAuthority;endpoint.authorizeOCR=TLinkSDKFrameAuthority;
+    endpoint.authorizeScan=TLinkSDKFrameAuthority;endpoint.authorizeImage=TLinkSDKFrameAuthority;endpoint.authorizeMatch=TLinkSDKFrameAuthority;endpoint.authorizeCrop=TLinkSDKFrameAuthority;endpoint.authorizeOCR=TLinkSDKFrameAuthority;endpoint.authorizeScreenshot=TLinkSDKFrameAuthority;
     installEndpoint(std::move(endpoint));
 }
 // END SDK v2 TrollStore typed capture adapter.

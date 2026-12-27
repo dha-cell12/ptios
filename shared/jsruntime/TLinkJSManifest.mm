@@ -270,6 +270,114 @@ public:
     }
 };
 
+// Error envelopes never include the destination, producer bytes, or private error text.
+static NSDictionary *TLinkJSStorageCreateFailure(NSString *code,NSString *reason,BOOL cleanup,BOOL uncertain){
+    NSMutableDictionary *reply=[@{@"ok":@NO,@"code":code?:@"backend_unavailable",@"error":@"Storage create unavailable",@"retryable":@NO,@"cleanupComplete":@(cleanup)} mutableCopy];
+    if(reason)reply[@"reason"]=reason;
+    if(uncertain)reply[@"effect"]=@"maybe_created";
+    return [reply copy];
+}
+static NSDictionary *TLinkJSStorageDestinationFailure(const TLinkJSStorageWriteWalk &walk,const char *destinationBytes){
+    struct stat destination{};
+    if(fstatat(walk.parent(),destinationBytes,&destination,AT_SYMLINK_NOFOLLOW)==0)
+        return TLinkJSStorageCreateFailure(@"context_changed",@"destination_exists",YES,NO);
+    if(errno!=ENOENT)return TLinkJSStorageCreateFailure(TLinkJSStorageOpenCode(errno),nil,YES,NO);
+    return nil;
+}
+// The caller owns the admitted descriptor walk for the entire transaction. The
+// stage writer is shared with text/JSON; screenshot authorization adds no new
+// publication lane. A nil authorize preserves the original text/JSON callbacks.
+static NSDictionary *TLinkJSCommitStorageBytes(TLinkJSStorageWriteWalk &walk,const char *destinationBytes,NSData *snapshot,
+    NSString *(^stop)(void),NSString *(^authorize)(void),TLinkJSSDK::Storage::CreatePublicationFence &publication){
+    using namespace TLinkJSStorageCreatePOSIX;
+    const auto fail=TLinkJSStorageCreateFailure;
+    NSError *error=nil;
+    NSString *stageName=[@".ptios-sdk-stage-" stringByAppendingString:NSUUID.UUID.UUIDString];
+    const std::string stagePath(stageName.fileSystemRepresentation);
+    const char *stageBytes=stagePath.c_str();
+    Stage stageFile(walk.parent(),stageBytes);
+    const auto failure=[&](NSString *code,NSString *reason,BOOL uncertain){return fail(code,reason,stageFile.cleanup(),uncertain);};
+    @try{try{
+        if(TLinkJSStorageStop(stop,&error)||!walk.recheck(&error))return failure(error.userInfo[@"code"],nil,NO);
+        if(!stageFile.open())return failure(@"backend_unavailable",nil,NO);
+        const uid_t writer=geteuid(); // A privileged helper keeps staging private until the bytes are complete.
+        if(fchmod(stageFile.fd(),0600)!=0||!stageFile.verified(stageBytes,walk.device(),writer,0))return failure(@"context_changed",nil,NO);
+        NSUInteger offset=0;
+        while(offset<snapshot.length){
+            if(TLinkJSStorageStop(stop,&error)||!walk.recheck(&error)||!stageFile.verified(stageBytes,walk.device(),writer,offset))
+                return failure(error.userInfo[@"code"]?:@"context_changed",nil,NO);
+            const ssize_t amount=write(stageFile.fd(),static_cast<const uint8_t *>(snapshot.bytes)+offset,
+                std::min(NSUInteger(8192),snapshot.length-offset));
+            if(amount<0&&errno==EINTR)continue;
+            if(amount<=0)return failure(@"backend_unavailable",nil,NO);
+            offset+=static_cast<NSUInteger>(amount);
+        }
+        if(TLinkJSStorageStop(stop,&error)||!walk.recheck(&error)||!stageFile.verified(stageBytes,walk.device(),writer,snapshot.length))
+            return failure(error.userInfo[@"code"]?:@"context_changed",nil,NO);
+        if(writer!=walk.owner()&&fchown(stageFile.fd(),walk.owner(),static_cast<gid_t>(-1))!=0)return failure(@"permission_denied",nil,NO);
+        const auto exactBytes=[&]{
+            uint8_t buffer[8192];NSUInteger checked=0;
+            while(checked<snapshot.length){
+                if(TLinkJSStorageStop(stop,&error))return false;
+                const ssize_t amount=pread(stageFile.fd(),buffer,std::min(sizeof(buffer),snapshot.length-checked),static_cast<off_t>(checked));
+                if(amount<0&&errno==EINTR)continue;
+                if(amount<=0||std::memcmp(buffer,static_cast<const uint8_t *>(snapshot.bytes)+checked,static_cast<size_t>(amount))!=0)return false;
+                checked+=static_cast<NSUInteger>(amount);
+            }
+            return true;
+        };
+        const auto verifyExact=[&](const char *name){
+            struct stat before{},after{};
+            if(TLinkJSStorageStop(stop,&error)||!walk.recheck(&error)||
+                !stageFile.verified(name,walk.device(),walk.owner(),snapshot.length,&before)||!exactBytes())return false;
+            // For screenshots, renew authorization after exact readback, before the final stop and named checks.
+            // No callback occurs between those final checks and exclusive publication.
+            if((authorize&&TLinkJSStorageStop(authorize,&error))||TLinkJSStorageStop(stop,&error)||!walk.recheck(&error)||
+                !stageFile.verified(name,walk.device(),walk.owner(),snapshot.length,&after))return false;
+            return contentStamp(before,after);
+        };
+        int syncResult;do{if(TLinkJSStorageStop(stop,&error))return failure(error.userInfo[@"code"],nil,NO);syncResult=fsync(stageFile.fd());}while(syncResult<0&&errno==EINTR);
+        if(syncResult!=0)return failure(@"backend_unavailable",nil,NO);
+        if(!verifyExact(stageBytes))return failure(error.userInfo[@"code"]?:@"context_changed",nil,NO);
+        if(!publication.begin())return failure(@"backend_unavailable",nil,NO);
+        if(publish(walk.parent(),stageBytes,destinationBytes)!=0){
+            const int saved=errno;
+            if(saved==EEXIST){publication.provedNoPublication();return failure(@"context_changed",@"destination_exists",NO);}
+            if(unsupported(saved)){publication.provedNoPublication();return failure(@"unsupported",nil,NO);}
+            return failure(@"outcome_uncertain",nil,YES);
+        }
+        publication.committed();
+        stageFile.committed(); // Retire stage-name cleanup immediately after success, before any postcheck/exception.
+        const bool ownedDestination=verifyExact(destinationBytes);
+        if(!ownedDestination)return fail(@"outcome_uncertain",nil,YES,YES);
+        return @{@"ok":@YES,@"code":@"ok",@"value":@{@"bytesWritten":@(snapshot.length),@"created":@YES,@"mode":@"createExclusive",@"atomic":@YES,@"crashDurable":@NO}};
+    }catch(...){const BOOL uncertain=publication.mayHavePublished();return failure(uncertain?@"outcome_uncertain":@"backend_unavailable",nil,uncertain);}}
+    @catch(__unused NSException *exception){const BOOL uncertain=publication.mayHavePublished();return failure(uncertain?@"outcome_uncertain":@"backend_unavailable",nil,uncertain);}
+}
+static NSString *TLinkJSScreenshotFailureCode(id code){
+    if([code isKindOfClass:NSString.class]&&[@[@"invalid_argument",@"unsupported",@"license_required",@"permission_denied",@"busy",@"cancelled",@"timeout",@"output_limit",@"owner_mismatch",@"context_changed",@"backend_unavailable",@"expired",@"not_found"] containsObject:code])return code;
+    return @"backend_unavailable";
+}
+static bool TLinkJSScreenshotPath(NSString *path,NSString *format){
+    if(!TLinkJSStoragePath(path)||![format isKindOfClass:NSString.class])return false;
+    NSString *ext=path.pathExtension;
+    return ([format isEqualToString:@"png"]&&[ext isEqualToString:@"png"])||
+        ([format isEqualToString:@"jpeg"]&&([ext isEqualToString:@"jpg"]||[ext isEqualToString:@"jpeg"]));
+}
+// ImageIO already validated static format/dimensions at the native encoder.
+// Refuse an incorrect signature/terminator independently at the write boundary.
+static bool TLinkJSScreenshotSignature(NSData *data,NSString *format){
+    const uint8_t *p=static_cast<const uint8_t *>(data.bytes);
+    const size_t n=data.length;
+    if(!p||!n||n>TLinkJSSDK::Image::MaxEncodedBytes)return false;
+    if([format isEqualToString:@"png"]){
+        static const uint8_t head[]={137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82};
+        static const uint8_t tail[]={0,0,0,0,73,69,78,68,174,66,96,130};
+        return n>=45&&std::memcmp(p,head,sizeof(head))==0&&std::memcmp(p+n-sizeof(tail),tail,sizeof(tail))==0;
+    }
+    return [format isEqualToString:@"jpeg"]&&n>=4&&p[0]==0xff&&p[1]==0xd8&&p[n-2]==0xff&&p[n-1]==0xd9;
+}
+
 @interface TLinkJSManifest ()
 + (instancetype)openDescriptor:(int)fd bundlePath:(NSString *)bundlePath error:(NSError **)error;
 - (NSData *)readRelative:(NSString *)path limit:(NSUInteger)limit error:(NSError **)error;
@@ -514,12 +622,7 @@ public:
 
 - (NSDictionary *)createStorageAtRelativePath:(NSString *)relativePath data:(NSData *)data requireJSON:(BOOL)requireJSON stop:(NSString *(^)(void))stop {
     using namespace TLinkJSStorageCreatePOSIX;
-    const auto fail=[](NSString *code,NSString *reason,BOOL cleanup,BOOL uncertain){
-        NSMutableDictionary *reply=[@{@"ok":@NO,@"code":code,@"error":@"Storage create unavailable",@"retryable":@NO,@"cleanupComplete":@(cleanup)} mutableCopy];
-        if(reason)reply[@"reason"]=reason;
-        if(uncertain)reply[@"effect"]=@"maybe_created";
-        return [reply copy];
-    };
+    const auto fail=TLinkJSStorageCreateFailure;
     if(!TLinkJSStoragePath(relativePath)||![data isKindOfClass:NSData.class])return fail(@"invalid_argument",nil,YES,NO);
     if(data.length>TLinkJSSDK::MaxTransferBytes)return fail(@"output_limit",nil,YES,NO);
     if(_scriptsFD<0)return fail(@"permission_denied",nil,YES,NO);
@@ -535,70 +638,55 @@ public:
     TLinkJSStorageWriteWalk walk;
     if(!walk.open(_scriptsFD,_rootFD,_originalBundleRelative,relativePath,stop,&error))return fail(error.userInfo[@"code"]?:@"backend_unavailable",nil,YES,NO);
     const std::string destinationPath(walk.leaf());const char *destinationBytes=destinationPath.c_str();
-    struct stat destination{};
-    if(fstatat(walk.parent(),destinationBytes,&destination,AT_SYMLINK_NOFOLLOW)==0)return fail(@"context_changed",@"destination_exists",YES,NO);
-    if(errno!=ENOENT)return fail(TLinkJSStorageOpenCode(errno),nil,YES,NO);
-    NSString *stageName=[@".ptios-sdk-stage-" stringByAppendingString:NSUUID.UUID.UUIDString];
-    const std::string stagePath(stageName.fileSystemRepresentation);
-    const char *stageBytes=stagePath.c_str();
-    Stage stageFile(walk.parent(),stageBytes);
+    if(NSDictionary *failure=TLinkJSStorageDestinationFailure(walk,destinationBytes))return failure;
     TLinkJSSDK::Storage::CreatePublicationFence publication;
-    const auto failure=[&](NSString *code,NSString *reason,BOOL uncertain){return fail(code,reason,stageFile.cleanup(),uncertain);};
+    return TLinkJSCommitStorageBytes(walk,destinationBytes,snapshot,stop,nil,publication);
+}
+
+- (NSDictionary *)createScreenshotAtRelativePath:(NSString *)relativePath format:(NSString *)format
+    produce:(NSData *(^)(NSError **))produce authorize:(NSString *(^)(void))authorize stop:(NSString *(^)(void))stop {
+    using namespace TLinkJSStorageCreatePOSIX;
+    const auto fail=TLinkJSStorageCreateFailure;
+    TLinkJSSDK::Storage::CreatePublicationFence publication;
+    bool enteredCommit=false;
     @try{try{
-        if(TLinkJSStorageStop(stop,&error)||!walk.recheck(&error))return failure(error.userInfo[@"code"],nil,NO);
-        if(!stageFile.open())return failure(@"backend_unavailable",nil,NO);
-        const uid_t writer=geteuid(); // A privileged helper keeps staging private until the bytes are complete.
-        if(fchmod(stageFile.fd(),0600)!=0||!stageFile.verified(stageBytes,walk.device(),writer,0))return failure(@"context_changed",nil,NO);
-        NSUInteger offset=0;
-        while(offset<snapshot.length){
-            if(TLinkJSStorageStop(stop,&error)||!walk.recheck(&error)||!stageFile.verified(stageBytes,walk.device(),writer,offset))
-                return failure(error.userInfo[@"code"]?:@"context_changed",nil,NO);
-            const ssize_t amount=write(stageFile.fd(),static_cast<const uint8_t *>(snapshot.bytes)+offset,
-                std::min(NSUInteger(8192),snapshot.length-offset));
-            if(amount<0&&errno==EINTR)continue;
-            if(amount<=0)return failure(@"backend_unavailable",nil,NO);
-            offset+=static_cast<NSUInteger>(amount);
-        }
-        if(TLinkJSStorageStop(stop,&error)||!walk.recheck(&error)||!stageFile.verified(stageBytes,walk.device(),writer,snapshot.length))
-            return failure(error.userInfo[@"code"]?:@"context_changed",nil,NO);
-        if(writer!=walk.owner()&&fchown(stageFile.fd(),walk.owner(),static_cast<gid_t>(-1))!=0)return failure(@"permission_denied",nil,NO);
-        const auto exactBytes=[&]{
-            uint8_t buffer[8192];NSUInteger checked=0;
-            while(checked<snapshot.length){
-                if(TLinkJSStorageStop(stop,&error))return false;
-                const ssize_t amount=pread(stageFile.fd(),buffer,std::min(sizeof(buffer),snapshot.length-checked),static_cast<off_t>(checked));
-                if(amount<0&&errno==EINTR)continue;
-                if(amount<=0||std::memcmp(buffer,static_cast<const uint8_t *>(snapshot.bytes)+checked,static_cast<size_t>(amount))!=0)return false;
-                checked+=static_cast<NSUInteger>(amount);
-            }
-            return true;
+        if(!TLinkJSScreenshotPath(relativePath,format)||!produce)return fail(@"invalid_argument",nil,YES,NO);
+        if(_scriptsFD<0||!authorize)return fail(@"permission_denied",nil,YES,NO);
+        for(NSString *capability in @[@"screen.capture",@"screen.screenshot"])
+            if(![_manifest[@"requiredCapabilities"] containsObject:capability]&&![_manifest[@"optionalCapabilities"] containsObject:capability])return fail(@"permission_denied",nil,YES,NO);
+        if(!supported())return fail(@"unsupported",nil,YES,NO);
+        NSString *(^check)(void)=^NSString *{
+            NSString *code=stop?stop():@"cancelled";
+            return code?TLinkJSScreenshotFailureCode(code):nil;
         };
-        const auto verifyExact=[&](const char *name){
-            struct stat before{},after{};
-            if(TLinkJSStorageStop(stop,&error)||!walk.recheck(&error)||
-                !stageFile.verified(name,walk.device(),walk.owner(),snapshot.length,&before)||!exactBytes())return false;
-            // Last stop callback precedes the final named identity/content-stamp check.
-            if(TLinkJSStorageStop(stop,&error)||!walk.recheck(&error)||
-                !stageFile.verified(name,walk.device(),walk.owner(),snapshot.length,&after))return false;
-            return contentStamp(before,after);
+        NSString *(^renew)(void)=^NSString *{
+            NSString *code=authorize();return code?TLinkJSScreenshotFailureCode(code):nil;
         };
-        int syncResult;do{if(TLinkJSStorageStop(stop,&error))return failure(error.userInfo[@"code"],nil,NO);syncResult=fsync(stageFile.fd());}while(syncResult<0&&errno==EINTR);
-        if(syncResult!=0)return failure(@"backend_unavailable",nil,NO);
-        if(!verifyExact(stageBytes))return failure(error.userInfo[@"code"]?:@"context_changed",nil,NO);
-        if(!publication.begin())return failure(@"backend_unavailable",nil,NO);
-        if(publish(walk.parent(),stageBytes,destinationBytes)!=0){
-            const int saved=errno;
-            if(saved==EEXIST){publication.provedNoPublication();return failure(@"context_changed",@"destination_exists",NO);}
-            if(unsupported(saved)){publication.provedNoPublication();return failure(@"unsupported",nil,NO);}
-            return failure(@"outcome_uncertain",nil,YES);
-        }
-        publication.committed();
-        stageFile.committed(); // Retire stage-name cleanup immediately after success, before any postcheck/exception.
-        const bool ownedDestination=verifyExact(destinationBytes);
-        if(!ownedDestination)return fail(@"outcome_uncertain",nil,YES,YES);
-        return @{@"ok":@YES,@"code":@"ok",@"value":@{@"bytesWritten":@(snapshot.length),@"created":@YES,@"mode":@"createExclusive",@"atomic":@YES,@"crashDurable":@NO}};
-    }catch(...){const BOOL uncertain=publication.mayHavePublished();return failure(uncertain?@"outcome_uncertain":@"backend_unavailable",nil,uncertain);}}
-    @catch(__unused NSException *exception){const BOOL uncertain=publication.mayHavePublished();return failure(uncertain?@"outcome_uncertain":@"backend_unavailable",nil,uncertain);}
+        NSString *formatSnapshot=[format copy],*pathSnapshot=[relativePath copy];
+        if(!TLinkJSScreenshotPath(pathSnapshot,formatSnapshot))return fail(@"invalid_argument",nil,YES,NO);
+        NSError *error=nil;
+        TLinkJSStorageWriteWalk walk;
+        if(!walk.open(_scriptsFD,_rootFD,_originalBundleRelative,pathSnapshot,check,&error))return fail(error.userInfo[@"code"]?:@"backend_unavailable",nil,YES,NO);
+        const std::string destinationPath(walk.leaf());const char *destinationBytes=destinationPath.c_str();
+        if(NSDictionary *failure=TLinkJSStorageDestinationFailure(walk,destinationBytes))return failure;
+        // Check again after authorization; callbacks must not change the pinned destination.
+        if(TLinkJSStorageStop(renew,&error)||TLinkJSStorageStop(check,&error)||!walk.recheck(&error))return fail(error.userInfo[@"code"],nil,YES,NO);
+        if(NSDictionary *failure=TLinkJSStorageDestinationFailure(walk,destinationBytes))return failure;
+        error=nil;
+        NSData *data=produce(&error); // Capture/encode, but no stage/publication yet.
+        if(!data||error)return fail(TLinkJSScreenshotFailureCode(error.userInfo[@"code"]),nil,YES,NO);
+        if(![data isKindOfClass:NSData.class])return fail(@"invalid_argument",nil,YES,NO);
+        if(data.length>TLinkJSSDK::Image::MaxEncodedBytes)return fail(@"output_limit",nil,YES,NO);
+        NSData *snapshot=[data copy];
+        if(!snapshot||snapshot.length>TLinkJSSDK::Image::MaxEncodedBytes)return fail(@"output_limit",nil,YES,NO);
+        if(!TLinkJSScreenshotSignature(snapshot,formatSnapshot))return fail(@"invalid_argument",nil,YES,NO);
+        if(TLinkJSStorageStop(check,&error)||!walk.recheck(&error))return fail(error.userInfo[@"code"]?:@"context_changed",nil,YES,NO);
+        if(NSDictionary *failure=TLinkJSStorageDestinationFailure(walk,destinationBytes))return failure;
+        // Use exactly the same descriptor walk, not a second path lookup/staging lane.
+        enteredCommit=true;
+        return TLinkJSCommitStorageBytes(walk,destinationBytes,snapshot,check,renew,publication);
+    }catch(...){const BOOL uncertain=publication.mayHavePublished();return fail(uncertain?@"outcome_uncertain":@"backend_unavailable",nil,!enteredCommit,uncertain);}}
+    @catch(__unused NSException *exception){const BOOL uncertain=publication.mayHavePublished();return fail(uncertain?@"outcome_uncertain":@"backend_unavailable",nil,!enteredCommit,uncertain);}
 }
 
 @end

@@ -24,6 +24,10 @@
 - (BOOL)storageReadOnlyPath:(NSString *)relativePath matchesIdentity:(const struct stat *)identity stop:(NSString *(^)(void))stop error:(NSError **)error;
 // Native-only, underRoot-admitted bundles; never overwrites or removes.
 - (NSDictionary *)createStorageAtRelativePath:(NSString *)relativePath data:(NSData *)data requireJSON:(BOOL)requireJSON stop:(NSString *(^)(void))stop;
+// Native-only screenshot transaction; validates and pins its destination before capture.
+// The synchronous producer returns a verified PNG/JPEG, never script-supplied bytes.
+- (NSDictionary *)createScreenshotAtRelativePath:(NSString *)relativePath format:(NSString *)format
+    produce:(NSData *(^)(NSError **))produce authorize:(NSString *(^)(void))authorize stop:(NSString *(^)(void))stop;
 @end
 
 // Used both by the bundle reader and the helper's untrusted RPC manifest check.

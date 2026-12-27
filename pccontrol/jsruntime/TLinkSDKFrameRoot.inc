@@ -70,6 +70,15 @@ static TLinkJSSDK::Frame::Code TLinkSDKRootOCRAuthority(){
         NSString *denial=nil;return TLinkRootfullLicenseTaskAllowed(91,&denial)?Code::OK:Code::LicenseRequired;
     }@catch(__unused NSException *exception){return Code::BackendUnavailable;}
 }
+extern TLinkJSSDK::Frame::Code encodeSDKOwnedRootFrameScreenshot(const TLinkNativeFrameCaptureRequest &,
+    const TLinkJSSDK::Frame::NativeValue &,const TLinkJSSDK::Frame::ScreenshotPlan &,TLinkJSSDK::Frame::ScreenshotValue &,const TLinkJSSDK::Frame::Stop &);
+static TLinkJSSDK::Frame::Code TLinkSDKRootScreenshotAuthority(){
+    using TLinkJSSDK::Frame::Code;
+    @try{
+        const Code code=TLinkSDKRootFrameAuthority();if(code!=Code::OK)return code;
+        NSString *denial=nil;return TLinkRootfullLicenseTaskAllowed(29,&denial)?Code::OK:Code::LicenseRequired;
+    }@catch(__unused NSException *exception){return Code::BackendUnavailable;}
+}
 static TLinkJSSDK::Frame::DriverPtr TLinkSDKRootFrameDriver(const std::string &run){
     using namespace TLinkJSSDK::Frame;
     if(run.empty()||run.size()>96)return {};
@@ -211,6 +220,25 @@ static TLinkJSSDK::Frame::DriverPtr TLinkSDKRootFrameDriver(const std::string &r
         }catch(...){return Code::BackendUnavailable;}}
         @catch(__unused NSException *exception){return Code::BackendUnavailable;}
     };
+    driver->authorizeScreenshot=TLinkSDKRootScreenshotAuthority;
+    driver->encodeScreenshot=[owner](const NativeValue &expected,const ScreenshotPlan &plan,ScreenshotValue &out,const Stop &stop)->Code{
+        @try{try{
+            Code code=stop();if(code!=Code::OK)return code;
+            code=TLinkSDKRootScreenshotAuthority();if(code!=Code::OK)return code;
+            ScreenshotValue pending;code=encodeSDKOwnedRootFrameScreenshot(owner,expected,plan,pending,stop);if(code!=Code::OK)return code;
+            code=TLinkSDKRootScreenshotAuthority();if(code==Code::OK)code=stop();
+            if(code==Code::OK){out=std::move(pending);}
+            return code;
+        }catch(...){return Code::BackendUnavailable;}}
+        @catch(__unused NSException *exception){return Code::BackendUnavailable;}
+    };
+    driver->validateScreenshot=[owner](const NativeValue &expected,const Stop &stop)->Code{
+        @try{try{
+            const Code code=TLinkSDKRootScreenshotAuthority();if(code!=Code::OK)return code;
+            return validateSDKOwnedRootFrame(owner,expected,stop);
+        }catch(...){return Code::BackendUnavailable;}}
+        @catch(__unused NSException *exception){return Code::BackendUnavailable;}
+    };
     auto image=std::make_shared<TLinkJSSDK::Image::Driver>();
     image->authorize=TLinkSDKRootImageAuthority;image->decode=decodeSDKOwnedRootImage;driver->image=std::move(image);
     return driver;
@@ -219,5 +247,5 @@ __attribute__((constructor)) static void TLinkRegisterSDKRootFrame(){
     using namespace TLinkJSSDK::Frame;
     Endpoint endpoint;endpoint.platform=Platform::Rootfull;endpoint.authorize=TLinkSDKRootFrameAuthority;
     endpoint.makeRun=TLinkSDKRootFrameDriver;endpoint.authorizePick=TLinkSDKRootFramePickAuthority;
-    endpoint.authorizeScan=TLinkSDKRootFramePickAuthority;endpoint.authorizeImage=TLinkSDKRootImageAuthority;endpoint.authorizeMatch=TLinkSDKRootMatchAuthority;endpoint.authorizeCrop=TLinkSDKRootCropAuthority;endpoint.authorizeOCR=TLinkSDKRootOCRAuthority;installEndpoint(std::move(endpoint));
+    endpoint.authorizeScan=TLinkSDKRootFramePickAuthority;endpoint.authorizeImage=TLinkSDKRootImageAuthority;endpoint.authorizeMatch=TLinkSDKRootMatchAuthority;endpoint.authorizeCrop=TLinkSDKRootCropAuthority;endpoint.authorizeOCR=TLinkSDKRootOCRAuthority;endpoint.authorizeScreenshot=TLinkSDKRootScreenshotAuthority;installEndpoint(std::move(endpoint));
 }

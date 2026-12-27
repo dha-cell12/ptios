@@ -34,6 +34,62 @@ inline bool pickOperation(Operation op){return op==Operation::FramePickColor||op
 inline bool scanOperation(Operation op){return op==Operation::FrameFindColor||op==Operation::FrameIsColors||op==Operation::FrameFindMultiColor;}
 struct RGB {int red=0,green=0,blue=0;};
 struct Region {int x=0,y=0,width=0,height=0;};
+// A screenshot creates a bounded private image file, not a frame or pixel return.
+constexpr size_t MaxScreenshotBytes=Image::MaxEncodedBytes,MaxScreenshotPixels=Image::MaxPixels;
+enum class ScreenshotFormat {PNG,JPEG};
+struct ScreenshotPlan {bool hasRegion=false;Region region;ScreenshotFormat format=ScreenshotFormat::PNG;int quality=85;};
+struct ScreenshotValue {
+    int width=0,height=0;ScreenshotFormat format=ScreenshotFormat::PNG;
+    // Reverse destruction frees byte storage before retiring the native memory charge.
+    std::shared_ptr<TLinkImageCharge> charge;std::vector<uint8_t> bytes;
+    ScreenshotValue()=default;ScreenshotValue(const ScreenshotValue &)=delete;ScreenshotValue &operator=(const ScreenshotValue &)=delete;
+    ScreenshotValue(ScreenshotValue &&)=default;
+    ScreenshotValue &operator=(ScreenshotValue &&other)noexcept{
+        if(this!=&other){ScreenshotValue pending(std::move(other));std::swap(width,pending.width);std::swap(height,pending.height);
+            std::swap(format,pending.format);charge.swap(pending.charge);bytes.swap(pending.bytes);}
+        return *this;
+    }
+};
+inline bool validScreenshotOptions(const ScreenshotPlan &plan){
+    return (plan.format==ScreenshotFormat::PNG&&plan.quality==85)||(plan.format==ScreenshotFormat::JPEG&&plan.quality>=1&&plan.quality<=100);
+}
+inline bool validScreenshotProbePlan(const ScreenshotPlan &plan){
+    if(!validScreenshotOptions(plan))return false;
+    const auto &r=plan.region;size_t pixels=0,bounds=0;
+    if(!plan.hasRegion)return !r.x&&!r.y&&!r.width&&!r.height;
+    return r.x>=0&&r.y>=0&&r.x<8192&&r.y<8192&&r.width>0&&r.height>0&&r.width<=8192-r.x&&r.height<=8192-r.y&&
+        TLinkImagePixels(size_t(r.width),size_t(r.height),MaxScreenshotPixels,&pixels)&&
+        TLinkImagePixels(size_t(r.x+r.width),size_t(r.y+r.height),8*1024*1024,&bounds);
+}
+inline bool resolveScreenshotRegion(const NativeValue &frame,const ScreenshotPlan &plan,Region &out){
+    size_t pixels=0,source=0;if(!valid(frame)||!validScreenshotProbePlan(plan)||
+        !TLinkImagePixels(size_t(frame.width),size_t(frame.height),8*1024*1024,&source))return false;
+    const Region r=plan.hasRegion?plan.region:Region{0,0,frame.width,frame.height};
+    if(r.x>=frame.width||r.y>=frame.height||r.width>frame.width-r.x||r.height>frame.height-r.y||
+        !TLinkImagePixels(size_t(r.width),size_t(r.height),MaxScreenshotPixels,&pixels))return false;
+    out=r;return true;
+}
+inline size_t screenshotWorkBytes(const NativeValue &frame,const ScreenshotPlan &plan){
+    Region r;if(!resolveScreenshotRegion(frame,plan,r))return 0;
+    // Conservative visible source/crop/encode workspace plus capped output and immutable file data.
+    // Actual opaque ImageIO allocations are not claimed as exact RSS.
+    return size_t(frame.width)*size_t(frame.height)*4+size_t(r.width)*size_t(r.height)*8+2*MaxScreenshotBytes+65536;
+}
+inline bool screenshotSignature(const uint8_t *data,size_t length,ScreenshotFormat format,int width,int height){
+    if(!data||!length||length>MaxScreenshotBytes||width<1||height<1)return false;
+    if(format==ScreenshotFormat::JPEG)return length>=4&&data[0]==0xff&&data[1]==0xd8&&data[length-2]==0xff&&data[length-1]==0xd9;
+    if(format!=ScreenshotFormat::PNG||length<45)return false;
+    const uint8_t signature[]={137,80,78,71,13,10,26,10};
+    const uint8_t ihdr[]={0,0,0,13,73,72,68,82},iend[]={0,0,0,0,73,69,78,68};
+    const auto be32=[](const uint8_t *b){return (uint32_t(b[0])<<24)|(uint32_t(b[1])<<16)|(uint32_t(b[2])<<8)|uint32_t(b[3]);};
+    return std::equal(signature,signature+8,data)&&std::equal(ihdr,ihdr+8,data+8)&&
+        be32(data+16)==uint32_t(width)&&be32(data+20)==uint32_t(height)&&std::equal(iend,iend+8,data+length-12);
+}
+inline bool validScreenshotValue(const NativeValue &frame,const ScreenshotPlan &plan,const ScreenshotValue &value){
+    Region r;return resolveScreenshotRegion(frame,plan,r)&&value.width==r.width&&value.height==r.height&&value.format==plan.format&&
+        value.charge&&value.charge->bytes()>=screenshotWorkBytes(frame,plan)&&
+        screenshotSignature(value.bytes.data(),value.bytes.size(),value.format,value.width,value.height);
+}
 struct FindPlan {Region region;RGB color;int tolerance=0,step=1;};
 struct ColorsPlan {std::vector<Color> points;int tolerance=0;};
 struct OffsetColor {int dx=0,dy=0,red=0,green=0,blue=0;};
@@ -212,9 +268,12 @@ struct Driver {
     Stop authorizeOCR;
     std::function<Code(const NativeValue &,const OCRPlan &,OCRValue &,const Stop &)> ocr;
     std::function<Code(const NativeValue &,const Stop &)> validateOCR;
+    Stop authorizeScreenshot;
+    std::function<Code(const NativeValue &,const ScreenshotPlan &,ScreenshotValue &,const Stop &)> encodeScreenshot;
+    std::function<Code(const NativeValue &,const Stop &)> validateScreenshot;
 };
 using DriverPtr=std::shared_ptr<const Driver>;
-struct Endpoint {Platform platform=Platform::None;Stop authorize;std::function<DriverPtr(const std::string &)> makeRun;Stop authorizePick,authorizeScan,authorizeImage,authorizeMatch,authorizeCrop,authorizeOCR;};
+struct Endpoint {Platform platform=Platform::None;Stop authorize;std::function<DriverPtr(const std::string &)> makeRun;Stop authorizePick,authorizeScan,authorizeImage,authorizeMatch,authorizeCrop,authorizeOCR,authorizeScreenshot;};
 using EndpointPtr=std::shared_ptr<const Endpoint>;
 inline std::mutex &endpointMutex(){static std::mutex value;return value;}
 inline EndpointPtr &endpointSlot(){static EndpointPtr value;return value;}
@@ -238,6 +297,11 @@ inline Code availability(const std::string &platform,const std::string &executio
             if(!endpoint->authorizeImage||!endpoint->authorizeCrop)return Code::Unsupported;
             Code status=endpoint->authorize();if(status==Code::OK)status=endpoint->authorizeImage();
             if(status==Code::OK)status=endpoint->authorizeCrop();
+            return endpointSnapshot()==endpoint?status:Code::ContextChanged;
+        }
+        if(op==Operation::ScreenScreenshot){
+            if(!endpoint->authorizeScreenshot)return Code::Unsupported;
+            Code status=endpoint->authorize();if(status==Code::OK)status=endpoint->authorizeScreenshot();
             return endpointSnapshot()==endpoint?status:Code::ContextChanged;
         }
         if(op==Operation::FrameOCR){
@@ -282,6 +346,7 @@ struct ScanResult {Code code=Code::BackendUnavailable;Match value;};
 struct MultiResult {Code code=Code::BackendUnavailable;MultiMatch value;};
 struct ImageResult {Code code=Code::BackendUnavailable;ImageMatch value;};
 struct OCRResult {Code code=Code::BackendUnavailable;OCRValue value;};
+struct ScreenshotResult {Code code=Code::BackendUnavailable;ScreenshotValue value;};
 class Run {
     struct Entry {uint64_t token=0,created=0,expires=0;NativeValue value;};
     std::array<Entry,MaxFrames> items_{};
@@ -320,6 +385,12 @@ class Run {
         Code code=stop();if(code!=Code::OK)return code;if(!active_)return Code::Cancelled;
         code=driver->authorize();if(code!=Code::OK)return code;if(!active_)return Code::Cancelled;
         code=driver->authorizeMatch();if(code==Code::OK)code=stop();return active_?code:Code::Cancelled;
+    }
+    Code checkScreenshot(const Stop &stop){
+        Code code=check(stop);if(code!=Code::OK)return code;
+        if(!active_||!driver_)return Code::Cancelled;
+        if(!driver_->authorizeScreenshot||!driver_->encodeScreenshot||!driver_->validateScreenshot)return Code::Unsupported;
+        code=driver_->authorizeScreenshot();if(code==Code::OK)code=stop();return active_?code:Code::Cancelled;
     }
     Code checkOCR(const Stop &stop){
         Code code=check(stop);if(code!=Code::OK)return code;
@@ -463,6 +534,36 @@ public:
             Code code=checkScan(op,stop);if(code!=Code::OK)return code;
             // Same last native live-store admission as S3f, after scan authority/stop.
             return admitPickPublication(token,stop,clock);
+        }catch(...){return Code::BackendUnavailable;}
+    }
+    Code admitScreenshotProbe(const ScreenshotPlan &plan,const Stop &stop){
+        if(!owned())return Code::OwnerMismatch;
+        try{if(!validScreenshotProbePlan(plan))return Code::InvalidArgument;return checkScreenshot(stop);}
+        catch(...){return Code::BackendUnavailable;}
+    }
+    ScreenshotResult encodeScreenshot(uint64_t token,const ScreenshotPlan &plan,const Stop &stop,const Clock &clock=App::nowMs){
+        ScreenshotResult result;if(!owned()){result.code=Code::OwnerMismatch;return result;}
+        try{
+            result.code=checkScreenshot(stop);if(result.code!=Code::OK)return result;
+            NativeValue frame;result.code=localPick(token,clock,&frame);if(result.code!=Code::OK)return result;
+            Region region;if(!resolveScreenshotRegion(frame,plan,region)){result.code=Code::InvalidArgument;return result;}
+            const auto driver=driver_;if(!driver){result.code=Code::Cancelled;return result;}
+            const Stop local=[&]{const auto code=stop();return code==Code::OK?localPick(token,clock):code;};
+            ScreenshotValue pending;result.code=driver->encodeScreenshot(frame,plan,pending,local);if(result.code!=Code::OK)return result;
+            if(pending.bytes.size()>MaxScreenshotBytes){result.code=Code::OutputLimit;return result;}
+            if(!validScreenshotValue(frame,plan,pending)){result.code=Code::BackendUnavailable;return result;}
+            result.code=admitScreenshotPublication(token,stop,clock);if(result.code==Code::OK)result.value=std::move(pending);
+        }catch(...){result.code=Code::BackendUnavailable;}
+        return result;
+    }
+    Code admitScreenshotPublication(uint64_t token,const Stop &stop,const Clock &clock=App::nowMs){
+        if(!owned())return Code::OwnerMismatch;
+        try{
+            Code code=checkScreenshot(stop);if(code!=Code::OK)return code;
+            NativeValue frame;code=localPick(token,clock,&frame);if(code!=Code::OK)return code;
+            const auto driver=driver_;if(!driver)return Code::Cancelled;
+            const Stop local=[&]{const auto state=stop();return state==Code::OK?localPick(token,clock):state;};
+            code=driver->validateScreenshot(frame,local);return code==Code::OK?local():code;
         }catch(...){return Code::BackendUnavailable;}
     }
     // Provider and pre-capture geometry admission; no native image acquisition.

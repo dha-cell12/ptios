@@ -135,5 +135,5 @@ including the 3,000-case literal matcher oracle. Native-budget/exact frozen
 OCR helper, OCR P0/P1 and Root/TS OCR checkers passed. Manifest 110 checks,
 0 unsupported. Actual Apple Q1, package Q2 and device Q3 remain NOT RUN locally.
 
-Next: evaluate the remaining screenshot/owned-frame APIs and Rich providers,
+Next: [S3p scoped screenshot](js-sdk-v2-s3-screenshot.md) is now source-wired. Evaluate remaining owned-frame APIs and Rich providers,
 then S5 example/replay migration with actual qualification evidence.

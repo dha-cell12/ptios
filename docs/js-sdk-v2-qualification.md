@@ -242,6 +242,20 @@ including the 3,000-case literal matcher oracle. Native-budget/exact frozen
 OCR helper, OCR P0/P1 and Root/TS OCR checkers passed. Manifest 110 checks,
 0 unsupported. Actual Apple Q1, package Q2 and device Q3 remain NOT RUN locally.
 
+The [S3p scoped PNG/JPEG screenshot](js-sdk-v2-s3-screenshot.md) reuses one
+owned native frame and the descriptor-pinned exclusive managed-storage writer,
+with bounded ImageIO encoder, strict ROI/format and typed metadata/uncertain
+file outcome. No raw task, album, arbitrary path, pixels or helper permission
+is exposed. Apple actual ImageIO/JSC/Foundation/POSIX fixtures and packages/Q3
+remain NOT RUN locally.
+
+S3p final Windows/MSVC regression: **111/111 exit PASS** (359s), one
+full run on the final candidate, 110 manifest checkers plus diagnostic runner
+unit; zero failures/retries. Strict SDK executed 27 portable C++ executables
+plus Node/source/example checks. Root/TS frame/modern image, native-budget/
+OCR and historical inverse gates passed. Manifest 110 checks, 0 unsupported.
+Actual Apple Q1, iOS package Q2 and physical device Q3 remain NOT RUN locally.
+
 The baseline inventories 121 pre-existing checkers. This batch verifies their
 presence and the selected unchanged native/protocol source boundaries, not
 that all 121 regressions have run. No native parity, hard-stop, owned-leak,

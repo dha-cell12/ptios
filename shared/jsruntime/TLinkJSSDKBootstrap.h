@@ -17,6 +17,7 @@
 // wait.image uses a private bounded capture/match/close probe on an existing ImageHandle.
 // frame.ocr uses a bounded native Tesseract observation on an existing FrameHandle.
 // wait.text uses a private absolute-deadline capture/OCR/literal-match/close probe.
+// screen.screenshot creates only a managed bundle storage PNG/JPEG, never a pixel array or album entry.
 // storage.readText/readJSON/exists read only the pinned bundle/storage descriptor.
 // image.open opens a bounded pinned bundle/assets image; private run-local close.
 FOUNDATION_EXPORT NSDictionary *TLinkJSSDKCapabilities(NSString *platform, NSString *execution);

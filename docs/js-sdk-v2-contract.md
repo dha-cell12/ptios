@@ -58,6 +58,8 @@ task ID, global release-all, `TLinkauto` facade or timing alias. The standard
 script globals are `device`, a bundle-local `require` and
 `console.log/info/warn/error`.
 
+S3p adds native `device.screen.screenshot(options)` creating only a bounded PNG/JPEG under the admitted project's managed `storage/`, with strict contained frame ROI, one private capture/encode/close, descriptor-pinned create-exclusive publication and typed uncertainty. Requires `screen.capture` plus explicit `screen.screenshot` intent; returns file metadata, never image bytes or native IDs. No album or helper route. See [S3p](js-sdk-v2-s3-screenshot.md).
+
 S3o adds native `device.wait.text(expected,options,timing?)`, using an exact owned capture → typed Tesseract OCR → bounded literal matching → exact close probe. It checks `wait.text`, `screen.capture`, `ocr.tesseract` and returns only the standard wait summary. Absolute deadline clips capture, OCR and frame expiry; no raw text, token, location, regex or helper tunnel. See [S3o](js-sdk-v2-s3-wait-text.md).
 
 S3n adds native `frame.ocr(options)` using the existing owned FrameHandle and Tesseract backend; manifest capability `ocr.tesseract` plus `screen.capture`. It takes a strict contained frame-pixel ROI and bounded model/PSM/scale/threshold/whitelist options, returns typed text/confidence only, clips OCR to frame expiry and existing worker budgets, and checks live ownership before publication. No implicit capture, path, helper or raw task; see [S3n](js-sdk-v2-s3-frame-ocr.md).

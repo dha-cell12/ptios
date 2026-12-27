@@ -166,6 +166,15 @@
                 }}));
         };
     }
+    if (typeof host.screenScreenshot === 'function') {
+        device.screen = device.screen || {};
+        device.screen.screenshot = function (options) {
+            if (arguments.length !== 1) return fail('invalid_argument', 'screen.screenshot requires one scoped file options record');
+            var prepared=prepare.screenScreenshot(options);if (!prepared.ok) return prepared;
+            var admission=requireCapabilities(['screen.capture','screen.screenshot']);
+            return admission.ok ? host.screenScreenshot(prepared.value) : admission;
+        };
+    }
     if (typeof host.imageOpen === 'function' && typeof host.imageClose === 'function') {
         device.image = {open: function (path) {
             if (arguments.length !== 1) return fail('invalid_argument', 'image.open requires one asset-relative path');

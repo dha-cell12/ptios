@@ -1,6 +1,7 @@
 // S3f typed SDK pixel read; include after native stores and snapshot helpers.
 #include "../shared/jsruntime/TLinkJSFramePixels.h"
 #include "../shared/jsruntime/TLinkJSFrameMatch.h"
+#include "../shared/jsruntime/TLinkJSFrameScreenshotDarwin.h"
 #include "../shared/TLinkNativeFrameCapture.h"
 #include "TesseractOCRTask.h"
 static TLinkJSSDK::Frame::Code zx_sdkOwnedFrame(const TLinkNativeFrameCaptureRequest &owner,
@@ -177,4 +178,25 @@ TLinkJSSDK::Frame::Code ocrSDKOwnedRootFrame(const TLinkNativeFrameCaptureReques
     if(!validOCRValue(pending))return Code::BackendUnavailable;
     code=stop();if(code!=Code::OK)return code;
     code=zx_sdkOwnedFrameFinal(expected,frame);if(code==Code::OK)out=std::move(pending);return code;
+}
+
+// S3p: native stored-frame screenshot encoding; no capture, album, path or RAW task.
+TLinkJSSDK::Frame::Code encodeSDKOwnedRootFrameScreenshot(const TLinkNativeFrameCaptureRequest &owner,
+    const TLinkJSSDK::Frame::NativeValue &expected,const TLinkJSSDK::Frame::ScreenshotPlan &plan,
+    TLinkJSSDK::Frame::ScreenshotValue &out,const TLinkJSSDK::Frame::Stop &stop){
+    using namespace TLinkJSSDK::Frame;
+    if(!stop)return Code::Cancelled;
+    Code code=stop();if(code!=Code::OK)return code;
+    const size_t workBytes=screenshotWorkBytes(expected,plan);if(!workBytes)return Code::InvalidArgument;
+    TLinkImageWork work(gImageCompute);if(!work)return Code::Busy;
+    ZXFrameRef snapshot;code=zx_sdkOwnedFrame(owner,expected,snapshot,stop);if(code!=Code::OK)return code;
+    auto charge=zx_reservePayload(TLinkImageKind::Image,workBytes);if(!charge)return Code::Busy;
+    ScreenshotValue pending;
+    code=encodeScreenshotPixels(expected,snapshot->bgra.data(),snapshot->bytesPerRow,snapshot->bgra.size(),plan,
+        std::move(charge),pending,stop);if(code!=Code::OK)return code;
+    ZXFrameRef current;code=zx_sdkOwnedFrame(owner,expected,current,stop);if(code!=Code::OK)return code;
+    if(current!=snapshot)return Code::ContextChanged;
+    code=zx_sdkOwnedFrameFinal(expected,snapshot);
+    if(code==Code::OK){out=std::move(pending);}
+    return code;
 }

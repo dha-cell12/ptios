@@ -1,0 +1,19 @@
+{
+  "path": "stream-app/streamd/POCSocketServer.mm",
+  "beforeHash": "ac3a5eb04dde7c053072ed143b528434030e98d2767518dd58d138c9ef28b2b8",
+  "currentHash": "9a9f646ba1dadacc5870424d6bf7cd7159205812bfcfa810c4a6c12265cfb496",
+  "edits": [
+    {
+      "current": "// BEGIN SDK v2 S3p screenshot encoder include.\n#include \"../../shared/jsruntime/TLinkJSFrameScreenshotDarwin.h\"\n// END SDK v2 S3p screenshot encoder include.\n",
+      "before": ""
+    },
+    {
+      "current": "    // BEGIN SDK v2 S3p owned-frame screenshot encoding.\n    driver->authorizeScreenshot=authority;\n    driver->encodeScreenshot=[session,owner,generation,authority](const NativeValue &expected,const ScreenshotPlan &plan,\n        ScreenshotValue &out,const Stop &stop)->Code{\n        const size_t workBytes=screenshotWorkBytes(expected,plan);\n        if(!workBytes)return Code::InvalidArgument;\n        ScreenshotValue pending;\n        const auto code=TLinkSDKOwnedFrameScan(session,owner,generation,authority,expected,stop,\n            [&](const uint8_t *bytes,int row,size_t length,const Stop &check){\n                auto charge=sTLinkVisionMemory.reserve(TLinkImageKind::Image,workBytes);\n                if(!charge)return Code::Busy;\n                return encodeScreenshotPixels(expected,bytes,row,length,plan,std::move(charge),pending,check);\n            });\n        if(code==Code::OK){out=std::move(pending);}return code;\n    };\n    driver->validateScreenshot=driver->validatePick;\n    // END SDK v2 S3p owned-frame screenshot encoding.\n",
+      "before": ""
+    },
+    {
+      "current": "endpoint.authorizeOCR=TLinkSDKFrameAuthority;endpoint.authorizeScreenshot=TLinkSDKFrameAuthority;",
+      "before": "endpoint.authorizeOCR=TLinkSDKFrameAuthority;"
+    }
+  ]
+}

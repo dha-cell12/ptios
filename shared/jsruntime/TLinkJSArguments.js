@@ -395,6 +395,24 @@
             return invalid('Invalid OCR language, whitelist, options or scaled region');
         return {ok:true,code:'ok',value:{region:region.value,language:language,psm:psm,scaleUp:scale,thresholdMode:threshold,whitelist:whitelist}};
     };
+    api.screenScreenshot = function (options) {
+        var input=frameData(options,['path','format','quality','region']);
+        if (!input) return invalid('Expected data-only screenshot options');
+        var path=storagePath(frameField(input,'path'));if (!path.ok) return path;
+        var format=frameField(input,'format','png'), quality=frameField(input,'quality',85);
+        if ((format!=='png'&&format!=='jpeg') ||
+            (format==='png'&&(!ocrTest(/\.png$/,path.value)||jsonDescriptor(input,'quality'))) ||
+            (format==='jpeg'&&(!ocrTest(/\.jpe?g$/,path.value)||!scanInteger(quality,1,100)))) return invalid('Screenshot format, filename extension or JPEG quality is invalid');
+        var raw=frameField(input,'region',null),region=null;
+        if (raw!==null) {
+            var prepared=api.frameCrop(raw);if (!prepared.ok) return prepared;
+            var r=prepared.value;
+            if (r.x>=8192||r.y>=8192||r.width>8192-r.x||r.height>8192-r.y||r.width*r.height>4194304||(r.x+r.width)*(r.y+r.height)>8388608)
+                return invalid('Screenshot ROI cannot fit bounded native pixels');
+            region=r;
+        }
+        return {ok:true,code:'ok',value:{path:path.value,format:format,quality:quality,region:region}};
+    };
     api.waitText = function (expected, options) {
         if (!ocrString(expected,512,false)) return invalid('Expected nonempty bounded UTF-8 literal text');
         var input = frameData(options, ['region','language','psm','scaleUp','thresholdMode','whitelist','matchMode','caseMode','minConfidence']);

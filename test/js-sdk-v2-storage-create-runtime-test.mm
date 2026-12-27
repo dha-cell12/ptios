@@ -155,6 +155,70 @@ static void nativeCases(NSString *root){
     assert(![create(bundle,@"moved.txt",utf8(@"never"))[@"ok"] boolValue]);
     assert(!exists(child(child(moved,@"storage"),@"moved.txt"))&&!exists(child(child(project,@"storage"),@"moved.txt")));
 }
+static void screenshotCases(NSString *root){
+    NSString *project=prepare(root,@"Screenshots.tl",@""),*storage=child(project,@"storage");
+    NSMutableDictionary *screenManifest=[manifest() mutableCopy];
+    screenManifest[@"requiredCapabilities"]=@[@"screen.capture",@"screen.screenshot"];
+    save(child(project,@"manifest.json"),[NSJSONSerialization dataWithJSONObject:screenManifest options:0 error:nil]);
+    TLinkJSManifest *bundle=[TLinkJSManifest openBundle:project underRoot:root error:nil];assert(bundle);
+    NSData *png=[[NSData alloc] initWithBase64EncodedString:@"iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFElEQVR4nGP4z8DAAMIM/////w8AH+4F+7C4l8kAAAAASUVORK5CYII=" options:0];assert(png);
+    __block unsigned calls=0;
+    NSData *(^producer)(NSError **)=^NSData *(NSError **error){(void)error;++calls;return png;};
+    NSString *(^okay)(void)=^NSString *{return nil;};
+    const auto capture=[&](NSString *path,NSString *format){return [bundle createScreenshotAtRelativePath:path format:format produce:producer authorize:okay stop:okay];};
+    success(capture(@"one.png",@"png"),child(storage,@"one.png"),png);assert(calls==1);
+    NSDictionary *duplicate=capture(@"one.png",@"png");assert(code(duplicate,@"context_changed")&&[duplicate[@"reason"] isEqual:@"destination_exists"]&&calls==1);
+    for(NSString *path in @[@"../escape.png",@"/tmp/escape.png",@"folder/../x.png",@"x.PNG",@".ptios-sdk-stage-reserved.png",@"x.jpg"])
+        assert(code(capture(path,@"png"),@"invalid_argument"));
+    assert(code(capture(@"x.png",@"gif"),@"invalid_argument")&&calls==1);
+    assert(code(capture(@"missing/leaf.png",@"png"),@"not_found")&&calls==1);
+    assert(!stageName(storage));
+    TLinkJSManifest *generic=[TLinkJSManifest openBundle:project error:nil];assert(generic);
+    assert(code([generic createScreenshotAtRelativePath:@"generic.png" format:@"png" produce:producer authorize:okay stop:okay],@"permission_denied")&&calls==1);
+    NSString *restricted=prepare(root,@"ScreenRestricted.tl",@"");
+    screenManifest[@"requiredCapabilities"]=@[@"screen.screenshot"];
+    save(child(restricted,@"manifest.json"),[NSJSONSerialization dataWithJSONObject:screenManifest options:0 error:nil]);
+    TLinkJSManifest *noCapture=[TLinkJSManifest openBundle:restricted underRoot:root error:nil];assert(noCapture);
+    assert(code([noCapture createScreenshotAtRelativePath:@"forbidden.png" format:@"png" produce:producer authorize:okay stop:okay],@"permission_denied")&&calls==1);
+    assert(code([bundle createScreenshotAtRelativePath:@"denied.png" format:@"png" produce:producer authorize:^NSString *{return @"license_required";} stop:okay],@"license_required")&&calls==1);
+    assert(code([bundle createScreenshotAtRelativePath:@"stopped.png" format:@"png" produce:producer authorize:okay stop:^NSString *{return @"cancelled";}],@"cancelled")&&calls==1);
+    NSDictionary *cap=[bundle createScreenshotAtRelativePath:@"large.png" format:@"png" produce:^NSData *(NSError **error){(void)error;return [NSMutableData dataWithLength:4*1024*1024+1];} authorize:okay stop:okay];
+    assert(code(cap,@"output_limit")&&!exists(child(storage,@"large.png"))&&!stageName(storage));
+    NSDictionary *wrongSignature=capture(@"wrong.jpg",@"jpeg");assert(code(wrongSignature,@"invalid_argument")&&!exists(child(storage,@"wrong.jpg"))&&calls==2);
+    NSDictionary *producerTimeout=[bundle createScreenshotAtRelativePath:@"timeout.png" format:@"png" produce:^NSData *(NSError **error){
+        if(error)*error=[NSError errorWithDomain:@"fixture" code:1 userInfo:@{@"code":@"timeout",NSLocalizedDescriptionKey:@"private detail"}];return nil;
+    } authorize:okay stop:okay];
+    assert(code(producerTimeout,@"timeout")&&!exists(child(storage,@"timeout.png"))&&[producerTimeout[@"error"] isEqual:@"Storage create unavailable"]);
+    NSDictionary *producerConflict=[bundle createScreenshotAtRelativePath:@"conflict.png" format:@"png" produce:^NSData *(NSError **error){
+        if(error)*error=[NSError errorWithDomain:@"fixture" code:1 userInfo:@{@"code":@"private path"}];return png;
+    } authorize:okay stop:okay];
+    assert(code(producerConflict,@"backend_unavailable")&&!exists(child(storage,@"conflict.png"))&&!stageName(storage));
+    // A producer must use the descriptor already pinned before capture. Swapping
+    // a writable directory while it runs is a context change, not a second walk.
+    NSString *sub=child(storage,@"sub"),*moved=child(storage,@"old");directory(sub);
+    NSDictionary *swap=[bundle createScreenshotAtRelativePath:@"sub/target.png" format:@"png" produce:^NSData *(NSError **error){
+        (void)error;assert(rename(sub.fileSystemRepresentation,moved.fileSystemRepresentation)==0);directory(sub);return png;
+    } authorize:okay stop:okay];
+    assert(code(swap,@"context_changed")&&!exists(child(sub,@"target.png"))&&!exists(child(moved,@"target.png"))&&!stageName(sub)&&!stageName(moved));
+    // An existing leaf after production is never overwritten or removed.
+    NSString *winnerPath=child(storage,@"win.png");NSData *winnerBytes=utf8(@"other writer");
+    NSDictionary *winner=[bundle createScreenshotAtRelativePath:@"win.png" format:@"png" produce:^NSData *(NSError **error){
+        (void)error;save(winnerPath,winnerBytes);return png;
+    } authorize:okay stop:okay];
+    assert(code(winner,@"context_changed")&&[winner[@"reason"] isEqual:@"destination_exists"]&&[contents(winnerPath) isEqual:winnerBytes]);
+    // Fences run once before capture, then immediately before and after publish.
+    NSString *revokedPath=child(storage,@"revoked.png");
+    NSDictionary *revoked=[bundle createScreenshotAtRelativePath:@"revoked.png" format:@"png" produce:producer authorize:^NSString *{
+        return stageName(storage)?@"license_required":nil;
+    } stop:okay];
+    assert(code(revoked,@"license_required")&&[revoked[@"cleanupComplete"] boolValue]&&!exists(revokedPath)&&!stageName(storage));
+    NSString *uncertainPath=child(storage,@"uncertain.png");
+    NSDictionary *uncertain=[bundle createScreenshotAtRelativePath:@"uncertain.png" format:@"png" produce:producer authorize:^NSString *{
+        return exists(uncertainPath)?@"license_required":nil;
+    } stop:okay];
+    assert(code(uncertain,@"outcome_uncertain")&&[uncertain[@"effect"] isEqual:@"maybe_created"]&&![uncertain[@"retryable"] boolValue]);
+    assert([contents(uncertainPath) isEqual:png]&&!stageName(storage));
+}
 static void bootstrapCases(NSString *root){
     NSUInteger index=0;
     for(NSArray *identity in @[@[@"rootfull",@"native"],@[@"rootfull",@"helper"],@[@"trollstore",@"native"]]){
@@ -186,7 +250,7 @@ static void bootstrapCases(NSString *root){
 }
 int main(){@autoreleasepool{
     NSString *root=child(NSTemporaryDirectory(),NSUUID.UUID.UUIDString);directory(root);
-    @try{nativeCases(root);bootstrapCases(root);}
+    @try{nativeCases(root);screenshotCases(root);bootstrapCases(root);}
     @finally{[[NSFileManager defaultManager] removeItemAtPath:root error:nil];}
     puts("SDK v2 create-only storage Foundation/POSIX/shared JSCore fixture PASS.");
 }return 0;}

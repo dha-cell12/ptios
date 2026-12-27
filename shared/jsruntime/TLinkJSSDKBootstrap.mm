@@ -15,6 +15,7 @@
 #include "TLinkJSStorageWriteBindings.h"
 #include "TLinkJSStorageCreatePOSIX.h"
 #include "TLinkJSFrameBindings.h"
+#include "TLinkJSScreenshotBindings.h"
 #include "TLinkJSImageBindings.h"
 #include <atomic>
 #include <chrono>
@@ -63,6 +64,7 @@ NSDictionary *TLinkJSSDKCapabilitiesWithTouch(NSString *platform,NSString *execu
     const auto matchAuth=TLinkJSSDK::Frame::availability(platform.UTF8String?:"",execution.UTF8String?:"",TLinkJSSDK::Operation::FrameMatchImage);
     const auto cropAuth=TLinkJSSDK::Frame::availability(platform.UTF8String?:"",execution.UTF8String?:"",TLinkJSSDK::Operation::FrameCrop);
     const auto ocrAuth=TLinkJSSDK::Frame::availability(platform.UTF8String?:"",execution.UTF8String?:"",TLinkJSSDK::Operation::FrameOCR);
+    const auto screenshotAuth=TLinkJSStorageCreatePOSIX::supported()?TLinkJSSDK::Frame::availability(platform.UTF8String?:"",execution.UTF8String?:"",TLinkJSSDK::Operation::ScreenScreenshot):TLinkJSSDK::Frame::Code::Unsupported;
     for(size_t i=0;i<count;++i){
         NSString *name=[NSString stringWithUTF8String:contracts[i].capability];
         BOOL touch=operation(contracts[i].operation);
@@ -97,6 +99,16 @@ NSDictionary *TLinkJSSDKCapabilitiesWithTouch(NSString *platform,NSString *execu
                 @"maxFindStep":@(contracts[i].operation==TLinkJSSDK::Operation::FrameFindColor||contracts[i].operation==TLinkJSSDK::Operation::FrameFindMultiColor?TLinkJSSDK::Frame::MaxFindStep:0),@"maxTolerance":@(scan?255:0),
                 @"maxPatternPoints":@(contracts[i].operation==TLinkJSSDK::Operation::FrameFindMultiColor?TLinkJSSDK::Frame::MaxPickPoints:0),
                 @"maxPatternComparisons":@(contracts[i].operation==TLinkJSSDK::Operation::FrameFindMultiColor?TLinkJSSDK::Frame::MaxFindSamples:0)};
+        }
+        if(contracts[i].operation==TLinkJSSDK::Operation::ScreenScreenshot){
+            using FrameCode=TLinkJSSDK::Frame::Code;
+            const BOOL available=screenshotAuth!=FrameCode::Unsupported&&screenshotAuth!=FrameCode::BackendUnavailable;
+            NSString *code=[NSString stringWithUTF8String:TLinkJSSDK::App::name(screenshotAuth)];
+            features[name]=@{@"apiAvailable":@(available),@"backendAvailable":@(available),@"authorized":@(screenshotAuth==FrameCode::OK),
+                @"authorizationCode":code,@"qualification":@"not_run",@"reason":available?@"owned_native_screenshot_create_only":code,
+                @"formats":@[@"png",@"jpeg"],@"coordinateSpace":@"frame-pixels",@"maxEncodedBytes":@(TLinkJSSDK::Frame::MaxScreenshotBytes),
+                @"maxPixels":@(TLinkJSSDK::Frame::MaxScreenshotPixels),@"requiresManifestDeclaration":@YES,@"requiresCapabilities":@[@"screen.capture"],
+                @"requiresManagedStorageDirectory":@YES,@"mode":@"createExclusive",@"overwrite":@NO,@"photoAlbum":@NO};
         }
         if(contracts[i].operation==TLinkJSSDK::Operation::FrameMatchImage){
             using FrameCode=TLinkJSSDK::Frame::Code;
@@ -240,6 +252,11 @@ static NSDictionary *SDKCapabilitiesForManifest(NSString *platform,NSString *exe
         NSMutableDictionary *feature=[features[name] mutableCopy];feature[@"authorized"]=@NO;feature[@"authorizationCode"]=@"permission_denied";
         feature[@"reason"]=@"manifest_declaration_required";features[name]=[feature copy];
     }
+    const BOOL screenshotDeclared=[manifest[@"requiredCapabilities"] containsObject:@"screen.screenshot"]||[manifest[@"optionalCapabilities"] containsObject:@"screen.screenshot"];
+    if(!captureDeclared||!screenshotDeclared){
+        NSMutableDictionary *feature=[features[@"screen.screenshot"] mutableCopy];feature[@"authorized"]=@NO;
+        feature[@"authorizationCode"]=@"permission_denied";feature[@"reason"]=@"manifest_declaration_required";features[@"screen.screenshot"]=[feature copy];
+    }
     const BOOL ocrDeclared=[manifest[@"requiredCapabilities"] containsObject:@"ocr.tesseract"]||[manifest[@"optionalCapabilities"] containsObject:@"ocr.tesseract"];
     if(!captureDeclared||!ocrDeclared){
         NSMutableDictionary *feature=[features[@"ocr.tesseract"] mutableCopy];feature[@"authorized"]=@NO;
@@ -361,6 +378,10 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
     }
     const BOOL hasImage=imageDriver&&imageDriver->authorize&&imageDriver->decode;
     const BOOL hasCrop=hasImage&&frameDriver&&frameDriver->authorizeCrop&&frameDriver->cropImage&&frameDriver->validateCrop;
+    const BOOL hasScreenshot=frameDriver&&frameDriver->authorizeScreenshot&&frameDriver->encodeScreenshot&&frameDriver->validateScreenshot;
+    if(!hasScreenshot&&[bundle.manifest[@"requiredCapabilities"] containsObject:@"screen.screenshot"]){
+        context.exception=[JSValue valueWithNewErrorFromMessage:@"owner_mismatch: Native screenshot run is missing" inContext:context];return NO;
+    }
     const BOOL hasOCR=frameDriver&&frameDriver->authorizeOCR&&frameDriver->ocr&&frameDriver->validateOCR;
     if(!hasOCR&&([bundle.manifest[@"requiredCapabilities"] containsObject:@"ocr.tesseract"]||[bundle.manifest[@"requiredCapabilities"] containsObject:@"wait.text"])){
         context.exception=[JSValue valueWithNewErrorFromMessage:@"owner_mismatch: Native frame OCR run is missing" inContext:context];return NO;
@@ -406,6 +427,7 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
     if(!hasMatch)[unbound addObjectsFromArray:@[@"frame.matchImage",@"wait.image"]];
     if(!hasCrop)[unbound addObject:@"frame.crop"];
     if(!hasOCR)[unbound addObjectsFromArray:@[@"ocr.tesseract",@"wait.text"]];
+    if(!hasScreenshot)[unbound addObject:@"screen.screenshot"];
     if(unbound.count){
         NSMutableDictionary *adjusted=[snapshot mutableCopy],*features=[snapshot[@"features"] mutableCopy];
         for(NSString *name in unbound){
@@ -515,6 +537,12 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
         }return @"cancelled";
     };
     host[@"stopCode"]=pollStop;
+    host[@"screenScreenshot"]=^NSDictionary *(JSValue *options){
+        if(NSString *code=pollStop())return SDKFailure(code);
+        if(![options isObject])return TLinkJSSDK::Frame::failure(TLinkJSSDK::Frame::Code::InvalidArgument);
+        return TLinkJSSDK::Frame::invokeScreenshot(frames,[options toObject],bundle,createQuota,
+            [pollStop]{return TLinkJSSDK::App::stopped(pollStop());});
+    };
     host[@"screenCapture"]=^NSDictionary *(JSValue *input){
         if(NSString *code=pollStop())return SDKFailure(code);
         if(![bundle.manifest[@"requiredCapabilities"] containsObject:@"screen.capture"]&&![bundle.manifest[@"optionalCapabilities"] containsObject:@"screen.capture"])
