@@ -134,7 +134,7 @@ inventory, not proof that external/custom/dynamic consumers cannot exist.
 | External WebTango/Python/controller/browser/RAW/TCP and public/unknown dynamic callers | Separate compatibility/authorization contract. No inference from lack of user-written JS examples; no wire, permission or runtime alias retirement without independent consumer audit. |
 
 No additional safe equivalent of SmartWait/ClipboardInfo exists at this
-checkpoint. A coherent next step is exact **offline qualification readiness**
+checkpoint. The next [S5j](js-sdk-v2-s5-qualification-preflight.md) adds exact **offline qualification readiness**
 for the existing six v2 observation projects and independently retained
 helper/package/legacy boundaries, or authorized Apple/Q2/Q3 execution in
 appropriate environments. Do not create fake migrated tests to get a green

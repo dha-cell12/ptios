@@ -33,6 +33,8 @@ Separate DeviceSettings/SystemStatus/AppQueries/ScreenGeometry/DescribeScreen/De
 
 The S5i unavailable-capability component check runs as part of Q0. Across Rootfull native/helper and TrollStore native it verifies that AX/element waits, clipboard metadata, and other unmigrated SDK v2 operations remain unsupported without any legacy AX or pasteboard call. No new lab scripts/device effects or substitute ground truth for SmartWait/ClipboardInfo. See [S5i](../docs/js-sdk-v2-s5-negative-capability-qualification.md).
 
+The [S5j offline candidate preflight](../docs/js-sdk-v2-s5-qualification-preflight.md) validates a clean exact-SHA checkout, explicit pristine lab/helper input copies, package resource inventory and optional exported helper smoke summary without building/running/importing anything. It cannot verify actual Apple/package/device qualification.
+
 ## Offline qualification evidence review
 
 The external BuildInfo sidecar now also records the finished archive byte

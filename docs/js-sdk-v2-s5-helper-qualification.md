@@ -78,6 +78,8 @@ normal summary must match. No latest fallback, substring success or accepting
 a terminal state while the worker is still writing summary. No dynamic test
 source is supplied by the CLI.
 
+The later [S5j offline candidate preflight](js-sdk-v2-s5-qualification-preflight.md) validates the five pristine local inputs and optionally the exported JSON summary with an independently chosen repeat and source SHA. It does not reverify run logs or installed runtime SHA.
+
 This is local runtime smoke evidence, not tamper-proof or signed attestation.
 The client checks exact canonical bytes before/after and exact run-specific
 evidence; it does not pin the helper process's separate file reads against a

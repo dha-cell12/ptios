@@ -7,6 +7,11 @@ installation, setting, clipboard access, or release gate is changed by this
 tranche. The only workflow delta is the separate manual TestHost packaging
 workflow and its offline artifact checks.
 
+For the SDK v2 candidate/source/packaged resource and explicit helper/lab
+input scope, the separate [S5j offline readiness command](js-sdk-v2-s5-qualification-preflight.md)
+checks clean exact SHA, fixed byte equality and optional helper smoke report
+without replacing the actual TestHost artifact or device reviewer here.
+
 ## 1. Build on an authorized macOS/Xcode host
 
 Use a clean checkout of the **same full Git SHA** as the intended runtime

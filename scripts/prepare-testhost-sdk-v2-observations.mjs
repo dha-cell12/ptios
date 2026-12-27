@@ -1,4 +1,4 @@
-import {prepare} from './lib/testhost-sdk-v2-observations.mjs';
+import {prepare} from './lib/testhost-sdk-v2-observation-source.mjs';
 try{
   const args=process.argv.slice(2);if(args.length!==1)throw Error('Usage: node scripts/prepare-testhost-sdk-v2-observations.mjs NEW_LOCAL_DIRECTORY');
   const result=await prepare(args[0]);

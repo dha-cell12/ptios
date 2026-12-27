@@ -34,6 +34,8 @@ S5h extends the lab-only framework to six projects, including capture-only Descr
 
 S5i pins 14 registry-only unavailable operations plus distinct metadata-only runtime.stop.hard, with three-profile negative preflight/optional/undeclared and pure wait propagation component tests, no AX/client flag or clipboard access, no provider/permission grant or retirement. See [S5i](js-sdk-v2-s5-negative-capability-qualification.md).
 
+S5j consolidates exact-candidate local qualification readiness: independently selected SHA/clean checkout and fixed Git blob binding, canonical and lab/source inventories, explicit offline package/fresh lab/helper-five inputs and strict exported helper summary review. This is not artifact authenticity or device qualification; no runtime or gate changes. See [S5j](js-sdk-v2-s5-qualification-preflight.md).
+
 ## Registry and evidence
 
 `shared/jsruntime/TLinkJSContract.def` is the operation registry: stable SDK IDs,

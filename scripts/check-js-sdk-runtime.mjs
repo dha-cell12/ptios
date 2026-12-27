@@ -29,6 +29,7 @@ run(process.execPath, ['test/js-sdk-v2-examples-legacy-retirement-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-helper-qualification-source-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-testhost-observations-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-unavailable-capabilities-test.mjs']);
+run(process.execPath, ['test/js-sdk-v2-qualification-preflight-test.mjs']);
 run(process.execPath, ['test/recorded-replay-source-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-input-broker-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-native-touch-test.mjs']);
