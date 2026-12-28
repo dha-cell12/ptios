@@ -1,5 +1,7 @@
 #include "AlertBox.h"
 #include "SocketServer.h"
+#import <dispatch/dispatch.h>
+#include "../shared/TLinkNativeBudget.h"
 
 void showAlertBoxFromRawData(UInt8 *eventData, NSError **error)
 {
@@ -20,6 +22,20 @@ void showAlertBoxFromRawData(UInt8 *eventData, NSError **error)
 
 void showAlertBox(NSString* title, NSString* content, int dismissTime)
 {
+    // CFUserNotificationReceiveResponse is a blocking wait. SpringBoard must
+    // keep its main queue free to present and dismiss that notification.
+    if ([NSThread isMainThread]) {
+        NSString *header = [title copy], *message = [content copy];
+        const auto budget = TLinkCurrentNativeBudget();
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+            @autoreleasepool {
+                TLinkNativeBudgetScope scope(budget);
+                if (!TLinkNativeStopped()) showAlertBox(header, message, dismissTime);
+            }
+        });
+        return;
+    }
+    if (TLinkNativeStopped()) return;
     NSMutableDictionary* dict = [NSMutableDictionary dictionary];
     [dict setObject: title forKey: (__bridge NSString*)kCFUserNotificationAlertHeaderKey];
     [dict setObject: content forKey: (__bridge NSString*)kCFUserNotificationAlertMessageKey];
