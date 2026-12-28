@@ -68,6 +68,7 @@ static void alertLegacyTask(UInt8 *bytes,CFWriteStreamRef writeStreamRef){
 #undef showAlertBoxFromRawData
 }
 static void typedAlertCases(TLinkInProcessNativeBridge *bridge){
+    assert(![NSThread isMainThread]&&!TLinkCurrentNativeBudget());
     mode=@"alertRuntime";
     const auto reset=[](TLinkTaskExecutionContext *context){
         assert(alertOwned.empty());alertCreateFails=false;alertCreateError=alertReceiveError=0;

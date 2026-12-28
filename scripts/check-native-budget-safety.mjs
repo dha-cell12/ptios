@@ -741,7 +741,24 @@ try {
   const alertSource=await read('pccontrol/AlertBox.xm');
   const alertCore=alertSource.slice(alertSource.indexOf('void showAlertBoxFromRawData'));
   const alertLegacyCore=await frozenBody('test/fixtures/alert-core-legacy-v1.inc');
-  assert.equal(alertCore.replace('    if (!alert) return;\n','').replace('    @try {\n','').replace('    } @finally {\n        CFRelease(alert);\n    }','    CFRelease(alert);').trim(),alertLegacyCore);
+  // Account for exactly the main-thread handoff; keep the frozen parser/CF body intact.
+  const alertMainHandoff=`    // CFUserNotificationReceiveResponse is a blocking wait. SpringBoard must
+    // keep its main queue free to present and dismiss that notification.
+    if ([NSThread isMainThread]) {
+        NSString *header = [title copy], *message = [content copy];
+        const auto budget = TLinkCurrentNativeBudget();
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+            @autoreleasepool {
+                TLinkNativeBudgetScope scope(budget);
+                if (!TLinkNativeStopped()) showAlertBox(header, message, dismissTime);
+            }
+        });
+        return;
+    }
+    if (TLinkNativeStopped()) return;
+`;
+  assert.equal(alertCore.split(alertMainHandoff).length,2,'exactly one complete off-main handoff with copied messages and inherited stop budget');
+  assert.equal(alertCore.replace(alertMainHandoff,'').replace('    if (!alert) return;\n','').replace('    @try {\n','').replace('    } @finally {\n        CFRelease(alert);\n    }','    CFRelease(alert);').trim(),alertLegacyCore,'alert parser and CF notification behavior remain frozen apart from the checked handoff and ownership guards');
   assert.match(alertCore,/if \(!alert\) return;[\s\S]*@try \{[\s\S]*CFUserNotificationReceiveResponse[\s\S]*@finally \{\s*CFRelease\(alert\);/);
   assert.ok((await read('pccontrol/AlertBox.h')).includes('void showAlertBox(NSString* title, NSString* content, int dismissTime);'));
   assert.equal(between(task,'    else if (taskType == TASK_SHOW_ALERT_BOX)','    else if (taskType == TASK_USLEEP)').trim(),await frozenBody('test/fixtures/alert-handler-legacy-v1.inc'));

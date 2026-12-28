@@ -2423,7 +2423,10 @@ int main() { @autoreleasepool {
     typedToastCases(bridge);
     typedKeyboardNotificationCases(bridge);
     typedClipboardImageCases(bridge);
-    typedAlertCases(bridge);
+    // Alert parity covers synchronous worker callers. The separate production
+    // script-error fixture covers main-thread handoff and UI responsiveness.
+    std::thread alertWorker([bridge]{@autoreleasepool{typedAlertCases(bridge);}});
+    alertWorker.join();
     typedDialogCases(bridge);
     typedAutoLaunchCases(bridge);
     typedTimerCases(bridge);

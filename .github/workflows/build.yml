@@ -30,11 +30,12 @@ jobs:
       - name: Validate SDK v2 installation and legacy cleanup
         run: node test/js-sdk-v2-examples-migration-test.mjs
 
-      - name: Validate script log display and bounded foreground observation
+      - name: Validate script logs, foreground observation and native budgets
         run: |
           set -euo pipefail
           node test/root-script-log-reader-test.mjs
           node test/js-sdk-v2-frontmost-test.mjs
+          node scripts/check-native-budget-safety.mjs
 
       - name: Validate license and package contracts
         run: |
@@ -59,7 +60,6 @@ jobs:
           node scripts/check-capture-safety.mjs
           node scripts/check-scheduler-safety.mjs
           node scripts/check-raw-playback-safety.mjs
-          node scripts/check-native-budget-safety.mjs
           node scripts/check-h264-safety.mjs
           node scripts/check-license-hot-safety.mjs
           node scripts/check-helper-config-safety.mjs
