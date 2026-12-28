@@ -6,7 +6,7 @@ namespace TLinkJSSDK { namespace ExamplesImport {
 struct Row {const char *path; size_t bytes; const char *sha256;};
 constexpr size_t BundleCount=33, FileCount=87, AutoBundleCount=6;
 constexpr size_t MaxFileBytes=1024*1024, MaxSuiteBytes=8*1024*1024;
-constexpr char InventorySHA256[]="3a283900371bb681d89c17350baecee9cd7972424f2027c16df4ea56651cb737";
+constexpr char InventorySHA256[]="a9a45eff8b54277fee14f9ad38dc65225f1be6da15ddc8a2f6ab772956afc6c1";
 inline const Row *rows(size_t &count){
     static constexpr Row inventory[]={
         {"AppInfo.tl/bundle.json", 37, "f24c1008cb653a60436be2f060893c546607c6567761440b45ef3d3308d7a162"},
@@ -40,7 +40,7 @@ inline const Row *rows(size_t &count){
         {"ImageOpen.tl/assets/sample.png", 77, "f78324a3d1694c16d07b199eeae7738382a488185cebfd4633a5929aba9da24f"},
         {"ImageOpen.tl/main.js", 458, "ce97ba50bd9d6c5ff765a291cb1f985c5ba0074a04e3c38e64786fd2aa0094e7"},
         {"ImageOpen.tl/manifest.json", 287, "758f93dd4c11c2d08b6db1f2f917e304de81402481c1c7f98ff5e732fc162d1a"},
-        {"README.md", 12700, "748d6fd7dc88d885d16fc71116422015775d814e3607eec5c5f25a62176f0616"},
+        {"README.md", 13056, "6dcac368f26599b57e58366980c9594a76111bfb968db8bd2d0ce9548fdb187b"},
         {"RunningApps.tl/main.js", 448, "9fb9bc50359264321804327951b0242b4a1bf1195210b03f6ac024dcaa0a49bb"},
         {"RunningApps.tl/manifest.json", 273, "7fe1cd11b1ed37bed7b25a70af6f4da140d754738e2f36c2f6535b15a84b09ec"},
         {"Runtime.tl/lib/unicode.json", 68, "87b4521a72653eeb9be3c503bb5825cf320011a614d028506bcf53567a2a3389"},

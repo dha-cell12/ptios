@@ -17,6 +17,16 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Prepare SDK v2 qualification matrix
+        run: node scripts/run-sdk-v2-qualification.mjs --phase plan --out "${{ runner.temp }}/sdk-v2-plan-root"
+
+      - name: Upload SDK v2 qualification matrix
+        uses: actions/upload-artifact@v4
+        with:
+          name: sdk-v2-plan-root-${{ github.sha }}
+          path: ${{ runner.temp }}/sdk-v2-plan-root/
+          if-no-files-found: error
+
       - name: Validate license and package contracts
         run: |
           set -euo pipefail

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFile} from 'node:fs/promises';
-const source=await readFile(new URL('../test-host/DescribeScreen.js',import.meta.url),'utf8');
+const source=await readFile(new URL('../test/fixtures/legacy-js-v1/testhost/DescribeScreen.js',import.meta.url),'utf8');
 function run({wrongFrame=false,recapture=false,atomic=false,timeout=false,cleanup=false,wrongContext=false}={}){
  let frame='A',released=0,saved;
  const base={ok:true,bundle_id:wrongContext?'other':'com.tlinkauto.testhost',partial:false,truncated:false,context_changed:false};

@@ -190,9 +190,35 @@ export async function sourceInventory(source = canonicalSource) {
   }
   return snapshot;
 }
+async function rejectRetiredRootExamples(base) {
+  let entries=0;
+  async function walk(directory,depth) {
+    assert.ok(depth<=16,'Retired examples tree is too deep');
+    for(const name of await readdir(directory)){
+      assert.ok(++entries<=4096,'Retired examples tree is too large');
+      const path=join(directory,name),info=await lstat(path);
+      assert.ok(!info.isSymbolicLink(),'Unsafe retired examples entry');
+      if(info.isDirectory())await walk(path,depth+1);
+      else {
+        assert.ok(info.isFile()&&info.nlink===1,'Unsafe retired examples file');
+        assert.ok(!/\.js$/i.test(name),'Retired JavaScript v1 examples present in Root package');
+      }
+    }
+  }
+  // Fixed extracted/staging locations only. RAW examples remain independent.
+  for(const prefix of [[],['var','jb']]){
+    let current=base,exists=true;
+    for(const part of [...prefix,'var','mobile','Library','TLinkauto','scripts','examples']){
+      current=join(current,part);const info=await maybeStat(current);
+      if(!info){exists=false;break;}dir(info,current);
+    }
+    if(exists)await walk(current,0);
+  }
+}
 async function targetDirectory(base, target, create) {
   assert.ok(Object.hasOwn(layout, target), 'Invalid package target');
   let current = await rootDirectory(base);
+  if(target!=='troll-app'&&target!=='trollstore')await rejectRetiredRootExamples(current);
   for (const part of layout[target].slice(0, -1)) {
     current = join(current, part);
     const existing = await maybeStat(current);

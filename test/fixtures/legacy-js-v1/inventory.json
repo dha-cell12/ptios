@@ -1,0 +1,500 @@
+{
+  "schema": "retired_js_v1_fixtures_v1",
+  "sourceCommit": "08b913e6d7a577b54d5f81ad96c497e5866cfac6",
+  "productionShipped": false,
+  "javascriptFiles": 42,
+  "entries": [
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/Clipboard Image Demo.tl/info.plist",
+      "path": "test/fixtures/legacy-js-v1/rootfull/Clipboard Image Demo.tl/info.plist",
+      "bytes": 337,
+      "sha256": "f6874dd135f0a9210d11e40889683fe3ed2247a468f13a730de2306946f59286"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/Clipboard Image Demo.tl/main.js",
+      "path": "test/fixtures/legacy-js-v1/rootfull/Clipboard Image Demo.tl/main.js",
+      "bytes": 644,
+      "sha256": "56ec2f52c93f4089f6b960ccf382356a64a7b61037c58f416f4f512cb888add7"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/Clipboard Image Demo.tl/manifest.json",
+      "path": "test/fixtures/legacy-js-v1/rootfull/Clipboard Image Demo.tl/manifest.json",
+      "bytes": 170,
+      "sha256": "415078c533de977581eb9095405ed96a7b85d3589d94b27468fbb2dc80239a92"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/Failure Evidence Smoke.tl/info.plist",
+      "path": "test/fixtures/legacy-js-v1/rootfull/Failure Evidence Smoke.tl/info.plist",
+      "bytes": 302,
+      "sha256": "09ccb5caa5c44bd064f6b3454bf1120c1383029faa80c64345ac853e6428f38d"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/Failure Evidence Smoke.tl/main.js",
+      "path": "test/fixtures/legacy-js-v1/rootfull/Failure Evidence Smoke.tl/main.js",
+      "bytes": 165,
+      "sha256": "1cacd2ba2a576203be5c9dce5fc4d9ccf285a279a87d99027f808aba0251e68d"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/Failure Evidence Smoke.tl/manifest.json",
+      "path": "test/fixtures/legacy-js-v1/rootfull/Failure Evidence Smoke.tl/manifest.json",
+      "bytes": 75,
+      "sha256": "475cb2f7643af0520a48d223a120f2126ecafc734bbf2ff44453521d52684a14"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Admin Blocked Demo.tl/info.plist",
+      "path": "test/fixtures/legacy-js-v1/rootfull/Helper Admin Blocked Demo.tl/info.plist",
+      "bytes": 325,
+      "sha256": "068a44b5509247584c4095550e1a42b42b170020841f04d4f041d93082e5da40"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Admin Blocked Demo.tl/main.js",
+      "path": "test/fixtures/legacy-js-v1/rootfull/Helper Admin Blocked Demo.tl/main.js",
+      "bytes": 454,
+      "sha256": "9ffb893354f340b5482d6ecad8aa311c570afa7ef0953e3fd57995e13c227b2e"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Admin Blocked Demo.tl/manifest.json",
+      "path": "test/fixtures/legacy-js-v1/rootfull/Helper Admin Blocked Demo.tl/manifest.json",
+      "bytes": 207,
+      "sha256": "d82af495957a3ecf0e92923832974ac4b639b9f47aa6156b67de23b0da936e14"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Default Experiment Demo.tl/info.plist",
+      "path": "test/fixtures/legacy-js-v1/rootfull/Helper Default Experiment Demo.tl/info.plist",
+      "bytes": 325,
+      "sha256": "068a44b5509247584c4095550e1a42b42b170020841f04d4f041d93082e5da40"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Default Experiment Demo.tl/main.js",
+      "path": "test/fixtures/legacy-js-v1/rootfull/Helper Default Experiment Demo.tl/main.js",
+      "bytes": 669,
+      "sha256": "186f77e9bc040e442af923c9cd3bb731d3316c417247095c9e6fd044b68ad8a8"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Default Experiment Demo.tl/manifest.json",
+      "path": "test/fixtures/legacy-js-v1/rootfull/Helper Default Experiment Demo.tl/manifest.json",
+      "bytes": 144,
+      "sha256": "ce2ec3a171d1024e5dcc2ffedcb6f60d870c92b865636ed194137275eaefbae6"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Frame Color Demo.tl/info.plist",
+      "path": "test/fixtures/legacy-js-v1/rootfull/Helper Frame Color Demo.tl/info.plist",
+      "bytes": 337,
+      "sha256": "f6874dd135f0a9210d11e40889683fe3ed2247a468f13a730de2306946f59286"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Frame Color Demo.tl/main.js",
+      "path": "test/fixtures/legacy-js-v1/rootfull/Helper Frame Color Demo.tl/main.js",
+      "bytes": 1335,
+      "sha256": "7783a0574e30d0395949d39ae1436042aa9643ed62319cfc62538fc851e9d763"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Frame Color Demo.tl/manifest.json",
+      "path": "test/fixtures/legacy-js-v1/rootfull/Helper Frame Color Demo.tl/manifest.json",
+      "bytes": 204,
+      "sha256": "e5fa24f23659cdc7e8dba00e94bfb233e86a67d14d2472eeffdcde10a8099f73"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Full Safe Smoke Demo.tl/info.plist",
+      "path": "test/fixtures/legacy-js-v1/rootfull/Helper Full Safe Smoke Demo.tl/info.plist",
+      "bytes": 337,
+      "sha256": "f6874dd135f0a9210d11e40889683fe3ed2247a468f13a730de2306946f59286"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Full Safe Smoke Demo.tl/main.js",
+      "path": "test/fixtures/legacy-js-v1/rootfull/Helper Full Safe Smoke Demo.tl/main.js",
+      "bytes": 1391,
+      "sha256": "001bc1a19b663bcd81095fc1f973715f90971d3b805efccedce146de3d50bbfc"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Full Safe Smoke Demo.tl/manifest.json",
+      "path": "test/fixtures/legacy-js-v1/rootfull/Helper Full Safe Smoke Demo.tl/manifest.json",
+      "bytes": 204,
+      "sha256": "ba659f5f486d1f503e9183904583f1d7e94d4707635f279a46e5453ddc7babef"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper JS Exception Demo.tl/info.plist",
+      "path": "test/fixtures/legacy-js-v1/rootfull/Helper JS Exception Demo.tl/info.plist",
+      "bytes": 325,
+      "sha256": "068a44b5509247584c4095550e1a42b42b170020841f04d4f041d93082e5da40"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper JS Exception Demo.tl/main.js",
+      "path": "test/fixtures/legacy-js-v1/rootfull/Helper JS Exception Demo.tl/main.js",
+      "bytes": 113,
+      "sha256": "30450d00f934682d2ee9d1b762cfe080edf815acd005caf812288c2fa45b13de"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper JS Exception Demo.tl/manifest.json",
+      "path": "test/fixtures/legacy-js-v1/rootfull/Helper JS Exception Demo.tl/manifest.json",
+      "bytes": 206,
+      "sha256": "6b8641fd82b4979a3ee95f64863eed0e2b17792dd6460effe698ecb9565feb15"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper OCR Demo.tl/info.plist",
+      "path": "test/fixtures/legacy-js-v1/rootfull/Helper OCR Demo.tl/info.plist",
+      "bytes": 337,
+      "sha256": "f6874dd135f0a9210d11e40889683fe3ed2247a468f13a730de2306946f59286"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper OCR Demo.tl/main.js",
+      "path": "test/fixtures/legacy-js-v1/rootfull/Helper OCR Demo.tl/main.js",
+      "bytes": 721,
+      "sha256": "dc0352b49b1a9ca7728a7e55d20a66cfca3e203b15698a7829455aad7b8cb3fd"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper OCR Demo.tl/manifest.json",
+      "path": "test/fixtures/legacy-js-v1/rootfull/Helper OCR Demo.tl/manifest.json",
+      "bytes": 204,
+      "sha256": "ba659f5f486d1f503e9183904583f1d7e94d4707635f279a46e5453ddc7babef"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Stop Mid Run Demo.tl/info.plist",
+      "path": "test/fixtures/legacy-js-v1/rootfull/Helper Stop Mid Run Demo.tl/info.plist",
+      "bytes": 325,
+      "sha256": "068a44b5509247584c4095550e1a42b42b170020841f04d4f041d93082e5da40"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Stop Mid Run Demo.tl/main.js",
+      "path": "test/fixtures/legacy-js-v1/rootfull/Helper Stop Mid Run Demo.tl/main.js",
+      "bytes": 163,
+      "sha256": "c905be9be86c9d72f4b10fcced42a7b67b19205979042f55f0b7112bd4ccd63e"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Stop Mid Run Demo.tl/manifest.json",
+      "path": "test/fixtures/legacy-js-v1/rootfull/Helper Stop Mid Run Demo.tl/manifest.json",
+      "bytes": 207,
+      "sha256": "4991de5a93895ea5fb0ed77a2e1be34ea8fe65afede72d99de79465992798080"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Storage Demo.tl/info.plist",
+      "path": "test/fixtures/legacy-js-v1/rootfull/Helper Storage Demo.tl/info.plist",
+      "bytes": 337,
+      "sha256": "f6874dd135f0a9210d11e40889683fe3ed2247a468f13a730de2306946f59286"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Storage Demo.tl/main.js",
+      "path": "test/fixtures/legacy-js-v1/rootfull/Helper Storage Demo.tl/main.js",
+      "bytes": 1592,
+      "sha256": "64f33c501540a470e3c8a25e293184893a5cf701adceed123ad892a6460e5b6b"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Storage Demo.tl/manifest.json",
+      "path": "test/fixtures/legacy-js-v1/rootfull/Helper Storage Demo.tl/manifest.json",
+      "bytes": 204,
+      "sha256": "e5fa24f23659cdc7e8dba00e94bfb233e86a67d14d2472eeffdcde10a8099f73"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Timeout Demo.tl/info.plist",
+      "path": "test/fixtures/legacy-js-v1/rootfull/Helper Timeout Demo.tl/info.plist",
+      "bytes": 325,
+      "sha256": "068a44b5509247584c4095550e1a42b42b170020841f04d4f041d93082e5da40"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Timeout Demo.tl/main.js",
+      "path": "test/fixtures/legacy-js-v1/rootfull/Helper Timeout Demo.tl/main.js",
+      "bytes": 146,
+      "sha256": "23de37c077856b277d7e3d8528fa6910a20724a8a349a5d51accb5ea3493ea95"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Timeout Demo.tl/manifest.json",
+      "path": "test/fixtures/legacy-js-v1/rootfull/Helper Timeout Demo.tl/manifest.json",
+      "bytes": 206,
+      "sha256": "554678b0c2be11526ac3e20a7b8b267b3d56a78386822ac7a03be5efb4d5ff3d"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/demo-helper.js",
+      "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore API Demo.tl/demo-helper.js",
+      "bytes": 228,
+      "sha256": "5de3e6a2102c840528c8ae98756e0a2e6f63a377d62137dadf54486f020dee90"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/info.plist",
+      "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore API Demo.tl/info.plist",
+      "bytes": 337,
+      "sha256": "f6874dd135f0a9210d11e40889683fe3ed2247a468f13a730de2306946f59286"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+      "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore API Demo.tl/main.js",
+      "bytes": 3459,
+      "sha256": "a0e0ba3312c885696a501d22e70d1b3595a3e3b3fda3a5cec131848694b745c7"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/manifest.json",
+      "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore API Demo.tl/manifest.json",
+      "bytes": 166,
+      "sha256": "57e95ee62ea74430fdf4cd93006d50fd517290fd1d9e74154acb6261e789d646"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper Input RPC Demo.tl/info.plist",
+      "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore Helper Input RPC Demo.tl/info.plist",
+      "bytes": 337,
+      "sha256": "f6874dd135f0a9210d11e40889683fe3ed2247a468f13a730de2306946f59286"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper Input RPC Demo.tl/main.js",
+      "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore Helper Input RPC Demo.tl/main.js",
+      "bytes": 551,
+      "sha256": "d7f9129b84e95ada3699b63aafcd292d19bed7749bc606e34f149890a0f2e8a9"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper Input RPC Demo.tl/manifest.json",
+      "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore Helper Input RPC Demo.tl/manifest.json",
+      "bytes": 204,
+      "sha256": "9db6cc9dc711ef69e5139377274a0f3fbb50c2a9f91dadbdb835cc2789bc3da1"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper Native RPC Demo.tl/info.plist",
+      "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore Helper Native RPC Demo.tl/info.plist",
+      "bytes": 337,
+      "sha256": "f6874dd135f0a9210d11e40889683fe3ed2247a468f13a730de2306946f59286"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper Native RPC Demo.tl/main.js",
+      "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore Helper Native RPC Demo.tl/main.js",
+      "bytes": 450,
+      "sha256": "d869cc9e1ee072fb5f474ab25470fa487c1c114e257e58042ce1bc7798bc6e88"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper Native RPC Demo.tl/manifest.json",
+      "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore Helper Native RPC Demo.tl/manifest.json",
+      "bytes": 204,
+      "sha256": "87c0e53634e50da977e850a221bd26efc3ccde2d8ef59741c10f717b69ed41eb"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper Pure Demo.tl/helper-module.js",
+      "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore Helper Pure Demo.tl/helper-module.js",
+      "bytes": 69,
+      "sha256": "9e0db9cd766aae0c10343447f106f58cc06a72ad1e73dee996b7fbb139e73078"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper Pure Demo.tl/info.plist",
+      "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore Helper Pure Demo.tl/info.plist",
+      "bytes": 337,
+      "sha256": "f6874dd135f0a9210d11e40889683fe3ed2247a468f13a730de2306946f59286"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper Pure Demo.tl/main.js",
+      "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore Helper Pure Demo.tl/main.js",
+      "bytes": 532,
+      "sha256": "1fbd57248b34a033c523e6a01e64a81a9fe3afeb3a88d09df1b828c806f526f7"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper Pure Demo.tl/manifest.json",
+      "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore Helper Pure Demo.tl/manifest.json",
+      "bytes": 204,
+      "sha256": "87c0e53634e50da977e850a221bd26efc3ccde2d8ef59741c10f717b69ed41eb"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper RPC Smoke Demo.tl/info.plist",
+      "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore Helper RPC Smoke Demo.tl/info.plist",
+      "bytes": 337,
+      "sha256": "f6874dd135f0a9210d11e40889683fe3ed2247a468f13a730de2306946f59286"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper RPC Smoke Demo.tl/main.js",
+      "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore Helper RPC Smoke Demo.tl/main.js",
+      "bytes": 1006,
+      "sha256": "feefd9ab0f4664b2f919dfa6537a406a86896e310ac9859c4c7a0d60e6dab34e"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper RPC Smoke Demo.tl/manifest.json",
+      "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore Helper RPC Smoke Demo.tl/manifest.json",
+      "bytes": 204,
+      "sha256": "e5fa24f23659cdc7e8dba00e94bfb233e86a67d14d2472eeffdcde10a8099f73"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper UI RPC Demo.tl/info.plist",
+      "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore Helper UI RPC Demo.tl/info.plist",
+      "bytes": 337,
+      "sha256": "f6874dd135f0a9210d11e40889683fe3ed2247a468f13a730de2306946f59286"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper UI RPC Demo.tl/main.js",
+      "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore Helper UI RPC Demo.tl/main.js",
+      "bytes": 584,
+      "sha256": "f64d8d1434054ace9413955122f9ebe21ee279e437452c531f2d4cdd3b0f2b01"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper UI RPC Demo.tl/manifest.json",
+      "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore Helper UI RPC Demo.tl/manifest.json",
+      "bytes": 204,
+      "sha256": "e5fa24f23659cdc7e8dba00e94bfb233e86a67d14d2472eeffdcde10a8099f73"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/info.plist",
+      "path": "test/fixtures/legacy-js-v1/rootfull/Rootfull Compatibility Smoke.tl/info.plist",
+      "bytes": 337,
+      "sha256": "f6874dd135f0a9210d11e40889683fe3ed2247a468f13a730de2306946f59286"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+      "path": "test/fixtures/legacy-js-v1/rootfull/Rootfull Compatibility Smoke.tl/main.js",
+      "bytes": 2309,
+      "sha256": "ff81128b55bb477d342aa7c675c3679ab92383554d5102e599bd22d85a992fef"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/manifest.json",
+      "path": "test/fixtures/legacy-js-v1/rootfull/Rootfull Compatibility Smoke.tl/manifest.json",
+      "bytes": 148,
+      "sha256": "e4c6e5ed67c02bf5554ac3190b722f344a9c373c7d24dc388b82fe0ad8054832"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/Smart Wait Smoke.tl/info.plist",
+      "path": "test/fixtures/legacy-js-v1/rootfull/Smart Wait Smoke.tl/info.plist",
+      "bytes": 296,
+      "sha256": "b744aad46bce35851f56221ddbb54ee7418e12451beda3903116a5001e11f3bd"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/Smart Wait Smoke.tl/main.js",
+      "path": "test/fixtures/legacy-js-v1/rootfull/Smart Wait Smoke.tl/main.js",
+      "bytes": 1509,
+      "sha256": "49d0c241a1dccf22fba18eb1724f45a5a4a85b8dde67d3235218208841411bc5"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/Smart Wait Smoke.tl/manifest.json",
+      "path": "test/fixtures/legacy-js-v1/rootfull/Smart Wait Smoke.tl/manifest.json",
+      "bytes": 201,
+      "sha256": "a7a279c5b507f754e88489e3e072e2a80cd87f3305c0cae4bff4e7829ed67273"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/Touch Profile Demo.tl/main.js",
+      "path": "test/fixtures/legacy-js-v1/rootfull/Touch Profile Demo.tl/main.js",
+      "bytes": 818,
+      "sha256": "3aab0a11452b0349ed2ae34b5b800d88dec2fdf21f6783fdf16734d0dc002400"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/Touch Profile Demo.tl/manifest.json",
+      "path": "test/fixtures/legacy-js-v1/rootfull/Touch Profile Demo.tl/manifest.json",
+      "bytes": 158,
+      "sha256": "17140b289ba37a222f5802f66db331c76b492ab92461e67bb35952a963045f19"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/UI Tree Smoke.tl/main.js",
+      "path": "test/fixtures/legacy-js-v1/rootfull/UI Tree Smoke.tl/main.js",
+      "bytes": 459,
+      "sha256": "254cb11c626eaf69495e53f71bda69098211ce646e61f29effcfce0f7ea5b40a"
+    },
+    {
+      "previousPath": "layout/var/mobile/Library/TLinkauto/scripts/examples/UI Tree Smoke.tl/manifest.json",
+      "path": "test/fixtures/legacy-js-v1/rootfull/UI Tree Smoke.tl/manifest.json",
+      "bytes": 133,
+      "sha256": "256c46d38109c472c778a1c9d54d05e05c745fec6059d643a49743e3c8c22be5"
+    },
+    {
+      "previousPath": "test-host/AppQueries.js",
+      "path": "test/fixtures/legacy-js-v1/testhost/AppQueries.js",
+      "bytes": 2982,
+      "sha256": "f08dc57fc09723a63770d54692b9b6fca65b35a81d8aa2266eeb077f174d354e"
+    },
+    {
+      "previousPath": "test-host/ClipboardInfo.js",
+      "path": "test/fixtures/legacy-js-v1/testhost/ClipboardInfo.js",
+      "bytes": 2443,
+      "sha256": "289b971ebd4038d18ac14ee5aada4ea6c67d38e26590f7420ae0f0924bef964a"
+    },
+    {
+      "previousPath": "test-host/DescribeScreen.js",
+      "path": "test/fixtures/legacy-js-v1/testhost/DescribeScreen.js",
+      "bytes": 4394,
+      "sha256": "b93052c906319cb36dc575c90f6a0bbf470b04040c80755cb13f651b919cf1f0"
+    },
+    {
+      "previousPath": "test-host/DeviceSettings.js",
+      "path": "test/fixtures/legacy-js-v1/testhost/DeviceSettings.js",
+      "bytes": 2895,
+      "sha256": "ddfd8fca45b7ec097ef0103b83b7eeb19efa015c23a284ae040762ec6f94f5ea"
+    },
+    {
+      "previousPath": "test-host/ScreenGeometry.js",
+      "path": "test/fixtures/legacy-js-v1/testhost/ScreenGeometry.js",
+      "bytes": 4076,
+      "sha256": "d99d3ee602caaca478bd4e79b4366690b3ec4e45e15c791b5983c4b2bcda0c13"
+    },
+    {
+      "previousPath": "test-host/SmartWait.js",
+      "path": "test/fixtures/legacy-js-v1/testhost/SmartWait.js",
+      "bytes": 4043,
+      "sha256": "f975168eee38a21f344419cc85f6e1bcbf61025ccecb00b8f8dac37ecd46c4b5"
+    },
+    {
+      "previousPath": "test-host/SystemStatus.js",
+      "path": "test/fixtures/legacy-js-v1/testhost/SystemStatus.js",
+      "bytes": 2817,
+      "sha256": "635a3fcb53832330859d46ea3f1c7d110f96a4dce5703b5d96dce3c9bafecece"
+    },
+    {
+      "previousPath": "stream-app/app/CompatibilityExamples/01 Runtime Storage.js",
+      "path": "test/fixtures/legacy-js-v1/trollstore/01 Runtime Storage.js",
+      "bytes": 1344,
+      "sha256": "7f7e7e2ec6253f796d58688ef2ecfc463d51bde0eb02916e6a3bdd4d40157ee4"
+    },
+    {
+      "previousPath": "stream-app/app/CompatibilityExamples/02 Clipboard Keyboard.js",
+      "path": "test/fixtures/legacy-js-v1/trollstore/02 Clipboard Keyboard.js",
+      "bytes": 508,
+      "sha256": "ac3ba92cfea7ac5a1f2685b5f411edc6967f0542b372c3e6e6b10a0aa77c36ce"
+    },
+    {
+      "previousPath": "stream-app/app/CompatibilityExamples/03 Color Frame.js",
+      "path": "test/fixtures/legacy-js-v1/trollstore/03 Color Frame.js",
+      "bytes": 1056,
+      "sha256": "713f4398e463a89f0c362ed46253dc8b9c432fd60574fa68684b77a6340a0c6d"
+    },
+    {
+      "previousPath": "stream-app/app/CompatibilityExamples/04 Screenshot Image.js",
+      "path": "test/fixtures/legacy-js-v1/trollstore/04 Screenshot Image.js",
+      "bytes": 852,
+      "sha256": "d59cb9d719585b936c1f1fccb2c814d469052684cccfa17e25812988adda3802"
+    },
+    {
+      "previousPath": "stream-app/app/CompatibilityExamples/05 OCR.js",
+      "path": "test/fixtures/legacy-js-v1/trollstore/05 OCR.js",
+      "bytes": 537,
+      "sha256": "86e0abeb35bc1d8e800a9ae43346481a0c42ac7e7853a4a2b9fe7d15a9e7410a"
+    },
+    {
+      "previousPath": "stream-app/app/CompatibilityExamples/06 App Process Shell.js",
+      "path": "test/fixtures/legacy-js-v1/trollstore/06 App Process Shell.js",
+      "bytes": 727,
+      "sha256": "fdd9155350e64938eef3068847a87374cb5e834c49718508e46488fa7581361e"
+    },
+    {
+      "previousPath": "stream-app/app/CompatibilityExamples/07 File Handle.js",
+      "path": "test/fixtures/legacy-js-v1/trollstore/07 File Handle.js",
+      "bytes": 975,
+      "sha256": "6880cb154c3780a9c34f06f9b9db0111ee2002bd9b83dd9307b04f873b280492"
+    },
+    {
+      "previousPath": "stream-app/app/CompatibilityExamples/08 License Heartbeat.js",
+      "path": "test/fixtures/legacy-js-v1/trollstore/08 License Heartbeat.js",
+      "bytes": 959,
+      "sha256": "e6837c4c42e97676f0b425f77d6a5c68105cfb5cde0b89a813974a1b2508ccb4"
+    },
+    {
+      "previousPath": "stream-app/app/CompatibilityExamples/09 Smart Wait.js",
+      "path": "test/fixtures/legacy-js-v1/trollstore/09 Smart Wait.js",
+      "bytes": 2195,
+      "sha256": "e1c20d2e8bee5d64be20a3d250bb71e67b18b54b115e1d6089cb30c0777e221a"
+    },
+    {
+      "previousPath": "stream-app/app/CompatibilityExamples/10 Failure Evidence.js",
+      "path": "test/fixtures/legacy-js-v1/trollstore/10 Failure Evidence.js",
+      "bytes": 165,
+      "sha256": "1cacd2ba2a576203be5c9dce5fc4d9ccf285a279a87d99027f808aba0251e68d"
+    },
+    {
+      "previousPath": "stream-app/app/CompatibilityExamples/11 VPN Configuration.js",
+      "path": "test/fixtures/legacy-js-v1/trollstore/11 VPN Configuration.js",
+      "bytes": 1432,
+      "sha256": "1bb813f67a93f62de1963f502c4c0852a3593a45305b952e8051df6fd3e2400a"
+    },
+    {
+      "previousPath": "stream-app/app/CompatibilityExamples/12 UI Tree.js",
+      "path": "test/fixtures/legacy-js-v1/trollstore/12 UI Tree.js",
+      "bytes": 937,
+      "sha256": "3a166abff7f54bcbb833f9ff9950df43d6f1c3749be63f116be266abe4fa9706"
+    }
+  ]
+}

@@ -52,12 +52,13 @@ assert.doesNotMatch(clip.replace(/^\s*\/\/.*$/gm,''),/generalPasteboard|TLinkCli
 assert.match(clipNative,/const TLinkClipboardMetadataPolicy &policy=\{\}/);
 const {files:legacyFiles}=await collectJavaScriptConsumers();
 assert.equal(legacyFiles.length,42);
-assert.equal(legacyFiles.filter(p=>p.startsWith('layout/var/mobile/Library/TLinkauto/scripts/examples/')).length,23);
-assert.equal(legacyFiles.filter(p=>p.startsWith('stream-app/app/CompatibilityExamples/')).length,12);
-assert.equal(legacyFiles.filter(p=>p.startsWith('test-host/')).length,7);
-const oldCases=(await readdir(resolve(root,'test-host'))).filter(n=>n.endsWith('.js')).sort();
+assert.equal(legacyFiles.filter(p=>p.startsWith('test/fixtures/legacy-js-v1/rootfull/')).length,23);
+assert.equal(legacyFiles.filter(p=>p.startsWith('test/fixtures/legacy-js-v1/trollstore/')).length,12);
+assert.equal(legacyFiles.filter(p=>p.startsWith('test/fixtures/legacy-js-v1/testhost/')).length,7);
+const oldCases=(await readdir(resolve(root,'test/fixtures/legacy-js-v1/testhost'))).filter(n=>n.endsWith('.js')).sort();
+assert.deepEqual((await readdir(resolve(root,'test-host'))).filter(n=>n.endsWith('.js')),[],'Only current v2 lab scripts belong in active qualification paths');
 assert.deepEqual(oldCases,['AppQueries.js','ClipboardInfo.js','DescribeScreen.js','DeviceSettings.js','ScreenGeometry.js','SmartWait.js','SystemStatus.js']);
-const smart=await readSource('test-host/SmartWait.js'),oldClip=await readSource('test-host/ClipboardInfo.js');
+const smart=await readSource('test/fixtures/legacy-js-v1/testhost/SmartWait.js'),oldClip=await readSource('test/fixtures/legacy-js-v1/testhost/ClipboardInfo.js');
 for(const call of ['uiFind','tapElement','waitForElement','waitUntilElementGone'])assert.match(smart,new RegExp('device\\.'+call+'\\('));
 assert.match(smart,/after\.generation === reset\.generation && after\.revision === reset\.revision/);
 assert.match(oldClip,/metadataReadSupported !== false/);

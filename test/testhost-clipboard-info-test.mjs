@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
-const source=await readFile(new URL('../test-host/ClipboardInfo.js',import.meta.url),'utf8');
+const source=await readFile(new URL('../test/fixtures/legacy-js-v1/testhost/ClipboardInfo.js',import.meta.url),'utf8');
 const metadata=extra=>({schema:'clipboard_info_v1',version:1,status:'partial',availability:'unsupported',source:'not_observed',accessPolicy:'runtime_context_unqualified',
  contentIncluded:false,rawTypeIdentifiersIncluded:false,deviceQualified:false,verified:false,complete:false,changeCount:null,itemCount:null,reportedEmpty:null,
  samplesAgree:null,representationKinds:[],representationKindsKnown:false,...extra});

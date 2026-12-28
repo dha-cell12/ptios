@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
-const source=await readFile(new URL('../test-host/DeviceSettings.js',import.meta.url),'utf8');
+const source=await readFile(new URL('../test/fixtures/legacy-js-v1/testhost/DeviceSettings.js',import.meta.url),'utf8');
 function field(status,value){return {status,value,readSupported:status!=='unsupported',writeSupported:false,verified:false,deviceQualified:false,samplesAgree:status==='available'?true:status==='inconsistent'?false:null};}
 function fixture(){return {schema:'device_settings_v1',version:1,status:'partial',readOnly:true,atomic:false,cache:'none',startedMonoMs:100,completedMonoMs:101,
  brightness:{...field('available',0.25),unit:'normalized_0_1'},lowPowerMode:field('available',false),absoluteVolume:field('unsupported',null),

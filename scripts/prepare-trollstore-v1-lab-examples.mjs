@@ -5,7 +5,7 @@ import {basename, dirname, join, resolve} from 'node:path';
 import {root} from './lib/js-sdk-v2-contract.mjs';
 
 // Explicit OFFLINE qualification fixture staging only. The sources remain in
-// their frozen S0 inventory paths, and are never production app resources.
+// test/fixtures/legacy-js-v1 only, and are never production app resources.
 // This command does not install, transfer, execute or authorize any script.
 const names = [
   '01 Runtime Storage','02 Clipboard Keyboard','03 Color Frame','04 Screenshot Image',
@@ -22,7 +22,7 @@ assert.ok(parentInfo.isDirectory() && !parentInfo.isSymbolicLink(), 'Existing re
 // Resolve an explicit platform path alias such as macOS /var; do not follow
 // a symlink at the new destination or an existing output parent leaf.
 const destination=join(await realpath(parent),basename(requested));
-const sourceRoot=join(root,'stream-app','app','CompatibilityExamples');
+const sourceRoot=join(root,'test','fixtures','legacy-js-v1','trollstore');
 const sourceInfo=await lstat(sourceRoot);
 assert.ok(sourceInfo.isDirectory()&&!sourceInfo.isSymbolicLink(),'Invalid fixture source directory');
 const data = new Map();

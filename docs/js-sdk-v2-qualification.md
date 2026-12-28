@@ -3,6 +3,14 @@
 Design: [clean-break plan](PTIOS-JavaScript-SDK-v2-Rootfull-TrollStore-Clean-Break.md).
 Contract/evidence: [SDK v2 contract](js-sdk-v2-contract.md).
 
+Current test entry point: [SDK v2 test runbook](sdk-v2-test-runbook.md).
+It generates the exact 8-artifact / 330-example / 100-lifecycle matrix and
+separate PC/Apple/manual-device evidence. The v1 JS example sources described
+in older checkpoints below are now isolated under `test/fixtures/legacy-js-v1/`;
+they are absent from the product layout/app/TestHost script directories.
+The historical tables below retain their checkpoint dates/counts; they are
+not a current device/build PASS or a claim that all legacy runtime routes retired.
+
 | Tranche/gate | State at this checkpoint | Evidence |
 |---|---|---|
 | S0 | Implemented | Registry, complete 103/113/75 mapping, reasons, caller locations, independent consumer/permission retain list. |

@@ -37,7 +37,7 @@ const successful=(...args)=>{const result=cli(...args);assert.equal(result.statu
 try {
   const rootStage=join(temp,'root-stage'),trollApp=join(temp,'StreamControl.app'),rootless=join(temp,'rootless'),tipa=join(temp,'tipa');
   for(const path of [rootStage,trollApp,rootless,tipa])await mkdir(path);
-  const userFolder=join(rootStage,'var','mobile','Library','TLinkauto','scripts','examples','Runtime.tl');
+  const userFolder=join(rootStage,'var','mobile','Library','TLinkauto','scripts','user-projects','Runtime.tl');
   await mkdir(userFolder,{recursive:true});
   const userFile=join(userFolder,'main.js');await writeFile(userFile,'do not overwrite existing user data');
   await writeFile(join(trollApp,'UserState.txt'),'unchanged');
@@ -59,6 +59,15 @@ try {
   assert.equal(await readFile(userFile,'utf8'),'do not overwrite existing user data');
   assert.equal(await readFile(join(trollApp,'UserState.txt'),'utf8'),'unchanged');
   assert.deepEqual(await readdir(userFolder),['main.js']);
+  for(const [base,prefix] of [[rootStage,[]],[rootless,['var','jb']]]){
+    const retired=join(base,...prefix,'var','mobile','Library','TLinkauto','scripts','examples','Old.tl');
+    await mkdir(retired,{recursive:true});const old=join(retired,'main.js');await writeFile(old,'legacy user bytes');
+    await assert.rejects(verifySuite(base,base===rootStage?'rootfull':'rootless'),/Retired JavaScript v1 examples/);
+    assert.equal(await readFile(old,'utf8'),'legacy user bytes'); // Refuse, never delete from supplied trees.
+    await unlink(old);
+    await writeFile(join(retired,'record.raw'),'1\n'); // RAW is not JavaScript v1.
+    assert.deepEqual(await verifySuite(base,base===rootStage?'rootfull':'rootless'),canonical.evidence);
+  }
   assert.notEqual(cli('--stage','rootless','--root',rootless).status,0);
   assert.notEqual(cli('--stage','troll-app','--root',trollApp,'--other','x').status,0);
   // Refuse changed bytes (including same-size content) and extra/missing files.

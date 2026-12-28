@@ -1,5 +1,10 @@
 # SDK v2 staged runtime example
 
+This is the only production JavaScript example suite. Retired v1 scripts live
+only under test/fixtures/legacy-js-v1 and are not packaged or seeded.
+For the PC/Apple/device matrix, exclusive reports and actual evidence requirements,
+see [SDK v2 test runbook](../docs/sdk-v2-test-runbook.md).
+
 `Screenshot.tl` defaults to preview without capture. Configure a new lowercase
 PNG/JPEG filename in its own `storage/` and an intended frame-pixel ROI before
 enabling `scenario.json`. It creates only one exclusive managed file, returns
@@ -168,9 +173,10 @@ configuration policy. No installation, copy to a device, start, or CI dispatch
 has been performed by this batch. Keep identical file bytes for cross-runtime
 comparison and record the exact installed runtime SHA independently.
 
-New project creation in both UIs uses the shared v2 template. Existing packaged
-v1 examples and native-generated recording replay retain their legacy paths
-until S5 migration; they are not relabeled as v2. S5a embeds this one canonical example suite into both package flavors (Root DEB
+New project creation in both UIs uses the shared v2 template. Old v1 JS example
+files are absent from product directories and retained only as isolated regression
+data under test/fixtures/legacy-js-v1. Independent RAW recordings and native
+controller protocols are unchanged. The build embeds this canonical suite into both package flavors (Root DEB
 package-owned usr/share/tlinkauto/Examples-JavaScript-v2, TrollStore TIPA app
 resource Examples-JavaScript-v2). Actual Apple artifacts must be verified.
 These package resources are never automatically copied or executed on install.

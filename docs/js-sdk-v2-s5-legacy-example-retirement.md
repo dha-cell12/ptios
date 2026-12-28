@@ -1,5 +1,12 @@
 # S5d - Retire the production TrollStore v1 example producer
 
+Later retirement: Rootfull v1 packaged JS examples, TrollStore compatibility
+source scripts and old TestHost JS entry files have now moved out of product/
+active script paths into the byte-pinned `test/fixtures/legacy-js-v1/` archive.
+Only v2 JS examples ship. Existing device data and independent native/RAW/
+controller APIs remain untouched. See [current test runbook](sdk-v2-test-runbook.md).
+The source locations below describe the historical S5d checkpoint.
+
 Base d5820a68 (S5c); native Codex checkpoint complete, branch codex/consolidate-legacy-implementations.
 Clean break: no user production JS scripts need migration, but independent
 controllers, native APIs, and actual qualification fixtures still have callers.

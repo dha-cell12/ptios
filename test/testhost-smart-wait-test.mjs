@@ -3,7 +3,7 @@ import vm from 'node:vm';
 import {readFile} from 'node:fs/promises';
 const header=await readFile(new URL('../shared/TLinkSmartWaitPrelude.h',import.meta.url),'utf8');
 const prelude=header.match(/R"TLINKWAIT\(\r?\n([\s\S]*?)\r?\n\)TLINKWAIT"/)[1];
-const script=await readFile(new URL('../test-host/SmartWait.js',import.meta.url),'utf8');
+const script=await readFile(new URL('../test/fixtures/legacy-js-v1/testhost/SmartWait.js',import.meta.url),'utf8');
 function run({ackOnly=false,incomplete=false,late=false}={}){
   let now=0,due=null,written=null;
   const state={schema:'tlink_testhost_state_v1',generation:1,revision:1,active_touches:0,delayed_visible:false,delay_pending:false,build_sha:'fixture',ios:'fixture',viewport:{}};

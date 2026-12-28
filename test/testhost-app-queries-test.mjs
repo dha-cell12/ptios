@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
-const source=await readFile(new URL('../test-host/AppQueries.js',import.meta.url),'utf8');
+const source=await readFile(new URL('../test/fixtures/legacy-js-v1/testhost/AppQueries.js',import.meta.url),'utf8');
 const query=(operation,extra={})=>({schema:'app_query_v1',version:1,operation,status:'partial',complete:false,verified:false,deviceQualified:false,readOnly:true,items:[],...extra});
 const run=(changes={})=>{
  let saved;let calls=0;

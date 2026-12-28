@@ -1,4 +1,10 @@
-# TLink TestHost v1
+# TLink TestHost
+
+Current SDK v2 script observations are in `Qualification-JavaScript-v2/`.
+The seven historical v1 JS companions have been removed from this directory
+and retained only as test data in `test/fixtures/legacy-js-v1/testhost/`.
+The native TestHost state protocol is independent of JavaScript API versions.
+See [SDK v2 test runbook](../docs/sdk-v2-test-runbook.md) for the executable matrix.
 
 App qualification riêng của ptios, bundle `com.tlinkauto.testhost`, iOS 14+, iPhone/iPad. Dùng UIKit scene/AX công khai, không daemon, mạng, URL scheme, private entitlement hoặc permission manifest mới. Không được embed vào StreamControl production.
 

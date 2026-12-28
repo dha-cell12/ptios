@@ -1,0 +1,74 @@
+name: SDK v2 qualification reports
+
+on:
+  workflow_dispatch:
+    inputs:
+      phase:
+        description: 'Plan only, PC components, Apple components, or both component hosts'
+        type: choice
+        options: [plan, pc, apple, all]
+        default: all
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: Candidate, examples and device test matrix
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node scripts/run-sdk-v2-qualification.mjs --phase plan --out "${{ runner.temp }}/sdk-v2-plan"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sdk-v2-plan-${{ github.sha }}
+          path: ${{ runner.temp }}/sdk-v2-plan/
+          if-no-files-found: error
+
+  pc:
+    name: Windows portable and source checks
+    needs: plan
+    if: inputs.phase == 'pc' || inputs.phase == 'all'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: ilammy/msvc-dev-cmd@v1
+      - run: node scripts/run-sdk-v2-qualification.mjs --phase pc --jobs 2 --out "${{ runner.temp }}/sdk-v2-pc"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sdk-v2-pc-${{ github.sha }}
+          path: ${{ runner.temp }}/sdk-v2-pc/
+          if-no-files-found: warn
+
+  apple:
+    name: Apple Foundation and JSCore checks
+    needs: plan
+    if: inputs.phase == 'apple' || inputs.phase == 'all'
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: node scripts/run-sdk-v2-qualification.mjs --phase apple --jobs 2 --out "${{ runner.temp }}/sdk-v2-apple"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sdk-v2-apple-${{ github.sha }}
+          path: ${{ runner.temp }}/sdk-v2-apple/
+          if-no-files-found: warn

@@ -94,8 +94,8 @@ export async function collectJavaScriptConsumers() {
       else if (entry.isFile() && entry.name.endsWith('.js')) files.push(child);
     }
   }
-  for (const path of ['layout/var/mobile/Library/TLinkauto/scripts/examples',
-    'stream-app/app/CompatibilityExamples', 'test-host']) await walk(path);
+  for (const path of ['test/fixtures/legacy-js-v1/rootfull',
+    'test/fixtures/legacy-js-v1/trollstore', 'test/fixtures/legacy-js-v1/testhost']) await walk(path);
   const calls = new Map();
   for (const file of files.sort()) {
     const source = await readSource(file);

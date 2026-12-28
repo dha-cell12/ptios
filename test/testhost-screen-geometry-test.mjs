@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFile} from 'node:fs/promises';
-const script=await readFile(new URL('../test-host/ScreenGeometry.js',import.meta.url),'utf8');
+const script=await readFile(new URL('../test/fixtures/legacy-js-v1/testhost/ScreenGeometry.js',import.meta.url),'utf8');
 function run({mutated=false,wrongPixels=false,fakeVerified=false,acceptUI=false,cleanupFails=false,wrongContext=false}={}){
  let calls=0,saved,released=0;
  const snapshot={schema:'screen_geometry_v2',generation:1,scale:2,orientation:'unknown',orientationSource:'unavailable',uiMapping:'unsupported',verified:false,pixelsVerified:true,capturePixels:{width:780,height:1688}};

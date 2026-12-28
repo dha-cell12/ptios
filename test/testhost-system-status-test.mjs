@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFile} from 'node:fs/promises';
-const source=await readFile(new URL('../test-host/SystemStatus.js',import.meta.url),'utf8');
+const source=await readFile(new URL('../test/fixtures/legacy-js-v1/testhost/SystemStatus.js',import.meta.url),'utf8');
 function run(fault){
  const value={schema:'system_status_v1',version:1,status:'partial',atomic:false,cache:'none',startedMonoMs:10,completedMonoMs:11,byteEncoding:'uint64_decimal_string',
   memory:{physicalBytes:{status:'available',value:'18446744073709551615',unit:'byte'},availableBytes:{status:'unsupported',value:null}},

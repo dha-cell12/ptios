@@ -10,6 +10,16 @@ import {stageSuite,verifySuite} from '../scripts/lib/js-sdk-v2-examples.mjs';
 
 const ui=await readSource(spec.path);
 const hash=s=>createHash('sha256').update(s).digest('hex');
+const archive=JSON.parse(await readSource('test/fixtures/legacy-js-v1/inventory.json'));
+assert.equal(archive.schema,'retired_js_v1_fixtures_v1');assert.equal(archive.productionShipped,false);
+assert.equal(archive.entries.length,82);assert.equal(archive.javascriptFiles,42);
+assert.equal(archive.entries.filter(e=>e.path.endsWith('.js')).length,42);
+assert.equal(new Set(archive.entries.map(e=>e.path)).size,82);
+for(const entry of archive.entries){
+  assert.ok(entry.path.startsWith('test/fixtures/legacy-js-v1/')&&!entry.path.includes('/../'));
+  const bytes=await readFile(join(root,entry.path));assert.equal(bytes.length,entry.bytes);assert.equal(hash(bytes),entry.sha256);
+  await assert.rejects(lstat(join(root,entry.previousPath)),{code:'ENOENT'},'Retired production/test-host entry must be absent');
+}
 assert.equal(hash(ui),spec.currentHash);
 const before=restoreSDKV2LegacyExamples(ui,spec.path);
 assert.equal(hash(before),spec.beforeHash);
@@ -53,7 +63,7 @@ try{
   for(const entry of entries){
     assert.match(entry,/^\d\d .+\.tl$/);
     assert.deepEqual((await readdir(join(lab,entry))).sort(),['info.plist','main.js','manifest.json']);
-    assert.deepEqual(await readFile(join(lab,entry,'main.js')),await readFile(join(root,'stream-app','app','CompatibilityExamples',entry.slice(0,-3)+'.js')));
+    assert.deepEqual(await readFile(join(lab,entry,'main.js')),await readFile(join(root,'test','fixtures','legacy-js-v1','trollstore',entry.slice(0,-3)+'.js')));
     assert.deepEqual(JSON.parse(await readFile(join(lab,entry,'manifest.json'),'utf8')),{runtime:'javascriptcore',runtimeLocation:'in-process',entry:'main.js',apiVersion:1,coordinateSpace:'native-pixels'});
     assert.match(await readFile(join(lab,entry,'info.plist'),'utf8'),/<key>Entry<\/key><string>main.js<\/string>/);
   }

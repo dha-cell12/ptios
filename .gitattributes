@@ -10,3 +10,6 @@ Qualification-JavaScript-v2/**/*.js text eol=lf
 Qualification-JavaScript-v2/**/*.json text eol=lf
 Qualification-JavaScript-v2/**/*.txt text eol=lf
 Qualification-JavaScript-v2/README.md text eol=lf
+
+# Retired JS v1 sources are test-only, pinned to historical Git blob bytes.
+test/fixtures/legacy-js-v1/** text eol=lf

@@ -675,11 +675,11 @@
       "directJavaScriptCallCount": 2,
       "directJavaScriptCalls": [
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore API Demo.tl/main.js",
           "line": 40
         },
         {
-          "path": "stream-app/app/CompatibilityExamples/06 App Process Shell.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/06 App Process Shell.js",
           "line": 9
         }
       ]
@@ -717,7 +717,7 @@
       "directJavaScriptCallCount": 1,
       "directJavaScriptCalls": [
         {
-          "path": "stream-app/app/CompatibilityExamples/06 App Process Shell.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/06 App Process Shell.js",
           "line": 12
         }
       ]
@@ -755,7 +755,7 @@
       "directJavaScriptCallCount": 1,
       "directJavaScriptCalls": [
         {
-          "path": "stream-app/app/CompatibilityExamples/06 App Process Shell.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/06 App Process Shell.js",
           "line": 11
         }
       ]
@@ -793,11 +793,11 @@
       "directJavaScriptCallCount": 2,
       "directJavaScriptCalls": [
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Rootfull Compatibility Smoke.tl/main.js",
           "line": 60
         },
         {
-          "path": "stream-app/app/CompatibilityExamples/06 App Process Shell.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/06 App Process Shell.js",
           "line": 10
         }
       ]
@@ -868,19 +868,19 @@
       "directJavaScriptCallCount": 4,
       "directJavaScriptCalls": [
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Full Safe Smoke Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Helper Full Safe Smoke Demo.tl/main.js",
           "line": 10
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore API Demo.tl/main.js",
           "line": 44
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper RPC Smoke Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore Helper RPC Smoke Demo.tl/main.js",
           "line": 21
         },
         {
-          "path": "stream-app/app/CompatibilityExamples/01 Runtime Storage.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/01 Runtime Storage.js",
           "line": 10
         }
       ]
@@ -947,15 +947,15 @@
       "directJavaScriptCallCount": 3,
       "directJavaScriptCalls": [
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore API Demo.tl/main.js",
           "line": 42
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper RPC Smoke Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore Helper RPC Smoke Demo.tl/main.js",
           "line": 27
         },
         {
-          "path": "stream-app/app/CompatibilityExamples/01 Runtime Storage.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/01 Runtime Storage.js",
           "line": 13
         }
       ]
@@ -987,7 +987,7 @@
       "directJavaScriptCallCount": 1,
       "directJavaScriptCalls": [
         {
-          "path": "test-host/AppQueries.js",
+          "path": "test/fixtures/legacy-js-v1/testhost/AppQueries.js",
           "line": 33
         }
       ]
@@ -1025,32 +1025,32 @@
       "directJavaScriptCallCount": 7,
       "directJavaScriptCalls": [
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Frame Color Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Helper Frame Color Demo.tl/main.js",
           "line": 10
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Full Safe Smoke Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Helper Full Safe Smoke Demo.tl/main.js",
           "line": 15
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper OCR Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Helper OCR Demo.tl/main.js",
           "line": 6
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Rootfull Compatibility Smoke.tl/main.js",
           "line": 23
         },
         {
-          "path": "stream-app/app/CompatibilityExamples/03 Color Frame.js",
+          "path": "test/fixtures/legacy-js-v1/testhost/ScreenGeometry.js",
+          "line": 24
+        },
+        {
+          "path": "test/fixtures/legacy-js-v1/trollstore/03 Color Frame.js",
           "line": 9
         },
         {
-          "path": "stream-app/app/CompatibilityExamples/04 Screenshot Image.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/04 Screenshot Image.js",
           "line": 11
-        },
-        {
-          "path": "test-host/ScreenGeometry.js",
-          "line": 24
         }
       ]
     },
@@ -1221,7 +1221,7 @@
       "directJavaScriptCallCount": 1,
       "directJavaScriptCalls": [
         {
-          "path": "test-host/ClipboardInfo.js",
+          "path": "test/fixtures/legacy-js-v1/testhost/ClipboardInfo.js",
           "line": 17
         }
       ]
@@ -1282,7 +1282,7 @@
       "directJavaScriptCallCount": 1,
       "directJavaScriptCalls": [
         {
-          "path": "stream-app/app/CompatibilityExamples/01 Runtime Storage.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/01 Runtime Storage.js",
           "line": 12
         }
       ]
@@ -1376,19 +1376,19 @@
       "directJavaScriptCallCount": 4,
       "directJavaScriptCalls": [
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Default Experiment Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Helper Default Experiment Demo.tl/main.js",
           "line": 11
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Full Safe Smoke Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Helper Full Safe Smoke Demo.tl/main.js",
           "line": 14
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Storage Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Helper Storage Demo.tl/main.js",
           "line": 29
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Storage Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Helper Storage Demo.tl/main.js",
           "line": 30
         }
       ]
@@ -1420,7 +1420,7 @@
       "directJavaScriptCallCount": 1,
       "directJavaScriptCalls": [
         {
-          "path": "test-host/DescribeScreen.js",
+          "path": "test/fixtures/legacy-js-v1/testhost/DescribeScreen.js",
           "line": 26
         }
       ]
@@ -1491,19 +1491,19 @@
       "directJavaScriptCallCount": 4,
       "directJavaScriptCalls": [
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Storage Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Helper Storage Demo.tl/main.js",
           "line": 25
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore API Demo.tl/main.js",
           "line": 46
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Rootfull Compatibility Smoke.tl/main.js",
           "line": 46
         },
         {
-          "path": "stream-app/app/CompatibilityExamples/01 Runtime Storage.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/01 Runtime Storage.js",
           "line": 17
         }
       ]
@@ -1569,7 +1569,7 @@
       "directJavaScriptCallCount": 1,
       "directJavaScriptCalls": [
         {
-          "path": "stream-app/app/CompatibilityExamples/04 Screenshot Image.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/04 Screenshot Image.js",
           "line": 13
         }
       ]
@@ -1635,7 +1635,7 @@
       "directJavaScriptCallCount": 1,
       "directJavaScriptCalls": [
         {
-          "path": "stream-app/app/CompatibilityExamples/03 Color Frame.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/03 Color Frame.js",
           "line": 16
         }
       ]
@@ -1706,11 +1706,11 @@
       "directJavaScriptCallCount": 2,
       "directJavaScriptCalls": [
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Rootfull Compatibility Smoke.tl/main.js",
           "line": 27
         },
         {
-          "path": "stream-app/app/CompatibilityExamples/03 Color Frame.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/03 Color Frame.js",
           "line": 14
         }
       ]
@@ -1748,19 +1748,19 @@
       "directJavaScriptCallCount": 4,
       "directJavaScriptCalls": [
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Frame Color Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Helper Frame Color Demo.tl/main.js",
           "line": 16
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Full Safe Smoke Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Helper Full Safe Smoke Demo.tl/main.js",
           "line": 20
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore API Demo.tl/main.js",
           "line": 27
         },
         {
-          "path": "stream-app/app/CompatibilityExamples/03 Color Frame.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/03 Color Frame.js",
           "line": 11
         }
       ]
@@ -1798,15 +1798,15 @@
       "directJavaScriptCallCount": 3,
       "directJavaScriptCalls": [
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore API Demo.tl/main.js",
           "line": 31
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Rootfull Compatibility Smoke.tl/main.js",
           "line": 25
         },
         {
-          "path": "stream-app/app/CompatibilityExamples/03 Color Frame.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/03 Color Frame.js",
           "line": 12
         }
       ]
@@ -1844,31 +1844,31 @@
       "directJavaScriptCallCount": 7,
       "directJavaScriptCalls": [
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Full Safe Smoke Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Helper Full Safe Smoke Demo.tl/main.js",
           "line": 6
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore API Demo.tl/main.js",
           "line": 37
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper RPC Smoke Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore Helper RPC Smoke Demo.tl/main.js",
           "line": 9
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Rootfull Compatibility Smoke.tl/main.js",
           "line": 58
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Smart Wait Smoke.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Smart Wait Smoke.tl/main.js",
           "line": 20
         },
         {
-          "path": "stream-app/app/CompatibilityExamples/06 App Process Shell.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/06 App Process Shell.js",
           "line": 13
         },
         {
-          "path": "stream-app/app/CompatibilityExamples/09 Smart Wait.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/09 Smart Wait.js",
           "line": 25
         }
       ]
@@ -1906,23 +1906,23 @@
       "directJavaScriptCallCount": 5,
       "directJavaScriptCalls": [
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Full Safe Smoke Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Helper Full Safe Smoke Demo.tl/main.js",
           "line": 7
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore API Demo.tl/main.js",
           "line": 39
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper RPC Smoke Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore Helper RPC Smoke Demo.tl/main.js",
           "line": 12
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Rootfull Compatibility Smoke.tl/main.js",
           "line": 59
         },
         {
-          "path": "stream-app/app/CompatibilityExamples/06 App Process Shell.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/06 App Process Shell.js",
           "line": 14
         }
       ]
@@ -1991,15 +1991,15 @@
       "directJavaScriptCallCount": 3,
       "directJavaScriptCalls": [
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper UI RPC Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore Helper UI RPC Demo.tl/main.js",
           "line": 9
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Rootfull Compatibility Smoke.tl/main.js",
           "line": 50
         },
         {
-          "path": "stream-app/app/CompatibilityExamples/02 Clipboard Keyboard.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/02 Clipboard Keyboard.js",
           "line": 9
         }
       ]
@@ -2037,35 +2037,35 @@
       "directJavaScriptCallCount": 8,
       "directJavaScriptCalls": [
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Frame Color Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Helper Frame Color Demo.tl/main.js",
           "line": 6
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Full Safe Smoke Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Helper Full Safe Smoke Demo.tl/main.js",
           "line": 4
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore API Demo.tl/main.js",
           "line": 9
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper RPC Smoke Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore Helper RPC Smoke Demo.tl/main.js",
           "line": 6
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Rootfull Compatibility Smoke.tl/main.js",
           "line": 20
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Touch Profile Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Touch Profile Demo.tl/main.js",
           "line": 2
         },
         {
-          "path": "stream-app/app/CompatibilityExamples/01 Runtime Storage.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/01 Runtime Storage.js",
           "line": 9
         },
         {
-          "path": "stream-app/app/CompatibilityExamples/05 OCR.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/05 OCR.js",
           "line": 9
         }
       ]
@@ -2165,15 +2165,15 @@
       "directJavaScriptCallCount": 3,
       "directJavaScriptCalls": [
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Full Safe Smoke Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Helper Full Safe Smoke Demo.tl/main.js",
           "line": 9
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore API Demo.tl/main.js",
           "line": 43
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper RPC Smoke Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore Helper RPC Smoke Demo.tl/main.js",
           "line": 18
         }
       ]
@@ -2209,7 +2209,7 @@
       "directJavaScriptCallCount": 1,
       "directJavaScriptCalls": [
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Rootfull Compatibility Smoke.tl/main.js",
           "line": 51
         }
       ]
@@ -2414,7 +2414,7 @@
       "directJavaScriptCallCount": 1,
       "directJavaScriptCalls": [
         {
-          "path": "test-host/AppQueries.js",
+          "path": "test/fixtures/legacy-js-v1/testhost/AppQueries.js",
           "line": 17
         }
       ]
@@ -2565,7 +2565,7 @@
       "directJavaScriptCallCount": 1,
       "directJavaScriptCalls": [
         {
-          "path": "stream-app/app/CompatibilityExamples/05 OCR.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/05 OCR.js",
           "line": 12
         }
       ]
@@ -2603,11 +2603,11 @@
       "directJavaScriptCallCount": 2,
       "directJavaScriptCalls": [
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper OCR Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Helper OCR Demo.tl/main.js",
           "line": 9
         },
         {
-          "path": "test-host/DescribeScreen.js",
+          "path": "test/fixtures/legacy-js-v1/testhost/DescribeScreen.js",
           "line": 39
         }
       ]
@@ -2645,23 +2645,23 @@
       "directJavaScriptCallCount": 5,
       "directJavaScriptCalls": [
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Full Safe Smoke Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Helper Full Safe Smoke Demo.tl/main.js",
           "line": 24
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper OCR Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Helper OCR Demo.tl/main.js",
           "line": 4
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore API Demo.tl/main.js",
           "line": 41
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Rootfull Compatibility Smoke.tl/main.js",
           "line": 33
         },
         {
-          "path": "stream-app/app/CompatibilityExamples/05 OCR.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/05 OCR.js",
           "line": 8
         }
       ]
@@ -2732,19 +2732,19 @@
       "directJavaScriptCallCount": 4,
       "directJavaScriptCalls": [
         {
-          "path": "stream-app/app/CompatibilityExamples/01 Runtime Storage.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/01 Runtime Storage.js",
           "line": 21
         },
         {
-          "path": "stream-app/app/CompatibilityExamples/07 File Handle.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/07 File Handle.js",
           "line": 8
         },
         {
-          "path": "stream-app/app/CompatibilityExamples/07 File Handle.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/07 File Handle.js",
           "line": 22
         },
         {
-          "path": "stream-app/app/CompatibilityExamples/08 License Heartbeat.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/08 License Heartbeat.js",
           "line": 3
         }
       ]
@@ -2782,7 +2782,7 @@
       "directJavaScriptCallCount": 1,
       "directJavaScriptCalls": [
         {
-          "path": "stream-app/app/CompatibilityExamples/04 Screenshot Image.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/04 Screenshot Image.js",
           "line": 10
         }
       ]
@@ -2851,15 +2851,15 @@
       "directJavaScriptCallCount": 3,
       "directJavaScriptCalls": [
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Full Safe Smoke Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Helper Full Safe Smoke Demo.tl/main.js",
           "line": 8
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore API Demo.tl/main.js",
           "line": 38
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper RPC Smoke Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore Helper RPC Smoke Demo.tl/main.js",
           "line": 15
         }
       ]
@@ -2954,23 +2954,23 @@
       "directJavaScriptCallCount": 5,
       "directJavaScriptCalls": [
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore API Demo.tl/main.js",
           "line": 17
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Rootfull Compatibility Smoke.tl/main.js",
           "line": 21
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Smart Wait Smoke.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Smart Wait Smoke.tl/main.js",
           "line": 27
         },
         {
-          "path": "stream-app/app/CompatibilityExamples/03 Color Frame.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/03 Color Frame.js",
           "line": 8
         },
         {
-          "path": "stream-app/app/CompatibilityExamples/09 Smart Wait.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/09 Smart Wait.js",
           "line": 33
         }
       ]
@@ -3039,27 +3039,27 @@
       "directJavaScriptCallCount": 6,
       "directJavaScriptCalls": [
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Default Experiment Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Helper Default Experiment Demo.tl/main.js",
           "line": 8
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Full Safe Smoke Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Helper Full Safe Smoke Demo.tl/main.js",
           "line": 13
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Storage Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Helper Storage Demo.tl/main.js",
           "line": 21
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore API Demo.tl/main.js",
           "line": 46
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Rootfull Compatibility Smoke.tl/main.js",
           "line": 47
         },
         {
-          "path": "stream-app/app/CompatibilityExamples/01 Runtime Storage.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/01 Runtime Storage.js",
           "line": 19
         }
       ]
@@ -3097,15 +3097,15 @@
       "directJavaScriptCallCount": 3,
       "directJavaScriptCalls": [
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Storage Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Helper Storage Demo.tl/main.js",
           "line": 13
         },
         {
-          "path": "stream-app/app/CompatibilityExamples/01 Runtime Storage.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/01 Runtime Storage.js",
           "line": 16
         },
         {
-          "path": "stream-app/app/CompatibilityExamples/07 File Handle.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/07 File Handle.js",
           "line": 28
         }
       ]
@@ -3141,11 +3141,11 @@
       "directJavaScriptCallCount": 2,
       "directJavaScriptCalls": [
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Frame Color Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Helper Frame Color Demo.tl/main.js",
           "line": 24
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Full Safe Smoke Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Helper Full Safe Smoke Demo.tl/main.js",
           "line": 23
         }
       ]
@@ -3183,36 +3183,36 @@
       "directJavaScriptCallCount": 8,
       "directJavaScriptCalls": [
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Frame Color Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Helper Frame Color Demo.tl/main.js",
           "line": 20
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Full Safe Smoke Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Helper Full Safe Smoke Demo.tl/main.js",
           "line": 21
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper OCR Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Helper OCR Demo.tl/main.js",
           "line": 11
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Rootfull Compatibility Smoke.tl/main.js",
           "line": 29
         },
         {
-          "path": "stream-app/app/CompatibilityExamples/03 Color Frame.js",
-          "line": 21
-        },
-        {
-          "path": "stream-app/app/CompatibilityExamples/04 Screenshot Image.js",
-          "line": 18
-        },
-        {
-          "path": "test-host/DescribeScreen.js",
+          "path": "test/fixtures/legacy-js-v1/testhost/DescribeScreen.js",
           "line": 49
         },
         {
-          "path": "test-host/ScreenGeometry.js",
+          "path": "test/fixtures/legacy-js-v1/testhost/ScreenGeometry.js",
           "line": 50
+        },
+        {
+          "path": "test/fixtures/legacy-js-v1/trollstore/03 Color Frame.js",
+          "line": 21
+        },
+        {
+          "path": "test/fixtures/legacy-js-v1/trollstore/04 Screenshot Image.js",
+          "line": 18
         }
       ]
     },
@@ -3249,7 +3249,7 @@
       "directJavaScriptCallCount": 1,
       "directJavaScriptCalls": [
         {
-          "path": "stream-app/app/CompatibilityExamples/04 Screenshot Image.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/04 Screenshot Image.js",
           "line": 19
         }
       ]
@@ -3329,7 +3329,7 @@
       "directJavaScriptCallCount": 1,
       "directJavaScriptCalls": [
         {
-          "path": "stream-app/app/CompatibilityExamples/01 Runtime Storage.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/01 Runtime Storage.js",
           "line": 11
         }
       ]
@@ -3365,15 +3365,15 @@
       "directJavaScriptCallCount": 3,
       "directJavaScriptCalls": [
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Admin Blocked Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Helper Admin Blocked Demo.tl/main.js",
           "line": 2
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Rootfull Compatibility Smoke.tl/main.js",
           "line": 53
         },
         {
-          "path": "stream-app/app/CompatibilityExamples/06 App Process Shell.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/06 App Process Shell.js",
           "line": 15
         }
       ]
@@ -3403,11 +3403,11 @@
       "directJavaScriptCallCount": 2,
       "directJavaScriptCalls": [
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Rootfull Compatibility Smoke.tl/main.js",
           "line": 19
         },
         {
-          "path": "stream-app/app/CompatibilityExamples/11 VPN Configuration.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/11 VPN Configuration.js",
           "line": 32
         }
       ]
@@ -3445,60 +3445,60 @@
       "directJavaScriptCallCount": 14,
       "directJavaScriptCalls": [
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Default Experiment Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Helper Default Experiment Demo.tl/main.js",
           "line": 2
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Frame Color Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Helper Frame Color Demo.tl/main.js",
           "line": 3
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Full Safe Smoke Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Helper Full Safe Smoke Demo.tl/main.js",
           "line": 2
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper OCR Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Helper OCR Demo.tl/main.js",
           "line": 2
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Storage Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Helper Storage Demo.tl/main.js",
           "line": 3
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore API Demo.tl/main.js",
           "line": 5
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper Input RPC Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore Helper Input RPC Demo.tl/main.js",
           "line": 3
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper Native RPC Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore Helper Native RPC Demo.tl/main.js",
           "line": 3
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper Pure Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore Helper Pure Demo.tl/main.js",
           "line": 4
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper RPC Smoke Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore Helper RPC Smoke Demo.tl/main.js",
           "line": 3
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper UI RPC Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore Helper UI RPC Demo.tl/main.js",
           "line": 3
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Rootfull Compatibility Smoke.tl/main.js",
           "line": 18
         },
         {
-          "path": "stream-app/app/CompatibilityExamples/01 Runtime Storage.js",
-          "line": 8
+          "path": "test/fixtures/legacy-js-v1/testhost/ClipboardInfo.js",
+          "line": 9
         },
         {
-          "path": "test-host/ClipboardInfo.js",
-          "line": 9
+          "path": "test/fixtures/legacy-js-v1/trollstore/01 Runtime Storage.js",
+          "line": 8
         }
       ]
     },
@@ -3554,11 +3554,11 @@
       "directJavaScriptCallCount": 2,
       "directJavaScriptCalls": [
         {
-          "path": "test-host/ScreenGeometry.js",
+          "path": "test/fixtures/legacy-js-v1/testhost/ScreenGeometry.js",
           "line": 15
         },
         {
-          "path": "test-host/ScreenGeometry.js",
+          "path": "test/fixtures/legacy-js-v1/testhost/ScreenGeometry.js",
           "line": 38
         }
       ]
@@ -3590,7 +3590,7 @@
       "directJavaScriptCallCount": 1,
       "directJavaScriptCalls": [
         {
-          "path": "stream-app/app/CompatibilityExamples/04 Screenshot Image.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/04 Screenshot Image.js",
           "line": 8
         }
       ]
@@ -3661,11 +3661,11 @@
       "directJavaScriptCallCount": 2,
       "directJavaScriptCalls": [
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Clipboard Image Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Clipboard Image Demo.tl/main.js",
           "line": 8
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Rootfull Compatibility Smoke.tl/main.js",
           "line": 32
         }
       ]
@@ -3819,7 +3819,7 @@
       "directJavaScriptCallCount": 1,
       "directJavaScriptCalls": [
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Clipboard Image Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Clipboard Image Demo.tl/main.js",
           "line": 12
         }
       ]
@@ -3855,15 +3855,15 @@
       "directJavaScriptCallCount": 3,
       "directJavaScriptCalls": [
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper UI RPC Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore Helper UI RPC Demo.tl/main.js",
           "line": 6
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Rootfull Compatibility Smoke.tl/main.js",
           "line": 49
         },
         {
-          "path": "stream-app/app/CompatibilityExamples/02 Clipboard Keyboard.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/02 Clipboard Keyboard.js",
           "line": 8
         }
       ]
@@ -3951,7 +3951,7 @@
       "directJavaScriptCallCount": 1,
       "directJavaScriptCalls": [
         {
-          "path": "test-host/DeviceSettings.js",
+          "path": "test/fixtures/legacy-js-v1/testhost/DeviceSettings.js",
           "line": 7
         }
       ]
@@ -3977,11 +3977,11 @@
       "directJavaScriptCallCount": 2,
       "directJavaScriptCalls": [
         {
-          "path": "stream-app/app/CompatibilityExamples/08 License Heartbeat.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/08 License Heartbeat.js",
           "line": 14
         },
         {
-          "path": "stream-app/app/CompatibilityExamples/08 License Heartbeat.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/08 License Heartbeat.js",
           "line": 27
         }
       ]
@@ -4038,16 +4038,16 @@
       "directJavaScriptCallCount": 3,
       "directJavaScriptCalls": [
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Rootfull Compatibility Smoke.tl/main.js",
           "line": 16
         },
         {
-          "path": "stream-app/app/CompatibilityExamples/08 License Heartbeat.js",
-          "line": 12
+          "path": "test/fixtures/legacy-js-v1/testhost/SmartWait.js",
+          "line": 53
         },
         {
-          "path": "test-host/SmartWait.js",
-          "line": 53
+          "path": "test/fixtures/legacy-js-v1/trollstore/08 License Heartbeat.js",
+          "line": 12
         }
       ]
     },
@@ -4103,11 +4103,11 @@
       "directJavaScriptCallCount": 2,
       "directJavaScriptCalls": [
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper Input RPC Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore Helper Input RPC Demo.tl/main.js",
           "line": 14
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Touch Profile Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Touch Profile Demo.tl/main.js",
           "line": 13
         }
       ]
@@ -4139,7 +4139,7 @@
       "directJavaScriptCallCount": 1,
       "directJavaScriptCalls": [
         {
-          "path": "test-host/SystemStatus.js",
+          "path": "test/fixtures/legacy-js-v1/testhost/SystemStatus.js",
           "line": 7
         }
       ]
@@ -4177,11 +4177,11 @@
       "directJavaScriptCallCount": 2,
       "directJavaScriptCalls": [
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper Input RPC Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore Helper Input RPC Demo.tl/main.js",
           "line": 9
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Touch Profile Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Touch Profile Demo.tl/main.js",
           "line": 9
         }
       ]
@@ -4213,16 +4213,16 @@
       "directJavaScriptCallCount": 3,
       "directJavaScriptCalls": [
         {
-          "path": "stream-app/app/CompatibilityExamples/12 UI Tree.js",
-          "line": 22
-        },
-        {
-          "path": "test-host/DescribeScreen.js",
+          "path": "test/fixtures/legacy-js-v1/testhost/DescribeScreen.js",
           "line": 17
         },
         {
-          "path": "test-host/SmartWait.js",
+          "path": "test/fixtures/legacy-js-v1/testhost/SmartWait.js",
           "line": 26
+        },
+        {
+          "path": "test/fixtures/legacy-js-v1/trollstore/12 UI Tree.js",
+          "line": 22
         }
       ]
     },
@@ -4316,139 +4316,139 @@
       "directJavaScriptCallCount": 34,
       "directJavaScriptCalls": [
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Clipboard Image Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Clipboard Image Demo.tl/main.js",
           "line": 5
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Clipboard Image Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Clipboard Image Demo.tl/main.js",
           "line": 16
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Default Experiment Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Helper Default Experiment Demo.tl/main.js",
           "line": 12
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Frame Color Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Helper Frame Color Demo.tl/main.js",
           "line": 28
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Full Safe Smoke Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Helper Full Safe Smoke Demo.tl/main.js",
           "line": 25
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper OCR Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Helper OCR Demo.tl/main.js",
           "line": 13
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Storage Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Helper Storage Demo.tl/main.js",
           "line": 34
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore API Demo.tl/main.js",
           "line": 3
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore API Demo.tl/main.js",
           "line": 12
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore API Demo.tl/main.js",
           "line": 20
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore API Demo.tl/main.js",
           "line": 25
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore API Demo.tl/main.js",
           "line": 29
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore API Demo.tl/main.js",
           "line": 58
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore API Demo.tl/main.js",
           "line": 60
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore API Demo.tl/main.js",
           "line": 62
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore API Demo.tl/main.js",
           "line": 64
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore API Demo.tl/main.js",
           "line": 67
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore API Demo.tl/main.js",
           "line": 69
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore API Demo.tl/main.js",
           "line": 72
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper Input RPC Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore Helper Input RPC Demo.tl/main.js",
           "line": 6
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper Native RPC Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore Helper Native RPC Demo.tl/main.js",
           "line": 7
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper Pure Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore Helper Pure Demo.tl/main.js",
           "line": 11
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper RPC Smoke Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore Helper RPC Smoke Demo.tl/main.js",
           "line": 30
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper UI RPC Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore Helper UI RPC Demo.tl/main.js",
           "line": 12
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Rootfull Compatibility Smoke.tl/main.js",
           "line": 15
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Rootfull Compatibility Smoke.tl/main.js",
           "line": 62
         },
         {
-          "path": "stream-app/app/CompatibilityExamples/01 Runtime Storage.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/01 Runtime Storage.js",
           "line": 7
         },
         {
-          "path": "stream-app/app/CompatibilityExamples/02 Clipboard Keyboard.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/02 Clipboard Keyboard.js",
           "line": 7
         },
         {
-          "path": "stream-app/app/CompatibilityExamples/03 Color Frame.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/03 Color Frame.js",
           "line": 7
         },
         {
-          "path": "stream-app/app/CompatibilityExamples/04 Screenshot Image.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/04 Screenshot Image.js",
           "line": 7
         },
         {
-          "path": "stream-app/app/CompatibilityExamples/05 OCR.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/05 OCR.js",
           "line": 7
         },
         {
-          "path": "stream-app/app/CompatibilityExamples/06 App Process Shell.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/06 App Process Shell.js",
           "line": 7
         },
         {
-          "path": "stream-app/app/CompatibilityExamples/07 File Handle.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/07 File Handle.js",
           "line": 7
         },
         {
-          "path": "stream-app/app/CompatibilityExamples/08 License Heartbeat.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/08 License Heartbeat.js",
           "line": 10
         }
       ]
@@ -4538,19 +4538,19 @@
       "directJavaScriptCallCount": 4,
       "directJavaScriptCalls": [
         {
-          "path": "test-host/DescribeScreen.js",
+          "path": "test/fixtures/legacy-js-v1/testhost/DescribeScreen.js",
           "line": 12
         },
         {
-          "path": "test-host/ScreenGeometry.js",
+          "path": "test/fixtures/legacy-js-v1/testhost/ScreenGeometry.js",
           "line": 9
         },
         {
-          "path": "test-host/SmartWait.js",
+          "path": "test/fixtures/legacy-js-v1/testhost/SmartWait.js",
           "line": 15
         },
         {
-          "path": "test-host/SmartWait.js",
+          "path": "test/fixtures/legacy-js-v1/testhost/SmartWait.js",
           "line": 24
         }
       ]
@@ -4582,16 +4582,16 @@
       "directJavaScriptCallCount": 3,
       "directJavaScriptCalls": [
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/UI Tree Smoke.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/UI Tree Smoke.tl/main.js",
           "line": 7
         },
         {
-          "path": "stream-app/app/CompatibilityExamples/12 UI Tree.js",
-          "line": 8
+          "path": "test/fixtures/legacy-js-v1/testhost/SmartWait.js",
+          "line": 22
         },
         {
-          "path": "test-host/SmartWait.js",
-          "line": 22
+          "path": "test/fixtures/legacy-js-v1/trollstore/12 UI Tree.js",
+          "line": 8
         }
       ]
     },
@@ -4622,16 +4622,16 @@
       "directJavaScriptCallCount": 3,
       "directJavaScriptCalls": [
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/UI Tree Smoke.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/UI Tree Smoke.tl/main.js",
           "line": 1
         },
         {
-          "path": "stream-app/app/CompatibilityExamples/12 UI Tree.js",
-          "line": 1
-        },
-        {
-          "path": "test-host/SmartWait.js",
+          "path": "test/fixtures/legacy-js-v1/testhost/SmartWait.js",
           "line": 36
+        },
+        {
+          "path": "test/fixtures/legacy-js-v1/trollstore/12 UI Tree.js",
+          "line": 1
         }
       ]
     },
@@ -4687,7 +4687,7 @@
       "directJavaScriptCallCount": 1,
       "directJavaScriptCalls": [
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore Helper RPC Smoke Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore Helper RPC Smoke Demo.tl/main.js",
           "line": 24
         }
       ]
@@ -4725,56 +4725,56 @@
       "directJavaScriptCallCount": 13,
       "directJavaScriptCalls": [
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Default Experiment Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Helper Default Experiment Demo.tl/main.js",
           "line": 5
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Full Safe Smoke Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Helper Full Safe Smoke Demo.tl/main.js",
           "line": 12
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Storage Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Helper Storage Demo.tl/main.js",
           "line": 17
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/JavaScriptCore API Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/JavaScriptCore API Demo.tl/main.js",
           "line": 48
         },
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Rootfull Compatibility Smoke.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Rootfull Compatibility Smoke.tl/main.js",
           "line": 36
         },
         {
-          "path": "stream-app/app/CompatibilityExamples/01 Runtime Storage.js",
-          "line": 18
-        },
-        {
-          "path": "test-host/AppQueries.js",
+          "path": "test/fixtures/legacy-js-v1/testhost/AppQueries.js",
           "line": 41
         },
         {
-          "path": "test-host/ClipboardInfo.js",
+          "path": "test/fixtures/legacy-js-v1/testhost/ClipboardInfo.js",
           "line": 31
         },
         {
-          "path": "test-host/DescribeScreen.js",
+          "path": "test/fixtures/legacy-js-v1/testhost/DescribeScreen.js",
           "line": 52
         },
         {
-          "path": "test-host/DeviceSettings.js",
+          "path": "test/fixtures/legacy-js-v1/testhost/DeviceSettings.js",
           "line": 27
         },
         {
-          "path": "test-host/ScreenGeometry.js",
+          "path": "test/fixtures/legacy-js-v1/testhost/ScreenGeometry.js",
           "line": 53
         },
         {
-          "path": "test-host/SmartWait.js",
+          "path": "test/fixtures/legacy-js-v1/testhost/SmartWait.js",
           "line": 64
         },
         {
-          "path": "test-host/SystemStatus.js",
+          "path": "test/fixtures/legacy-js-v1/testhost/SystemStatus.js",
           "line": 23
+        },
+        {
+          "path": "test/fixtures/legacy-js-v1/trollstore/01 Runtime Storage.js",
+          "line": 18
         }
       ]
     },
@@ -4811,11 +4811,11 @@
       "directJavaScriptCallCount": 2,
       "directJavaScriptCalls": [
         {
-          "path": "layout/var/mobile/Library/TLinkauto/scripts/examples/Helper Storage Demo.tl/main.js",
+          "path": "test/fixtures/legacy-js-v1/rootfull/Helper Storage Demo.tl/main.js",
           "line": 9
         },
         {
-          "path": "stream-app/app/CompatibilityExamples/01 Runtime Storage.js",
+          "path": "test/fixtures/legacy-js-v1/trollstore/01 Runtime Storage.js",
           "line": 15
         }
       ]
