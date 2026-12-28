@@ -987,7 +987,10 @@ jobs:
           grep -q 'debugMode:YES' stream-app/app/SettingsViewController.mm
           grep -q 'TLinkRestartStreamService' stream-app/app/SettingsViewController.mm
           grep -q 'createDemoScript' stream-app/app/ScriptsViewController.mm
-          grep -q 'info.playSettings.speed' stream-app/app/ScriptsViewController.mm
+          grep -q 'TLinkJSSDKTemplateManifest' stream-app/app/ScriptsViewController.mm
+          grep -q 'TLinkJSSDKTemplateSource' stream-app/app/ScriptsViewController.mm
+          grep -q 'TLinkJSSDKTemplateEntry' stream-app/app/ScriptsViewController.mm
+          grep -Fq '[_currentConfig[@"speed"] description]' stream-app/app/PlaySettingsViewController.mm
           grep -q 'showAddMenu' stream-app/app/ScriptsViewController.mm
           grep -q 'New File' stream-app/app/ScriptsViewController.mm
           grep -q 'New Folder' stream-app/app/ScriptsViewController.mm

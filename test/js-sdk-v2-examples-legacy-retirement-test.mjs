@@ -48,6 +48,14 @@ assert.match(pkg,/test ! -e "\$\(PAYLOAD_DIR\)\/\$\(APP_BUNDLE\)\/CompatibilityE
 assert.match(workflow,/if grep -Fi 'Payload\/StreamControl.app\/CompatibilityExamples'[^\n]+\n[^\n]+\n\s+exit 1/);
 assert.match(workflow,/test ! -e "\$APP\/CompatibilityExamples"\n\s+test ! -L/);
 assert.match(workflow,/node --check "\$script"/,'Legacy fixture syntax qualification remains');
+assert.doesNotMatch(workflow,/grep[^\n]*info\.playSettings\.speed[^\n]*ScriptsViewController\.mm/,
+  'TrollStore CI must not require the retired demo source after SDK v2 retirement');
+for(const marker of ['TLinkJSSDKTemplateManifest','TLinkJSSDKTemplateSource','TLinkJSSDKTemplateEntry'])
+  assert.ok(workflow.includes("grep -q '"+marker+"' stream-app/app/ScriptsViewController.mm"),
+    'Current v2 template wiring must remain required by the workflow: '+marker);
+assert.ok(workflow.includes("grep -Fq '[_currentConfig[@\"speed\"] description]' stream-app/app/PlaySettingsViewController.mm"),
+  'Native play-speed validation is checked in its current implementation');
+assert.ok((await readSource('stream-app/app/PlaySettingsViewController.mm')).includes('[_currentConfig[@"speed"] description]'));
 for(const [path,flag] of [['Test-TLinkSmartWaitV1.ps1','RunSmoke'],['Test-TLinkRunHistoryV1.ps1','RunFailureSmoke'],['Test-TLinkEventChannelV1.ps1','RunScriptSmoke']]){
   const script=await readSource('scripts/'+path);
   const guard='if ($'+flag+' -and $Runtime -eq "trollstore" -and [string]::IsNullOrWhiteSpace($ScriptPath)) {';
