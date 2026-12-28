@@ -4,6 +4,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <errno.h>
+#include <stdint.h>
 
 // Bounded, read-only snapshots. Never follow links below shared app data,
 // repair directories, start scripts, or delete console/history evidence.

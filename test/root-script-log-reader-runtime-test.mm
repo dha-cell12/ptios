@@ -1,6 +1,7 @@
 #import <Foundation/Foundation.h>
 #include "../TLinkauto/TLinkauto/TLinkScriptLogReader.h"
 #include <cassert>
+#include <cstdio>
 
 static void put(NSString *base,NSString *path,NSData *bytes){
     NSString *full=[base stringByAppendingPathComponent:path];
@@ -53,7 +54,7 @@ int main(){@autoreleasepool{
         put(root,@"run-history/index.json",utf8(@"invalid JSON"));
         assert([TLinkScriptLogSnapshot(root,nil)[@"project"] isEqual:@""]);
         assert([[[NSString alloc] initWithData:[NSData dataWithContentsOfFile:outside] encoding:NSUTF8StringEncoding] isEqual:@"PRIVATE OUTSIDE"]);
-        puts("Root script log reader actual Foundation/POSIX PASS: v2 over stale output, selected run, error status, Unicode, missing logs, bounds, traversal, FIFO and link refusal; read-only.");
+        std::puts("Root script log reader actual Foundation/POSIX PASS: v2 over stale output, selected run, error status, Unicode, missing logs, bounds, traversal, FIFO and link refusal; read-only.");
     }@finally{
         assert([base.lastPathComponent hasPrefix:@"ptios-log-reader-"]);
         assert([[NSFileManager defaultManager] removeItemAtPath:base error:nil]);
