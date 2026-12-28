@@ -19,6 +19,6 @@ inline Code readScreen(Screen &out,const std::function<bool()> &stop){
     const auto after=TLinkGeometryObserve();if(stop())return Code::Cancelled;
     if(!validScreen(before.sample)||!validScreen(after.sample))return Code::BackendUnavailable;
     if(before.generation!=after.generation||!TLinkScreenGeometry::equal(before.sample,after.sample))return Code::ContextChanged;
-    out=after.sample;return Code::OK;
+    static_cast<TLinkScreenGeometry::Sample &>(out)=after.sample;out.geometryGeneration=after.generation;return Code::OK;
 }
 }}}

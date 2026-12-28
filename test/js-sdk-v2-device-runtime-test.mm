@@ -138,6 +138,24 @@ int main(){@autoreleasepool{
     assert([reply[@"value"][@"uiPoints"][@"width"] doubleValue]==360&&[reply[@"value"][@"referencePoints"][@"height"] doubleValue]==640);
     assert([reply[@"value"][@"nativeDisplayPixels"][@"width"] doubleValue]==1080&&[reply[@"value"][@"nativeScale"] doubleValue]==3);
     assert(reply[@"value"][@"capturePixels"]==NSNull.null&&reply[@"value"][@"capturePoints"]==NSNull.null);
+    assert([reply[@"value"][@"renderPixels"][@"width"] doubleValue]==1080&&[reply[@"value"][@"renderPixels"][@"height"] doubleValue]==1920);
+    assert([reply[@"value"][@"renderPixelsSource"] isEqual:@"UIScreen.bounds*UIScreen.scale"]&&![reply[@"value"][@"renderPixelsVerified"] boolValue]);
+    assert(reply[@"value"][@"touchPixels"]==NSNull.null&&reply[@"value"][@"touchGeometryGeneration"]==NSNull.null);
+    assert([reply[@"value"][@"touchPixelsSource"] isEqual:@"unavailable"]&&[reply[@"value"][@"touchMapping"] isEqual:@"unverified"]);
+    assert([reply[@"value"][@"geometryGeneration"] unsignedLongLongValue]>0);
+    // Independent configured input raster: read-only broker fixture, no touch permission/effect probe.
+    unsigned touchReads=0,authorizations=0;
+    TLinkJSSDK::Touch::NativeEndpoint touchEndpoint;
+    touchEndpoint.platform=TLinkJSSDK::Touch::NativePlatform::Rootfull;
+    touchEndpoint.authorize=[&]{++authorizations;return TLinkJSSDK::Touch::Code::PermissionDenied;};
+    touchEndpoint.geometry=[&](double &w,double &h){++touchReads;w=1242;h=2208;return true;};
+    TLinkJSSDK::Touch::installNativeEndpoint(std::move(touchEndpoint));
+    const auto touchGeneration=TLinkJSSDK::Touch::nativeEndpointGeneration().load();
+    reply=D::invokeGeometry(@[],provider,[]{return stopped;});
+    assert([reply[@"ok"] boolValue]&&touchReads==2&&authorizations==0);
+    assert([reply[@"value"][@"touchPixels"][@"width"] doubleValue]==1242&&[reply[@"value"][@"touchPixelsSource"] isEqual:@"numeric_touch_endpoint"]);
+    assert([reply[@"value"][@"touchGeometryGeneration"] unsignedLongLongValue]==touchGeneration&&[reply[@"value"][@"touchMapping"] isEqual:@"unverified"]);
+    TLinkJSSDK::Touch::installNativeEndpoint({});
     assert([reply[@"value"][@"orientation"] isEqual:@"unknown"]&&[reply[@"value"][@"uiMapping"] isEqual:@"unsupported"]);
     for(NSString *key in @[@"verified",@"deviceQualified",@"pixelsVerified",@"contextStable",@"rotationTracked",@"atomic"])
         assert(![reply[@"value"][key] boolValue]);

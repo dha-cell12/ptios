@@ -5,11 +5,21 @@ namespace TLinkJSSDK { namespace Device {
 inline NSDictionary *geometryValue(const ScreenResult &result){
     const auto &s=result.screen;
     const auto size=[](TLinkScreenGeometry::Size value)->NSDictionary *{return @{@"width":@(value.width),@"height":@(value.height)};};
+    const auto extent=[](Coordinate::Extent value)->id{
+        return Coordinate::validPixels(value)?(id)@{@"width":@(value.width),@"height":@(value.height)}:NSNull.null;
+    };
+    const bool render=Coordinate::validPixels(result.renderPixels),touch=Coordinate::validTouchPixels(result.touchPixels);
+    const bool generation=s.geometryGeneration>0&&s.geometryGeneration<=9007199254740991ULL;
     return @{@"schema":@"screen_geometry_v2",@"version":@2,@"status":@"partial",@"source":@"UIScreen.mainScreen",
         @"mode":@"liveDisplay",@"origin":@"top_left",@"coordinates":@"continuous_edges",
         @"uiPoints":size(s.ui),@"referencePoints":size(s.fixed),@"nativeDisplayPixels":size(s.nativePixels),
         @"referenceSource":@"UIScreen.fixedCoordinateSpace",@"scale":@(s.scale),@"nativeScale":@(s.nativeScale),
         @"scaleSource":@"UIScreen.scale",@"nativeScaleSource":@"UIScreen.nativeScale",
+        @"renderPixels":extent(result.renderPixels),@"renderPixelsSource":render?@"UIScreen.bounds*UIScreen.scale":@"unavailable",
+        @"renderPixelsVerified":@NO,@"touchPixels":extent(result.touchPixels),
+        @"touchPixelsSource":touch?@"numeric_touch_endpoint":@"unavailable",@"touchMapping":@"unverified",
+        @"touchGeometryGeneration":touch?(id)@(result.touchGeometryGeneration):NSNull.null,
+        @"geometryGeneration":generation?(id)@(s.geometryGeneration):NSNull.null,
         @"capturePixels":NSNull.null,@"capturePoints":NSNull.null,@"pixelsVerified":@NO,
         @"orientation":@"unknown",@"orientationSource":@"unavailable",@"rotationTracked":@NO,
         @"uiMapping":@"unsupported",@"contextStable":@NO,@"verified":@NO,@"deviceQualified":@NO,

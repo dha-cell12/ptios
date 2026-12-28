@@ -6,7 +6,7 @@ namespace TLinkJSSDK { namespace ExamplesImport {
 struct Row {const char *path; size_t bytes; const char *sha256;};
 constexpr size_t BundleCount=33, FileCount=87, AutoBundleCount=6;
 constexpr size_t MaxFileBytes=1024*1024, MaxSuiteBytes=8*1024*1024;
-constexpr char InventorySHA256[]="8debc9ff225dda464feb15f06cc6f2040d6705af2b527c7690ecf2ed3138f48b";
+constexpr char InventorySHA256[]="55da48e5bef9879605b05fdb5b08e5bfd7d9a5f8b2177517d54a8704bd5766e7";
 inline const Row *rows(size_t &count){
     static constexpr Row inventory[]={
         {"AppInfo.tl/bundle.json", 37, "f24c1008cb653a60436be2f060893c546607c6567761440b45ef3d3308d7a162"},
@@ -40,7 +40,7 @@ inline const Row *rows(size_t &count){
         {"ImageOpen.tl/assets/sample.png", 77, "f78324a3d1694c16d07b199eeae7738382a488185cebfd4633a5929aba9da24f"},
         {"ImageOpen.tl/main.js", 458, "ce97ba50bd9d6c5ff765a291cb1f985c5ba0074a04e3c38e64786fd2aa0094e7"},
         {"ImageOpen.tl/manifest.json", 287, "758f93dd4c11c2d08b6db1f2f917e304de81402481c1c7f98ff5e732fc162d1a"},
-        {"README.md", 13440, "9a9f31366ab2225a3f75568aac5367fbe8a2bbfbb22daaba82d4d7671972e3a4"},
+        {"README.md", 13553, "965265f34681efdd334f465631f04eae7e87a00891cb0b88f572642012ef978e"},
         {"RunningApps.tl/main.js", 650, "1cefd52844d600128256045e9841acc9d8878ae316c194a8c294d12ceea7f800"},
         {"RunningApps.tl/manifest.json", 273, "7fe1cd11b1ed37bed7b25a70af6f4da140d754738e2f36c2f6535b15a84b09ec"},
         {"Runtime.tl/lib/unicode.json", 68, "87b4521a72653eeb9be3c503bb5825cf320011a614d028506bcf53567a2a3389"},
@@ -53,7 +53,7 @@ inline const Row *rows(size_t &count){
         {"ScreenDescribeContext.tl/main.js", 253, "96bfa3de3fbd9ca8d34a489f140eb9ead9a6a1376d1ad61a30492138e4eb5e19"},
         {"ScreenDescribeContext.tl/manifest.json", 397, "ad7b0a0eb34d7ab704f65438c6cd5436d6e61c8fa286dc4027eb15926ab0c7d5"},
         {"ScreenDescribeContext.tl/scenario.json", 135, "a2ee1123a1794ae18b01f50d536d450024beeaa5e055a7f41627e57eb8c3aed4"},
-        {"ScreenGeometry.tl/main.js", 530, "e3b3f7d749a4171b47039017af6f50d25f00617637acc7811e8f9364b6ccda35"},
+        {"ScreenGeometry.tl/main.js", 664, "c2d261a8a3b3136cb99d12046ff95585e1e0dde8c97e2f1590518873172280cf"},
         {"ScreenGeometry.tl/manifest.json", 278, "7080f63a72d019071c9ae1c2eccd83457ebbf9905c234beff0077d5cc637b5d9"},
         {"ScreenSize.tl/main.js", 443, "61135840929dc7d1a8142d97cae4ae02005deca6187aa8f8dda45fbd82c863ab"},
         {"ScreenSize.tl/manifest.json", 272, "644ab06b9e79d968d503bf91f33eee97221f2c1285dc9b2a6e51d3ff593418bf"},
@@ -77,9 +77,9 @@ inline const Row *rows(size_t &count){
         {"SystemInfo.tl/manifest.json", 278, "dddbaaaac33b709f521bd5c46e9eb9cbfd63d84c0fc63c506f5e77fe66abb352"},
         {"SystemStatus.tl/main.js", 422, "ba6a7d62539a16987500a26215a2467e6eb82d4cee5ef171fcbc7d3685b57a08"},
         {"SystemStatus.tl/manifest.json", 276, "95c4f4b66283ad2d59e6c7109c7fb959172c361e78f28cc8bc429574d76a6c30"},
-        {"Touch.tl/main.js", 594, "ac4ec2722195fc461969681c965c1d643b2c60530118e9c170e1bc3a34ddba5d"},
+        {"Touch.tl/main.js", 617, "80eb4618702f2575f247cbdbdeadff399edf17444ecd274925623a064fdf6561"},
         {"Touch.tl/manifest.json", 299, "dc313922da52d6a93eaf3250cdb5e6131097fcccf19399d3f37b1937e82afb9b"},
-        {"Touch.tl/scenario.json", 325, "2fb7cc7b597b35b735c629b11a7f73bf64ee48c5b3c88cfb39305fa2a38b545c"},
+        {"Touch.tl/scenario.json", 475, "f7a616d23fb3d497d506b84dc3498d743891639beb5e1df71444bbcb6a64d828"},
         {"Wait.tl/main.js", 1650, "de99df4d183b088e5ebce90f94ea116d08c10ed7e7cf90777c99d753d13a2ce8"},
         {"Wait.tl/manifest.json", 288, "f1855a75847af6be4dc6470e8f56345b71efdc445c4123cd5192d7cfbddac172"},
         {"WaitApp.tl/main.js", 371, "b783fe7644baebe69f8f1c5a049c2d1a1e555a5ce7cfce2bb742227ae9a80c08"},

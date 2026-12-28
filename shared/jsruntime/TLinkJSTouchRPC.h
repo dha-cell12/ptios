@@ -24,7 +24,7 @@ inline Result failure(Code code,bool unknown=false){Result r;r.code=code;r.start
 inline bool stableCode(const char *value,Code &out){
     if(!value)return false;
     for(Code code:{Code::OK,Code::InvalidArgument,Code::Unsupported,Code::PermissionDenied,Code::LicenseRequired,Code::Busy,
-        Code::Cancelled,Code::Timeout,Code::OwnerMismatch,Code::ContextChanged,Code::OutputLimit,Code::BackendUnavailable,Code::OutcomeUncertain}){
+        Code::Cancelled,Code::Timeout,Code::OwnerMismatch,Code::ContextChanged,Code::GeometryTransformUnsupported,Code::OutputLimit,Code::BackendUnavailable,Code::OutcomeUncertain}){
         if(std::string(value)==name(code)){out=code;return true;}
     }return false;
 }

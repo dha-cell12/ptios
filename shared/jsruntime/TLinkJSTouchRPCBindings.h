@@ -9,7 +9,7 @@ namespace TLinkJSSDK { namespace Touch { namespace RPC {
 inline NSString *snapshotMethod(){return @"sdkV2.touch.capabilities";}
 inline NSString *effectMethod(){return @"sdkV2.touch";}
 inline bool method(NSString *value){return [value isEqual:snapshotMethod()]||[value isEqual:effectMethod()];}
-inline NSString *contract(){return @"sdk_v2_touch_rpc_1";}
+inline NSString *contract(){return @"sdk_v2_touch_rpc_2";}
 inline bool readCode(id value,Code &out){
     return [value isKindOfClass:NSString.class]&&stableCode([value UTF8String],out)&&
         [value isEqualToString:[NSString stringWithUTF8String:name(out)]];
@@ -36,11 +36,15 @@ inline bool readRequest(NSString *methodName,NSArray *arguments,NSDictionary *ow
     bool present=false;
     return TLinkHelperReadSenderDeadline(body,present,window.issued,window.expires)&&present&&window.valid();
 }
-inline bool geometry(id value,double &width,double &height){
-    return fields(value,@[@"width",@"height",@"space"])&&[value count]==3&&[value[@"space"] isEqual:@"native-pixels"]&&
-        number(value[@"width"],width)&&number(value[@"height"],height)&&width>0&&height>0;
+inline bool geometry(id value,double &width,double &height,uint64_t &generation){
+    double g=0;
+    if(!fields(value,@[@"width",@"height",@"space",@"generation"])||[value count]!=4||![value[@"space"] isEqual:@"touch-pixels"]||
+        !number(value[@"width"],width)||!number(value[@"height"],height)||!Coordinate::validTouchPixels({width,height})||
+        !exactWhole(value[@"width"],width)||!exactWhole(value[@"height"],height)||
+        !number(value[@"generation"],g)||g<1||g>double(MaxTime)||!exactWhole(value[@"generation"],g))return false;
+    generation=uint64_t(g);return true;
 }
-inline NSDictionary *pointValue(const Point &p){return @{@"x":@(p.x),@"y":@(p.y),@"space":@"native-pixels"};}
+inline NSDictionary *pointValue(const Point &p){return @{@"x":@(p.x),@"y":@(p.y),@"space":@"touch-pixels"};}
 inline id value(Operation operation,const Plan &plan){
     NSMutableArray *commands=[NSMutableArray arrayWithCapacity:plan.commands.size()];
     for(const auto &command:plan.commands){
@@ -53,6 +57,15 @@ inline id value(Operation operation,const Plan &plan){
         [commands addObject:entry];
     }
     return operation==Operation::TouchBatch?(id)commands:commands.firstObject;
+}
+inline Code decodeWire(Operation operation,id value,std::vector<Command> &out){
+    std::vector<Command> commands;
+    const Code code=decode(operation,value,commands);if(code!=Code::OK)return code;
+    // Only fully converted driver-space points belong on this transport.
+    // The owner process never interprets arbitrary script coordinate spaces.
+    for(const auto &command:commands)for(const auto &point:command.points)
+        if(point.space!=Coordinate::Space::TouchPixels)return Code::InvalidArgument;
+    out=std::move(commands);return Code::OK;
 }
 inline size_t frameBudget(const Plan &plan,size_t count){
     size_t frames=0;for(size_t i=0;i<count;++i){const auto &c=plan.commands[i];
@@ -89,21 +102,28 @@ inline NSDictionary *serve(NSString *methodName,NSArray *arguments,NSDictionary 
         const Code code=stop?stop():Code::Cancelled;if(code!=Code::OK)return code;
         return TLinkHelperIO::nowMs()>=window.executionEnd()?Code::Timeout:Code::OK;
     });
-    Code available=Code::Unsupported;double width=0,height=0;
-    if(driver){SafeDriver safe(*driver);available=safe.availability();if(available==Code::OK&&!safe.geometry(width,height))available=Code::BackendUnavailable;}
+    Code available=Code::Unsupported;double width=0,height=0;uint64_t generation=0;
+    if(driver){
+        SafeDriver safe(*driver);available=safe.availability();
+        if(available==Code::OK&&(!safe.geometry(width,height)||!Coordinate::validTouchPixels({width,height})||
+            !(generation=safe.geometryGeneration())||generation>MaxTime)){
+            available=safe.availability();if(available==Code::OK)available=Code::BackendUnavailable;
+        }
+        if(available==Code::OK)available=safe.availability();
+    }
     if([methodName isEqual:snapshotMethod()]){
         if((stopped=stop?stop():Code::Cancelled)!=Code::OK)return reply(failure(stopped));
         if(!window.live(TLinkHelperIO::nowMs()))return reply(failure(Code::Timeout));
         return @{@"ok":@YES,@"code":@"ok",@"value":@{
         @"contract":contract(),@"owner":owner,@"status":[NSString stringWithUTF8String:name(available)],
-        @"geometry":@{@"width":@(width),@"height":@(height),@"space":@"native-pixels"}}};
+        @"geometry":@{@"width":@(width),@"height":@(height),@"space":@"touch-pixels",@"generation":@(generation)}}};
     }
     uint32_t op=0;if(!integer(body[@"operation"],0,65535,op)||!Touch::operation(Operation(op)))return reply(failure(Code::InvalidArgument));
-    std::vector<Command> commands;Code code=decode(Operation(op),body[@"value"],commands);if(code!=Code::OK)return reply(failure(code));
+    std::vector<Command> commands;Code code=decodeWire(Operation(op),body[@"value"],commands);if(code!=Code::OK)return reply(failure(code));
     if(available!=Code::OK)return reply(failure(available));
-    double expectedW=0,expectedH=0;
-    if(!geometry(body[@"geometry"],expectedW,expectedH))return reply(failure(Code::InvalidArgument));
-    if(expectedW!=width||expectedH!=height)return reply(failure(Code::ContextChanged));
+    double expectedW=0,expectedH=0;uint64_t expectedGeneration=0;
+    if(!geometry(body[@"geometry"],expectedW,expectedH,expectedGeneration))return reply(failure(Code::InvalidArgument));
+    if(expectedW!=width||expectedH!=height||expectedGeneration!=generation)return reply(failure(Code::ContextChanged));
     Plan plan;code=prepare(commands,width,height,plan);if(code!=Code::OK)return reply(failure(code));
     if(!window.admits(TLinkHelperIO::nowMs(),plan.durationMs))return reply(failure(Code::Timeout));
     // Execute exactly the plan validated against the sender geometry. Reading
@@ -120,7 +140,7 @@ class RemoteDriver : public Driver {
     const Owner proxy_=newNativeOwner();
     std::atomic<bool> closed_{false};
     Code status_=Code::Unsupported;
-    double width_=0,height_=0;
+    double width_=0,height_=0;uint64_t generation_=0;
 public:
     RemoteDriver(NSDictionary *owner,NSDictionary *snapshot,Send send,std::function<Code()> stop):owner_([owner copy]),send_(std::move(send)),stop_(std::move(stop)){
         bool ok=false;
@@ -128,7 +148,7 @@ public:
         id data=snapshot[@"value"];
         if(!fields(data,@[@"contract",@"owner",@"status",@"geometry"])||[data count]!=4||![data[@"contract"] isEqual:contract()]||![data[@"owner"] isEqual:owner_]||![data[@"status"] isKindOfClass:NSString.class])return;
         Code status;if(!readCode(data[@"status"],status))return;
-        if(status==Code::OK&&!RPC::geometry(data[@"geometry"],width_,height_))return;
+        if(status==Code::OK&&!RPC::geometry(data[@"geometry"],width_,height_,generation_))return;
         status_=status;
     }
     Code availability()override{
@@ -137,6 +157,7 @@ public:
     }
     Owner owner()override{return proxy_;}
     bool geometry(double &w,double &h)override{w=width_;h=height_;return availability()==Code::OK;}
+    uint64_t geometryGeneration()override{return generation_;}
     bool remoteOperations()override{return true;}
     Result invokeRemote(Operation operation,const Plan &plan)override{
         Code code=availability();if(code!=Code::OK)return failure(code);
@@ -145,7 +166,7 @@ public:
         bool sent=false;
         @try{try{
             NSMutableDictionary *body=[request(owner_,window) mutableCopy];body[@"operation"]=@(static_cast<unsigned>(operation));body[@"value"]=RPC::value(operation,plan);
-            body[@"geometry"]=@{@"width":@(plan.width),@"height":@(plan.height),@"space":@"native-pixels"};
+            body[@"geometry"]=@{@"width":@(plan.width),@"height":@(plan.height),@"space":@"touch-pixels",@"generation":@(generation_)};
             if(!send_)return failure(Code::BackendUnavailable);
             sent=true;NSDictionary *response=send_(effectMethod(),body);Result parsed;
             return RPC::result(response,plan,parsed)?parsed:failure(Code::OutcomeUncertain,true);

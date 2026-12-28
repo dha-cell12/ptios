@@ -22,6 +22,12 @@ assert.match(rpc,/Window window[\s\S]*RPC::result\(response,plan,parsed\)\?parse
 assert.match(rpc,/send_\(effectMethod\(\),body\)/);
 assert.equal((rpc.match(/send_\(effectMethod\(\),body\)/g)||[]).length,1);
 assert.match(rpc,/window.admits\(TLinkHelperIO::nowMs\(\),plan.durationMs\)[\s\S]*execute\(plan,safe.owner\(\),safe\)/);
+assert.match(rpc,/contract\(\)\{return @"sdk_v2_touch_rpc_2";\}/);
+assert.doesNotMatch(rpc,/@"native-pixels"|sdk_v2_touch_rpc_1/);
+assert.match(rpc,/decodeWire[\s\S]*point\.space!=Coordinate::Space::TouchPixels/);
+assert.match(rpc,/expectedGeneration!=generation[\s\S]*prepare\(commands,width,height,plan\)/);
+assert.match(rpc,/geometryGeneration\(\)override\{return generation_;\}/);
+assert.match(transport,/Code::GeometryTransformUnsupported/);
 assert.doesNotMatch(rpc,/executeNativeRequest|RawTask|allowAdminRPC|releaseAllFrames/);
 assert.match(transport,/WindowMs=5000,ReplyReserveMs=250/);
 console.log('SDK v2 helper touch RPC source wiring, one-operation boundary and predecessor checks PASS.');

@@ -11,8 +11,9 @@
 using namespace TLinkJSSDK;
 using namespace TLinkJSSDK::Touch;
 using TLinkJSTouchTest::FakeDriver;
-static NSDictionary *tap(){return @{@"type":@"tap",@"x":@10,@"y":@20,@"space":@"native-pixels",@"durationMs":@20};}
+static NSDictionary *tap(){return @{@"type":@"tap",@"x":@10,@"y":@20,@"space":@"touch-pixels",@"durationMs":@20};}
 static size_t nativeDowns=0,nativeUps=0;
+static int lastNativeX=-1,lastNativeY=-1;
 static Code nativeAuthorization=Code::OK;
 static bool nativeNoClient=false,nativeRevokeAfterDown=false;
 static bool fixtureNumericFrame(const TLinkTouchPoint *points,int count){
@@ -21,7 +22,7 @@ static bool fixtureNumericFrame(const TLinkTouchPoint *points,int count){
     if(!permitDispatch()){recordDispatch(Delivery::Rejected);return false;}
     input.dispatching();
     for(int i=0;i<count;++i){
-        if(points[i].type==1){++nativeDowns;if(nativeRevokeAfterDown)nativeAuthorization=Code::LicenseRequired;}
+        if(points[i].type==1){++nativeDowns;lastNativeX=points[i].x;lastNativeY=points[i].y;if(nativeRevokeAfterDown)nativeAuthorization=Code::LicenseRequired;}
         if(points[i].type==0)++nativeUps;
     }
     recordDispatch(Delivery::Accepted);input.commit();return true;
@@ -37,7 +38,7 @@ static void remoteCases(){
     @try {
         nativeAuthorization=Code::OK;nativeNoClient=false;nativeRevokeAfterDown=false;nativeDowns=0;nativeUps=0;
         installNativeEndpoint(numericEndpoint(NativePlatform::Rootfull,[]{return nativeAuthorization;},
-            [](double &w,double &h){w=200;h=300;return true;},fixtureNumericFrame));
+            [](double &w,double &h){w=1242;h=2208;return true;},fixtureNumericFrame));
         NSDictionary *owner=RPC::identity(@"helper",@"session",@"run");
         uint64_t now=TLinkHelperIO::nowMs();RPC::Window window{now,TLinkSaturatedTimeAdd(now,RPC::WindowMs)};
         // Exercise the strong C++ out-reference used by the Root/helper callers
@@ -54,6 +55,8 @@ static void remoteCases(){
         unsigned effects=0,mode=0;Code stopped=Code::OK;
         auto driver=std::make_shared<RPC::RemoteDriver>(owner,snapshot,[&](NSString *method,NSDictionary *body)->NSDictionary *{
             ++effects;assert([method isEqual:RPC::effectMethod()]&&[body[@"owner"] isEqual:owner]);
+            assert([body[@"contract"] isEqual:@"sdk_v2_touch_rpc_2"]);
+            assert([body[@"geometry"][@"space"] isEqual:@"touch-pixels"]&&[body[@"geometry"][@"generation"] isEqual:snapshot[@"value"][@"geometry"][@"generation"]]);
             if(mode==1)return nil; // Lost reply after publication: never send again.
             if(mode==2)return @{@"ok":@YES,@"code":@"ok",@"value":@{
                 @"completedCommands":@1,@"injectedFrames":@99999,@"effect":@"injected",@"cleanupComplete":@YES,@"physicalCompletionVerified":@NO}};
@@ -81,7 +84,7 @@ static void remoteCases(){
         now=TLinkHelperIO::nowMs();window=RPC::Window{now,TLinkSaturatedTimeAdd(now,RPC::WindowMs)};
         NSMutableDictionary *body=[RPC::request(owner,window) mutableCopy];
         body[@"operation"]=@(static_cast<unsigned>(Operation::TouchTap));body[@"value"]=tap();
-        body[@"geometry"]=@{@"width":@201,@"height":@300,@"space":@"native-pixels"};
+        body[@"geometry"]=@{@"width":@1243,@"height":@2208,@"space":@"touch-pixels",@"generation":snapshot[@"value"][@"geometry"][@"generation"]};
         assert([RPC::serve(RPC::effectMethod(),@[body],owner,[]{return Code::OK;})[@"code"] isEqual:@"context_changed"]);
         assert([RPC::serve(RPC::effectMethod(),@[body],RPC::identity(@"helper",@"session",@"other"),[]{return Code::OK;})[@"code"] isEqual:@"owner_mismatch"]);
         body[@"operation"]=@9999;
@@ -89,6 +92,47 @@ static void remoteCases(){
         const auto expired=RPC::Window{now>1?now-2:0,now>1?now-1:1};
         assert([RPC::serve(RPC::snapshotMethod(),@[RPC::request(owner,expired)],owner,[]{return Code::OK;})[@"code"] isEqual:@"timeout"]);
         assert(nativeDowns==2&&nativeUps==2);
+        // The new wire is explicit driver space, never interpreted as script space.
+        NSMutableDictionary *geometry=[snapshot[@"value"][@"geometry"] mutableCopy];body[@"geometry"]=geometry;
+        body[@"operation"]=@(static_cast<unsigned>(Operation::TouchTap));body[@"value"]=tap();
+        body[@"contract"]=@"sdk_v2_touch_rpc_1";
+        assert([RPC::serve(RPC::effectMethod(),@[body],owner,[]{return Code::OK;})[@"code"] isEqual:@"owner_mismatch"]);
+        body[@"contract"]=RPC::contract();
+        NSMutableDictionary *oldSnapshot=[snapshot mutableCopy],*oldMeta=[snapshot[@"value"] mutableCopy];
+        oldMeta[@"contract"]=@"sdk_v2_touch_rpc_1";oldSnapshot[@"value"]=oldMeta;
+        auto oldPeer=std::make_shared<RPC::RemoteDriver>(owner,oldSnapshot,RPC::Send{},[]{return Code::OK;});
+        assert(oldPeer->availability()==Code::Unsupported);
+        for(id invalidSpace in @[@"native-pixels",@"normalized", @"unknown", NSNull.null]){
+            NSMutableDictionary *invalid=[tap() mutableCopy];invalid[@"space"]=invalidSpace;if([invalidSpace isEqual:@"normalized"]){invalid[@"x"]=@0.2;invalid[@"y"]=@0.3;}body[@"value"]=invalid;
+            assert([RPC::serve(RPC::effectMethod(),@[body],owner,[]{return Code::OK;})[@"code"] isEqual:@"invalid_argument"]);
+        }
+        NSMutableDictionary *omitted=[tap() mutableCopy];[omitted removeObjectForKey:@"space"];body[@"value"]=omitted;
+        assert([RPC::serve(RPC::effectMethod(),@[body],owner,[]{return Code::OK;})[@"code"] isEqual:@"invalid_argument"]);
+        body[@"operation"]=@(static_cast<unsigned>(Operation::TouchBatch));
+        body[@"value"]=@[tap(),@{@"type":@"gesture",@"durationMs":@20,@"points":@[@{@"x":@1,@"y":@2,@"space":@"touch-pixels"},@{@"x":@0.3,@"y":@0.4,@"space":@"normalized"}]}];
+        assert([RPC::serve(RPC::effectMethod(),@[body],owner,[]{return Code::OK;})[@"code"] isEqual:@"invalid_argument"]);
+        body[@"operation"]=@(static_cast<unsigned>(Operation::TouchTap));body[@"value"]=tap();
+        geometry[@"space"]=@"native-pixels";
+        assert([RPC::serve(RPC::effectMethod(),@[body],owner,[]{return Code::OK;})[@"code"] isEqual:@"invalid_argument"]);
+        geometry[@"space"]=@"touch-pixels";geometry[@"generation"]=@0;
+        assert([RPC::serve(RPC::effectMethod(),@[body],owner,[]{return Code::OK;})[@"code"] isEqual:@"invalid_argument"]);
+        geometry[@"generation"]=@([snapshot[@"value"][@"geometry"][@"generation"] unsignedLongLongValue]+1);
+        assert([RPC::serve(RPC::effectMethod(),@[body],owner,[]{return Code::OK;})[@"code"] isEqual:@"context_changed"]);
+        assert(effects==3&&nativeDowns==2&&nativeUps==2);
+        NSMutableDictionary *normalized=[tap() mutableCopy];normalized[@"space"]=@"normalized";normalized[@"x"]=@0.5;normalized[@"y"]=@0.5;
+        response=invoke(Operation::TouchTap,normalized,driver);
+        assert([response[@"ok"] boolValue]&&effects==4&&nativeDowns==3&&nativeUps==3&&lastNativeX==621&&lastNativeY==1104);
+        normalized[@"space"]=@"native-pixels";normalized[@"x"]=@10;normalized[@"y"]=@20;
+        assert([invoke(Operation::TouchTap,normalized,driver)[@"code"] isEqual:@"geometry_transform_unsupported"]&&effects==4&&nativeDowns==3);
+        [normalized removeObjectForKey:@"space"];
+        assert([invoke(Operation::TouchTap,normalized,driver)[@"code"] isEqual:@"invalid_argument"]&&effects==4&&nativeDowns==3);
+        normalized[@"space"]=@"unknown";
+        assert([invoke(Operation::TouchTap,normalized,driver)[@"code"] isEqual:@"invalid_argument"]&&effects==4&&nativeDowns==3);
+        // Re-register the same dimensions; a stale helper generation cannot dispatch.
+        installNativeEndpoint(numericEndpoint(NativePlatform::Rootfull,[]{return nativeAuthorization;},
+            [](double &w,double &h){w=1242;h=2208;return true;},fixtureNumericFrame));
+        response=invoke(Operation::TouchTap,tap(),driver);
+        assert([response[@"code"] isEqual:@"context_changed"]&&effects==5&&nativeDowns==3&&nativeUps==3);
         driver->close();assert(driver->availability()==Code::Cancelled);
     }@finally{installNativeEndpoint(original);}
 }
@@ -107,13 +151,15 @@ int main(){@autoreleasepool{
     }
     {auto driver=std::make_shared<FakeDriver>();NSMutableDictionary *press=[tap() mutableCopy];press[@"type"]=@"longPress";
         assert([invoke(Operation::TouchLongPress,press,driver)[@"ok"] boolValue]);
-        NSDictionary *gesture=@{@"type":@"gesture",@"points":@[@{@"x":@1,@"y":@2},@{@"x":@10,@"y":@20},@{@"x":@30,@"y":@40}],@"durationMs":@21,@"finger":@3};
+        NSDictionary *gesture=@{@"type":@"gesture",@"points":@[@{@"x":@1,@"y":@2,@"space":@"touch-pixels"},@{@"x":@10,@"y":@20,@"space":@"touch-pixels"},@{@"x":@30,@"y":@40,@"space":@"touch-pixels"}],@"durationMs":@21,@"finger":@3};
         assert([invoke(Operation::TouchGesture,gesture,driver)[@"ok"] boolValue]);
         assert(driver->downs==2&&driver->reserved==8&&!driver->down&&!driver->held);}
     {auto driver=std::make_shared<FakeDriver>();NSMutableDictionary *bad=[tap() mutableCopy];bad[@"task"]=@62;
         assert([invoke(Operation::TouchBatch,@[tap(),bad],driver)[@"code"] isEqual:@"invalid_argument"]&&driver->downs==0);
         assert([invoke(Operation(62),tap(),driver)[@"code"] isEqual:@"invalid_argument"]);
         bad=[tap() mutableCopy];bad[@"x"]=@10.5;
+        assert([invoke(Operation::TouchTap,bad,driver)[@"code"] isEqual:@"invalid_argument"]&&driver->downs==0);
+        bad[@"x"]=[NSDecimalNumber decimalNumberWithString:@"10.0000000000000000001"];
         assert([invoke(Operation::TouchTap,bad,driver)[@"code"] isEqual:@"invalid_argument"]&&driver->downs==0);
         assert([invoke(Operation::TouchBatch,@[@"6210;;20"],driver)[@"code"] isEqual:@"invalid_argument"]);}
     {auto driver=std::make_shared<ThrowingDriver>();NSDictionary *result=invoke(Operation::TouchTap,tap(),driver);
@@ -142,7 +188,7 @@ int main(){@autoreleasepool{
         NSDictionary *manifest=@{@"name":@"Typed touch fixture",@"runtime":@"javascriptcore",@"apiVersion":@2,@"entry":@"main.js",
             @"coordinateSpace":@"native-pixels",@"execution":@"auto",@"profile":@"core",@"requiredCapabilities":@[@"touch.tap",@"touch.batch"],@"optionalCapabilities":@[]};
         [[NSJSONSerialization dataWithJSONObject:manifest options:0 error:nil] writeToFile:[root stringByAppendingPathComponent:@"manifest.json"] atomically:YES];
-        [@"this.first=device.touch.tap({x:10,y:20,durationMs:20}); this.batch=device.touch.batch([{type:'tap',x:5,y:6,durationMs:1},{type:'swipe',from:{x:1,y:2},to:{x:20,y:30},durationMs:21}]);" writeToFile:[root stringByAppendingPathComponent:@"main.js"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        [@"this.first=device.touch.tap({x:10,y:20,space:'touch-pixels',durationMs:20}); this.batch=device.touch.batch([{type:'tap',x:5,y:6,space:'touch-pixels',durationMs:1},{type:'swipe',from:{x:1,y:2,space:'touch-pixels'},to:{x:20,y:30,space:'touch-pixels'},durationMs:21}]);" writeToFile:[root stringByAppendingPathComponent:@"main.js"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
         NSError *error=nil;TLinkJSManifest *bundle=[TLinkJSManifest openBundle:root error:&error];assert(bundle);
         for(NSArray *identity in @[@[@"rootfull",@"native"],@[@"rootfull",@"helper"],@[@"trollstore",@"native"]]){
             auto driver=std::make_shared<FakeDriver>();JSContext *context=[[JSContext alloc] init];
@@ -151,7 +197,7 @@ int main(){@autoreleasepool{
             assert(success&&!context.exception&&[context[@"first"][@"ok"] toBool]&&[context[@"batch"][@"ok"] toBool]);
             assert(driver->downs==3&&driver->acquireCalls==2&&driver->releases==2);
             size_t before=driver->downs;
-            JSValue *late=[context[@"device"][@"touch"] invokeMethod:@"tap" withArguments:@[@{@"x":@10,@"y":@20}]];
+            JSValue *late=[context[@"device"][@"touch"] invokeMethod:@"tap" withArguments:@[@{@"x":@10,@"y":@20,@"space":@"touch-pixels"}]];
             assert([[late[@"code"] toString] isEqual:@"cancelled"]&&driver->downs==before);
             assert([[context[@"device"][@"runtime"] invokeMethod:@"shouldStop" withArguments:@[]] toBool]);
             JSContext *closed=[[JSContext alloc] init];
@@ -172,11 +218,13 @@ int main(){@autoreleasepool{
                 assert(TLinkJSSDKRun(context,bundle,platform,@"native",@"registered-provider",^NSString *{return nil;},
                     ^(NSString *level,NSString *message){(void)level;(void)message;},^BOOL{return YES;}));
                 assert([context[@"first"][@"ok"] toBool]&&[context[@"batch"][@"ok"] toBool]&&nativeDowns==3&&nativeUps==3);
-                JSValue *lateNative=[context[@"device"][@"touch"] invokeMethod:@"tap" withArguments:@[@{@"x":@1,@"y":@2}]];
+                JSValue *lateNative=[context[@"device"][@"touch"] invokeMethod:@"tap" withArguments:@[@{@"x":@1,@"y":@2,@"space":@"touch-pixels"}]];
                 assert([[lateNative[@"code"] toString] isEqual:@"cancelled"]);
                 assert(nativeDowns==3);
                 NSDictionary *feature=TLinkJSSDKCapabilities(platform,@"native")[@"features"][@"touch.tap"];
                 assert([feature[@"backendAvailable"] boolValue]&&[feature[@"authorized"] boolValue]&&[feature[@"qualification"] isEqual:@"not_run"]);
+                assert([feature[@"coordinateContract"] isEqual:@"explicit_touch_coordinates_v2"]&&[feature[@"explicitCoordinateSpaceRequired"] boolValue]);
+                assert(([feature[@"supportedCoordinateSpaces"] isEqual:@[@"touch-pixels",@"normalized"]]&&![feature[@"crossSpaceMappingVerified"] boolValue]));
                 JSContext *helper=[[JSContext alloc] init];
                 assert(!TLinkJSSDKRun(helper,bundle,@"rootfull",@"helper",@"no-rpc-provider",^NSString *{return nil;},
                     ^(NSString *level,NSString *message){(void)level;(void)message;},^BOOL{return YES;}));

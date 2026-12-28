@@ -150,8 +150,9 @@ matrix uses a controlled host; actual Foundation/JSC is a separate Apple gate.
 It requires `touch.batch` and uses the same bundle bytes in both native runners;
 this native example keeps `execution:native`. S2d separately wires the Root helper
 provider; no physical parity is claimed. Its `scenario.json` defaults to
-`enabled:false`, so it only prints the three-command preview. Choose coordinates
-for the intended native pixel test surface and set `enabled:true` to submit one
+`enabled:false`, so it only prints the three-command preview. Choose explicit `touch-pixels` coordinates for the actual driver raster or
+`normalized` coordinates relative to that raster, never physical-display or frame
+pixels by assumption. Set `enabled:true` to submit one
 typed batch with explicit 20/21/20ms durations. S5a packaging source is wired for both variants; actual Apple package/device
 qualification remains pending. This is not a device PASS.
 

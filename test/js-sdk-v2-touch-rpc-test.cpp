@@ -15,6 +15,7 @@ int main(){
     auto uncertain=RPC::failure(Code::OutcomeUncertain,true);assert(uncertain.started&&!uncertain.cleanupComplete&&uncertain.completed==0&&uncertain.frames==0);
     auto denied=RPC::failure(Code::PermissionDenied);assert(!denied.started&&denied.cleanupComplete);
     Code parsed=Code::OK;assert(RPC::stableCode("outcome_uncertain",parsed)&&parsed==Code::OutcomeUncertain);
+    assert(RPC::stableCode("geometry_transform_unsupported",parsed)&&parsed==Code::GeometryTransformUnsupported);
     assert(!RPC::stableCode("raw_task",parsed)&&!RPC::stableCode(nullptr,parsed));
     {std::atomic<unsigned> calls{0};RPC::PeerWatch peer([&]{return ++calls==1?Code::OK:Code::Cancelled;});
         assert(peer.status()==Code::OK);for(unsigned n=0;n<100&&peer.status()==Code::OK;++n)std::this_thread::sleep_for(std::chrono::milliseconds(10));

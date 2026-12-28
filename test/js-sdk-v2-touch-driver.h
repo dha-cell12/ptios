@@ -14,17 +14,18 @@ struct FakeDriver : Driver {
     bool throwAcquire=false,throwRelease=false,rejectDown=false,rejectMove=false,changeGeometryOnWait=false;
     Code admission=Code::OK,waitCode=Code::OK;
     uint64_t clock=100000,token=42;
+    double width=200,height=300;
     size_t acquireCalls=0,releases=0,downs=0,moves=0,ups=0,foreignRejected=0,checks=0,revokeCheck=0;
     uint32_t reserved=0;
     std::vector<uint64_t> deadlines;
     std::vector<TLinkJSSDK::Touch::Point> points;
     Code availability()override{return admission;}
     Owner owner()override{return current;}
-    bool geometry(double &w,double &h)override{w=200;h=300;return true;}
+    bool geometry(double &w,double &h)override{w=width;h=height;return true;}
     Code check(const Owner &o,double w,double h)override{
         ++checks;
         if(!same(o,current))return Code::OwnerMismatch;
-        if(geometryChange||w!=200||h!=300)return Code::ContextChanged;
+        if(geometryChange||w!=width||h!=height)return Code::ContextChanged;
         if(revokeCheck&&checks>=revokeCheck)return Code::LicenseRequired;
         return admission;
     }

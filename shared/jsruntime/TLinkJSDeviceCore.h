@@ -1,5 +1,6 @@
 #pragma once
 #include "TLinkJSAppCore.h"
+#include "TLinkJSCoordinate.h"
 #include "../TLinkSystemStatus.h"
 #include "../TLinkScreenGeometry.h"
 #include "../TLinkDeviceSettings.h"
@@ -7,7 +8,13 @@
 namespace TLinkJSSDK { namespace Device {
 using App::Code;using App::Platform;using App::Stop;using App::Clock;
 using Battery=TLinkSystemStatus::Battery;
-using Screen=TLinkScreenGeometry::Sample;
+struct Screen : TLinkScreenGeometry::Sample {
+    uint64_t geometryGeneration=0; // Only the existing display tracker; no orientation or touch proof.
+};
+inline Coordinate::Extent nominalRenderPixels(const Screen &s){
+    const Coordinate::Extent value{s.ui.width*s.scale,s.ui.height*s.scale};
+    return Coordinate::validPixels(value)?value:Coordinate::Extent{};
+}
 using Status=TLinkSystemStatus::Raw;
 using Settings=TLinkDeviceSettings::Raw;
 inline Status statusFields(Status value){
@@ -26,6 +33,8 @@ struct Endpoint {
     std::function<Code(Battery &,const std::function<bool()> &)> battery;
     Stop screenSupport;
     std::function<Code(Screen &,const std::function<bool()> &)> screen;
+    // Read-only optional configured numeric touch extent, not a mapping/effect probe.
+    std::function<bool(double &,double &,uint64_t &)> touchExtent;
     Stop statusSupport;
     std::function<Code(Status &,const std::function<bool()> &)> status;
     Stop settingsSupport;
@@ -40,10 +49,15 @@ inline void installEndpoint(Endpoint endpoint){
 }
 inline EndpointPtr endpointSnapshot(){std::lock_guard<std::mutex> lock(endpointMutex());return endpointSlot();}
 struct Result {Code code=Code::BackendUnavailable;Battery battery;uint64_t startedMs=0,completedMs=0;};
-struct ScreenResult {Code code=Code::BackendUnavailable;Screen screen;uint64_t startedMs=0,completedMs=0;};
+struct ScreenResult {
+    Code code=Code::BackendUnavailable;Screen screen;
+    Coordinate::Extent renderPixels,touchPixels;
+    uint64_t touchGeometryGeneration=0;
+    uint64_t startedMs=0,completedMs=0;
+};
 struct StatusResult {Code code=Code::BackendUnavailable;Status status;Platform platform=Platform::None;uint64_t startedMs=0,completedMs=0;};
 struct SettingsResult {Code code=Code::BackendUnavailable;Settings settings;Platform platform=Platform::None;uint64_t startedMs=0,completedMs=0;};
-inline bool validScreen(const Screen &s){
+inline bool validScreen(const TLinkScreenGeometry::Sample &s){
     using namespace TLinkScreenGeometry;
     return s.valid&&validPixels(s.nativePixels)&&validSize(s.ui)&&validSize(s.fixed)&&validScale(s.scale)&&validScale(s.nativeScale)&&
         s.interfaceOrientation==Orientation::Unknown;
@@ -113,9 +127,29 @@ public:
 private:
     ScreenResult observeScreen(Operation operation,const Stop &stop,const Clock &clock,const TLinkSystemStatus::Admission &admission){
         return observe<ScreenResult>(operation,stop,clock,admission,[&](ScreenResult &result,const std::function<bool()> &halt){
+            Coordinate::Extent firstTouch,lastTouch;uint64_t firstGeneration=0,lastGeneration=0;
+            bool firstKnown=false;
+            const bool reportGeometry=operation==Operation::ScreenGeometry;
+            if(reportGeometry&&endpoint_->touchExtent){
+                if(halt())return Code::Cancelled;
+                try{firstKnown=endpoint_->touchExtent(firstTouch.width,firstTouch.height,firstGeneration)&&firstGeneration&&firstGeneration<=9007199254740991ULL&&Coordinate::validTouchPixels(firstTouch);}
+                catch(...){firstKnown=false;}
+                if(halt())return Code::Cancelled;
+            }
             Screen sample;const Code observed=endpoint_->screen(sample,halt);
             if(observed!=Code::OK)return observed;
             if(!validScreen(sample))return Code::BackendUnavailable;
+            if(reportGeometry){
+                result.renderPixels=nominalRenderPixels(sample);
+                if(firstKnown&&!halt()){
+                    bool lastKnown=false;
+                    try{lastKnown=endpoint_->touchExtent(lastTouch.width,lastTouch.height,lastGeneration)&&Coordinate::validTouchPixels(lastTouch);}
+                    catch(...){lastKnown=false;}
+                    if(lastKnown&&firstGeneration==lastGeneration&&Coordinate::same(firstTouch,lastTouch)){
+                        result.touchPixels=lastTouch;result.touchGeometryGeneration=lastGeneration;
+                    }
+                }
+            }
             result.screen=sample;return Code::OK;
         });
     }

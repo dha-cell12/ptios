@@ -8,6 +8,7 @@ namespace TLinkJSSDK { namespace Touch {
 enum class NativePlatform {None,Rootfull,TrollStore};
 struct NativeEndpoint {
     NativePlatform platform=NativePlatform::None;
+    uint64_t generation=0;
     std::function<Code()> authorize;
     std::function<bool(double &,double &)> geometry;
     std::function<Delivery(Phase,unsigned,const Point &,bool)> emit;
@@ -18,7 +19,7 @@ inline NativeEndpoint numericEndpoint(NativePlatform platform,std::function<Code
     if(frame)endpoint.emit=[frame](Phase phase,unsigned finger,const Point &p,bool){
         const auto &claim=inputClaim();
         if(claim.broker!=&processInputBroker()||!claim.owner.valid()||!claim.lease)return Delivery::Rejected;
-        if(finger>9||!std::isfinite(p.x)||!std::isfinite(p.y)||p.x<0||p.y<0||p.x>9999||p.y>9999||
+        if(finger>9||p.space!=Coordinate::Space::TouchPixels||!std::isfinite(p.x)||!std::isfinite(p.y)||p.x<0||p.y<0||p.x>9999||p.y>9999||
             std::floor(p.x)!=p.x||std::floor(p.y)!=p.y||(phase!=Phase::Down&&phase!=Phase::Move&&phase!=Phase::Up))return Delivery::Rejected;
         const TLinkTouchPoint point{phase==Phase::Down?1:phase==Phase::Move?2:0,int(finger),int(p.x),int(p.y)};
         return observeDispatch([&]{return frame(&point,1);});
@@ -27,8 +28,18 @@ inline NativeEndpoint numericEndpoint(NativePlatform platform,std::function<Code
 }
 inline std::mutex &nativeEndpointMutex(){static std::mutex mutex;return mutex;}
 inline NativeEndpoint &nativeEndpointSlot(){static NativeEndpoint endpoint;return endpoint;}
+inline std::atomic<uint64_t> &nativeEndpointGeneration(){static std::atomic<uint64_t> value{0};return value;}
 inline void installNativeEndpoint(NativeEndpoint endpoint){
-    std::lock_guard<std::mutex> lock(nativeEndpointMutex());nativeEndpointSlot()=std::move(endpoint);
+    // Native registration and dimensions cannot be replaced while an input
+    // lease/dispatch owns the real injector. No broker acquisition under slot lock.
+    InputBroker::Configuration configuration(processInputBroker());if(!configuration)return;
+    std::lock_guard<std::mutex> lock(nativeEndpointMutex());
+    constexpr uint64_t max=9007199254740991ULL; // exact on the helper JSON wire
+    const uint64_t prior=nativeEndpointGeneration().load(std::memory_order_relaxed);
+    if(prior>=max){nativeEndpointSlot()={};nativeEndpointGeneration().store(UINT64_MAX,std::memory_order_release);return;} // never reuse or wrap a registration identity
+    endpoint.generation=prior+1;
+    nativeEndpointSlot()=std::move(endpoint);
+    nativeEndpointGeneration().store(prior+1,std::memory_order_release);
 }
 inline NativeEndpoint nativeEndpointSnapshot(){std::lock_guard<std::mutex> lock(nativeEndpointMutex());return nativeEndpointSlot();}
 inline uint64_t nativeNow(){return uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());}
@@ -54,8 +65,13 @@ struct NativeRun {
     }
     Code dispatchAdmission(){
         Code code=stopReason();if(code!=Code::OK)return code;
+        if(endpoint.generation&&endpoint.generation!=nativeEndpointGeneration().load(std::memory_order_acquire))
+            return Code::ContextChanged;
         if(!endpoint.authorize)return Code::BackendUnavailable;
-        code=endpoint.authorize();return code==Code::OK?stopReason():code;
+        code=endpoint.authorize();if(code!=Code::OK)return code;
+        if(endpoint.generation&&endpoint.generation!=nativeEndpointGeneration().load(std::memory_order_acquire))
+            return Code::ContextChanged;
+        return stopReason();
     }
     Code admission(){
         Code code=dispatchAdmission();if(code!=Code::OK)return code;
@@ -84,6 +100,7 @@ class NativeDriver : public BrokerDriver {
     std::shared_ptr<NativeRun> run_;
 public:
     NativeDriver(InputBroker &broker,Owner owner,std::shared_ptr<NativeRun> run):BrokerDriver(broker,owner,nativeCallbacks(run)),run_(std::move(run)){}
+    uint64_t geometryGeneration()override{return run_->endpoint.generation;}
     Code beginOperation(Operation operation)override{
         if(!Touch::operation(operation))return Code::InvalidArgument;
         const Code code=availability();if(code!=Code::OK)return code;
@@ -106,6 +123,7 @@ public:
 inline DriverPtr nativeDriver(const std::string &platform,const std::string &execution,std::function<Code()> stop){
     if(execution!="native")return {}; // Helper requires a separate, single-RPC provider.
     const NativeEndpoint endpoint=nativeEndpointSnapshot();
+    if(!endpoint.generation)return {};
     if(!((platform=="rootfull"&&endpoint.platform==NativePlatform::Rootfull)||
          (platform=="trollstore"&&endpoint.platform==NativePlatform::TrollStore)))return {};
     auto run=std::make_shared<NativeRun>();run->endpoint=endpoint;run->stop=std::move(stop);run->now=nativeNow;

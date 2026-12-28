@@ -73,6 +73,8 @@ try {
   const compiled=compileCore('test/js-sdk-v2-touch-core-test.cpp',touchCore,!apple&&!requireNative&&!process.env.CXX);
   if(compiled){
     run(touchCore,[]);
+    const coordinate=join(temp,windows?'coordinate.exe':'coordinate');
+    compileCore('test/js-sdk-v2-coordinate-test.cpp',coordinate,false);run(coordinate,[]);
     const broker=join(temp,windows?'touch-broker.exe':'touch-broker');
     compileCore('test/js-sdk-v2-touch-broker-test.cpp',broker,false);run(broker,[]);
     const native=join(temp,windows?'touch-native.exe':'touch-native');

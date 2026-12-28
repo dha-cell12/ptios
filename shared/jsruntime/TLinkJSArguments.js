@@ -25,24 +25,29 @@
         return finite(value, min, max) && Math.floor(value) === value;
     }
     function point(value) {
-        return fields(value, ['x', 'y', 'space']) && own.call(value, 'x') && own.call(value, 'y') && finite(value.x, 0, 2147483647) &&
-            finite(value.y, 0, 2147483647) && (!own.call(value, 'space') || value.space === 'native-pixels');
+        if (!fields(value, ['x', 'y', 'space']) || (Object.getOwnPropertySymbols && Object.getOwnPropertySymbols(value).length) ||
+            !own.call(value, 'x') || !own.call(value, 'y') || !own.call(value, 'space')) return false;
+        if (!finite(value.x, 0, 2147483647) || !finite(value.y, 0, 2147483647)) return false;
+        if (value.space === 'normalized') return value.x < 1 && value.y < 1;
+        if (value.space === 'ui-points') return true;
+        return ['touch-pixels', 'native-pixels', 'render-pixels', 'frame-pixels'].indexOf(value.space) >= 0 &&
+            Math.floor(value.x) === value.x && Math.floor(value.y) === value.y;
     }
     function touch(kind, input) {
         var out, allowed, duration, i;
         if (kind === 'tap' || kind === 'longPress') {
             allowed = ['x', 'y', 'durationMs', 'space'];
             if (!fields(input, allowed) || !own.call(input, 'x') || !own.call(input, 'y') || !point({x: input.x, y: input.y,
-                space: own.call(input, 'space') ? input.space : 'native-pixels'})) return invalid('Invalid touch point');
+                space: own.call(input, 'space') ? input.space : undefined})) return invalid('Explicit touch space required');
             duration = own.call(input, 'durationMs') ? input.durationMs : (kind === 'tap' ? 50 : undefined);
             if (!integer(duration, 1, 60000)) return invalid('durationMs must be an integer from 1 to 60000');
-            out = {type: kind, x: input.x, y: input.y, durationMs: duration, space: 'native-pixels'};
+            out = {type: kind, x: input.x, y: input.y, durationMs: duration, space: input.space};
         } else if (kind === 'swipe') {
             if (!fields(input, ['from', 'to', 'durationMs']) || !own.call(input, 'from') || !own.call(input, 'to') ||
                 !own.call(input, 'durationMs') || !point(input.from) || !point(input.to) ||
                 !integer(input.durationMs, 1, 60000)) return invalid('Swipe requires from, to and durationMs');
-            out = {type: kind, from: {x: input.from.x, y: input.from.y, space: 'native-pixels'},
-                to: {x: input.to.x, y: input.to.y, space: 'native-pixels'}, durationMs: input.durationMs};
+            out = {type: kind, from: {x: input.from.x, y: input.from.y, space: input.from.space},
+                to: {x: input.to.x, y: input.to.y, space: input.to.space}, durationMs: input.durationMs};
         } else if (kind === 'gesture') {
             if (!fields(input, ['points', 'durationMs', 'finger']) || !own.call(input, 'points') || !own.call(input, 'durationMs') || !Array.isArray(input.points) ||
                 input.points.length < 2 || input.points.length > 512 || !integer(input.durationMs, 1, 60000) ||
@@ -52,7 +57,7 @@
             for (i = 0; i < input.points.length; ++i) {
                 var position = input.points[i];
                 if (!point(position)) return invalid('Invalid gesture point');
-                out.points.push({x: position.x, y: position.y, space: 'native-pixels'});
+                out.points.push({x: position.x, y: position.y, space: position.space});
             }
         } else return invalid('Unknown touch operation');
         return {ok: true, code: 'ok', value: out};

@@ -2,6 +2,7 @@
 #include "TLinkJSDeviceCore.h"
 #include "../TLinkNativeDispatch.h"
 #include "TLinkJSScreenDarwin.h"
+#include "TLinkJSTouchNative.h"
 #import <Foundation/Foundation.h>
 
 @protocol TLinkSDKBatteryDevice <NSObject>
@@ -57,6 +58,16 @@ inline void registerDarwinEndpoint(Platform platform,Stop authorize){
     Endpoint endpoint;endpoint.platform=platform;endpoint.authorize=std::move(authorize);
     endpoint.support=Darwin::support;endpoint.battery=Darwin::readBattery;
     endpoint.screenSupport=Darwin::screenSupport;endpoint.screen=Darwin::readScreen;
+    endpoint.touchExtent=[platform](double &w,double &h,uint64_t &generation){
+        const auto touch=Touch::nativeEndpointSnapshot();
+        if(!((platform==Platform::Rootfull&&touch.platform==Touch::NativePlatform::Rootfull)||
+             (platform==Platform::TrollStore&&touch.platform==Touch::NativePlatform::TrollStore))||!touch.geometry)return false;
+        // Already under the screen observation gate. This only reads the broker's
+        // configured dimensions; no input, touch authorization or mapping probe.
+        if(!touch.generation||touch.generation!=Touch::nativeEndpointGeneration().load(std::memory_order_acquire))return false;
+        if(!touch.geometry(w,h)||touch.generation!=Touch::nativeEndpointGeneration().load(std::memory_order_acquire))return false;
+        generation=touch.generation;return true;
+    };
     endpoint.statusSupport=Darwin::statusSupport;
     endpoint.status=[](Status &out,const std::function<bool()> &stop){return Darwin::readStatus(out,stop,Darwin::readBattery);};
     endpoint.settingsSupport=Darwin::settingsSupport;endpoint.settings=Darwin::readSettings;

@@ -8,12 +8,16 @@ namespace G=TLinkScreenGeometry;
 EndpointPtr TLinkDeviceEndpointFromOtherTranslationUnit();
 struct Rig {
     Code supported=Code::OK,licensed=Code::OK,stopped=Code::OK,readCode=Code::OK;
-    uint64_t now=100;unsigned reads=0;Screen sample;ProviderPtr provider;
+    uint64_t now=100;unsigned reads=0,touchReads=0;Screen sample;ProviderPtr provider;
+    bool touchKnown=true,touchChanges=false,touchGenerationChanges=false;
     std::function<void(const std::function<bool()> &)> hook;
     explicit Rig(Platform platform){
-        sample.valid=true;sample.ui={393,852};sample.fixed=sample.ui;sample.nativePixels={1179,2556};sample.scale=3;sample.nativeScale=3;
+        sample.valid=true;sample.ui={393,852};sample.fixed=sample.ui;sample.nativePixels={1179,2556};sample.scale=3;sample.nativeScale=3;sample.geometryGeneration=17;
         Endpoint endpoint;endpoint.platform=platform;endpoint.authorize=[this]{return licensed;};endpoint.screenSupport=[this]{return supported;};
         endpoint.screen=[this](Screen &out,const std::function<bool()> &halt){++reads;if(hook)hook(halt);out=sample;return readCode;};
+        endpoint.touchExtent=[this](double &w,double &h,uint64_t &generation){
+            ++touchReads;w=1242+(touchChanges?touchReads%2:0);h=2208;generation=41+(touchGenerationChanges?touchReads%2:0);return touchKnown;
+        };
         installEndpoint(std::move(endpoint));provider=nativeProvider(platform==Platform::Rootfull?"rootfull":"trollstore","native");assert(provider);
     }
     ScreenResult run(){return provider->geometry([this]{return stopped;},[this]{return now;});}
@@ -27,9 +31,16 @@ int main(){
         assert(!nativeProvider(platform==Platform::Rootfull?"trollstore":"rootfull","native"));
         auto result=r.run();assert(result.code==Code::OK&&result.screen.ui.width==393&&result.screen.nativePixels.width==1179);
         assert(result.screen.interfaceOrientation==G::Orientation::Unknown&&result.startedMs==100&&result.completedMs==100);
+        assert(result.screen.geometryGeneration==17&&result.renderPixels.width==1179&&result.renderPixels.height==2556);
+        assert(result.touchPixels.width==1242&&result.touchPixels.height==2208&&result.touchGeometryGeneration==41&&r.touchReads==2);
+        r.touchChanges=true;result=r.run();assert(result.code==Code::OK&&!result.touchPixels.width&&!result.touchGeometryGeneration);r.touchChanges=false;
+        r.touchGenerationChanges=true;result=r.run();assert(result.code==Code::OK&&!result.touchPixels.width&&!result.touchGeometryGeneration);r.touchGenerationChanges=false;
+        r.touchKnown=false;result=r.run();assert(result.code==Code::OK&&!result.touchPixels.width&&!result.touchGeometryGeneration);r.touchKnown=true;
+        const unsigned touchBefore=r.touchReads;
+        result=r.provider->screen([&]{return r.stopped;},[&]{return r.now;});assert(result.code==Code::OK&&r.touchReads==touchBefore&&!result.touchPixels.width&&!result.renderPixels.width);
         // Report independently observed units, never derive a UI-to-capture transform.
         r.sample.ui={852.5,393.25};r.sample.fixed={393,852};r.sample.nativeScale=2.75;
-        result=r.run();assert(result.code==Code::OK&&result.screen.ui.width==852.5&&result.screen.fixed.width==393&&result.screen.nativeScale==2.75);
+        result=r.run();assert(result.code==Code::OK&&result.screen.ui.width==852.5&&result.screen.fixed.width==393&&result.screen.nativeScale==2.75&&!result.renderPixels.width);
         const auto good=r.sample;
         for(double bad:{0.0,-1.0,32769.0,std::numeric_limits<double>::infinity(),std::numeric_limits<double>::quiet_NaN()}){
             r.sample=good;r.sample.ui.width=bad;assert(r.run().code==Code::BackendUnavailable);

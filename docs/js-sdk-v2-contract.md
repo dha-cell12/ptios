@@ -251,25 +251,25 @@ are invalid in the touch contract. Arguments use own enumerable data fields.
 | Operation/schema | Contract |
 |---|---|
 | `sleep(ms)` | `0..300000`; monotonic cancellation/deadline; no playback-speed scaling. Value includes requested/elapsed milliseconds. |
-| `touch.tap({x,y,durationMs?,space?})` | `durationMs=50` if absent; otherwise `1..60000`. |
-| `touch.longPress({x,y,durationMs,space?})` | Explicit `durationMs`, `1..60000`; same native operation as a timed tap. |
-| `touch.swipe({from,to,durationMs})` | `from` and `to` are pixel points; explicit `durationMs`, `1..60000`. |
-| `touch.gesture({points,durationMs,finger?})` | 2..512 pixel points; explicit `durationMs`, `1..60000`; `finger=0` if absent, otherwise integer 0..9. |
+| `touch.tap({x,y,space,durationMs?})` | `durationMs=50` if absent; otherwise `1..60000`. |
+| `touch.longPress({x,y,durationMs,space})` | Explicit `durationMs`, `1..60000`; same native operation as a timed tap. |
+| `touch.swipe({from,to,durationMs})` | `from` and `to` are explicitly space-labeled points; explicit `durationMs`, `1..60000`. |
+| `touch.gesture({points,durationMs,finger?})` | 2..512 explicitly space-labeled points; explicit `durationMs`, `1..60000`; `finger=0` if absent, otherwise integer 0..9. |
 | `touch.batch(commands)` | 1..256 objects; each has `type:tap/swipe/longPress/gesture` and the corresponding fields. At most 8192 total points and 300000ms planned duration. No strings, RAW or arbitrary task commands. |
 | Wait timing | `{timeoutMs:5000,intervalMs:100}` defaults; timeout `0..300000`, interval `1..60000`; timeout zero performs at most one observation. |
 
-A pixel point is `{x,y,space:'native-pixels'}`; `space` may be omitted when the
-operation already has this provenance. Coordinates are finite numbers in
-`0..2147483647`; preserve fractional values during preparation. The native
-provider must additionally check actual display/frame bounds and supported
-numeric precision before admission. Do not silently round, clamp, rotate or
-convert to UIKit points. AX points use explicit UI provenance and current
-context verification; they are not accepted as native pixel points.
-
-The S2a native HID component currently requires integer pixels within actual
-display bounds and `0..9999`. Fractional input fails before native dispatch;
-JavaScript preparation still preserves it. This precision restriction does not
-silently alter the coordinates or advertise production backend availability.
+P3a replaces the formerly ambiguous touch-space spelling with the
+`explicit_touch_coordinates_v2` contract. Every touch source point requires its
+own `space`. `touch-pixels` is the actual numeric HID driver's raster (integer
+indices, each 0..9999 and below the actual width/height). `normalized` is a
+continuous fraction of those same driver axes: [0,1) per axis, converted once
+with floor(value × extent) before an entire batch is admitted. It is not a
+fraction of an app/UI/frame. `native-pixels`, `ui-points`, `render-pixels` and
+`frame-pixels` describe distinct spaces, but **no current provider proves their
+mapping to touch**. They fail `geometry_transform_unsupported` with no effect;
+missing/malformed/unknown space is invalid_argument. No rounding of submitted
+pixel indices, clamping, rotation guessing or hidden captures. Frame ROI edges
+retain their separate frame-local contract. See [P3a](js-sdk-v2-p3-coordinate-contract.md).
 
 `TLinkJSArguments.js` implements pure ES5 preparation for these touch, batch,
 sleep and wait schemas. It does not dispatch or replace native argument,
@@ -303,8 +303,9 @@ V2 requires `manifest.json`; all fields below are explicit:
 
 Unknown manifest fields are rejected, including legacy runtime-selection and
 permission flags. `name` is 1..128 UTF-16 units without controls; `apiVersion`
-is numeric 2, never a boolean/string. Runtime and coordinates must match the
-example. Execution is `auto/native/helper`; profile is `core/rich`. Capability
+is numeric 2, never a boolean/string. Runtime and manifest coordinateSpace must
+match the example; the manifest field native-pixels is not an implicit touch
+coordinate default under P3a. Execution is `auto/native/helper`; profile is `core/rich`. Capability
 lists are required, disjoint, unique arrays of at most 128 names, each at most
 128 units, with dot-separated alphanumeric components starting with a lowercase
 letter. Unknown optional capabilities can be reported unsupported; unknown
@@ -570,8 +571,12 @@ S4c adds native Root/TrollStore `device.screen.geometry()` with no arguments,
 including no options object. It uses the same licensed G1 sampler as screen.size:
 two valid live samples must agree in fields and observed generation. UI points,
 fixed reference points, native-display pixels and scale/nativeScale are reported
-independently in a partial `screen_geometry_v2` value. Continuous edge coordinates
-never imply pixel indices or a capture/touch transform. Capture sizes are null;
+independently in a partial `screen_geometry_v2` value. P3a separately exposes
+nominal render pixels (bounds × scale) and, only when the same authorized native
+runtime's registered touch endpoint reports consistent dimensions and generation,
+actual driver touch pixels. Distinct observation/registration generations do not
+establish orientation. Continuous edge coordinates never imply pixel indices
+or a capture/touch transform. Capture sizes are null;
 orientation is unknown, UI mapping unsupported and all verification/rotation/
 capture-context flags remain false. Capabilities declare liveDisplay only, no
 frame queries/conversion/capture requirement and qualification not_run. S1

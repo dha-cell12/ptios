@@ -84,6 +84,19 @@ int main(){
         endpoint.geometry=[](double &w,double &h){w=200;h=300;return true;};endpoint.emit=[](Phase,unsigned,const Point &,bool){return Delivery::Rejected;};
         installNativeEndpoint(endpoint);assert(TLinkNativePlatformFromOtherTranslationUnit()==NativePlatform::Rootfull);
         auto root=nativeDriver("rootfull","native",[]{return Code::OK;});assert(root&&root->availability()==Code::LicenseRequired);
+        const auto generation=root->geometryGeneration();assert(generation>0);
+        endpoint.authorize=[]{return Code::OK;};
+        installNativeEndpoint(endpoint);
+        assert(root->availability()==Code::ContextChanged); // same extent does not reuse a registration
+        auto replacement=nativeDriver("rootfull","native",[]{return Code::OK;});
+        assert(replacement&&replacement->geometryGeneration()>generation&&replacement->availability()==Code::OK);
+        uint64_t lease=0;const auto owner=replacement->owner();
+        assert(replacement->beginOperation(Operation::TouchTap)==Code::OK);
+        assert(replacement->acquire(owner,1,lease)==Code::OK);
+        const auto before=replacement->geometryGeneration();
+        installNativeEndpoint(endpoint); // configuration cannot replace a live owner
+        assert(nativeEndpointSnapshot().generation==before);
+        assert(replacement->release(owner,lease));replacement->endOperation();
         assert(!nativeDriver("rootfull","helper",[]{return Code::OK;}));assert(!nativeDriver("trollstore","native",[]{return Code::OK;}));
         installNativeEndpoint(original);}
     puts("SDK v2 native endpoint units, run deadlines, revoke and platform/transport isolation fixtures PASS; device behavior not qualified.");

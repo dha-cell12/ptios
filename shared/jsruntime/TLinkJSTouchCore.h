@@ -1,5 +1,6 @@
 #pragma once
 #include "TLinkJSContract.h"
+#include "TLinkJSCoordinate.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -9,7 +10,7 @@
 
 namespace TLinkJSSDK { namespace Touch {
 constexpr size_t MaxCommands=256, MaxPointsPerGesture=512, MaxBatchPoints=8192;
-struct Point {double x=0,y=0;};
+struct Point {double x=0,y=0;Coordinate::Space space=Coordinate::Space::TouchPixels;};
 struct Command {
     Operation operation=Operation::TouchTap;
     uint32_t durationMs=50;
@@ -23,7 +24,7 @@ struct Plan {
     double width=0,height=0;
 };
 enum class Code {OK,InvalidArgument,Unsupported,PermissionDenied,LicenseRequired,Busy,Cancelled,Timeout,
-    OwnerMismatch,ContextChanged,OutputLimit,BackendUnavailable,OutcomeUncertain};
+    OwnerMismatch,ContextChanged,OutputLimit,BackendUnavailable,OutcomeUncertain,GeometryTransformUnsupported};
 inline const char *name(Code code){
     switch(code){
         case Code::OK:return "ok";case Code::InvalidArgument:return "invalid_argument";
@@ -33,6 +34,7 @@ inline const char *name(Code code){
         case Code::OwnerMismatch:return "owner_mismatch";case Code::ContextChanged:return "context_changed";
         case Code::OutputLimit:return "output_limit";case Code::BackendUnavailable:return "backend_unavailable";
         case Code::OutcomeUncertain:return "outcome_uncertain";
+        case Code::GeometryTransformUnsupported:return "geometry_transform_unsupported";
     }return "backend_unavailable";
 }
 inline bool operation(Operation value){return value==Operation::TouchTap || value==Operation::TouchLongPress ||
@@ -55,12 +57,34 @@ inline Code prepare(const std::vector<Command> &commands,double width,double hei
         for(const auto &p:cmd.points){
             // Existing HID injectors take integer pixels. Reject unsupported
             // precision instead of silently rounding an input coordinate.
-            if(!std::isfinite(p.x)||!std::isfinite(p.y)||p.x<0||p.y<0||p.x>=width||p.y>=height||
+            if(p.space!=Coordinate::Space::TouchPixels||!std::isfinite(p.x)||!std::isfinite(p.y)||p.x<0||p.y<0||p.x>=width||p.y>=height||
                 p.x>9999||p.y>9999||std::floor(p.x)!=p.x||std::floor(p.y)!=p.y)return Code::InvalidArgument;
         }
         plan.commands.push_back(cmd);
     }
     out=std::move(plan);return Code::OK;
+}
+// Convert every user point exactly once before preparing a driver-only plan.
+// No effect or lease is acquired until the whole batch passes. Frame/physical/UI
+// mapping cannot be established merely from the driver dimensions.
+inline Code prepareCoordinates(const std::vector<Command> &commands,double width,double height,Plan &out){
+    if(commands.empty()||commands.size()>MaxCommands)return Code::InvalidArgument;
+    Coordinate::Geometry geometry;geometry.touchPixels={width,height};
+    std::vector<Command> converted;converted.reserve(commands.size());size_t count=0;
+    for(const auto &command:commands){
+        if(command.points.size()>MaxBatchPoints-count)return Code::OutputLimit;
+        count+=command.points.size();
+        Command value=command;
+        for(auto &point:value.points){
+            Coordinate::Point target;
+            const auto code=Coordinate::toTouch({point.x,point.y,point.space},geometry,target);
+            if(code!=Coordinate::Code::OK)return code==Coordinate::Code::InvalidArgument?
+                Code::InvalidArgument:Code::GeometryTransformUnsupported;
+            point={target.x,target.y,Coordinate::Space::TouchPixels};
+        }
+        converted.push_back(std::move(value));
+    }
+    return prepare(converted,width,height,out);
 }
 struct Owner {uint64_t session=0,run=0,generation=0;bool valid()const{return session&&run&&generation;}};
 inline bool same(const Owner &a,const Owner &b){return a.session==b.session&&a.run==b.run&&a.generation==b.generation;}
@@ -85,6 +109,8 @@ public:
     virtual Result invokeRemote(Operation,const Plan &){Result result;result.code=Code::Unsupported;return result;}
     virtual Owner owner()=0;
     virtual bool geometry(double &width,double &height)=0;
+    // Registration/config identity, not a verified physical orientation epoch.
+    virtual uint64_t geometryGeneration(){return 0;}
     virtual Code check(const Owner &,double width,double height)=0;
     virtual Code acquire(const Owner &,uint32_t fingers,uint64_t &lease)=0;
     virtual Delivery emit(const Owner &,uint64_t lease,Phase,unsigned finger,const Point &,bool cleanup)=0;

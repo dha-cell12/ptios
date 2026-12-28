@@ -112,6 +112,14 @@ NSDictionary *TLinkJSSDKCapabilitiesWithTouch(NSString *platform,NSString *execu
             [name isEqual:@"system.info"]?@"process_local_foundation_metadata":available?@"shared_runtime_component":@"provider_not_migrated";
         features[name]=@{@"apiAvailable":@(available),@"backendAvailable":@(backend),@"authorized":@(authorized),
             @"qualification":@"not_run",@"reason":reason,@"authorizationCode":touch?denial:@"permission_denied"};
+        if(touch){
+            NSMutableDictionary *typed=[features[name] mutableCopy];
+            typed[@"coordinateContract"]=@"explicit_touch_coordinates_v2";
+            typed[@"explicitCoordinateSpaceRequired"]=@YES;
+            typed[@"supportedCoordinateSpaces"]=@[@"touch-pixels",@"normalized"];
+            typed[@"crossSpaceMappingVerified"]=@NO;
+            features[name]=[typed copy];
+        }
         if(contracts[i].operation==TLinkJSSDK::Operation::ScreenCapture||contracts[i].operation==TLinkJSSDK::Operation::FrameClose||TLinkJSSDK::Frame::pickOperation(contracts[i].operation)||TLinkJSSDK::Frame::scanOperation(contracts[i].operation)){
             using FrameCode=TLinkJSSDK::Frame::Code;
             const BOOL color=TLinkJSSDK::Frame::pickOperation(contracts[i].operation);

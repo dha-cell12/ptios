@@ -39,44 +39,63 @@ const source = await readSource('shared/jsruntime/TLinkJSArguments.js');
 const context = vm.createContext({});
 vm.runInContext(source, context);
 const args = context.__TLinkJSArguments;
+const pixel = (x,y) => ({x,y,space:'touch-pixels'});
 for (const durationMs of [1, 10, 20, 21, 100, 300, 1000, 60000]) {
   for (const kind of ['tap', 'longPress']) {
-    const result = args.touch(kind, {x: 12.125, y: 40.75, durationMs});
+    const result = args.touch(kind, {x:0.125,y:0.75,space:'normalized',durationMs});
     assert.equal(result.ok, true); assert.equal(result.value.durationMs, durationMs);
-    assert.equal(result.value.x, 12.125, 'V2 must not round or stringify coordinates');
+    assert.equal(result.value.x, 0.125, 'V2 must preserve normalized precision until the native conversion');
+    assert.equal(result.value.space,'normalized');
+    const exact = args.touch(kind, {...pixel(12,40),durationMs});
+    assert.equal(exact.ok,true);assert.equal(exact.value.x,12);assert.equal(exact.value.space,'touch-pixels');
   }
-  const swipe = args.touch('swipe', {from: {x: 1, y: 2}, to: {x: 4, y: 8}, durationMs});
+  const swipe = args.touch('swipe', {from:pixel(1,2),to:pixel(4,8),durationMs});
   assert.equal(swipe.value.durationMs, durationMs);
+  assert.equal(swipe.value.to.space,'touch-pixels');
 }
 for (const value of [NaN, Infinity, -Infinity, -1, '20', true, null, undefined, 0, 60001, 1e300, 1.5]) {
-  assert.equal(args.touch('longPress', {x: 1, y: 2, durationMs: value}).code, 'invalid_argument');
+  assert.equal(args.touch('longPress', {...pixel(1,2),durationMs:value}).code, 'invalid_argument');
 }
-for (const value of [NaN, Infinity, -1, '0', false, null, undefined, 2147483648]) {
-  assert.equal(args.touch('tap', {x: value, y: 1}).ok, false);
+for (const value of [NaN, Infinity, -1, '0', false, null, undefined, 2147483648, 12.125]) {
+  assert.equal(args.touch('tap', pixel(value,1)).ok,false);
 }
-assert.equal(args.touch('tap', {x: 1, y: 2, duration: 1}).ok, false, 'No legacy timing key');
-assert.equal(args.touch('tap', {x: 1, y: 2, space: 'ui-points'}).ok, false, 'No inferred coordinate mapping');
-assert.equal(args.touch('longPress', {x: 1, y: 2}).ok, false, 'Long press requires explicit durationMs');
-assert.equal(args.touch('tap', {x: 1, y: 2}).value.durationMs, 50);
+for (const value of [1,-0.1,NaN,Infinity]) {
+  assert.equal(args.touch('tap',{x:value,y:0.5,space:'normalized'}).code,'invalid_argument');
+  assert.equal(args.touch('tap',{x:0.5,y:value,space:'normalized'}).code,'invalid_argument');
+}
+assert.equal(args.touch('tap',{...pixel(1,2),duration:1}).ok,false,'No legacy timing key');
+assert.equal(args.touch('tap',{x:1,y:2}).code,'invalid_argument','No implicit coordinate space');
+assert.equal(args.touch('tap',{x:1,y:2,space:'unknown'}).code,'invalid_argument');
+for(const space of ['ui-points','native-pixels','render-pixels','frame-pixels']){
+  const result=args.touch('tap',{x:1,y:2,space});
+  assert.equal(result.ok,true);assert.equal(result.value.space,space,'Preparation never relabels unsupported provenance; native alone checks transform proof');
+}
+assert.equal(args.touch('longPress',pixel(1,2)).ok,false,'Long press requires explicit durationMs');
+assert.equal(args.touch('tap',pixel(1,2)).value.durationMs,50);
 let getterCalls = 0;
-assert.equal(args.touch('tap', {get x(){getterCalls++; return 1;}, y: 2}).ok, false);
-assert.equal(args.touch('tap', Object.create({x: 1, y: 2})).ok, false, 'Coordinates must be own data properties');
-assert.equal(args.batch([{get type(){getterCalls++; return 'tap';}, x: 1, y: 2}]).ok, false);
-assert.equal(getterCalls, 0, 'Argument preparation never evaluates accessors');
+assert.equal(args.touch('tap',{get x(){getterCalls++;return 1;},y:2,space:'touch-pixels'}).ok,false);
+assert.equal(args.touch('tap',{x:1,y:2,get space(){getterCalls++;return 'touch-pixels';}}).ok,false);
+assert.equal(args.touch('tap',Object.create(pixel(1,2))).ok,false,'Coordinates must be own data properties');
+assert.equal(args.batch([{get type(){getterCalls++;return 'tap';},...pixel(1,2)}]).ok,false);
+assert.equal(getterCalls,0,'Argument preparation never evaluates accessors');
 
-const commands = [{type: 'tap', x: 1, y: 2},
-  {type: 'gesture', points: [{x: 1, y: 2}, {x: 3, y: 4}], durationMs: 20}];
-assert.equal(args.batch(commands).ok, true);
-const plan = args.batch(commands).value;
-commands[1].points[0].x = 999;
-assert.equal(plan[1].points[0].x, 1, 'Prepared plans own a snapshot of their input');
-assert.equal(args.batch([...commands, {type: 'swipe', from: {x: 1, y: 1}, to: {x: 2, y: 2}, durationMs: NaN}]).ok, false,
-  'Invalid late command rejects the complete preparation');
-for (const value of [[], ['620;;0'], [{type: 'raw', task: 62}], Array(257).fill(commands[0]),
-  Array(6).fill({type: 'tap', x: 1, y: 1, durationMs: 60000})]) assert.equal(args.batch(value).ok, false);
-assert.equal(args.touch('gesture', {points: [{x: 1, y: 1}], durationMs: 20}).ok, false);
-assert.equal(args.touch('gesture', {points: Array(513).fill({x: 1, y: 1}), durationMs: 20}).ok, false);
-assert.equal(args.touch('gesture', {points: [{x: 1, y: 1}, {x: 2, y: 2}], durationMs: 20, finger: 10}).ok, false);
+const commands = [{type:'tap',...pixel(1,2)},
+  {type:'gesture',points:[pixel(1,2),pixel(3,4)],durationMs:20}];
+assert.equal(args.batch(commands).ok,true);
+const plan=args.batch(commands).value;
+commands[1].points[0].x=999;
+commands[1].points[0].space='normalized';
+assert.equal(plan[1].points[0].x,1,'Prepared plans own a snapshot of input');
+assert.equal(plan[1].points[0].space,'touch-pixels','Prepared plan owns provenance too');
+commands[1].points[0]=pixel(999,2);
+assert.equal(args.batch([...commands,{type:'swipe',from:pixel(1,1),to:pixel(2,2),durationMs:NaN}]).ok,false,
+  'Invalid late command rejects complete preparation');
+assert.equal(args.batch([...commands,{type:'tap',x:1,y:2}]).code,'invalid_argument','Missing late provenance rejects entire preparation');
+for(const value of [[],['620;;0'],[{type:'raw',task:62}],Array(257).fill(commands[0]),
+  Array(6).fill({type:'tap',...pixel(1,1),durationMs:60000})])assert.equal(args.batch(value).ok,false);
+assert.equal(args.touch('gesture',{points:[pixel(1,1)],durationMs:20}).ok,false);
+assert.equal(args.touch('gesture',{points:Array(513).fill(pixel(1,1)),durationMs:20}).ok,false);
+assert.equal(args.touch('gesture',{points:[pixel(1,1),pixel(2,2)],durationMs:20,finger:10}).ok,false);
 for (const value of [0, 1, 20, 300000]) assert.equal(args.milliseconds(value).value, value);
 for (const value of [-1, NaN, Infinity, '1000', 300001, 0.5]) assert.equal(args.milliseconds(value).ok, false);
 assert.equal(args.wait({timeoutMs: 0, intervalMs: 1}).ok, true);

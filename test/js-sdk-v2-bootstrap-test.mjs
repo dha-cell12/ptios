@@ -57,7 +57,10 @@ function create({platform = 'rootfull', execution = 'native', required, files, d
     stopCode: () => state.stopCode,
     waitClock:()=>({ok:true,code:'ok',value:state.nowMs}),
     screenGeometry:args=>{calls.geometry.push(args);return {ok:true,code:'ok',value:{schema:'screen_geometry_v2',version:2,status:'partial',mode:'liveDisplay',
-      uiPoints:{width:360,height:640},referencePoints:{width:360,height:640},nativeDisplayPixels:{width:1080,height:1920},scale:3,nativeScale:3,
+      uiPoints:{width:414,height:736},referencePoints:{width:414,height:736},nativeDisplayPixels:{width:1080,height:1920},scale:3,nativeScale:2.608695652,
+      renderPixels:{width:1242,height:2208},renderPixelsSource:'UIScreen.bounds*UIScreen.scale',renderPixelsVerified:false,
+      touchPixels:{width:1242,height:2208},touchPixelsSource:'numeric_touch_endpoint',touchMapping:'unverified',
+      touchGeometryGeneration:7,geometryGeneration:3,
       origin:'top_left',coordinates:'continuous_edges',capturePixels:null,capturePoints:null,orientation:'unknown',uiMapping:'unsupported',
       verified:false,deviceQualified:false,rotationTracked:false,pixelsVerified:false,contextStable:false,atomic:false,cache:'none',consistency:'endpoint_samples_equal'}};},
     settingsRead:args=>{calls.settings.push(args);return {ok:true,code:'ok',value:{schema:'device_settings_v2',version:2,status:'partial',readOnly:true,deviceQualified:false,
@@ -437,34 +440,48 @@ assert.doesNotMatch(currentTrollUI,/legacyCompatibility|writeCompatibilityScript
 for(const [platform,execution] of [['rootfull','native'],['rootfull','helper'],['trollstore','native']]){
   const f=create({platform,execution,files:{'main.js':''},touch:{}});f.install();
   for(const durationMs of [1,10,20,21,100,300,1000]){
-    assert.equal(f.context.device.touch.longPress({x:12,y:34,durationMs}).ok,true);
+    assert.equal(f.context.device.touch.longPress({x:12,y:34,space:"touch-pixels",durationMs}).ok,true);
     assert.equal(f.calls.touch.at(-1).value.durationMs,durationMs);
   }
-  assert.equal(f.context.device.touch.tap({x:12.125,y:34}).ok,true);
-  assert.equal(f.calls.touch.at(-1).value.x,12.125,'JS preparation preserves precision; the native integer HID gate decides support');
+  assert.equal(f.context.device.touch.tap({x:12.125,y:34,space:'touch-pixels'}).code,'invalid_argument');
+  assert.equal(f.context.device.touch.tap({x:0.125,y:0.75,space:'normalized'}).ok,true);
+  assert.equal(f.calls.touch.at(-1).value.x,0.125,'JS preparation retains normalized precision until native conversion');
+  assert.equal(f.calls.touch.at(-1).value.space,'normalized');
+  for(const space of ['native-pixels','render-pixels','frame-pixels','ui-points']){
+    const before=f.calls.touch.length;
+    assert.equal(f.context.device.touch.tap({x:12,y:34,space}).ok,true);
+    assert.equal(f.calls.touch.at(-1).value.space,space,'JS preserves provenance; native provider alone decides transform support');
+    assert.equal(f.calls.touch.length,before+1);
+  }
+  const invalidBefore=f.calls.touch.length;
+  for(const p of [{x:1,y:2},{x:1,y:2,space:'bad'},{x:1,y:0,space:'normalized'},
+    {x:0,y:1,space:'normalized'},{x:-0.1,y:0,space:'normalized'},{x:1.5,y:2,space:'native-pixels'}])
+    assert.equal(f.context.device.touch.tap(p).code,'invalid_argument');
+  assert.equal(f.calls.touch.length,invalidBefore);
   const before=f.calls.touch.length;
-  const batch=[{type:'tap',x:1,y:2},{type:'swipe',from:{x:1,y:2},to:{x:3,y:4},durationMs:20},
-    {type:'gesture',points:[{x:1,y:2},{x:3,y:4}],durationMs:21,finger:3}];
+  const batch=[{type:'tap',x:1,y:2,space:'touch-pixels'},
+    {type:'swipe',from:{x:1,y:2,space:'touch-pixels'},to:{x:0.75,y:0.8,space:'normalized'},durationMs:20},
+    {type:'gesture',points:[{x:1,y:2,space:'touch-pixels'},{x:3,y:4,space:'touch-pixels'}],durationMs:21,finger:3}];
   assert.equal(f.context.device.touch.batch(batch).ok,true);
   assert.equal(f.calls.touch.length,before+1,'One typed backend call per batch, never per frame/command');
   assert.equal(f.calls.touch.at(-1).id,touchOperations.find(op=>op.name==='batch').id);
   const dispatched=f.calls.touch.length;
-  assert.equal(f.context.device.touch.batch([...batch,{type:'tap',x:NaN,y:0}]).code,'invalid_argument');
+  assert.equal(f.context.device.touch.batch([...batch,{type:'tap',x:NaN,y:0,space:'touch-pixels'}]).code,'invalid_argument');
   assert.equal(f.context.device.touch.batch(['621;;2']).code,'invalid_argument');
-  assert.equal(f.context.device.touch.swipe({from:{x:1,y:2},to:{x:3,y:4},duration:0.3}).code,'invalid_argument');
-  const huge={type:'gesture',points:Array(512).fill({x:1,y:2}),durationMs:1};
+  assert.equal(f.context.device.touch.swipe({from:{x:1,y:2,space:'touch-pixels'},to:{x:3,y:4,space:'touch-pixels'},duration:0.3}).code,'invalid_argument');
+  const huge={type:'gesture',points:Array(512).fill({x:1,y:2,space:'touch-pixels'}),durationMs:1};
   assert.equal(f.context.device.touch.batch(Array(17).fill(huge)).code,'output_limit');
   assert.equal(f.calls.touch.length,dispatched,'All invalid/oversized input rejected before backend dispatch');
   assert.throws(()=>vm.runInContext("'use strict';device.touch.tap=function(){}",f.context));
   assert.equal(f.context.task,undefined);assert.equal(f.context.device.touch.zoom,undefined);
 }
 const closedTouch=create({files:{'main.js':''},touch:{available:false,authorized:false}});closedTouch.install();
-assert.equal(closedTouch.context.device.touch.tap({x:1,y:2}).code,'unsupported');
+assert.equal(closedTouch.context.device.touch.tap({x:1,y:2,space:'touch-pixels'}).code,'unsupported');
 assert.deepEqual(closedTouch.calls.touch,[]);
 const requiredTouch=create({required:['touch.tap'],files:{'main.js':"throw new Error('must not execute');"},touch:{available:false}});
 assert.throws(()=>requiredTouch.install(),/unsupported/);assert.deepEqual(requiredTouch.calls.reads,[]);
 const revokedTouch=create({files:{'main.js':''},touch:{authorized:false,authorizationCode:'license_required'}});revokedTouch.install();
-assert.equal(revokedTouch.context.device.touch.tap({x:1,y:2}).code,'license_required');assert.deepEqual(revokedTouch.calls.touch,[]);
+assert.equal(revokedTouch.context.device.touch.tap({x:1,y:2,space:'touch-pixels'}).code,'license_required');assert.deepEqual(revokedTouch.calls.touch,[]);
 const touchExampleBase='Examples-JavaScript-v2/Touch.tl/';
 const touchManifest=JSON.parse(await readSource(touchExampleBase+'manifest.json'));
 const touchFiles=Object.fromEntries(await Promise.all(['main.js','scenario.json'].map(async path=>[path,await readSource(touchExampleBase+path)])));
@@ -842,7 +859,9 @@ for(const platform of ['rootfull','trollstore']){
   const f=create({platform,geometry:{},screen:{},files:{'main.js':''}});f.install();
   const value=f.context.device.screen.geometry().value;
   assert.equal(value.schema,'screen_geometry_v2');assert.equal(value.mode,'liveDisplay');
-  assert.equal(value.uiPoints.width,360);assert.equal(value.referencePoints.height,640);assert.equal(value.nativeDisplayPixels.width,1080);
+  assert.equal(value.uiPoints.width,414);assert.equal(value.referencePoints.height,736);assert.equal(value.nativeDisplayPixels.width,1080);
+  assert.equal(value.renderPixels.width,1242);assert.equal(value.touchPixels.height,2208);assert.equal(value.renderPixelsVerified,false);
+  assert.equal(value.touchMapping,'unverified');assert.equal(value.touchGeometryGeneration,7);assert.equal(value.geometryGeneration,3);
   assert.equal(value.capturePixels,null);assert.equal(value.capturePoints,null);assert.equal(value.orientation,'unknown');assert.equal(value.uiMapping,'unsupported');
   for(const field of ['verified','deviceQualified','rotationTracked','pixelsVerified','contextStable','atomic'])assert.equal(value[field],false);
   let getters=0;const legacy={get frameId(){++getters;return 7;}};
