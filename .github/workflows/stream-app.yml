@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'stream-app/**'
+      - 'third_party/tessdata_fast/**'
       - 'Examples-JavaScript-v2/**'
       - 'test/fixtures/legacy-js-v1/**'
       - 'test/sdk-v2-qualification-test.mjs'
@@ -63,6 +64,8 @@ on:
       - 'test/event-channel-*.mm'
       - 'test/ocr-*.cpp'
       - 'test/ocr-runtime-test.mm'
+      - 'test/managed-tessdata-runtime-test.mm'
+      - 'docs/js-sdk-v2-p1-managed-ocr-models.md'
       - 'test/template-*.cpp'
       - 'test/gray-sad-*'
       - 'test/fixtures/gray-sad-*'
@@ -100,6 +103,7 @@ on:
   pull_request:
     paths:
       - 'stream-app/**'
+      - 'third_party/tessdata_fast/**'
       - 'Examples-JavaScript-v2/**'
       - 'test/fixtures/legacy-js-v1/**'
       - 'test/sdk-v2-qualification-test.mjs'
@@ -159,6 +163,8 @@ on:
       - 'test/event-channel-*.mm'
       - 'test/ocr-*.cpp'
       - 'test/ocr-runtime-test.mm'
+      - 'test/managed-tessdata-runtime-test.mm'
+      - 'docs/js-sdk-v2-p1-managed-ocr-models.md'
       - 'test/template-*.cpp'
       - 'test/gray-sad-*'
       - 'test/fixtures/gray-sad-*'
@@ -1176,6 +1182,9 @@ jobs:
           SDK_EXAMPLES_VERIFY="$(mktemp -d "$RUNNER_TEMP/ptios-sdk-v2-examples.XXXXXX")"
           unzip -q "$TIPA_PATH" 'Payload/StreamControl.app/Examples-JavaScript-v2/*' -d "$SDK_EXAMPLES_VERIFY"
           node scripts/stage-js-sdk-v2-examples.mjs --verify trollstore --root "$SDK_EXAMPLES_VERIFY"
+          TESSDATA_VERIFY="$(mktemp -d "$RUNNER_TEMP/ptios-tessdata.XXXXXX")"
+          unzip -q "$TIPA_PATH" 'Payload/StreamControl.app/tesseract/tessdata/*' -d "$TESSDATA_VERIFY"
+          node scripts/stage-tesseract-model-package.mjs --verify trollstore --root "$TESSDATA_VERIFY"
           grep 'Payload/StreamControl.app/Info.plist' stream-app/packages/StreamControl.tipa.contents.txt
           grep 'Payload/StreamControl.app/StreamControl' stream-app/packages/StreamControl.tipa.contents.txt
           grep 'Payload/StreamControl.app/streamd' stream-app/packages/StreamControl.tipa.contents.txt

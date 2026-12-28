@@ -404,6 +404,11 @@ extern NSInteger const kG8MaxCredibleResolution;
                          absoluteDataPath:(nullable NSString *)absoluteDataPath
                                engineMode:(G8OCREngineMode)engineMode;
 
+// SDK-only: caller verified the package-owned tessdata directory. No mkdir,
+// symlink, copying, process environment mutation or alternative model source.
+- (nullable instancetype)initWithLanguage:(nonnull NSString *)language
+                  installedTessdataDirectory:(nonnull NSString *)directory;
+
 /**
  *  Set a Tesseract variable. See G8TesseractParameters.h for the available
  *  options.

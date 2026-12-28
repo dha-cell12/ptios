@@ -672,6 +672,7 @@ int main(int argc,char *argv[]){@autoreleasepool{
 #ifdef TLINK_TEST_FRAME_OCR
     a1Executable=[NSString stringWithUTF8String:argv[0]];
     if(argc==2&&strcmp(argv[1],"--tesseract-ocr-worker")==0)return A1WorkerMain();
+    if(argc==2&&strcmp(argv[1],"--sdk-tesseract-ocr-worker")==0)return A1WorkerMain(true);
 #else
     (void)argc;(void)argv;
 #endif

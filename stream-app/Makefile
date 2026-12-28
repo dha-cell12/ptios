@@ -121,6 +121,7 @@ embed: streamd clipboardd uiservice vpnagent app privhelper widget
 	rm -rf "$$APP/CompatibilityExamples"; \
 	test ! -e "$$APP/CompatibilityExamples"; test ! -L "$$APP/CompatibilityExamples"; \
 	node ../scripts/stage-js-sdk-v2-examples.mjs --stage troll-app --root "$$APP"; \
+	node ../scripts/stage-tesseract-model-package.mjs --stage troll-app --root "$$APP"; \
 	if command -v ldid >/dev/null 2>&1; then \
 	  ldid -Sstreamd/entitlements.plist "$$APP/streamd"; \
 	  ldid -Sclipboardd/entitlements.plist "$$APP/clipboardd"; \
@@ -165,6 +166,7 @@ package: embed
 	test -f "$(PAYLOAD_DIR)/$(APP_BUNDLE)/LicenseConfig.plist"; \
 	test ! -e "$(PAYLOAD_DIR)/$(APP_BUNDLE)/CompatibilityExamples"; test ! -L "$(PAYLOAD_DIR)/$(APP_BUNDLE)/CompatibilityExamples"; \
 	node ../scripts/stage-js-sdk-v2-examples.mjs --verify troll-app --root "$(PAYLOAD_DIR)/$(APP_BUNDLE)"; \
+	node ../scripts/stage-tesseract-model-package.mjs --verify troll-app --root "$(PAYLOAD_DIR)/$(APP_BUNDLE)"; \
 	( cd _payload && zip -qr9 ../$(TIPA) Payload ); \
 	echo "Created $(TIPA)"
 

@@ -1,5 +1,6 @@
 #include "../shared/TLinkOCRPolicy.h"
 #include "../shared/TLinkNativeOCRInput.h"
+#include "../shared/TLinkManagedTessdataInventory.h"
 #include <cassert>
 #include <cstdio>
 #include <thread>
@@ -14,6 +15,10 @@ static void typedOCRInputCases(){
 }
 int main() {
     typedOCRInputCases();
+    using namespace TLinkManagedTessdata;
+    assert(ModelCount==2&&Models[0].bytes==4113088&&Models[1].bytes==531275&&std::strlen(ModelCommit)==40);
+    assert(std::strcmp(name(Status::Missing),"ocr_model_missing")==0&&std::strcmp(name(Status::Corrupt),"ocr_model_corrupt")==0&&
+        std::strcmp(name(Status::UnsupportedLanguage),"ocr_language_unsupported")==0);
     TLinkOCRImagePlan plan;
     assert(TLinkOCRPlanImage(500,500,4,false,plan) && plan.pixels == 4000000 && plan.width == 2000);
     assert(!TLinkOCRPlanImage(501,500,4,false,plan));

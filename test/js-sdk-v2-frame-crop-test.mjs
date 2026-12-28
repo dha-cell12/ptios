@@ -2,11 +2,18 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readSource} from '../scripts/lib/js-sdk-v2-contract.mjs';
 import {cropSpecs,restoreSDKV2FrameCrop} from '../scripts/lib/js-sdk-v2-frame-crop-baseline.mjs';
+import {restoreManagedTrollOCR} from '../scripts/lib/js-sdk-v2-recording-baseline.mjs';
 for(const path of Object.keys(cropSpecs.files)){
     const current=await readSource(path),before=restoreSDKV2FrameCrop(current,path);
     assert.notEqual(current,before);assert.equal(restoreSDKV2FrameCrop(before,path),before);
-    const expected=path==='stream-app/streamd/POCSocketServer.mm'?/complete S5c/:/complete S3l/;
+    const isServer=path==='stream-app/streamd/POCSocketServer.mm';
+    const expected=isServer?/complete managed SDK OCR production source/:/complete S3l/;
     assert.throws(()=>restoreSDKV2FrameCrop(current+'\n// mutation',path),expected);
+    if(isServer){
+        const beforeManaged=restoreManagedTrollOCR(current,path);
+        assert.notEqual(beforeManaged,current);
+        assert.throws(()=>restoreSDKV2FrameCrop(beforeManaged+'\n// mutation',path),/complete S5c/);
+    }
 }
 const [bootstrap,args,loader]=await Promise.all(['shared/jsruntime/TLinkJSSDKBootstrap.js','shared/jsruntime/TLinkJSArguments.js','shared/jsruntime/TLinkJSModuleLoader.js'].map(readSource));
 const base='Examples-JavaScript-v2/FrameCrop.tl/';

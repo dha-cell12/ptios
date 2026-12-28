@@ -316,6 +316,7 @@ jobs:
           mkdir -p "$ROOTFS"
           dpkg-deb -x "$DEB_PATH" "$ROOTFS"
           node scripts/stage-js-sdk-v2-examples.mjs --verify "$TLINK_PACKAGE_RUNTIME" --root "$ROOTFS"
+          node scripts/stage-tesseract-model-package.mjs --verify "$TLINK_PACKAGE_RUNTIME" --root "$ROOTFS"
           MIGRATION_ROOT="$ROOTFS"
           if [ "$TLINK_PACKAGE_RUNTIME" = "rootless" ]; then MIGRATION_ROOT="$ROOTFS/var/jb"; fi
           test -x "$MIGRATION_ROOT/usr/libexec/tlinkauto-sdk-examples"

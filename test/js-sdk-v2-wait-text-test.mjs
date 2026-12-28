@@ -50,7 +50,7 @@ function rig(){
     const {api,state}=rig();let clocks=0;state.clockHook=()=>{if(++clocks===3)state.now+=1;};
     const result=api.text('x',options,{timeoutMs:1});assert.equal(result.code,'timeout');assert.equal(result.value.attempts,1);assert.equal(state.probes.length,0);
 }
-for(const code of ['busy','cancelled','license_required','permission_denied','expired','context_changed','output_limit','backend_unavailable','outcome_uncertain']){
+for(const code of ['busy','cancelled','license_required','permission_denied','expired','context_changed','output_limit','backend_unavailable','ocr_model_missing','ocr_model_corrupt','ocr_language_unsupported','ocr_engine_init_failed','outcome_uncertain']){
     const {api,state}=rig();state.error=code;const result=api.text('x',options,{timeoutMs:1000});assert.equal(result.code,code);assert.equal(state.captures,1);assert.equal(state.closes,1);assert.deepEqual(state.sleeps,[]);
 }
 {

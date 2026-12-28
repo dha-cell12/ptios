@@ -58,7 +58,8 @@ static void lifecycle(){
     auto r=probe();assert(r.code==Code::OK&&r.geometry.contextStable&&r.frame.width==100&&observes==2&&captures==2&&ocrCalls==0&&releases==1&&live.size()==1&&live.count(kept.value.id));
     unstable=true;r=probe();assert(r.code==Code::OK&&!r.geometry.sample.valid&&!r.geometry.contextStable);unstable=false;
     plan.ocr=true;plan.text.region={0,0,40,20};r=probe();assert(r.code==Code::OK&&r.ocrCode==Code::OK&&r.ocr.text=="test text"&&joins==2&&ocrCalls==1&&live.size()==1);
-    for(auto c:{Code::Busy,Code::Timeout,Code::BackendUnavailable,Code::OutputLimit}){
+    for(auto c:{Code::Busy,Code::Timeout,Code::BackendUnavailable,Code::OutputLimit,Code::OCRModelMissing,Code::OCRModelCorrupt,
+        Code::OCRLanguageUnsupported,Code::OCREngineInitFailed}){
         ocrFault=c;r=probe();assert(r.code==Code::OK&&r.ocrCode==c&&r.ocr.text.empty()&&live.size()==1);
     }
     for(auto c:{Code::LicenseRequired,Code::PermissionDenied,Code::Cancelled,Code::Expired,Code::OwnerMismatch,Code::ContextChanged}){

@@ -1,5 +1,10 @@
 # S5j — Offline SDK v2 candidate qualification preflight
 
+P1 managed OCR extends the preflight to 111 bound candidate blobs (105 prior
+plus five model/provenance files and the compiled model inventory header).
+Every supplied extracted package must also verify its exact official
+eng/vie model resources. See [P1](js-sdk-v2-p1-managed-ocr-models.md).
+
 Base 03cd74fc (S5i). Scope: consolidate candidate, package-resource, six lab
 bundle and five Rootfull helper-smoke readiness using the existing reviewed
 source/layout and helper protocol contract. This is an offline read-only

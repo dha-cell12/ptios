@@ -77,6 +77,16 @@ static void ocrFrameCases(){
             assert(recognized.code==Code::OK&&recognized.value.text.find("FRAME A")==0&&recognized.value.confidence==98.25);
             assert(captureCalls==originalCaptures);
             a1AwaitRetirement(helpers,0,"typed OCR success");
+            const std::pair<const char *,Code> failures[]={
+                {"ocr_model_missing",Code::OCRModelMissing},{"ocr_model_corrupt",Code::OCRModelCorrupt},
+                {"ocr_language_unsupported",Code::OCRLanguageUnsupported},{"ocr_engine_init_failed",Code::OCREngineInitFailed}};
+            for(const auto &failure:failures){
+                setenv("TLINK_A1_FIXTURE_MANAGED_OCR",failure.first,1);
+                const auto denied=sdk.ocr(first.token,plan,okay);
+                assert(denied.code==failure.second&&denied.value.text.empty()&&captureCalls==originalCaptures);
+                a1AwaitRetirement(helpers,0,"typed OCR managed failure");
+            }
+            unsetenv("TLINK_A1_FIXTURE_MANAGED_OCR");
             OCRPlan invalid=plan;invalid.region.width=5;
             assert(sdk.ocr(first.token,invalid,okay).code==Code::InvalidArgument&&captureCalls==originalCaptures);
             sdkFrameLicensed=NO;assert(sdk.ocr(first.token,plan,okay).code==Code::LicenseRequired);sdkFrameLicensed=YES;

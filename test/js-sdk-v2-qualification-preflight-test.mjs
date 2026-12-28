@@ -7,9 +7,10 @@ import {root,readSource} from '../scripts/lib/js-sdk-v2-contract.mjs';
 import {sourceInventory,stageSuite,suiteName} from '../scripts/lib/js-sdk-v2-examples.mjs';
 import {sourceFiles,prepare,cases} from '../scripts/lib/testhost-sdk-v2-observations.mjs';
 import {discoverAppleChecks} from '../scripts/lib/apple-native-diagnostics.mjs';
+import {verifyCanonical,stageTessdata,modelCommit} from '../scripts/stage-tesseract-model-package.mjs';
 import {candidateInputBlobs,checkoutSnapshot,helperCases,parseQualificationArgs,reviewHelperSummary,verifyExactTree} from '../scripts/lib/js-sdk-v2-qualification-preflight.mjs';
 
-const expectedSHA='a'.repeat(40),inventory=await sourceInventory(),lab=await sourceFiles();
+const expectedSHA='a'.repeat(40),inventory=await sourceInventory(),lab=await sourceFiles(),models=await verifyCanonical();
 assert.deepEqual(parseQualificationArgs(['--expected-sha',expectedSHA,'--package','rootfull','one','--package','trollstore','two']).packages,
   [{target:'rootfull',path:'one'},{target:'trollstore',path:'two'}]);
 for(const args of [[],['--expected-sha','A'.repeat(40)],['--expected-sha',expectedSHA+'\n'],['--expected-sha',expectedSHA,'--expected-sha',expectedSHA],
@@ -78,6 +79,7 @@ try{
   // declaration bytes only. No user repo commit, checkout, fetch or push.
   const files=new Map();
   for(const [p,data] of inventory.files)files.set(suiteName+'/'+p,data);
+  for(const [name,data] of models)files.set('third_party/tessdata_fast/4.1.0/'+name,data);
   for(const name of cases)for(const leaf of ['main.js','manifest.json'])
     files.set('Qualification-JavaScript-v2/'+name+'/'+leaf,lab.files.get(name+'.tl/'+leaf));
   files.set('Qualification-JavaScript-v2/common/observation.js',lab.files.get(cases[0]+'.tl/lib/observation.js'));
@@ -85,6 +87,7 @@ try{
   files.set('Qualification-JavaScript-v2/README.md',await readFile(join(root,'Qualification-JavaScript-v2','README.md')));
   for(const path of ['.gitattributes','shared/jsruntime/TLinkJSExamplesInventory.h','shared/jsruntime/TLinkJSHelperV2Qualification.h',
     'shared/jsruntime/TLinkJSContract.def','tlinkauto-jsd/TLinkJSHelperV2QualificationNative.h','scripts/preflight-js-sdk-v2-qualification.mjs','scripts/prepare-testhost-sdk-v2-observations.mjs',
+    'shared/TLinkManagedTessdataInventory.h','scripts/stage-tesseract-model-package.mjs',
     ...['js-sdk-v2-qualification-preflight','js-sdk-v2-contract','js-sdk-v2-examples','js-sdk-v2-example-inventory','testhost-sdk-v2-observations','testhost-sdk-v2-observation-source','apple-native-diagnostics'].map(x=>'scripts/lib/'+x+'.mjs'),
     '.github/workflows/build.yml','.github/workflows/stream-app.yml','.github/workflows/test-host.yml']){
     files.set(path,Buffer.from(await readSource(path),'utf8'));
@@ -101,16 +104,28 @@ try{
   assert.equal(candidateInputBlobs(repo,candidate,new Map([['fixture-marker.txt',Buffer.from('tamper\n')]])).matches,false);
   assert.equal(candidateInputBlobs(repo,candidate,new Map([['absent.txt',Buffer.from('untracked')]])).matches,false);
   const base=output(invoke(...arg),0,'local_structural_preflight_only');
-  assert.equal(base.status,'READY_FOR_MANUAL_QUALIFICATION');assert.equal(base.candidateInputs.matchedCount,105);
+  assert.equal(base.status,'READY_FOR_MANUAL_QUALIFICATION');assert.equal(base.candidateInputs.matchedCount,111);assert.equal(base.candidateInputs.fileCount,111);
   assert.equal(base.inventories.canonical.sha256,inventory.evidence.sha256);assert.equal(base.inventories.lab.sha256,lab.evidence.sha256);
+  assert.deepEqual(base.inventories.ocrModels,{modelCommit,modelCount:2,fileCount:5,compiledInventoryMatches:true});
   assert.equal(base.inventories.helper.fileCount,15);assert.equal(base.checkers.independent,110);assert.equal(base.checkers.executed,false);
-  assert.equal(base.checks.lab,'NOT_PROVIDED');assert.equal(base.checks.helperSummary,'NOT_PROVIDED');
+  assert.equal(base.checks.lab,'NOT_PROVIDED');assert.equal(base.checks.helperSummary,'NOT_PROVIDED');assert.deepEqual(base.checks.packages,[]);
   output(invoke('--expected-sha','f'.repeat(40)),1,'candidate_sha_mismatch');
   assert.equal(invoke('--expected-sha',candidate,'--helper-summary','bad').status,2);
   const marker=join(repo,'fixture-marker.txt'),untracked=join(repo,'private-untracked.txt');
   await writeFile(untracked,'PRIVATE_DIAGNOSTIC_CANARY',{flag:'wx'});
   let dirty=output(invoke(...arg),1,'checkout_dirty');assert.equal(dirty.checkout.dirty,true);assert.equal(dirty.candidateInputs.matches,true);
   await unlink(untracked);
+  // A corrupt or missing source model fails before any optional package evidence.
+  const sourceModel=join(repo,'third_party','tessdata_fast','4.1.0','eng.traineddata');
+  const originalModel=models.get('eng.traineddata'),corruptModel=Buffer.from(originalModel);corruptModel[0]^=1;
+  await writeFile(sourceModel,corruptModel);
+  output(invoke(...arg),1,'source_model_inventory_mismatch');await writeFile(sourceModel,originalModel);
+  await unlink(sourceModel);output(invoke(...arg),1,'source_model_inventory_mismatch');await writeFile(sourceModel,originalModel,{flag:'wx'});
+  const modelHeader=join(repo,'shared','TLinkManagedTessdataInventory.h'),headerBytes=await readFile(modelHeader);
+  await writeFile(modelHeader,Buffer.concat([headerBytes,Buffer.from('\n// local edited inventory\n')]));
+  const modelHeaderDirty=output(invoke(...arg),1,'checkout_dirty');assert.equal(modelHeaderDirty.candidateInputs.matches,false);
+  assert.equal(modelHeaderDirty.candidateInputs.matchedCount,110);await writeFile(modelHeader,headerBytes);
+  assert.equal(git(['status','--porcelain']),'');
   await writeFile(marker,'staged\n');git(['add','fixture-marker.txt']);output(invoke(...arg),1,'checkout_dirty');
   await writeFile(marker,'clean\n');git(['add','fixture-marker.txt']);assert.equal(git(['status','--porcelain']),'');
   for(const flag of ['assume-unchanged','skip-worktree']){
@@ -154,12 +169,14 @@ try{
   // The five-input verifier does not traverse unrelated siblings or logs.
   await put(helperDir,'unrelated/private.txt','PRIVATE_DIAGNOSTIC_CANARY');
   await stageSuite(rootPkg,'root-stage');await stageSuite(join(tipa,'Payload','StreamControl.app'),'troll-app');
+  await stageTessdata(rootPkg,'root-stage');await stageTessdata(join(tipa,'Payload','StreamControl.app'),'troll-app');
   const helperFile=join(temp,'helper-summary.json');await writeFile(helperFile,JSON.stringify(helperReport()),{flag:'wx'});
   const allArgs=[...arg,'--lab-dir',labDir,'--helper-inputs',helperDir,'--package','rootfull',rootPkg,'--package','trollstore',tipa,
     '--helper-summary',helperFile,'--helper-repeat','2'];
   const full=output(invoke(...allArgs),0,'local_structural_preflight_only');
   assert.equal(full.checks.lab,'BYTE_MATCH');assert.equal(full.checks.helperInputs,'SELECTED_FIVE_BYTE_MATCH');
   assert.deepEqual(full.checks.packages.map(x=>[x.target,x.status]),[['rootfull','BYTE_MATCH'],['trollstore','BYTE_MATCH']]);
+  for(const item of full.checks.packages)assert.deepEqual(item.ocrModels,{status:'BYTE_MATCH',modelCommit,modelCount:2,fileCount:5});
   assert.equal(full.checks.helperSummary.status,'STRUCTURAL_SMOKE_COMPLETE');assert.equal(full.checks.helperSummary.passed,10);
   assert.equal(full.checks.helperSummary.runLogsReverified,false);assert.equal(full.checks.helperSummary.runtimeSHAVerified,false);
   assert.equal(await readFile(join(helperDir,'unrelated','private.txt'),'utf8'),'PRIVATE_DIAGNOSTIC_CANARY');
@@ -180,6 +197,12 @@ try{
   const packFile=join(rootPkg,'usr','share','tlinkauto',suiteName,'Runtime.tl','main.js');
   const packBytes=await readFile(packFile);await writeFile(packFile,Buffer.alloc(packBytes.length,0x58));
   output(invoke(...arg,'--package','rootfull',rootPkg),1,'package_inventory_mismatch');await writeFile(packFile,packBytes);
+  const packageModel=join(rootPkg,'usr','share','tlinkauto','tesseract','tessdata','eng.traineddata');
+  await writeFile(packageModel,corruptModel);output(invoke(...arg,'--package','rootfull',rootPkg),1,'package_model_inventory_mismatch');
+  await writeFile(packageModel,originalModel);
+  const trollModel=join(tipa,'Payload','StreamControl.app','tesseract','tessdata','vie.traineddata');
+  await unlink(trollModel);output(invoke(...arg,'--package','trollstore',tipa),1,'package_model_inventory_mismatch');
+  await writeFile(trollModel,models.get('vie.traineddata'),{flag:'wx'});
   const failedSummary=join(temp,'failed-summary.json');await writeFile(failedSummary,JSON.stringify(failed),{flag:'wx'});
   const blocked=output(invoke(...arg,'--helper-summary',failedSummary,'--helper-repeat','2'),1,'helper_smoke_not_complete');
   assert.equal(blocked.checks.helperSummary.status,'BLOCKED_CASE_FAILED');assert.equal(blocked.checks.helperSummary.passed,2);
@@ -193,7 +216,7 @@ try{
   // Re-run the clean real CLI with optional evidence omitted; no output file,
   // mutation or change to the synthetic candidate checkout occurs.
   output(invoke(...arg),0,'local_structural_preflight_only');assert.equal(git(['status','--porcelain']),'');
-  console.log('S5j offline preflight PASS: actual CLI clean/dirty/mismatch/hidden-index, 105 Git blobs, six lab and five helper inputs, extracted package byte checks, strict helper smoke summary and separate qualification flags (isolated synthetic checkout/fixtures; no device).');
+  console.log('S5j offline preflight PASS: actual CLI clean/dirty/mismatch/hidden-index, 111 Git blobs, six lab and five helper inputs, extracted example/model package byte checks, strict helper smoke summary and separate qualification flags (isolated synthetic checkout/fixtures; no device).');
 }finally{
   const rel=relative(await realpath(tmpdir()),temp);assert.ok(rel.startsWith('ptios-sdk-v2-qualification-preflight-')&&!rel.includes(sep)&&!(await lstat(temp)).isSymbolicLink());
   await rm(temp,{recursive:true,force:true,maxRetries:5,retryDelay:100});

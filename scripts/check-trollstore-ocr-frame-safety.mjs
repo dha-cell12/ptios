@@ -22,6 +22,23 @@ assert.match(store,/task==91\?TLinkScriptRunTask\(task,body\)/);
 assert.match(server,/if\(taskType==91\)return TLinkScriptRunOwnedFrameTask\(session,taskType,body\)/);
 assert.match(server,/TLinkOCRThreshold\(bytes.data\(\),width,height,thresholdMode\)/);
 assert.match(main,/argc == 2[\s\S]*--tesseract-ocr-worker[\s\S]*TLinkRunTesseractOCRWorker\(\)/);
+assert.match(main,/--sdk-tesseract-ocr-worker[\s\S]*TLinkRunSDKTesseractOCRWorker\(\)/);
+assert.match(adapter,/stop\.sdk\?"--sdk-tesseract-ocr-worker":"--tesseract-ocr-worker"/);
+assert.match(adapter,/sdkManaged&&request\.oem!=1/);
+assert.match(adapter,/TLinkRunTesseractOCRWorkerMode\(false\)/);
+assert.match(adapter,/TLinkRunTesseractOCRWorkerMode\(true\)/);
+for(const [wire,code] of [['ocr_model_missing','OCRModelMissing'],['ocr_model_corrupt','OCRModelCorrupt'],['ocr_language_unsupported','OCRLanguageUnsupported'],['ocr_engine_init_failed','OCREngineInitFailed']]){
+  assert.ok(adapter.includes(wire+'\\r\\n"])return Code::'+code+';'));
+}
+const strictResolver=server.slice(server.indexOf('    if (sdkManaged) {'),server.indexOf('    } else {\n        root = TLinkTessdataRoot();'));
+assert.match(strictResolver,/TLinkCurrentStreamdExecutablePath\(\)/);
+assert.match(strictResolver,/TLinkManagedTessdata::verify\(anchor, language/);
+assert.doesNotMatch(strictResolver,/TLinkTessdataRoot|fileExistsAtPath/);
+const strictEngine=server.slice(server.indexOf('    if (sdkManaged) {\n        // A validated package directory'),server.indexOf('    } else {\n    NSMutableArray<NSString *> *dataPaths'));
+assert.match(strictEngine,/api.Init\(managedDataPath.fileSystemRepresentation, language.UTF8String, tesseract::OEM_LSTM_ONLY\)/);
+assert.match(strictEngine,/GetLoadedLanguagesAsVector/);
+assert.match(strictEngine,/ocr_engine_init_failed/);
+assert.doesNotMatch(strictEngine,/TLinkTesseractOEMAttempts|dataWithContentsOfFile|TLinkTessdataRoot/);
 const tempRoot=resolve(tmpdir()),temp=await mkdtemp(join(tempRoot,'tlink-a1-'));
 function run(command,args,options={}){
  const r=spawnSync(command,args,{cwd:root,encoding:'utf8',timeout:240000,...options});

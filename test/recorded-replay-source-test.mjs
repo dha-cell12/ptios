@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readSource} from '../scripts/lib/js-sdk-v2-contract.mjs';
-import {restoreSDKV2Recording,sdkV2RecordingSpec} from '../scripts/lib/js-sdk-v2-recording-baseline.mjs';
+import {restoreManagedTrollOCR,restoreSDKV2Recording,sdkV2RecordingSpec} from '../scripts/lib/js-sdk-v2-recording-baseline.mjs';
 const [server,adapter,artifact,core,broker,encoder,legacyRaw,injector]=await Promise.all([
   'stream-app/streamd/POCSocketServer.mm','stream-app/streamd/TLinkRecordedReplayTroll.inc',
   'stream-app/streamd/TLinkRecordedArtifact.h','shared/TLinkRecordedReplay.h','shared/TLinkTouchInputBroker.h',
@@ -12,7 +12,11 @@ for(const path of ['test/recorded-replay-*','test/recorded-artifact-runtime-test
 const old=restoreSDKV2Recording(server,sdkV2RecordingSpec.path);
 assert.equal(createHash('sha256').update(old).digest('hex'),sdkV2RecordingSpec.beforeHash);
 assert.equal(restoreSDKV2Recording(old,sdkV2RecordingSpec.path),old);
-assert.throws(()=>restoreSDKV2Recording(server+'\n// unrelated\n',sdkV2RecordingSpec.path),/complete S5c/);
+assert.throws(()=>restoreSDKV2Recording(server+'\n// unrelated\n',sdkV2RecordingSpec.path),/complete managed SDK OCR production source/);
+const beforeManaged=restoreManagedTrollOCR(server,sdkV2RecordingSpec.path);
+assert.notEqual(beforeManaged,server);
+assert.equal(restoreSDKV2Recording(beforeManaged,sdkV2RecordingSpec.path),old);
+assert.throws(()=>restoreSDKV2Recording(beforeManaged+'\n// unrelated\n',sdkV2RecordingSpec.path),/complete S5c/);
 const body=(text,start,end)=>{const a=text.indexOf(start),b=text.indexOf(end,a+start.length);assert.ok(a>=0&&b>a,start);return text.slice(a,b);};
 const legacy=body(server,'static void TLinkConfigureScriptContext(JSContext *context, TLinkScriptSession *session)','static NSDictionary *TLinkScriptStatusDictionary(');
 assert.equal(legacy,body(old,'static void TLinkConfigureScriptContext(JSContext *context, TLinkScriptSession *session)','static NSDictionary *TLinkScriptStatusDictionary('),'Legacy JS bindings unchanged');

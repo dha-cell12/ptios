@@ -24,6 +24,7 @@
 #import <tesseract/ocrclass.h>
 #import <tesseract/renderer.h>
 
+#include <algorithm>
 #include <string>
 #include <vector>
 #include <memory>
@@ -58,6 +59,9 @@ static bool tesseractCancelCallbackFunction(void *cancel_this, int words);
 @property (nonatomic, assign) G8TextlineOrder textlineOrder;
 @property (nonatomic, assign) CGFloat deskewAngle;
 
+- (instancetype)initWithLanguage:(NSString *)language configDictionary:(NSDictionary *)configDictionary
+    configFileNames:(NSArray *)configFileNames absoluteDataPath:(NSString *)absoluteDataPath
+    installedTessdataDirectory:(NSString *)installedDirectory engineMode:(G8OCREngineMode)engineMode;
 @end
 
 @implementation G8Tesseract
@@ -125,6 +129,19 @@ static bool tesseractCancelCallbackFunction(void *cancel_this, int words);
                  configFileNames:(NSArray *)configFileNames
                 absoluteDataPath:(NSString *)absoluteDataPath
                       engineMode:(G8OCREngineMode)engineMode {
+    return [self initWithLanguage:language configDictionary:configDictionary configFileNames:configFileNames
+        absoluteDataPath:absoluteDataPath installedTessdataDirectory:nil engineMode:engineMode];
+}
+
+- (instancetype)initWithLanguage:(NSString *)language installedTessdataDirectory:(NSString *)directory {
+    if(!language.length||!directory.length||![directory hasPrefix:@"/"])return nil;
+    return [self initWithLanguage:language configDictionary:nil configFileNames:nil absoluteDataPath:nil
+        installedTessdataDirectory:directory engineMode:G8OCREngineModeLSTMOnly];
+}
+
+- (instancetype)initWithLanguage:(NSString *)language configDictionary:(NSDictionary *)configDictionary
+    configFileNames:(NSArray *)configFileNames absoluteDataPath:(NSString *)absoluteDataPath
+    installedTessdataDirectory:(NSString *)installedDirectory engineMode:(G8OCREngineMode)engineMode {
     self = [super init];
     if (self) {
         // Basic setup
@@ -149,7 +166,9 @@ static bool tesseractCancelCallbackFunction(void *cancel_this, int words);
 
         // Path setup and validation
         BOOL shouldConfigureEngine = YES;
-        if (absoluteDataPath) {
+        if(installedDirectory){
+            _absoluteDataPath = [installedDirectory stringByAppendingString:@"/"];
+        } else if (absoluteDataPath) {
             if ([self moveTessdataToDirectoryIfNecessary:absoluteDataPath]) {
                 _absoluteDataPath = absoluteDataPath.copy;
             } else {
@@ -161,7 +180,7 @@ static bool tesseractCancelCallbackFunction(void *cancel_this, int words);
         }
 
         // Set environment variable regardless of move success
-        if (_absoluteDataPath) {
+        if (!installedDirectory && _absoluteDataPath) {
             _absoluteDataPath = [_absoluteDataPath stringByAppendingString:@"/tessdata/"];
             setenv("TESSDATA_PREFIX", _absoluteDataPath.fileSystemRepresentation, 1);
         }
@@ -176,7 +195,19 @@ static bool tesseractCancelCallbackFunction(void *cancel_this, int words);
 
         // Initialize engine only if everything is valid
         if (shouldConfigureEngine) {
-            [self configEngine];
+            const BOOL configured=[self configEngine];
+            if(installedDirectory){
+                if(!configured||!_tesseract)return nil;
+                std::vector<std::string> loaded,requested;
+                _tesseract->GetLoadedLanguagesAsVector(&loaded);
+                for(NSString *part in [language componentsSeparatedByString:@"+"]){
+                    const char *name=part.UTF8String;if(!name)return nil;
+                    requested.emplace_back(name);
+                }
+                std::sort(loaded.begin(),loaded.end());std::sort(requested.begin(),requested.end());
+                // Tesseract can otherwise configure only part of a composite language.
+                if(loaded!=requested)return nil;
+            }
         }
     }
     return self;

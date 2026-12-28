@@ -1,0 +1,43 @@
+{
+  "path": "stream-app/streamd/POCSocketServer.mm",
+  "marker": "#include \"../../shared/TLinkManagedTessdata.h\"",
+  "beforeHash": "748f1354818ed615e7a8d799a9324ca6d6d43c3c287a72b993cd8bad8b33bca6",
+  "currentHash": "ddd09b22ce70755d1b22bc04dc170bf90852a83f331c62725bbec2cb9f3ff478",
+  "edits": [
+    {
+      "offset": 789,
+      "before": "",
+      "current": "#include \"../../shared/TLinkManagedTessdata.h\"\n"
+    },
+    {
+      "offset": 464717,
+      "before": "                                        int thresholdMode = 0)\n",
+      "current": "                                        int thresholdMode = 0, bool sdkManaged = false)\n"
+    },
+    {
+      "offset": 465189,
+      "before": "    NSString *root = TLinkTessdataRoot();\n    NSString *tessdataDir = [root stringByAppendingPathComponent:@\"tessdata\"];\n",
+      "current": "    NSString *language = lang.length > 0 ? lang : @\"eng\";\n    NSString *root = nil;\n    NSString *tessdataDir = nil;\n    NSString *trainedData = nil;\n    if (sdkManaged) {\n        if (oem != 1) return TLinkError(@\"ocr_language_unsupported\");\n        NSString *executable = TLinkCurrentStreamdExecutablePath();\n        NSString *anchor = [executable stringByDeletingLastPathComponent];\n        const auto status = TLinkManagedTessdata::verify(anchor, language, &tessdataDir, [requestStarted]{\n            return TLinkNativeNowNs() - requestStarted >= 3000000000ULL;\n        });\n        using Status = TLinkManagedTessdata::Status;\n        if (status != Status::Ready) {\n            switch (status) {\n                case Status::Missing: return TLinkError(@\"ocr_model_missing\");\n                case Status::Corrupt: return TLinkError(@\"ocr_model_corrupt\");\n                case Status::UnsupportedLanguage: return TLinkError(@\"ocr_language_unsupported\");\n                case Status::Stopped: return TLinkError(@\"ocr_cancelled_or_timed_out\");\n                default: return TLinkError(@\"ocr_model_unavailable\");\n            }\n        }\n        if (!tessdataDir.length) return TLinkError(@\"ocr_model_unavailable\");\n    } else {\n        root = TLinkTessdataRoot();\n        tessdataDir = [root stringByAppendingPathComponent:@\"tessdata\"];\n"
+    },
+    {
+      "offset": 466714,
+      "before": "    NSString *language = lang.length > 0 ? lang : @\"eng\";\n    NSString *trainedData = [tessdataDir stringByAppendingPathComponent:[NSString stringWithFormat:@\"%@.traineddata\", language]];\n",
+      "current": "    trainedData = [tessdataDir stringByAppendingPathComponent:[NSString stringWithFormat:@\"%@.traineddata\", language]];\n"
+    },
+    {
+      "offset": 467543,
+      "before": "",
+      "current": "    }\n"
+    },
+    {
+      "offset": 468971,
+      "before": "",
+      "current": "    if (sdkManaged) {\n        // A validated package directory and the requested LSTM engine only.\n        NSString *managedDataPath = [tessdataDir stringByAppendingString:@\"/\"];\n        const int init = api.Init(managedDataPath.fileSystemRepresentation, language.UTF8String, tesseract::OEM_LSTM_ONLY);\n        if (init == 0) {\n            std::vector<std::string> loaded; api.GetLoadedLanguagesAsVector(&loaded);\n            NSArray<NSString *> *requested = [language componentsSeparatedByString:@\"+\"];\n            initialized = loaded.size() == requested.count;\n            for (NSString *component in requested) {\n                if (std::find(loaded.begin(), loaded.end(), std::string(component.UTF8String)) == loaded.end()) { initialized = NO; break; }\n            }\n        }\n        if (!initialized) { api.End(); pixDestroy(&pix); return TLinkError(@\"ocr_engine_init_failed\"); }\n        initSource = @\"managed_package:oem1\";\n    } else {\n"
+    },
+    {
+      "offset": 473456,
+      "before": "",
+      "current": "    }\n"
+    }
+  ]
+}

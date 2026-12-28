@@ -13,7 +13,12 @@ static NSArray<NSString *> *TLinkAvailableTesseractLanguages(){return @[@"eng",@
 // Only the opaque vendor engine is replaced. All frame lookup, crop/draw,
 // descriptor transport, process spawning/waiting, stop and response parsing are
 // compiled from the current production adapter, in both parent and child.
-static NSData *TLinkRunTrueTesseractOCR(UIImage *image,NSString *lang,int oem,int psm,NSString *whitelist,int scale,uint64_t age,double prepare,int threshold=0){
+static NSData *TLinkRunTrueTesseractOCR(UIImage *image,NSString *lang,int oem,int psm,NSString *whitelist,int scale,uint64_t age,double prepare,int threshold=0,bool sdkManaged=false){
+    if(sdkManaged){
+        assert(oem==1);
+        const char *fault=getenv("TLINK_A1_FIXTURE_MANAGED_OCR");
+        if(fault)return TLinkError([NSString stringWithUTF8String:fault]);
+    }
     CFDataRef data=CGDataProviderCopyData(CGImageGetDataProvider(image.CGImage));assert(data&&CFDataGetLength(data)>0);
     const unsigned first=CFDataGetBytePtr(data)[0];CFRelease(data);
     NSString *text=[NSString stringWithFormat:@"FRAME %c tiếng Việt 🚦 %@ %@",first,lang,whitelist];
@@ -60,12 +65,12 @@ template<class Stop>bool A1WriteAll(int fd,const void *bytes,size_t length,Stop 
 #undef readAll
 #undef CGBitmapContextCreate
 #undef CGContextDrawImage
-static int A1WorkerMain(){
+static int A1WorkerMain(bool sdkManaged=false){
     const char *mode=getenv("TLINK_A1_FIXTURE_WORKER");
     if(mode&&strcmp(mode,"hang")==0){for(;;)pause();}
     if(mode&&strcmp(mode,"crash")==0){raise(SIGKILL);return 70;}
     if(mode&&strcmp(mode,"bad")==0){const char text[]="0;;broken\r\n";(void)write(TLinkOCRFrameTransport::OutputFD,text,sizeof(text)-1);return 0;}
     if(mode&&strcmp(mode,"large")==0){return ftruncate(TLinkOCRFrameTransport::OutputFD,TLinkOCRFrameTransport::MaxResult+1)?71:0;}
     if(mode&&strcmp(mode,"empty")==0)return 0;
-    return TLinkRunTesseractOCRWorker();
+    return sdkManaged?TLinkRunSDKTesseractOCRWorker():TLinkRunTesseractOCRWorker();
 }

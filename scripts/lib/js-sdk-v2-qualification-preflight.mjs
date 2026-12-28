@@ -7,6 +7,7 @@ import {sourceInventory,verifySuite,suiteName,canonicalSource} from './js-sdk-v2
 import {inventoryHeader,renderInventory} from './js-sdk-v2-example-inventory.mjs';
 import {sourceFiles,sourceRoot,cases,readBounded,strictJSON} from './testhost-sdk-v2-observation-source.mjs';
 import {discoverAppleChecks} from './apple-native-diagnostics.mjs';
+import {verifyCanonical,verifyTessdata,inventory as tessdataInventory,modelCommit} from '../stage-tesseract-model-package.mjs';
 
 export const helperCases=Object.freeze(['Runtime','StorageRead','StorageHandle','SystemInfo','Wait']);
 const packageTargets=new Set(['rootfull','rootless','roothide','trollstore']);
@@ -193,6 +194,22 @@ async function sourceSnapshots(){
   return {canonical,lab,bound,helper:{cases:[...helperCases],fileCount:subsetEntries.length,
     sha256:sha256(Buffer.from(JSON.stringify(subsetEntries),'utf8')),canonicalInventorySHA256:canonical.evidence.sha256}};
 }
+async function modelSnapshots(){
+  const assets=await verifyCanonical(),bound=new Map();
+  for(const [name,bytes] of assets)add(bound,'third_party/tessdata_fast/4.1.0/'+name,bytes);
+  const headerPath='shared/TLinkManagedTessdataInventory.h';
+  const header=normalizeText(await readBounded(join(root,headerPath),65536)),text=header.toString('utf8');
+  need(text.includes('ModelCommit[]="'+modelCommit+'"'),'source_model_inventory_mismatch');
+  const models=['eng','vie'].map(language=>{
+    const filename=language+'.traineddata',expected=tessdataInventory[filename];
+    return {language,filename,size:expected.size,sha256:expected.sha256};
+  });
+  const rows=[...text.matchAll(/\{"([a-z]+)","([a-z]+\.traineddata)",([0-9]+),"([a-f0-9]{64})"\}/g)]
+    .map(m=>({language:m[1],filename:m[2],size:Number(m[3]),sha256:m[4]}));
+  need(rows.length===models.length&&JSON.stringify(rows)===JSON.stringify(models),'source_model_inventory_mismatch');
+  add(bound,headerPath,header);
+  return {bound,evidence:{modelCommit,modelCount:models.length,fileCount:assets.size,compiledInventoryMatches:true}};
+}
 async function verifyHelperInputs(path,canonical){
   const base=await explicitDirectory(path);
   for(const name of helperCases){
@@ -262,7 +279,10 @@ export async function preflight(options){
     if(first.head!==options.expectedSHA){result.reason='candidate_sha_mismatch';return result;}
     phase='source_inventory_invalid';
     const source=await sourceSnapshots();
-    result.inventories={canonical:compact(source.canonical.evidence),lab:compact(source.lab.evidence),helper:source.helper,compiledInventoryMatches:true};
+    phase='source_model_inventory_mismatch';
+    const models=await modelSnapshots();for(const [path,bytes] of models.bound)add(source.bound,path,bytes);
+    result.inventories={canonical:compact(source.canonical.evidence),lab:compact(source.lab.evidence),helper:source.helper,compiledInventoryMatches:true,
+      ocrModels:models.evidence};
     phase='candidate_input_mismatch';
     result.candidateInputs=candidateInputBlobs(root,options.expectedSHA,source.bound);
     phase='qualification_checker_manifest_invalid';
@@ -272,7 +292,11 @@ export async function preflight(options){
     if(options.labDir){phase='lab_input_mismatch';await verifyExactTree(options.labDir,source.lab.files);result.checks.lab='BYTE_MATCH';}
     if(options.helperInputs){phase='helper_input_mismatch';await verifyHelperInputs(options.helperInputs,source.canonical.files);result.checks.helperInputs='SELECTED_FIVE_BYTE_MATCH';}
     for(const item of options.packages){phase='package_inventory_mismatch';const e=await verifySuite(item.path,item.target);
-      need(e.sha256===source.canonical.evidence.sha256,'package_inventory_mismatch');result.checks.packages.push({target:item.target,status:'BYTE_MATCH',inventory:compact(e)});}
+      need(e.sha256===source.canonical.evidence.sha256,'package_inventory_mismatch');
+      phase='package_model_inventory_mismatch';const modelFiles=await verifyTessdata(item.path,item.target);
+      need(modelFiles.size===models.evidence.fileCount,'package_model_inventory_mismatch');
+      result.checks.packages.push({target:item.target,status:'BYTE_MATCH',inventory:compact(e),
+        ocrModels:{status:'BYTE_MATCH',modelCommit,modelCount:models.evidence.modelCount,fileCount:modelFiles.size}});}
     if(options.helperSummary){phase='helper_summary_invalid';result.checks.helperSummary=await readHelperSummary(options.helperSummary,source.canonical.evidence.sha256,options.helperRepeat);}
     phase='checkout_changed';const last=await checkoutSnapshot();
     need(first.head===last.head&&first.branch===last.branch&&first.statusSHA256===last.statusSHA256&&first.indexFlagsSHA256===last.indexFlagsSHA256,'checkout_changed');

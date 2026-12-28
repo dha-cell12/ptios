@@ -1,3 +1,4 @@
+import './check-tesseract-model-package.mjs';
 import assert from 'node:assert/strict';
 import {readFile,writeFile,mkdtemp,rm} from 'node:fs/promises';
 import {dirname,basename,join,resolve} from 'node:path';
@@ -9,6 +10,10 @@ const read=async p=>(await readFile(join(root,p),'utf8')).replaceAll('\r\n','\n'
 const [task,image,vendor,policy,troll]=await Promise.all(['pccontrol/TesseractOCRTask.mm','pccontrol/Image.xm','third_party/TesseractOCR/TesseractOCR/G8Tesseract.mm','shared/TLinkOCRPolicy.h','stream-app/streamd/POCSocketServer.mm'].map(read));
 function between(s,a,b){const start=s.indexOf(a),end=s.indexOf(b,start+a.length);assert.ok(start>=0&&end>start,a);return s.slice(start,end);}
 assert.match(task,/TLinkOCRLRU<std::string, G8Tesseract \*>/);
+assert.match(task,/TLinkManagedTessdata::verify\(TLinkJailbreakPath\(@"\/usr\/share\/tlinkauto"\)/);
+assert.match(task,/initWithLanguage:lang installedTessdataDirectory:sdkDirectory/);
+assert.match(vendor,/if\s*\(!installedDirectory && _absoluteDataPath\)/);
+assert.match(vendor,/GetLoadedLanguagesAsVector\(&loaded\)/);
 assert.match(task,/DISPATCH_SOURCE_TYPE_MEMORYPRESSURE/);
 assert.match(task,/TLinkOCRAdmission admission\(sZXTessActive\)/);
 assert.match(task,/TLinkOCRRequestBudget>\(TLinkCurrentNativeBudget\(\), enteredAt\)/);
@@ -39,6 +44,9 @@ try{
  run(compiler,msvc?['/nologo','/std:c++14','/W4','/WX','/EHsc',file,`/Fe${binary}`,`/Fo${join(temp,'core.obj')}`]
  :['-std=c++14','-Wall','-Wextra','-Werror','-fsanitize=address,undefined','-fno-omit-frame-pointer','-pthread',file,'-o',binary]);run(binary,[]);
  if(process.platform==='darwin'){
+  const managed=join(temp,'managed-tessdata-runtime');
+  run(compiler,['-std=c++14','-Wall','-Wextra','-Werror','-fobjc-arc','-fobjc-arc-exceptions','-fsanitize=address,undefined','-fno-omit-frame-pointer','-framework','Foundation',join(root,'test/managed-tessdata-runtime-test.mm'),'-o',managed]);
+  run(managed,[join(root,'third_party/tessdata_fast/4.1.0')]);
   const runtime=join(temp,'ocr-runtime');
   run(compiler,['-std=c++14','-Wall','-Wextra','-Werror','-Wno-unused-parameter','-fobjc-arc','-fsanitize=address,undefined','-fno-omit-frame-pointer',
    '-framework','Foundation','-framework','CoreGraphics','-I',temp,'-I',join(root,'shared'),join(root,'test/ocr-runtime-test.mm'),'-o',runtime]);run(runtime,[]);

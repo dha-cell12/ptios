@@ -3,9 +3,22 @@ import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 export const sdkV2RecordingSpec=JSON.parse(readFileSync(new URL('./js-sdk-v2-recording-specs.json',import.meta.url),'utf8'));
 const hash=source=>createHash('sha256').update(source).digest('hex');
+const managedOCRSpec=JSON.parse(readFileSync(new URL('./js-sdk-v2-managed-troll-ocr-specs.json',import.meta.url),'utf8'));
+export function restoreManagedTrollOCR(source,path){
+    const spec=managedOCRSpec;if(path!==spec.path||!source.includes(spec.marker))return source;
+    source=source.replaceAll('\r\n','\n');
+    assert.equal(hash(source),spec.currentHash,'complete managed SDK OCR production source');
+    for(const edit of [...spec.edits].reverse()){
+        assert.equal(source.slice(edit.offset,edit.offset+edit.current.length),edit.current,'exact managed SDK OCR delta');
+        source=source.slice(0,edit.offset)+edit.before+source.slice(edit.offset+edit.current.length);
+    }
+    assert.equal(hash(source),spec.beforeHash,'exact preceding managed SDK OCR source');
+    return source;
+}
 // Exact S5c inverse for frozen S0/legacy source comparisons only. Current
 // native recorded replay and producer fixtures always test actual source.
 export function restoreSDKV2Recording(source,path){
+    source=restoreManagedTrollOCR(source,path);
     const spec=sdkV2RecordingSpec;
     if(path!==spec.path||!source.includes(spec.marker))return source;
     source=source.replaceAll('\r\n','\n');

@@ -260,7 +260,7 @@ try{
   }
   const noOCR=description(false);noOCR.ocr=description(true).ocr;bad('DescribeScreen',noOCR);
   const skipped=description(true);skipped.ocr=description(false).ocr;bad('DescribeScreenOCR',skipped);
-  for(const code of ['busy','timeout','backend_unavailable','output_limit']){
+  for(const code of ['busy','timeout','backend_unavailable','output_limit','ocr_model_missing','ocr_model_corrupt','ocr_language_unsupported','ocr_engine_init_failed']){
     const v=description(true);v.ocr={ok:false,status:'unavailable',code,text:null,confidence:null,boxesStatus:'unsupported'};
     v.warnings.push('ocr_incomplete');const f=actual('DescribeScreenOCR',{value:v});
     assert.equal(f.report.status,'PARTIAL');assert.equal(f.report.screenDescribe.ocr.code,code);assert.equal(f.report.screenDescribe.ocr.textRetained,false);

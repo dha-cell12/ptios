@@ -38,6 +38,7 @@ void POCStartSocketServer(void);
 // tcp/6000.
 int TLinkRunVisionOCRWorker(const char *payloadBase64, const char *outputPath);
 int TLinkRunTesseractOCRWorker(void);
+int TLinkRunSDKTesseractOCRWorker(void);
 
 #ifdef __cplusplus
 }

@@ -11,6 +11,7 @@
 #include "../../shared/TLinkAXWireOutput.h"
 #include "../../shared/TLinkNativeBudget.h"
 #include "../../shared/TLinkOCRPolicy.h"
+#include "../../shared/TLinkManagedTessdata.h"
 #include "../../shared/TLinkOCRFrameIO.h"
 #include "../../shared/TLinkOCRThreshold.h"
 #include <sys/resource.h>
@@ -9490,21 +9491,43 @@ static NSData *TLinkRunTrueTesseractOCR(UIImage *image,
                                         int scaleUp,
                                         uint64_t frameAgeMs,
                                         double captureMs,
-                                        int thresholdMode = 0)
+                                        int thresholdMode = 0, bool sdkManaged = false)
 {
     const uint64_t requestStarted=TLinkNativeNowNs();
     if (!image) return TLinkError(@"tesseract_capture_image_missing");
     TLinkOCRImagePlan plan;
     if (!image.CGImage || !TLinkOCRPlanImage(CGImageGetWidth(image.CGImage), CGImageGetHeight(image.CGImage), scaleUp, true, plan))
         return TLinkError(@"ocr_scaled_image_too_large max_pixels=4000000 reduce_roi_or_scale");
-    NSString *root = TLinkTessdataRoot();
-    NSString *tessdataDir = [root stringByAppendingPathComponent:@"tessdata"];
+    NSString *language = lang.length > 0 ? lang : @"eng";
+    NSString *root = nil;
+    NSString *tessdataDir = nil;
+    NSString *trainedData = nil;
+    if (sdkManaged) {
+        if (oem != 1) return TLinkError(@"ocr_language_unsupported");
+        NSString *executable = TLinkCurrentStreamdExecutablePath();
+        NSString *anchor = [executable stringByDeletingLastPathComponent];
+        const auto status = TLinkManagedTessdata::verify(anchor, language, &tessdataDir, [requestStarted]{
+            return TLinkNativeNowNs() - requestStarted >= 3000000000ULL;
+        });
+        using Status = TLinkManagedTessdata::Status;
+        if (status != Status::Ready) {
+            switch (status) {
+                case Status::Missing: return TLinkError(@"ocr_model_missing");
+                case Status::Corrupt: return TLinkError(@"ocr_model_corrupt");
+                case Status::UnsupportedLanguage: return TLinkError(@"ocr_language_unsupported");
+                case Status::Stopped: return TLinkError(@"ocr_cancelled_or_timed_out");
+                default: return TLinkError(@"ocr_model_unavailable");
+            }
+        }
+        if (!tessdataDir.length) return TLinkError(@"ocr_model_unavailable");
+    } else {
+        root = TLinkTessdataRoot();
+        tessdataDir = [root stringByAppendingPathComponent:@"tessdata"];
     if (![[NSFileManager defaultManager] fileExistsAtPath:tessdataDir]) {
         return TLinkError([NSString stringWithFormat:@"tesseract_tessdata_missing path=%@", tessdataDir]);
     }
 
-    NSString *language = lang.length > 0 ? lang : @"eng";
-    NSString *trainedData = [tessdataDir stringByAppendingPathComponent:[NSString stringWithFormat:@"%@.traineddata", language]];
+    trainedData = [tessdataDir stringByAppendingPathComponent:[NSString stringWithFormat:@"%@.traineddata", language]];
     BOOL languageMissing=NO;
     for(NSString *component in [language componentsSeparatedByString:@"+"]){
         NSString *path=[tessdataDir stringByAppendingPathComponent:[component stringByAppendingString:@".traineddata"]];
@@ -9516,6 +9539,7 @@ static NSData *TLinkRunTrueTesseractOCR(UIImage *image,
                            language,
                            trainedData,
                            [langs componentsJoinedByString:@","]]);
+    }
     }
 
     UIImage *workImage = TLinkScaledImageForTesseract(image, scaleUp);
@@ -9542,6 +9566,21 @@ static NSData *TLinkRunTrueTesseractOCR(UIImage *image,
     BOOL initialized = NO;
     NSString *initSource = @"none";
     NSMutableArray<NSString *> *attempts = [NSMutableArray array];
+    if (sdkManaged) {
+        // A validated package directory and the requested LSTM engine only.
+        NSString *managedDataPath = [tessdataDir stringByAppendingString:@"/"];
+        const int init = api.Init(managedDataPath.fileSystemRepresentation, language.UTF8String, tesseract::OEM_LSTM_ONLY);
+        if (init == 0) {
+            std::vector<std::string> loaded; api.GetLoadedLanguagesAsVector(&loaded);
+            NSArray<NSString *> *requested = [language componentsSeparatedByString:@"+"];
+            initialized = loaded.size() == requested.count;
+            for (NSString *component in requested) {
+                if (std::find(loaded.begin(), loaded.end(), std::string(component.UTF8String)) == loaded.end()) { initialized = NO; break; }
+            }
+        }
+        if (!initialized) { api.End(); pixDestroy(&pix); return TLinkError(@"ocr_engine_init_failed"); }
+        initSource = @"managed_package:oem1";
+    } else {
     NSMutableArray<NSString *> *dataPaths = [NSMutableArray array];
     NSArray<NSString *> *orderedDataPaths = @[
         [tessdataDir stringByAppendingString:@"/"],
@@ -9613,6 +9652,7 @@ static NSData *TLinkRunTrueTesseractOCR(UIImage *image,
                            trainedData,
                            fileSize,
                            [attempts componentsJoinedByString:@","]]);
+    }
     }
     sTLinkLastTesseractInitSource = initSource ?: @"unknown";
     sTLinkLastTesseractInitAttempts = [attempts componentsJoinedByString:@","];

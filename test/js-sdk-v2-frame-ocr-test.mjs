@@ -34,7 +34,7 @@ for(const platform of ['rootfull','trollstore']){
     assert.equal(f.ocr({region:roi},1).code,'invalid_argument');assert.equal(getters,0);assert.equal(b.stats().calls,1);
     assert(f.ocr({region:roi,language:'vie+eng',whitelist:'0123é',psm:6,scaleUp:1,thresholdMode:2}).ok);
     assert.equal(b.stats().captures,1);assert.equal(b.stats().calls,2);
-    for(const error of ['busy','cancelled','output_limit','timeout','expired','context_changed','license_required','backend_unavailable']){b.fault(error);assert.equal(f.ocr({region:roi}).code,error);}
+    for(const error of ['busy','cancelled','output_limit','timeout','expired','context_changed','license_required','backend_unavailable','ocr_model_missing','ocr_model_corrupt','ocr_language_unsupported','ocr_engine_init_failed']){b.fault(error);assert.equal(f.ocr({region:roi}).code,error);}
     b.fault(null);b.stop('cancelled');const prior=b.stats().calls;assert.equal(f.ocr({region:roi}).code,'cancelled');assert.equal(b.stats().calls,prior);
     b.stop(null);assert(f.close().ok);assert.equal(f.ocr({region:roi}).code,'expired');assert.equal(b.stats().captures,1);
     const noIntent=boot(platform,'native',['module.require','screen.capture','frame.close']);noIntent.install();assert.equal(noIntent.context.device.screen.capture().value.ocr({region:roi}).code,'permission_denied');assert.equal(noIntent.stats().calls,0);

@@ -169,6 +169,10 @@ TLinkJSSDK::Frame::Code ocrSDKOwnedRootFrame(const TLinkNativeFrameCaptureReques
         if([kind isEqual:@"disabled"])return Code::Unsupported;
         if([kind isEqual:@"ocr_output_limit"])return Code::OutputLimit;
         if([kind isEqual:@"ocr_cancelled_or_timed_out"])return Code::Timeout;
+        if([kind isEqual:@"ocr_model_missing"])return Code::OCRModelMissing;
+        if([kind isEqual:@"ocr_model_corrupt"])return Code::OCRModelCorrupt;
+        if([kind isEqual:@"ocr_language_unsupported"])return Code::OCRLanguageUnsupported;
+        if([kind isEqual:@"engine_init_failed"])return Code::OCREngineInitFailed;
         return Code::BackendUnavailable;
     }
     NSData *text=[value.text dataUsingEncoding:NSUTF8StringEncoding allowLossyConversion:false];

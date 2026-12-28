@@ -13,7 +13,8 @@
 namespace TLinkJSSDK { namespace App {
 enum class Platform {None,Rootfull,TrollStore};
 enum class Code {OK,InvalidArgument,Unsupported,LicenseRequired,PermissionDenied,Busy,Cancelled,Timeout,
-    OutputLimit,OwnerMismatch,ContextChanged,BackendUnavailable,Expired};
+    OutputLimit,OwnerMismatch,ContextChanged,BackendUnavailable,Expired,
+    OCRModelMissing,OCRModelCorrupt,OCRLanguageUnsupported,OCREngineInitFailed};
 inline const char *name(Code code){
     switch(code){
         case Code::OK:return "ok";case Code::InvalidArgument:return "invalid_argument";
@@ -23,6 +24,8 @@ inline const char *name(Code code){
         case Code::OutputLimit:return "output_limit";case Code::ContextChanged:return "context_changed";
         case Code::OwnerMismatch:return "owner_mismatch";
         case Code::BackendUnavailable:return "backend_unavailable";case Code::Expired:return "expired";
+        case Code::OCRModelMissing:return "ocr_model_missing";case Code::OCRModelCorrupt:return "ocr_model_corrupt";
+        case Code::OCRLanguageUnsupported:return "ocr_language_unsupported";case Code::OCREngineInitFailed:return "ocr_engine_init_failed";
     }return "backend_unavailable";
 }
 using Stop=std::function<Code()>;

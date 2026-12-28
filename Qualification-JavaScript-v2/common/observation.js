@@ -19,7 +19,8 @@ var CASES={
 Object.keys(CASES).forEach(function(name){Object.freeze(CASES[name]);});Object.freeze(CASES);
 var ERRORS=['contract_mismatch','observation_exception','unsupported','invalid_argument','license_required',
     'permission_denied','backend_unavailable','busy','timeout','cancelled','output_limit','owner_mismatch',
-    'context_changed','outcome_uncertain','not_found','expired','observer_failed'];
+    'context_changed','outcome_uncertain','not_found','expired','observer_failed',
+    'ocr_model_missing','ocr_model_corrupt','ocr_language_unsupported','ocr_engine_init_failed'];
 function Fault(field){this.field=field;}
 function need(ok,field){if(!ok)throw new Fault(field);}
 function object(value){return !!value&&typeof value==='object'&&!Array.isArray(value);}
@@ -257,7 +258,8 @@ function geometry(v){
 }
 var describeFields=['version','status','atomic','uiStateVerified','deviceQualified','consistency','startedMonoMs','completedMonoMs',
     'capture','geometry','context','ax','ocr','warnings','truncated','inlineImageStatus'];
-var optionalOCRErrors=['busy','timeout','backend_unavailable','output_limit'];
+var optionalOCRErrors=['busy','timeout','backend_unavailable','output_limit',
+    'ocr_model_missing','ocr_model_corrupt','ocr_language_unsupported','ocr_engine_init_failed'];
 function describeCase(name){return name==='DescribeScreen'||name==='DescribeScreenOCR';}
 function describeRegion(){return {x:0,y:0,width:64,height:32};}
 function describeOptions(requested){

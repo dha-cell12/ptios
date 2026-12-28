@@ -73,7 +73,8 @@ struct DescribeResult {
 };
 inline DescribeResult describeFailure(Code code){DescribeResult result;result.code=code;return result;}
 inline bool describeOptionalFailure(Code code){
-    return code==Code::Busy||code==Code::Timeout||code==Code::BackendUnavailable||code==Code::OutputLimit;
+    return code==Code::Busy||code==Code::Timeout||code==Code::BackendUnavailable||code==Code::OutputLimit||
+        code==Code::OCRModelMissing||code==Code::OCRModelCorrupt||code==Code::OCRLanguageUnsupported||code==Code::OCREngineInitFailed;
 }
 // Bounded observation of one private frame. Foreground context is opt-in and
 // brackets exactly that capture through the typed app provider, never AX. D1 shares process admission.

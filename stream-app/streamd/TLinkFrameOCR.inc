@@ -149,7 +149,9 @@ static NSData *runRequest(const Request &request,NSString *body,Stop &stop,TLink
     if(!child.admitted()||!child.ready())return TLinkError(@"ocr_worker_reaper_unavailable");
     SpawnSetup setup;if(!setup.setup(*resources))return TLinkError(@"ocr_worker_spawn_setup_failed");
     if(stop.stopped())return stop.error();
-    char *const argv[]={(char *)executable.fileSystemRepresentation,(char *)"--tesseract-ocr-worker",nullptr};
+    if(stop.sdk&&!expected)return TLinkError(@"frame_owner_mismatch");
+    const char *mode=stop.sdk?"--sdk-tesseract-ocr-worker":"--tesseract-ocr-worker";
+    char *const argv[]={(char *)executable.fileSystemRepresentation,(char *)mode,nullptr};
     pid_t pid=-1;const int error=posix_spawn(&pid,executable.fileSystemRepresentation,&setup.actions,&setup.attributes,argv,environ);
     if(error||pid<=0)return TLinkError(@"ocr_worker_spawn_failed");
     child.adopted(pid); // Adopt before any throwing Objective-C or stop predicate.
@@ -180,7 +182,7 @@ static NSData *run(NSString *body){
 }
 }
 
-int TLinkRunTesseractOCRWorker(void){
+static int TLinkRunTesseractOCRWorkerMode(bool sdkManaged){
     using namespace TLinkOCRFrameTransport;
     @autoreleasepool{
         // Limit even a malformed vendor result before it can fill the backing file.
@@ -196,13 +198,16 @@ int TLinkRunTesseractOCRWorker(void){
             NSString *body=[[NSString alloc] initWithData:metadata encoding:NSUTF8StringEncoding];TLinkFrameOCR::Request request;
             TLinkOCRImagePlan plan;
             if(!TLinkFrameOCR::parse(body,request)||!TLinkOCRPlanImage(header.width,header.height,request.scale,true,plan))return 65;
+            if(sdkManaged&&request.oem!=1)return 65;
             UIImage *image=TLinkFrameOCR::image(gray,header);if(!image)return 66;
-            NSData *response=TLinkRunTrueTesseractOCR(image,request.lang,request.oem,request.psm,request.whitelist,request.scale,header.ageMs,header.prepareNs/1e6,request.threshold);
+            NSData *response=TLinkRunTrueTesseractOCR(image,request.lang,request.oem,request.psm,request.whitelist,request.scale,header.ageMs,header.prepareNs/1e6,request.threshold,sdkManaged);
             if(!TLinkFrameOCR::responseValid(response))return 66;
             return writeAll(OutputFD,response.bytes,response.length,running)?0:67;
         }@catch(NSException *exception){(void)exception;return 66;}}catch(...){return 66;}
     }
 }
+int TLinkRunTesseractOCRWorker(void){return TLinkRunTesseractOCRWorkerMode(false);}
+int TLinkRunSDKTesseractOCRWorker(void){return TLinkRunTesseractOCRWorkerMode(true);}
 static NSData *TLinkHandleTesseractOCRCompat(NSString *body){
     return TLinkFrameGuarded([&]{return TLinkFrameOCR::run(body);});
 }
@@ -237,7 +242,11 @@ static TLinkJSSDK::Frame::Code TLinkSDKRunOwnedFrameOCR(TLinkFrameObject *frame,
     if(![wire hasPrefix:@"0;;"]){
         if([wire isEqualToString:@"-1;;ocr_busy\r\n"]||[wire isEqualToString:@"-1;;image_memory_limit\r\n"]||
             [wire isEqualToString:@"1;;ocr_busy\r\n"]||[wire isEqualToString:@"1;;image_memory_limit\r\n"])return Code::Busy;
-        if(stop.budget.stopped())return Code::Timeout;
+        if(stop.budget.stopped()||[wire isEqualToString:@"-1;;ocr_cancelled_or_timed_out\r\n"])return Code::Timeout;
+        if([wire isEqualToString:@"-1;;ocr_model_missing\r\n"])return Code::OCRModelMissing;
+        if([wire isEqualToString:@"-1;;ocr_model_corrupt\r\n"])return Code::OCRModelCorrupt;
+        if([wire isEqualToString:@"-1;;ocr_language_unsupported\r\n"])return Code::OCRLanguageUnsupported;
+        if([wire isEqualToString:@"-1;;ocr_engine_init_failed\r\n"])return Code::OCREngineInitFailed;
         if([wire containsString:@"ocr_response_too_large"])return Code::OutputLimit;
         return Code::BackendUnavailable;
     }

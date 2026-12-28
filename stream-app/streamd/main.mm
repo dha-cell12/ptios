@@ -38,6 +38,9 @@ int main(int argc, char *argv[])
         if (argc == 2 && strcmp(argv[1], "--tesseract-ocr-worker") == 0) {
             return TLinkRunTesseractOCRWorker();
         }
+        if (argc == 2 && strcmp(argv[1], "--sdk-tesseract-ocr-worker") == 0) {
+            return TLinkRunSDKTesseractOCRWorker();
+        }
 
         BOOL daemon = NO;
         for (int i = 1; i < argc; i++) {
