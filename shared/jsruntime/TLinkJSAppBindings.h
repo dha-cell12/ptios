@@ -22,12 +22,13 @@ template<class Query,class Box>inline NSDictionary *invokePrepared(Operation ope
         Code code=stop();if(code!=Code::OK)return failure(code);
         if(!provider)return failure(Code::Unsupported);
         auto parent=TLinkCurrentNativeBudget();
-        const uint64_t directDeadline=TLinkNativeDeadline(0.5);
+        const uint64_t directDeadline=TLinkNativeDeadline(double(observationCeilingMs(operation))/1000.0);
         const uint64_t deadline=absoluteCeilingNs?std::min(directDeadline,absoluteCeilingNs):directDeadline;
         auto budget=parent?std::make_shared<TLinkNativeBudget>(deadline,parent):
             std::make_shared<TLinkNativeBudget>(nullptr,deadline,maxReplyBytes);
         TLinkNativeBudgetScope scope(budget);
         const Stop check=[&]{
+            TLinkAppQueryProfile::Span profile(TLinkAppQueryProfile::Stage::Control);
             const Code caller=stop();if(caller!=Code::OK)return caller;
             switch(budget->reason()){
                 case TLinkNativeStop::Cancelled:return Code::Cancelled;case TLinkNativeStop::Deadline:return Code::Timeout;
@@ -38,10 +39,16 @@ template<class Query,class Box>inline NSDictionary *invokePrepared(Operation ope
             if(!budget->outputAllowed(preflightReplyBytes))return failure(Code::OutputLimit);}
         TLinkAppQueries::BindingAdmission binding;if(!binding)return failure(Code::Busy);
         const auto result=query(check,binding);if(result.code!=Code::OK)return failure(result.code);
-        NSDictionary *reply=@{@"ok":@YES,@"code":@"ok",@"value":box(result)};
+        NSDictionary *reply=nil;{
+            TLinkAppQueryProfile::Span profile(TLinkAppQueryProfile::Stage::Serialize);
+            reply=@{@"ok":@YES,@"code":@"ok",@"value":box(result)};
+        }
         code=check();if(code!=Code::OK)return failure(code);
         code=availability(provider,operation);if(code!=Code::OK)return failure(code);
-        NSData *encoded=[NSJSONSerialization dataWithJSONObject:reply options:0 error:nil];
+        NSData *encoded=nil;{
+            TLinkAppQueryProfile::Span profile(TLinkAppQueryProfile::Stage::Serialize);
+            encoded=[NSJSONSerialization dataWithJSONObject:reply options:0 error:nil];
+        }
         if(!encoded||encoded.length>maxReplyBytes||!budget->outputAllowed(encoded.length))return failure(Code::OutputLimit);
         code=availability(provider,operation);if(code!=Code::OK)return failure(code);
         code=check();return code==Code::OK?reply:failure(code);

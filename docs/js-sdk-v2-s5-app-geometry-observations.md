@@ -12,7 +12,7 @@ files and their dedicated checkers remain byte-for-byte unchanged.
 
 | Case | v2 operation and evidence | Deliberate gaps |
 | --- | --- | --- |
-| AppQueries | `device.app.running({limit:64})`: strict `app_running_v2` typed response from A2 binding; validate each bounded, unique and sorted bundle/PID, unknown state, exact schema/provenance/counters and monotonic <500ms; persist only a counts/flags projection. | No app identity or executable details stored, no foreground inference, URL handler not run (v2 unsupported), no complete inventory or absence claim. No launch/kill/openURL/fallback. |
+| AppQueries | `device.app.running({limit:64})`: strict `app_running_v2` typed response from A2 binding; validate each bounded, unique and sorted bundle/PID, unknown state, exact schema/provenance/counters and monotonic <2000ms after P2 bulk-only ceiling adjustment; persist only a counts/flags projection. | No app identity or executable details stored, no foreground inference, URL handler not run (v2 unsupported), no complete inventory or absence claim. No launch/kill/openURL/fallback. |
 | ScreenGeometry | `device.screen.geometry()`: exact v2 `liveDisplay` schema from S4c/G1; independent UI/reference point and integer native-pixel sizes, scale/nativeScale, exact source and monotonic <2000ms. | No capture, stored-frame query, conversion, AX/marker ground truth, rotation or proof of orientation, UI-to-pixel transform or stability. Null capture sizes and false verification flags enforced. |
 
 AppQueries provider `TLinkJSAppBindings.h` intentionally returns only

@@ -20,11 +20,13 @@ static bool listLicensed=true;
 static bool foregroundLicensed=true;
 static bool nativeSupport=true;
 static A::Code callerStop=A::Code::OK;
+static uint64_t observedBudgetDeadline=0;
+static void observeBudget(){const auto budget=TLinkCurrentNativeBudget();assert(budget&&budget->deadline());observedBudgetDeadline=budget->deadline();}
 BOOL TLinkRootfullLicenseTaskAllowed(NSInteger task,NSString **error){assert(task==25||task==33||task==32||task==53||task==34);(void)error;++licenseCalls;
     return licensed&&(task!=33||infoLicensed)&&(task!=32||stateLicensed)&&(task!=53||listLicensed)&&(task!=34||foregroundLicensed);}
 BOOL TLinkLicenseFeatureAllowed(NSString *feature,NSString **error){assert([feature isEqual:@"automation"]);(void)error;++licenseCalls;return licensed;}
 static void collect(void *,Q::RunningObservation &out,const std::function<bool()> &stop){
-    ++queries;assert(TLinkCurrentNativeBudget());assert(!stop());
+    ++queries;observeBudget();assert(!stop());
     if(mode==1)return;
     if(mode==2)@throw [NSException exceptionWithName:@"fixture" reason:@"provider" userInfo:nil];
     if(mode==3)throw std::runtime_error("fixture");
@@ -40,7 +42,7 @@ TLinkAppQueryProvider TLinkDarwinAppQueryProvider(){TLinkAppQueryProvider provid
 namespace TLinkJSSDK { namespace App { namespace Darwin {
 Code support(Operation){++supportChecks;return nativeSupport?Code::OK:Code::Unsupported;}
 Code readInfo(const std::string &bundleId,Info &out,const std::function<bool()> &stop){
-    ++infoQueries;if(stop())return Code::Cancelled;
+    ++infoQueries;observeBudget();if(stop())return Code::Cancelled;
     if(mode==2)@throw [NSException exceptionWithName:@"fixture" reason:@"metadata" userInfo:nil];
     if(mode==3)throw std::runtime_error("fixture");
     if(mode==4){callerStop=Code::Cancelled;return Code::OK;}
@@ -48,7 +50,7 @@ Code readInfo(const std::string &bundleId,Info &out,const std::function<bool()> 
     out.bundleId=bundleId;out.name={true,"Fixture"};out.shortVersion={true,"1.2"};return Code::OK;
 }
 Code readState(const std::string &bundleId,State &out,const std::function<bool()> &stop){
-    ++stateQueries;if(stop())return Code::Cancelled;
+    ++stateQueries;observeBudget();if(stop())return Code::Cancelled;
     if(mode==2)@throw [NSException exceptionWithName:@"fixture" reason:@"state" userInfo:nil];
     if(mode==3)throw std::runtime_error("fixture");
     if(mode==4){callerStop=Code::Cancelled;return Code::OK;}
@@ -56,7 +58,7 @@ Code readState(const std::string &bundleId,State &out,const std::function<bool()
     out.bundleId=bundleId;out.runningObserved=mode!=1;out.pid=out.runningObserved?12:0;return Code::OK;
 }
 Code readList(size_t limit,Catalog &out,const std::function<bool()> &stop){
-    ++listQueries;assert(limit>=1&&limit<=64);if(stop())return Code::Cancelled;
+    ++listQueries;observeBudget();assert(limit>=1&&limit<=64);if(stop())return Code::Cancelled;
     if(mode==2)@throw [NSException exceptionWithName:@"fixture" reason:@"catalog" userInfo:nil];
     if(mode==3)throw std::runtime_error("fixture");
     if(mode==4){callerStop=Code::Cancelled;return Code::OK;}
@@ -221,5 +223,23 @@ int main(){@autoreleasepool{
         assert(failed.exception&&queries==initial);
     }@finally{[[NSFileManager defaultManager] removeItemAtPath:root error:nil];}
     assert(!Q::pending()&&!Q::bindingPending()&&!TLinkCurrentNativeBudget());
+    // Inspect real native child budget creation without wall-clock sleeps.
+    TLinkRegisterSDKAppRunningRoot();const auto deadlineProvider=A::nativeProvider("rootfull","native");
+    licensed=true;callerStop=A::Code::OK;mode=0;
+    auto verifyDeadline=[&](auto call,uint64_t ceilingNs){
+        const uint64_t started=TLinkNativeNowNs();observedBudgetDeadline=0;
+        assert([call()[@"ok"] boolValue]);const uint64_t finished=TLinkNativeNowNs();
+        assert(observedBudgetDeadline>=started+ceilingNs&&observedBudgetDeadline<=finished+ceilingNs&&!TLinkCurrentNativeBudget());
+    };
+    auto bulkRunning=[&]{return query(deadlineProvider);};
+    auto bulkList=[&]{return A::invokeList(@{@"limit":@1},deadlineProvider,[]{return callerStop;});};
+    auto targetedInfo=[&]{return A::invokeInfo(@"test.fixture",deadlineProvider,[]{return callerStop;});};
+    auto targetedState=[&]{return A::invokeState(@"test.fixture",deadlineProvider,[]{return callerStop;});};
+    verifyDeadline(bulkRunning,2000000000ULL);verifyDeadline(bulkList,2000000000ULL);
+    verifyDeadline(targetedInfo,500000000ULL);verifyDeadline(targetedState,500000000ULL);
+    {auto parent=std::make_shared<TLinkNativeBudget>(nullptr,TLinkNativeDeadline(1.0),32768);TLinkNativeBudgetScope scope(parent);
+        assert([bulkRunning()[@"ok"] boolValue]&&observedBudgetDeadline==parent->deadline()&&TLinkCurrentNativeBudget()==parent);
+        assert([bulkList()[@"ok"] boolValue]&&observedBudgetDeadline==parent->deadline()&&TLinkCurrentNativeBudget()==parent);}
+    assert(!TLinkCurrentNativeBudget()&&!Q::pending()&&!Q::bindingPending());
     puts("SDK v2 app Foundation/JSCore and current Root/Troll registration fixtures PASS; helper unsupported, device unqualified.");
 }return 0;}

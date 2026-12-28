@@ -11,9 +11,11 @@ gate. Call admission, cooperative caller stop, license and endpoint identity
 are checked during collection and before returning data. The per-run provider
 closes at terminal; replacement of a registered endpoint invalidates an older
 provider instead of silently redirecting it. Shared A2 binding/provider gates
-still permit at most two concurrent queries. The A2 500ms ceiling is retained
-inside the registry's larger operation ceiling, with bounded output at 32KiB
-and inherited parent stop/output budgets.
+still permit at most two concurrent queries. P2 gives the SDK bulk app.running
+operation a 2000ms cooperative ceiling inside the registry ceiling, while
+legacy A2 remains at 500ms. The exact parent deadline, stop/output budgets and
+32KiB response cap still apply through serialization. Private getters and I/O
+are synchronous and may overshoot before a timeout can be returned.
 
 JS preparation rejects accessors, unknown options, coercions, invalid limits
 and extra arguments before admission. Native code independently requires the

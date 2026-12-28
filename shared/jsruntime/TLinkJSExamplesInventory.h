@@ -6,13 +6,13 @@ namespace TLinkJSSDK { namespace ExamplesImport {
 struct Row {const char *path; size_t bytes; const char *sha256;};
 constexpr size_t BundleCount=33, FileCount=87, AutoBundleCount=6;
 constexpr size_t MaxFileBytes=1024*1024, MaxSuiteBytes=8*1024*1024;
-constexpr char InventorySHA256[]="1b2c477c2ecb5f8051c3e01799034c5e054ee7c120896ce7d5d3fb3aa96552d4";
+constexpr char InventorySHA256[]="8debc9ff225dda464feb15f06cc6f2040d6705af2b527c7690ecf2ed3138f48b";
 inline const Row *rows(size_t &count){
     static constexpr Row inventory[]={
         {"AppInfo.tl/bundle.json", 37, "f24c1008cb653a60436be2f060893c546607c6567761440b45ef3d3308d7a162"},
         {"AppInfo.tl/main.js", 476, "778bc4a463548882247ad45b474ecdfeb10c4f77eba8049000f8d7e0c6512d8f"},
         {"AppInfo.tl/manifest.json", 269, "fd61377aae442130f13e585adc9884215d81d0baafaf3d9d6acab1cce4946a3b"},
-        {"AppList.tl/main.js", 452, "d5b55acb907b19b0d8d891c41348cceb0b7e6a1516c1edd1f9ab3abee8c593c9"},
+        {"AppList.tl/main.js", 654, "88e66d33554d4d0a050e064cacd2842394f4400fa04619aaacd601726513e1d1"},
         {"AppList.tl/manifest.json", 276, "a65e0d6e19726a009c1c461648c65912f371aee08e3a5c5da665202ab116d0a3"},
         {"AppState.tl/bundle.json", 37, "f24c1008cb653a60436be2f060893c546607c6567761440b45ef3d3308d7a162"},
         {"AppState.tl/main.js", 569, "891326513bb9b8a666c27150cf492b518616cbb32f0d4ff1b0a348030cd07319"},
@@ -41,7 +41,7 @@ inline const Row *rows(size_t &count){
         {"ImageOpen.tl/main.js", 458, "ce97ba50bd9d6c5ff765a291cb1f985c5ba0074a04e3c38e64786fd2aa0094e7"},
         {"ImageOpen.tl/manifest.json", 287, "758f93dd4c11c2d08b6db1f2f917e304de81402481c1c7f98ff5e732fc162d1a"},
         {"README.md", 13440, "9a9f31366ab2225a3f75568aac5367fbe8a2bbfbb22daaba82d4d7671972e3a4"},
-        {"RunningApps.tl/main.js", 448, "9fb9bc50359264321804327951b0242b4a1bf1195210b03f6ac024dcaa0a49bb"},
+        {"RunningApps.tl/main.js", 650, "1cefd52844d600128256045e9841acc9d8878ae316c194a8c294d12ceea7f800"},
         {"RunningApps.tl/manifest.json", 273, "7fe1cd11b1ed37bed7b25a70af6f4da140d754738e2f36c2f6535b15a84b09ec"},
         {"Runtime.tl/lib/unicode.json", 68, "87b4521a72653eeb9be3c503bb5825cf320011a614d028506bcf53567a2a3389"},
         {"Runtime.tl/lib/workflow.js", 1006, "dd5a4ea947f58ba6c23b2189101993d1c00a425dcbdc07ddb88daa820c2b59c4"},

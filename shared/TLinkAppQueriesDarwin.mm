@@ -1,4 +1,5 @@
 #include "TLinkAppQueriesDarwin.h"
+#include "TLinkAppQueriesProfile.h"
 #include "jsruntime/TLinkJSAppInfoDarwin.h"
 #include "jsruntime/TLinkJSAppStateDarwin.h"
 #include "jsruntime/TLinkJSAppListDarwin.h"
@@ -15,6 +16,7 @@
 namespace TLinkAppQueriesDarwin {
 namespace B=TLinkAppQueriesBackend;
 namespace A=TLinkAppQueries;
+namespace P=TLinkAppQueryProfile;
 class FD {
     int value_;
 public:
@@ -40,6 +42,7 @@ bool ReadRegistration(NSString *bundleId,NSURL *bundleURL,B::Registration &out,c
     std::string bid,path;
     if(!text(bundleId,A::MaxBundle,bid)||!A::bundle(bid)||![bundleURL isKindOfClass:NSURL.class]||!bundleURL.isFileURL||bundleURL.host.length||
         !text(bundleURL.path,A::MaxIdentity,path)||!B::appDirectory(path))return false;
+    P::Span io(P::Stage::PlistIO);
     FD directory(::open(path.c_str(),O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC));
     if(directory.get()<0||stop())return false;
     struct stat dirBefore={},infoBefore={},dirAfter={},infoAfter={},namedInfo={},namedDirectory={};
@@ -47,17 +50,23 @@ bool ReadRegistration(NSString *bundleId,NSURL *bundleURL,B::Registration &out,c
     FD file(::openat(directory.get(),"Info.plist",O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC));
     if(file.get()<0||stop()||fstat(file.get(),&infoBefore)!=0||!S_ISREG(infoBefore.st_mode)||infoBefore.st_nlink!=1||
         infoBefore.st_size<=0||uint64_t(infoBefore.st_size)>B::MaxInfoBytes)return false;
-    std::vector<uint8_t> bytes(size_t(infoBefore.st_size));size_t total=0;
-    for(unsigned calls=0;total<bytes.size()&&calls<64;++calls){
+    // One bounded, owned buffer; avoid a second full copy for plist parsing.
+    const size_t size=size_t(infoBefore.st_size);
+    __attribute__((objc_precise_lifetime)) NSMutableData *data=[NSMutableData dataWithLength:size];
+    if(!data||data.length!=size)return false;
+    uint8_t *bytes=static_cast<uint8_t *>(data.mutableBytes);if(!bytes)return false;
+    size_t total=0;
+    for(unsigned calls=0;total<size&&calls<64;++calls){
         if(stop())return false;
-        const ssize_t n=::read(file.get(),bytes.data()+total,std::min(size_t(4096),bytes.size()-total));
-        if(n<0&&errno==EINTR)continue;if(n<=0||size_t(n)>bytes.size()-total)return false;total+=size_t(n);
+        const ssize_t n=::read(file.get(),bytes+total,std::min(size_t(4096),size-total));
+        if(n<0&&errno==EINTR)continue;if(n<=0||size_t(n)>size-total)return false;
+        total+=size_t(n);P::add(P::Counter::PlistBytes,uint64_t(n));
     }
-    if(total!=bytes.size()||stop()||fstat(file.get(),&infoAfter)!=0||fstat(directory.get(),&dirAfter)!=0||
+    if(total!=size||stop()||fstat(file.get(),&infoAfter)!=0||fstat(directory.get(),&dirAfter)!=0||
         fstatat(directory.get(),"Info.plist",&namedInfo,AT_SYMLINK_NOFOLLOW)!=0||lstat(path.c_str(),&namedDirectory)!=0||
         !S_ISREG(namedInfo.st_mode)||infoAfter.st_nlink!=1||namedInfo.st_nlink!=1||!S_ISDIR(namedDirectory.st_mode)||!B::equal(stamp(infoBefore),stamp(infoAfter))||
         !B::equal(stamp(infoBefore),stamp(namedInfo))||!B::equal(stamp(dirBefore),stamp(dirAfter))||!B::equal(stamp(dirBefore),stamp(namedDirectory)))return false;
-    NSData *data=[NSData dataWithBytes:bytes.data() length:bytes.size()];
+    io.finish();P::Span parse(P::Stage::PlistParse);
     id info=[NSPropertyListSerialization propertyListWithData:data options:NSPropertyListImmutable format:nullptr error:nil];
     if(stop()||![info isKindOfClass:NSDictionary.class]||![info[@"CFBundlePackageType"] isEqual:@"APPL"]||
         info[@"NSExtension"]||info[@"XPCService"]||!noFlag(info[@"LSBackgroundOnly"])||!noFlag(info[@"LSUIElement"]))return false;
@@ -113,6 +122,7 @@ static id object(id target,NSString *name){SEL selector=NSSelectorFromString(nam
 static id object(id target,NSString *name,id argument){SEL selector=NSSelectorFromString(name);
     return objectMethod(target,selector,true)?((id(*)(id,SEL,id))objc_msgSend)(target,selector,argument):nil;}
 bool ReadProxyRegistration(id value,B::Registration &out,const Stop &stop){
+    P::Span profile(P::Stage::RegistrationRead);
     out={};if(!stop||stop())return false;id bid=object(value,@"bundleIdentifier"),url=object(value,@"bundleURL");
     return !stop()&&ReadRegistration(bid,url,out,stop);
 }
@@ -122,6 +132,7 @@ class Backend {
 public:
     Backend(Class workspace,Class proxy,bool requireProcesses=true):workspaceClass_(workspace),proxy_(proxy),requireProcesses_(requireProcesses){}
     A::Support registry(std::vector<B::Registration> &out,const Stop &stop){
+        P::Span lookup(P::Stage::RegistryLookup);
         if(stop())return A::Support::Unavailable;
         // Existing app backend selectors only. Do not load a new framework,
         // query global URL registrations, or infer support from an empty list.
@@ -134,8 +145,12 @@ public:
         if(!objectMethod(workspace_,NSSelectorFromString(method),false))return A::Support::Unsupported;
         id applications=object(workspace_,method);
         if(stop()||![applications isKindOfClass:NSArray.class]||[applications count]>A::MaxCandidates)return A::Support::Unavailable;
+        const size_t count=[applications count];P::add(P::Counter::RegistryCandidates,count);lookup.finish();
+        if(out.empty())out.reserve(count);
         for(id candidate in applications){@autoreleasepool{if(stop())return A::Support::Unavailable;
-            B::Registration entry;if(ReadProxyRegistration(candidate,entry,stop))out.push_back(std::move(entry));}}
+            B::Registration entry;if(ReadProxyRegistration(candidate,entry,stop)){
+                out.push_back(std::move(entry));P::add(P::Counter::RegistryAccepted);
+            }}}
         return A::Support::Reported;
     }
     bool pids(std::vector<int64_t> &out,const Stop &stop){return ReadPIDs(out,stop);}

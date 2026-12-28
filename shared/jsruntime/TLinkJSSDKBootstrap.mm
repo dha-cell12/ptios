@@ -6,6 +6,7 @@
 #include "TLinkJSTouchNative.h"
 #include "TLinkJSSystemInfoBindings.h"
 #include "TLinkJSAppBindings.h"
+#include "TLinkJSAppProfileLog.h"
 #include "TLinkJSDeviceBindings.h"
 #include "TLinkJSStatusBindings.h"
 #include "TLinkJSSettingsBindings.h"
@@ -559,6 +560,7 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
         SDKRefreshDescribeForeground(features);adjusted[@"features"]=[features copy];snapshot=[adjusted copy];}
     host[@"capabilities"]=snapshot;
     auto active=std::make_shared<std::atomic<bool>>(true);
+    auto appProfileQuota=std::make_shared<TLinkAppQueryProfile::LogQuota>();
     auto deviceProvider=TLinkJSSDK::Device::nativeProvider(platform.UTF8String?:"",execution.UTF8String?:"");
     auto files=std::make_shared<TLinkJSSDK::Storage::FileRun>(bundle);
     auto createQuota=std::make_shared<TLinkJSSDK::Storage::CreateRunQuota>();
@@ -624,9 +626,11 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
     };
     host[@"appRunning"]=^NSDictionary *(JSValue *options){
         if(!active->load(std::memory_order_acquire))return SDKFailure(@"cancelled");
-        return TLinkJSSDK::App::invoke([options toObject],appProvider,[active,stop]{
+        return TLinkJSSDK::App::profiledBulk(TLinkJSSDK::Operation::AppRunning,*appProfileQuota,^BOOL{
+            return active->load(std::memory_order_acquire)&&!stop()&&mayLog();
+        },log,[options,appProvider,active,stop]{return TLinkJSSDK::App::invoke([options toObject],appProvider,[active,stop]{
             return active->load(std::memory_order_acquire)?TLinkJSSDK::App::stopped(stop()):TLinkJSSDK::App::Code::Cancelled;
-        });
+        });});
     };
     host[@"appFrontmost"]=^NSDictionary *(JSValue *arguments){
         if(!active->load(std::memory_order_acquire))return SDKFailure(@"cancelled");
@@ -651,9 +655,11 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
     };
     host[@"appList"]=^NSDictionary *(JSValue *options){
         if(!active->load(std::memory_order_acquire))return SDKFailure(@"cancelled");
-        return TLinkJSSDK::App::invokeList([options toObject],appProvider,[active,stop]{
+        return TLinkJSSDK::App::profiledBulk(TLinkJSSDK::Operation::AppList,*appProfileQuota,^BOOL{
+            return active->load(std::memory_order_acquire)&&!stop()&&mayLog();
+        },log,[options,appProvider,active,stop]{return TLinkJSSDK::App::invokeList([options toObject],appProvider,[active,stop]{
             return active->load(std::memory_order_acquire)?TLinkJSSDK::App::stopped(stop()):TLinkJSSDK::App::Code::Cancelled;
-        });
+        });});
     };
     NSString *(^pollStop)(void)=^NSString *{
         if(!active->load(std::memory_order_acquire))return @"cancelled";

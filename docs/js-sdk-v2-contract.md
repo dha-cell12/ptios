@@ -125,8 +125,10 @@ It always reports `status:'partial'`, `complete:false`, `verified:false`,
 `deviceQualified:false`, `atomic:false` and `cache:'none'`. An empty result
 does not prove absence, and a corroborated PID does not prove foreground state.
 Private executable paths and legacy response fields are not exposed.
-The existing A2 backend keeps its 500ms cooperative ceiling, bounded registry/
-process observations and shared admission limits. Root task-25 and TrollStore
+The existing legacy A2 route keeps its 500ms cooperative ceiling. P2 SDK
+app.running uses a 2000ms cooperative ceiling, bounded by the exact native
+parent deadline and the registry ceiling. Bounded registry/process observations
+and shared admission limits remain unchanged. Root task-25 and TrollStore
 automation license gates are unchanged and rechecked while collecting.
 The caller stop and registered endpoint identity are checked throughout;
 stale/closed callbacks fail. Helper has no provider/RPC and fails required
@@ -180,7 +182,8 @@ Counts describe the returned backend rows, not registry entries filtered before
 normalization. No private paths, app state or metadata fields are inferred.
 Listing uses registry observations without enumerating processes or requiring
 the process-path provider. Root task-53/TrollStore automation gates, shared
-admission, 500ms cooperative ceiling and 32KiB output limit remain enforced.
+admission, P2 SDK bulk-only 2000ms cooperative ceiling (legacy and targeted
+queries remain at 500ms), inherited parent deadline and 32KiB output limit remain enforced.
 Known missing classes/selectors fail required preflight. Helper is unsupported.
 
 S2j adds native Root/TrollStore `device.system.battery()` with no arguments.

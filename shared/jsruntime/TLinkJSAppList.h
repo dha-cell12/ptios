@@ -25,25 +25,38 @@ template<class Backend>CatalogOutcome observeCatalog(Backend &backend,size_t lim
     out={};if(limit<1||limit>Q::MaxItems)return CatalogOutcome::Invalid;
     if(!stop||stop())return CatalogOutcome::Stopped;
     const auto reject=[&](CatalogOutcome code){return stop()?CatalogOutcome::Stopped:code;};
-    std::vector<B::Registration> raw;const auto support=backend.registry(raw,stop);
+    namespace P=TLinkAppQueryProfile;
+    std::vector<B::Registration> raw;Q::Support support;
+    {P::Span span(P::Stage::Registry);support=backend.registry(raw,stop);}
+    P::add(P::Counter::RegistryRows,raw.size());
     if(stop())return CatalogOutcome::Stopped;
     if(support==Q::Support::Unsupported)return CatalogOutcome::Unsupported;
     if(support!=Q::Support::Reported||raw.size()>Q::MaxCandidates)return CatalogOutcome::Unavailable;
-    Catalog result;std::vector<const B::Registration *> rows;
-    for(const auto &row:raw){if(stop())return CatalogOutcome::Stopped;if(row.valid())rows.push_back(&row);else ++result.rejected;}
+    P::Span indexProfile(P::Stage::Index);
+    Catalog result;std::vector<const B::Registration *> rows;rows.reserve(raw.size());
+    Q::CrossOwnerIndex<const std::string *,Q::StringPointerLess> directoryOwners;
+    for(const auto &row:raw){
+        if(stop())return CatalogOutcome::Stopped;
+        if(row.valid()){rows.push_back(&row);directoryOwners.add(&row.directory,row.bundleId);}
+        else ++result.rejected;
+    }
+    P::add(P::Counter::CatalogRows,rows.size());
+    P::add(P::Counter::RejectedRows,result.rejected);
     std::sort(rows.begin(),rows.end(),[](const B::Registration *a,const B::Registration *b){return a->bundleId<b->bundleId;});
     for(size_t i=0;i<rows.size();){
         if(stop())return CatalogOutcome::Stopped;
         const auto &row=*rows[i];size_t end=i+1;bool conflict=false;
         while(end<rows.size()&&rows[end]->bundleId==row.bundleId){if(!B::sameRegistration(row,*rows[end]))conflict=true;++end;}
-        for(const auto *other:rows)if(other->bundleId!=row.bundleId&&other->directory==row.directory){conflict=true;break;}
+        if(directoryOwners.conflict(&row.directory))conflict=true;
         if(conflict)result.ambiguous+=end-i;
         else if(result.bundles.size()==limit)result.truncated=true;
         else {
             B::Registration fresh;
             // Registry discovery reports support; an individual identity recheck
             // is a boolean read (the same Darwin backend used by running apps).
-            if(!backend.registration(row.bundleId,fresh,stop)||!B::sameRegistration(row,fresh))return reject(CatalogOutcome::Changed);
+            bool freshRead;
+            {P::Span span(P::Stage::RegistrationRecheck);P::add(P::Counter::RegistrationRechecks);freshRead=backend.registration(row.bundleId,fresh,stop);}
+            if(!freshRead||!B::sameRegistration(row,fresh))return reject(CatalogOutcome::Changed);
             if(stop())return CatalogOutcome::Stopped;
             result.bundles.push_back(row.bundleId);
         }

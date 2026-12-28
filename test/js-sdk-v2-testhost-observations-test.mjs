@@ -204,8 +204,10 @@ try{
     v=>v.items[0].bundleId='private/path',v=>v.items[0].bundleId='private\n',v=>v.items[0].bundleId='a'.repeat(256),v=>v.items[0].pid=v.items[1].pid,
     v=>v.items[0].bundleId=v.items[1].bundleId,v=>v.items.reverse(),v=>v.items[0].executable='private',
     v=>v.items=new Array(65).fill(v.items[0]),v=>v.rejectedCount=1025,v=>v.ambiguousCount=1023,
-    v=>v.truncated=1,v=>v.complete=null,v=>v.completedMonoMs=600,v=>v.items[0].name='private'
+    v=>v.truncated=1,v=>v.complete=null,v=>v.completedMonoMs=2100,v=>v.items[0].name='private'
   ]){const v=running();mutate(v);const f=bad('AppQueries',v);assert.ok(!f.stored.includes('private')&&!JSON.stringify(f.calls.logs).includes('com.private.'));}
+  app=running();app.completedMonoMs=2099;
+  observed=actual('AppQueries',{value:app});assert.equal(observed.report.appQueries.completedMonoMs-observed.report.appQueries.startedMonoMs,1999);
   app=running();let identityGetters=0;
   Object.defineProperty(app.items[0],'bundleId',{enumerable:true,get(){++identityGetters;return 'com.private';}});
   bad('AppQueries',app);assert.equal(identityGetters,0);

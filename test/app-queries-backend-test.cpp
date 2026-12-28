@@ -1,4 +1,6 @@
 #include "../shared/TLinkAppQueriesBackend.h"
+#include "fixtures/app-query-index-reference.h"
+#include <random>
 #include <cassert>
 #include <cstdio>
 #include <functional>
@@ -77,7 +79,85 @@ static void faults(){
         if(threshold==1)assert(!b.pidCalls&&!b.lookups&&!b.processReads);
     }
 }
-int main(){faults();for(unsigned n=0;n<100000;++n)cycle();
+struct DifferentialBackend {
+    std::vector<B::Registration> entries;
+    std::vector<int64_t> candidates;
+    std::map<int64_t,B::Process> processes;
+    std::map<int64_t,unsigned> processReads;
+    std::vector<std::string> trace;
+    unsigned mode=0;
+    A::Support registry(std::vector<B::Registration> &out,const std::function<bool()> &stop){
+        trace.push_back("registry");if(stop())return A::Support::Unavailable;out=entries;return A::Support::Reported;
+    }
+    bool pids(std::vector<int64_t> &out,const std::function<bool()> &stop){trace.push_back("pids");out=candidates;return !stop();}
+    bool process(int64_t pid,B::Process &out,const std::function<bool()> &stop){
+        trace.push_back("process:"+std::to_string(pid));if(stop())return false;
+        const auto found=processes.find(pid);if(found==processes.end())return false;
+        out=found->second;const unsigned count=++processReads[pid];
+        if(count==2&&mode==1)++out.birth;
+        if(count==2&&mode==2)out.path="/updated/App";
+        return true;
+    }
+    bool registration(const std::string &bid,B::Registration &out,const std::function<bool()> &stop){
+        trace.push_back("registration:"+bid);if(stop())return false;
+        for(const auto &row:entries)if(row.bundleId==bid){out=row;if(mode==3)++out.infoStamp.inode;return true;}
+        return false;
+    }
+};
+static void compareBackend(DifferentialBackend source,unsigned cancelAt){
+    DifferentialBackend before=source,after=source;A::RunningObservation oldResult,newResult;
+    unsigned oldChecks=0,newChecks=0;
+    auto oldStop=[&]{return cancelAt&&++oldChecks>=cancelAt;};
+    auto newStop=[&]{return cancelAt&&++newChecks>=cancelAt;};
+    B::collectReference(before,oldResult,oldStop);B::collect(after,newResult,newStop);
+    assert(before.trace==after.trace&&oldChecks==newChecks&&oldResult.support==newResult.support&&
+        oldResult.rows.rejected()==newResult.rows.rejected()&&oldResult.rows.overflow()==newResult.rows.overflow()&&
+        oldResult.rows.values().size()==newResult.rows.values().size());
+    for(size_t i=0;i<oldResult.rows.values().size();++i){
+        const auto &a=oldResult.rows.values()[i],&b=newResult.rows.values()[i];
+        assert(a.kind==b.kind&&a.before.bundleId==b.before.bundleId&&a.before.pid==b.before.pid&&a.before.birth==b.before.birth&&
+            a.after.bundleId==b.after.bundleId&&a.after.pid==b.after.pid&&a.after.birth==b.after.birth&&
+            a.executableName==b.executableName&&a.registeredBefore==b.registeredBefore&&a.registeredAfter==b.registeredAfter&&
+            a.observedBefore==b.observedBefore&&a.observedAfter==b.observedAfter);
+    }
+}
+static void profileBackend(){
+    namespace P=TLinkAppQueryProfile;
+    Backend backend;A::RunningObservation raw;P::Scope scope;
+    B::collect(backend,raw,live);assert(A::running(raw,64).apps.size()==1);
+    const auto snap=scope.finish();
+    const auto counter=[&](P::Counter c){return snap.counters[size_t(c)];};
+    const auto calls=[&](P::Stage stage){return snap.stages[size_t(stage)].calls;};
+    assert(counter(P::Counter::RegistryRows)==1&&counter(P::Counter::PIDRows)==5&&counter(P::Counter::PIDUnique)==4&&
+        counter(P::Counter::PathMatches)==1&&counter(P::Counter::RegistrationRechecks)==1&&
+        counter(P::Counter::ProcessBefore)==1&&counter(P::Counter::ProcessAfter)==1&&counter(P::Counter::AcceptedRows)==1);
+    assert(calls(P::Stage::Registry)==1&&calls(P::Stage::PIDEnumeration)==1&&calls(P::Stage::PathJoin)==1&&
+        calls(P::Stage::RegistrationRecheck)==1&&calls(P::Stage::ProcessBefore)==1&&calls(P::Stage::ProcessAfter)==1);
+}
+static void differentialBackend(){
+    std::mt19937 random(0x831au);
+    for(unsigned seed=0;seed<500;++seed){
+        DifferentialBackend b;b.mode=seed%4;
+        const size_t count=seed%25==0?A::MaxCandidates:random()%72;
+        for(size_t i=0;i<count;++i){
+            auto row=registration("test.app"+std::to_string(seed%2==0?i:random()%25),
+                "/registry/"+std::to_string(seed%2==0?i:random()%30)+".app");
+            switch(random()%9){case 0:row.primary=false;break;case 1:++row.directoryStamp.inode;break;
+                case 2:row.executableName="Other";break;case 3:if(!b.entries.empty())row=b.entries[random()%b.entries.size()];break;default:break;}
+            b.entries.push_back(std::move(row));
+        }
+        for(int64_t pid=1;pid<=55;++pid){
+            if(b.entries.empty())break;
+            const auto &row=b.entries[random()%b.entries.size()];
+            b.processes.emplace(pid,B::Process{pid,100,row.executablePath()});
+            b.candidates.push_back(pid);if(pid%2)b.candidates.push_back(pid);
+        }
+        b.candidates.push_back(-1);b.candidates.push_back(INT64_MAX);
+        std::shuffle(b.entries.begin(),b.entries.end(),random);std::shuffle(b.candidates.begin(),b.candidates.end(),random);
+        compareBackend(b,0);compareBackend(b,1+random()%120);
+    }
+}
+int main(){faults();differentialBackend();profileBackend();for(unsigned n=0;n<100000;++n)cycle();
     std::vector<std::thread> workers;for(unsigned n=0;n<8;++n)workers.emplace_back([]{for(unsigned i=0;i<10000;++i)cycle();});
     for(auto &worker:workers)worker.join();
     puts("A2b1 backend join passed: 100k registry/process rechecks and 80k independent concurrent queries; bounded source lists, no helper/prefix match, PID/birth/path/update/generation conflicts, registry ambiguity, stop/fault handling and foreground unknown. Portable test only; no device actions.");

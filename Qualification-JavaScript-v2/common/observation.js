@@ -204,7 +204,7 @@ var appFlags=['status','complete','verified','deviceQualified','atomic','cache',
 function appMetadata(v,count){
     need(v.status==='partial'&&v.complete===false&&v.verified===false&&v.deviceQualified===false&&v.atomic===false&&
         v.cache==='none'&&v.source==='corroborated_registry_process_observation','appQueries.provenance');
-    times(v,500);
+    times(v,2000);
     need(integer(count,0,64)&&integer(v.rejectedCount,0,1024)&&integer(v.ambiguousCount,0,1024)&&
         count+v.rejectedCount+v.ambiguousCount<=1024&&bool(v.truncated),'appQueries.counts');
     array(v.warnings,['incomplete_observation_not_absence','device_qualification_pending'],'appQueries.warnings');

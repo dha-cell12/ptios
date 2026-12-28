@@ -4,6 +4,7 @@
 #include "TLinkJSAppState.h"
 #include "TLinkJSAppList.h"
 #include "../TLinkAppQueries.h"
+#include "../TLinkAppQueriesProfile.h"
 #include <chrono>
 #include <functional>
 #include <memory>
@@ -27,6 +28,13 @@ inline const char *name(Code code){
         case Code::OCRModelMissing:return "ocr_model_missing";case Code::OCRModelCorrupt:return "ocr_model_corrupt";
         case Code::OCRLanguageUnsupported:return "ocr_language_unsupported";case Code::OCREngineInitFailed:return "ocr_engine_init_failed";
     }return "backend_unavailable";
+}
+// SDK-only cooperative ceiling; the independent A2 legacy provider is unchanged.
+inline uint32_t observationCeilingMs(Operation operation){
+    uint32_t ceiling=(operation==Operation::AppList||operation==Operation::AppRunning)?2000:500;
+    size_t count=0;const auto contracts=Contracts(count);
+    for(size_t i=0;i<count;++i)if(contracts[i].operation==operation)ceiling=std::min(ceiling,contracts[i].deadlineMs);
+    return ceiling;
 }
 using Stop=std::function<Code()>;
 using Clock=std::function<uint64_t()>;
@@ -90,6 +98,7 @@ public:
     explicit Provider(EndpointPtr endpoint):endpoint_(std::move(endpoint)){}
     void close(){closed_.store(true,std::memory_order_release);}
     Code availability(Operation operation=Operation::AppRunning)const{
+        TLinkAppQueryProfile::Span profile(TLinkAppQueryProfile::Stage::Availability);
         if(closed_.load(std::memory_order_acquire))return Code::Cancelled;
         if(!endpoint_)return Code::Unsupported;
         const Stop *authorize=nullptr;
@@ -129,7 +138,7 @@ public:
         if(result.foreground.firstMs<result.startedMs||result.foreground.lastMs>result.completedMs)return Result{};
         return result;
     }
-    // Preserve the A2 500ms backend ceiling and both shared admission domains.
+    // SDK bulk gets its own 2s cooperative ceiling; both A2 admission domains remain shared.
     // All observations remain partial, including an empty successful inventory.
     Result running(size_t limit,const Stop &stop,const Clock &clock=nowMs){
         TLinkAppQueries::BindingAdmission binding;
@@ -142,6 +151,7 @@ public:
         return observeUnderBinding(Operation::AppRunning,stop,clock,binding,[&](Result &result,const std::function<bool()> &stopped){
             TLinkAppQueries::RunningObservation raw;endpoint_->running(raw,stopped);
             if(raw.support!=TLinkAppQueries::Support::Reported)return raw.support==TLinkAppQueries::Support::Unsupported?Code::Unsupported:Code::BackendUnavailable;
+            TLinkAppQueryProfile::Span profile(TLinkAppQueryProfile::Stage::Normalize);
             result.inventory=TLinkAppQueries::running(raw,limit);return Code::OK;
         });
     }
@@ -190,10 +200,10 @@ private:
             constexpr uint64_t maxExact=9007199254740991ULL;
             const uint64_t started=clock();uint64_t previous=started;
             if(started>maxExact)return result;
-            uint32_t ceiling=500;size_t count=0;const auto contracts=Contracts(count);
-            for(size_t i=0;i<count;++i)if(contracts[i].operation==operation)ceiling=std::min(ceiling,contracts[i].deadlineMs);
+            const uint32_t ceiling=observationCeilingMs(operation);
             Code latched=Code::OK;
             const auto check=[&]()->Code{
+                TLinkAppQueryProfile::Span profile(TLinkAppQueryProfile::Stage::Control);
                 if(latched!=Code::OK)return latched;
                 latched=stop();if(latched!=Code::OK)return latched;
                 const uint64_t now=clock();

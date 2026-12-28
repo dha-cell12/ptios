@@ -25,6 +25,10 @@ struct Rig {
 };
 int main(){
     assert(!nativeProvider("rootfull","native"));
+    assert(observationCeilingMs(TLinkJSSDK::Operation::AppRunning)==2000);
+    assert(observationCeilingMs(TLinkJSSDK::Operation::AppList)==2000);
+    for(const auto operation:{TLinkJSSDK::Operation::AppInfo,TLinkJSSDK::Operation::AppState,TLinkJSSDK::Operation::AppFrontmost,TLinkJSSDK::Operation::WaitApp})
+        assert(observationCeilingMs(operation)==500);
     for(Platform platform:{Platform::Rootfull,Platform::TrollStore}){
         Rig rig(platform);assert(endpointSnapshot()==TLinkAppEndpointFromOtherTranslationUnit());
         assert(!nativeProvider("rootfull","helper")&&!nativeProvider("trollstore","helper")&&!nativeProvider("unknown","native"));
@@ -42,7 +46,7 @@ int main(){
         {Q::Admission a,b;assert(rig.run().code==Code::Busy&&rig.queries==1);}
         rig.authorizeHook=[&]{rig.stopped=Code::Timeout;};assert(rig.run().code==Code::Timeout&&rig.queries==1);
         rig.authorizeHook={};rig.stopped=Code::OK;
-        rig.authorizeHook=[&]{rig.time+=500;};assert(rig.run().code==Code::Timeout&&rig.queries==1);rig.authorizeHook={};
+        rig.authorizeHook=[&]{rig.time+=2000;};assert(rig.run().code==Code::Timeout&&rig.queries==1);rig.authorizeHook={};
         rig.hook=[](Q::RunningObservation &,const std::function<bool()> &){};
         result=rig.run();assert(result.code==Code::OK&&result.inventory.apps.empty()); // Never proof of absence.
         rig.hook=[](Q::RunningObservation &out,const std::function<bool()> &){auto r=row();++r.after.birth;assert(out.rows.add(r));};
@@ -55,7 +59,9 @@ int main(){
         assert(rig.run().code==Code::Cancelled);
         rig.hook=[&](Q::RunningObservation &,const std::function<bool()> &stop){rig.licensed=Code::LicenseRequired;assert(stop());rig.licensed=Code::OK;};
         assert(rig.run().code==Code::LicenseRequired);
-        rig.hook=[&](Q::RunningObservation &,const std::function<bool()> &){rig.time+=500;};assert(rig.run().code==Code::Timeout);
+        rig.hook=[&](Q::RunningObservation &,const std::function<bool()> &){rig.time+=1999;};result=rig.run();
+        assert(result.code==Code::OK&&result.completedMs-result.startedMs==1999);
+        rig.hook=[&](Q::RunningObservation &,const std::function<bool()> &stop){rig.time+=2000;assert(stop());};assert(rig.run().code==Code::Timeout);
         rig.hook=[&](Q::RunningObservation &,const std::function<bool()> &){--rig.time;};assert(rig.run().code==Code::BackendUnavailable);
         rig.hook=[](Q::RunningObservation &out,const std::function<bool()> &){out.support=Q::Support::Unsupported;};assert(rig.run().code==Code::Unsupported);
         rig.hook=[](Q::RunningObservation &out,const std::function<bool()> &){out.support=Q::Support::Unavailable;};assert(rig.run().code==Code::BackendUnavailable);

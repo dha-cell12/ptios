@@ -5,6 +5,9 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+#include <map>
+#include <functional>
+#include "TLinkAppQueriesProfile.h"
 
 // A2a normalization boundary. Runtime providers are deliberately not activated
 // here. Private executable identities are compared, never returned to callers.
@@ -70,16 +73,39 @@ struct RunningObservation {BoundedRows<Running> rows;Stamp foregroundBefore,fore
 struct HandlerObservation {BoundedRows<Handler> rows;Support support=Support::Reported;};
 struct App {std::string bundleId,executableName;int64_t pid=0;Visibility visibility=Visibility::Unknown;};
 struct Inventory {std::vector<App> apps;size_t rejected=0,ambiguous=0;bool truncated=false,foregroundStable=false;};
+// Per-observation index only. Owners and pointer keys refer to immutable
+// rows that outlive the index; compare pointed-to strings by exact value.
+struct StringPointerLess {
+    bool operator()(const std::string *a,const std::string *b)const{return *a<*b;}
+};
+template<class Key,class Less=std::less<Key>>class CrossOwnerIndex {
+    struct Entry {const std::string *first=nullptr;bool cross=false;};
+    std::map<Key,Entry,Less> entries_;
+public:
+    void add(const Key &key,const std::string &owner){
+        auto &entry=entries_[key];
+        if(!entry.first)entry.first=&owner;
+        else if(*entry.first!=owner)entry.cross=true;
+    }
+    bool conflict(const Key &key)const{
+        const auto found=entries_.find(key);return found!=entries_.end()&&found->second.cross;
+    }
+};
 inline Inventory running(const RunningObservation &raw,size_t limit){
     Inventory out;if(limit<1||limit>MaxItems||raw.support!=Support::Reported)return out;
+    TLinkAppQueryProfile::Span indexProfile(TLinkAppQueryProfile::Stage::Index);
     out.rejected=raw.rows.rejected();
+    CrossOwnerIndex<int64_t> pidOwners;
     const bool foregroundAgrees=equal(raw.foregroundBefore,raw.foregroundAfter);
     std::vector<const Running *> accepted;accepted.reserve(raw.rows.values().size());
     for(const auto &r:raw.rows.values()){
         if(r.kind!=Kind::Application||!equal(r.before,r.after)||!identity(r.registeredBefore,r.executableName)||
             r.registeredBefore!=r.registeredAfter||r.registeredBefore!=r.observedBefore||r.observedBefore!=r.observedAfter){++out.rejected;continue;}
         accepted.push_back(&r);
+        pidOwners.add(r.before.pid,r.before.bundleId);
     }
+    TLinkAppQueryProfile::add(TLinkAppQueryProfile::Counter::AcceptedRows,accepted.size());
+    TLinkAppQueryProfile::add(TLinkAppQueryProfile::Counter::RejectedRows,out.rejected);
     std::sort(accepted.begin(),accepted.end(),[](const Running *left,const Running *right){const auto &a=*left,&b=*right;
         if(a.before.bundleId!=b.before.bundleId)return a.before.bundleId<b.before.bundleId;
         if(a.before.pid!=b.before.pid)return a.before.pid<b.before.pid;return a.before.birth<b.before.birth;});
@@ -87,7 +113,7 @@ inline Inventory running(const RunningObservation &raw,size_t limit){
         const auto &r=*accepted[i];bool conflict=false;
         for(size_t j=i+1;j<end;++j)if(!equal(r.before,accepted[j]->before)||r.registeredBefore!=accepted[j]->registeredBefore){conflict=true;break;}
         // One PID claiming two bundles cannot establish either identity.
-        for(const auto *other:accepted)if(other->before.pid==r.before.pid&&other->before.bundleId!=r.before.bundleId){conflict=true;break;}
+        if(pidOwners.conflict(r.before.pid))conflict=true;
         if(conflict)out.ambiguous+=end-i;
         else {
             // A matching pair of foreground stamps must also describe a

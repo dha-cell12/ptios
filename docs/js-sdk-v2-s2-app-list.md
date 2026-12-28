@@ -26,8 +26,10 @@ rows returned by the backend, not registrations filtered during collection.
 No private directory/executable path, process state or inferred app metadata
 is exposed, and no legacy raw/parts parsing is used.
 
-Shared admission, caller/endpoint/run closure, latched revoke/stop, the 500ms
-cooperative ceiling and inherited 32KiB output bound apply through serialization.
+Shared admission, caller/endpoint/run closure, latched revoke/stop, and the P2
+SDK bulk-only 2000ms cooperative ceiling with inherited parent deadline and
+32KiB output bound apply through serialization. Legacy A2 and targeted app
+queries, including each wait.app probe, retain their previous 500ms ceiling.
 Private getters remain non-interruptible. `AppList.tl` is one native example for
 both platforms and makes one query without app launch, kill or touch.
 

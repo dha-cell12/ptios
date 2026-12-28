@@ -1,4 +1,5 @@
 #include "../shared/TLinkAppQueriesDarwin.h"
+#include "../shared/TLinkAppQueriesProfile.h"
 #include <cassert>
 #include <cstdio>
 #include <stdexcept>
@@ -69,7 +70,17 @@ int main(){@autoreleasepool{
     fixtureURL=[NSURL fileURLWithPath:directory isDirectory:YES];fixtureExecutable=path.lastPathComponent;write(info());
     B::Registration original;assert(D::ReadRegistration(@"test.fixture",fixtureURL,original,live)&&original.valid());
     assert(original.executablePath()==self.path);
-    B::Registration next;assert(D::ReadProxyRegistration([TLinkFixtureQueryProxy new],next,live));
+    B::Registration next;
+    {
+        namespace P=TLinkAppQueryProfile;
+        P::Scope profile;
+        assert(D::ReadProxyRegistration([TLinkFixtureQueryProxy new],next,live));
+        const auto data=profile.finish();
+        assert(B::sameRegistration(original,next)&&!P::active());
+        assert(data.stages[static_cast<size_t>(P::Stage::RegistrationRead)].calls==1&&
+            data.stages[static_cast<size_t>(P::Stage::PlistIO)].calls==1&&data.stages[static_cast<size_t>(P::Stage::PlistParse)].calls==1&&
+            data.counters[static_cast<size_t>(P::Counter::PlistBytes)]==original.infoStamp.size);
+    }
     assert(!D::ReadProxyRegistration([TLinkFixtureWrongQueryProxy new],next,live)&&!D::ReadProxyRegistration([NSObject new],next,live));
     assert(!D::ReadRegistration(@"test.other",fixtureURL,next,live));
     assert(!D::ReadRegistration(@"test.fixture",[NSURL URLWithString:@"https://invalid.test/Fixture.app"],next,live));

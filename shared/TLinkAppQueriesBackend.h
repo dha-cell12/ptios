@@ -47,38 +47,56 @@ struct Process {
 template<class Backend,class Stop>void collect(Backend &backend,RunningObservation &out,Stop stop){
     out={};
     if(stop())return;
-    std::vector<Registration> registry;out.support=backend.registry(registry,stop);
+    namespace P=TLinkAppQueryProfile;
+    std::vector<Registration> registry;
+    {P::Span span(P::Stage::Registry);out.support=backend.registry(registry,stop);}
+    P::add(P::Counter::RegistryRows,registry.size());
     if(stop()||out.support!=Support::Reported)return;
     if(registry.size()>MaxCandidates){out.support=Support::Unavailable;return;}
-    std::map<std::string,Registration> paths;std::map<std::string,std::string> bundles;
-    std::set<std::string> ambiguousPaths,ambiguousBundles;
+    // Keep the immutable registry vector alive until every lookup completes.
+    // Only the canonical map keys own executable path strings; row and bundle
+    // references, including ambiguous keys, never outlive this observation.
+    std::map<std::string,const Registration *> paths;
+    std::map<const std::string *,const std::string *,StringPointerLess> bundles;
+    std::set<const std::string *,StringPointerLess> ambiguousPaths,ambiguousBundles;
+    {P::Span span(P::Stage::Index);
     for(const auto &registration:registry){
         if(stop())return;if(!registration.valid())continue;
-        const auto path=registration.executablePath();const auto prior=paths.find(path);
-        if(prior!=paths.end()&&!sameRegistration(prior->second,registration))ambiguousPaths.insert(path);else paths.emplace(path,registration);
-        const auto bid=bundles.find(registration.bundleId);
-        if(bid!=bundles.end()&&bid->second!=path)ambiguousBundles.insert(registration.bundleId);else bundles.emplace(registration.bundleId,path);
-    }
-    registry.clear();
+        auto path=registration.executablePath();auto prior=paths.find(path);
+        if(prior==paths.end())prior=paths.emplace(std::move(path),&registration).first;
+        else if(!sameRegistration(*prior->second,registration))ambiguousPaths.insert(&prior->first);
+        const auto bid=bundles.find(&registration.bundleId);
+        if(bid!=bundles.end()&&*bid->second!=prior->first)ambiguousBundles.insert(&registration.bundleId);
+        else if(bid==bundles.end())bundles.emplace(&registration.bundleId,&prior->first);
+    }}
     if(paths.empty())return; // Empty partial registry does not establish absence.
     std::vector<int64_t> pids;
     if(stop())return;
-    if(!backend.pids(pids,stop)||pids.size()>MaxCandidates){out.support=Support::Unavailable;return;}
-    std::sort(pids.begin(),pids.end());pids.erase(std::unique(pids.begin(),pids.end()),pids.end());
+    bool pidsRead;
+    {P::Span span(P::Stage::PIDEnumeration);pidsRead=backend.pids(pids,stop);}
+    P::add(P::Counter::PIDRows,pids.size());
+    if(!pidsRead||pids.size()>MaxCandidates){out.support=Support::Unavailable;return;}
+    {P::Span span(P::Stage::Index);std::sort(pids.begin(),pids.end());pids.erase(std::unique(pids.begin(),pids.end()),pids.end());}
+    P::add(P::Counter::PIDUnique,pids.size());
     for(int64_t pid:pids){
         if(stop())return;if(pid<=0||pid>INT32_MAX)continue;
-        Process before;if(!backend.process(pid,before,stop)||!before.valid()||before.pid!=pid)continue;
+        Process before;bool beforeRead;
+        {P::Span span(P::Stage::ProcessBefore);P::add(P::Counter::ProcessBefore);beforeRead=backend.process(pid,before,stop);}
+        if(!beforeRead||!before.valid()||before.pid!=pid)continue;
         if(stop())return;
-        const auto match=paths.find(before.path);
-        if(match==paths.end()||ambiguousPaths.count(before.path)||ambiguousBundles.count(match->second.bundleId))continue;
-        const auto &registered=match->second;
+        decltype(paths)::const_iterator match;
+        {P::Span span(P::Stage::PathJoin);match=paths.find(before.path);
+        if(match==paths.end()||ambiguousPaths.count(&match->first)||ambiguousBundles.count(&match->second->bundleId))continue;}
+        P::add(P::Counter::PathMatches);
+        const auto &registered=*match->second;
         Registration fresh;Process after;Running row;row.kind=Kind::Unknown;
         row.before={registered.bundleId,before.pid,before.birth};row.executableName=registered.executableName;
-        row.registeredBefore=registered.executablePath();row.observedBefore=before.path;
+        row.registeredBefore=match->first;row.observedBefore=before.path;
         if(stop())return;
-        const bool registryRead=backend.registration(registered.bundleId,fresh,stop);
+        bool registryRead,processRead;
+        {P::Span span(P::Stage::RegistrationRecheck);P::add(P::Counter::RegistrationRechecks);registryRead=backend.registration(registered.bundleId,fresh,stop);}
         if(stop())return;
-        const bool processRead=backend.process(pid,after,stop);
+        {P::Span span(P::Stage::ProcessAfter);P::add(P::Counter::ProcessAfter);processRead=backend.process(pid,after,stop);}
         if(stop())return;
         if(registryRead&&processRead&&sameRegistration(registered,fresh)&&after.valid()){
             row.kind=Kind::Application;row.after={fresh.bundleId,after.pid,after.birth};row.registeredAfter=fresh.executablePath();row.observedAfter=after.path;
