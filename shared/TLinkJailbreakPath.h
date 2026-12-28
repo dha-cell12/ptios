@@ -39,7 +39,7 @@ static inline NSString *TLinkJailbreakPath(NSString *path)
     // Xcode-built app binaries do not link libroothide directly. RootHide's
     // package manager places a .jbroot link beside packaged Mach-O files, so
     // this is a deterministic fallback without embedding the randomized root.
-    Dl_info imageInfo = {0};
+    Dl_info imageInfo = {0, 0, 0, 0};
     if (dladdr((const void *)&TLinkJailbreakPath, &imageInfo) != 0 &&
         imageInfo.dli_fname && imageInfo.dli_fname[0]) {
         NSString *imagePath = [NSString stringWithUTF8String:imageInfo.dli_fname];
