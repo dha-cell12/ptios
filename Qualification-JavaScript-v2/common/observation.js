@@ -71,7 +71,16 @@ function validOCRText(v){
     }
     return true;
 }
-function clean(value,maxArray,redactOCR){
+// P3a adds eight fields to the live-display payload. Only this one exact
+// geometry object (raw root or the corresponding report field) may exceed
+// the existing 32-key copier cap. The same whitelist is enforced on review.
+var geometryFields=Object.freeze(['schema','version','status','source','mode','origin','coordinates','uiPoints','referencePoints',
+    'nativeDisplayPixels','referenceSource','scale','nativeScale','scaleSource','nativeScaleSource',
+    'renderPixels','renderPixelsSource','renderPixelsVerified','touchPixels','touchPixelsSource','touchMapping',
+    'touchGeometryGeneration','geometryGeneration','capturePixels','capturePoints','pixelsVerified','orientation',
+    'orientationSource','rotationTracked','uiMapping','contextStable','verified','deviceQualified','atomic','cache',
+    'consistency','startedMonoMs','completedMonoMs']);
+function clean(value,maxArray,redactOCR,geometryPath){
     // Copy only bounded own data into fresh values; never invoke a getter,
     // inherited toJSON or coerce an unexpected provider field.
     var nodes=0;
@@ -91,7 +100,11 @@ function clean(value,maxArray,redactOCR){
             need(integer(v.length,0,maxArray||32)&&keys.length===v.length&&all.length===v.length+1,'data_array');
             out=[];for(i=0;i<v.length;++i)out.push(walk(descriptor(v,String(i),'data_array'),depth+1,path+'/'+i));
         }else{
-            need(keys.length<=32&&all.length===keys.length,'data_object');out=Object.create(null);
+            if(path===geometryPath){
+                need(keys.length===geometryFields.length,'screenGeometry'); // bound before sorting/descriptor validation
+                exact(v,geometryFields,'screenGeometry');
+            }else need(keys.length<=32,'data_object');
+            need(all.length===keys.length,'data_object');out=Object.create(null);
             for(i=0;i<keys.length;++i){k=keys[i];
                 need(/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(k)&&k!=='constructor'&&k!=='prototype'&&k!=='toJSON','data_key');
                 out[k]=walk(descriptor(v,k,'data_descriptor'),depth+1,path+'/'+k);
@@ -241,10 +254,7 @@ function geometrySize(v,pixels){
     if(pixels)need(integer(v.width,1,32768)&&integer(v.height,1,32768)&&v.width*v.height<=16777216,'screenGeometry.pixelExtent');
 }
 function geometry(v){
-    exact(v,['schema','version','status','source','mode','origin','coordinates','uiPoints','referencePoints',
-        'nativeDisplayPixels','referenceSource','scale','nativeScale','scaleSource','nativeScaleSource','capturePixels',
-        'capturePoints','pixelsVerified','orientation','orientationSource','rotationTracked','uiMapping','contextStable',
-        'verified','deviceQualified','atomic','cache','consistency','startedMonoMs','completedMonoMs'],'screenGeometry');
+    exact(v,geometryFields,'screenGeometry');
     need(v.schema==='screen_geometry_v2'&&v.version===2&&v.status==='partial'&&v.source==='UIScreen.mainScreen'&&
         v.mode==='liveDisplay'&&v.origin==='top_left'&&v.coordinates==='continuous_edges'&&
         v.referenceSource==='UIScreen.fixedCoordinateSpace'&&v.scaleSource==='UIScreen.scale'&&v.nativeScaleSource==='UIScreen.nativeScale'&&
@@ -252,6 +262,26 @@ function geometry(v){
     times(v,2000);
     geometrySize(v.uiPoints,false);geometrySize(v.referencePoints,false);geometrySize(v.nativeDisplayPixels,true);
     need(finite(v.scale,1,8)&&finite(v.nativeScale,1,8),'screenGeometry.scale');
+    // Match the native nominal render derivation exactly; this is explicitly
+    // not a measured capture raster or evidence of any cross-space mapping.
+    var renderWidth=v.uiPoints.width*v.scale,renderHeight=v.uiPoints.height*v.scale;
+    var validRender=integer(renderWidth,1,32768)&&integer(renderHeight,1,32768)&&renderWidth*renderHeight<=16777216;
+    if(validRender){
+        geometrySize(v.renderPixels,true);
+        need(v.renderPixels.width===renderWidth&&v.renderPixels.height===renderHeight&&
+            v.renderPixelsSource==='UIScreen.bounds*UIScreen.scale','screenGeometry.renderPixels');
+    }else need(v.renderPixels===null&&v.renderPixelsSource==='unavailable','screenGeometry.renderPixels');
+    need(v.renderPixelsVerified===false,'screenGeometry.renderPixelsVerified');
+    // The driver extent is optional independent metadata. No inference from
+    // render/native dimensions, no orientation or qualification from either epoch.
+    if(v.touchPixels===null){
+        need(v.touchPixelsSource==='unavailable'&&v.touchGeometryGeneration===null,'screenGeometry.touchUnavailable');
+    }else{
+        geometrySize(v.touchPixels,true);
+        need(v.touchPixelsSource==='numeric_touch_endpoint'&&integer(v.touchGeometryGeneration,1,MAX_EXACT),'screenGeometry.touchObservation');
+    }
+    need(v.touchMapping==='unverified'&&(v.geometryGeneration===null||integer(v.geometryGeneration,1,MAX_EXACT)),
+        'screenGeometry.generations');
     need(v.capturePixels===null&&v.capturePoints===null&&v.pixelsVerified===false&&v.orientation==='unknown'&&
         v.orientationSource==='unavailable'&&v.rotationTracked===false&&v.uiMapping==='unsupported'&&v.contextStable===false&&
         v.verified===false&&v.deviceQualified===false,'screenGeometry.unverifiedMapping');
@@ -371,7 +401,7 @@ function validateValue(name,value,platform){
     else need(false,'case');
 }
 function validateReport(name,input){
-    var cfg=configuration(name),report=clean(input);
+    var cfg=configuration(name),report=clean(input,32,false,name==='ScreenGeometry'?'/screenGeometry':undefined);
     exact(report,['schema','status','device_verified','qualification_complete','runtime_sha_verified',
         'testhost_ground_truth','independent_comparison','runtime','errors',cfg.field],'report');
     need(report.schema===cfg.schema&&report.device_verified===false&&report.qualification_complete===false&&report.runtime_sha_verified===false&&
@@ -411,7 +441,7 @@ function run(device,logger,name){
             var code=reply&&typeof reply.code==='string'&&ERRORS.indexOf(reply.code)!==-1?reply.code:'observer_failed';
             report.errors=[code];report.status='FAIL';
         }else{
-            var value=clean(reply.value,name==='AppQueries'?64:32,name==='DescribeScreenOCR');
+            var value=clean(reply.value,name==='AppQueries'?64:32,name==='DescribeScreenOCR',name==='ScreenGeometry'?'':undefined);
             if(name==='AppQueries')value=appProjection(value);
             else if(describeCase(name))value=describeProjection(value,name==='DescribeScreenOCR');
             validateValue(name,value,identity.platform);report[cfg.field]=value;

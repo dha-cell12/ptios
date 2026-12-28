@@ -102,6 +102,31 @@ and extent, absolute deadline and input lease. Old/mislabeled peers are denied;
 generation mismatch cannot be silently retried. One RPC per action or full
 batch remains. Both Root app and helper must be packaged from the same revision.
 
+## Apple Build #453 companion-schema repair
+
+The actual Apple root Build #453 (commit aa58b17f) reached the Foundation/
+JavaScriptCore lab fixture but failed the ScreenGeometry case:
+observation_contract_mismatch_failure_report_saved. The native liveDisplay
+response grew from 30 to 38 exact keys in P3a; the lab validator still expected
+30, and its generic data copier refused objects above 32. Its Node mock was
+also stale, so the earlier local pass could not detect the mismatch.
+
+The companion and offline reviewer now use the complete same 38-field
+contract. The copier checks that exact whitelist only for the ScreenGeometry
+payload (raw observation or corresponding local report field); all other
+objects keep their existing size, depth, accessor and data limits. Render
+metadata must exactly match the bounded integral UI-size×scale computation or
+remain null; touch dimensions must come with the numeric endpoint source and
+a positive exact registration generation; otherwise the extent and generation
+are null and source is unavailable.
+These generations are observation metadata only, never a frame ID, orientation
+or mapping proof. Root/TrollStore fixture and controlled Node tests cover the
+present/missing/drifting variants, and top-level mock keys are checked against
+actual source serializer dictionaries for all six lab cases. Legacy/capture/
+describe schemas remain separate. Reprepare lab bundles and review fresh
+reports under this contract; do not overwrite older results. Apple rerun is
+still independently required.
+
 ## What remains P3b / P4
 
 1. Establish authoritative orientation/axis/origin generation from the live

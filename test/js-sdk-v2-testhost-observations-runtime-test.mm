@@ -16,18 +16,37 @@ namespace S=TLinkSystemStatus;
 namespace Q=TLinkDeviceSettings;
 namespace F=TLinkJSSDK::Frame;
 
-struct FixtureState {unsigned reads=0,captures=0,geometries=0,ocrCalls=0,releases=0;uint32_t live=0;};
+enum class GeometryMode {Default,Stable,ChangedDimensions,ChangedGeneration,MissingFirst,MissingSecond,InvalidFirst,InvalidSecond};
+struct FixtureState {unsigned reads=0,captures=0,geometries=0,ocrCalls=0,releases=0,touchExtentReads=0;uint32_t live=0;};
 static bool isDescription(NSString *name){return [name isEqual:@"DescribeScreen"]||[name isEqual:@"DescribeScreenOCR"];}
-static std::shared_ptr<FixtureState> endpoint(NSString *platform,bool fail,F::Code ocrFault=F::Code::OK,bool hugeOCR=false,bool denyOCR=false){
+static std::shared_ptr<FixtureState> endpoint(NSString *platform,bool fail,F::Code ocrFault=F::Code::OK,bool hugeOCR=false,bool denyOCR=false,GeometryMode geometry=GeometryMode::Default){
     const auto state=std::make_shared<FixtureState>();
     D::Endpoint e;
     e.platform=[platform isEqual:@"rootfull"]?D::Platform::Rootfull:D::Platform::TrollStore;
     e.authorize=[]{return D::Code::OK;};
     e.statusSupport=e.authorize;e.settingsSupport=e.authorize;e.screenSupport=e.authorize;
-    e.screen=[state,fail](D::Screen &out,const std::function<bool()> &stop){
+    e.screen=[state,fail,geometry](D::Screen &out,const std::function<bool()> &stop){
         assert(stop&&!stop());++state->reads;if(fail)return D::Code::BackendUnavailable;
-        out.ui={390.5,844};out.fixed={844,390.5};out.nativePixels={1170,2532};out.scale=3;out.nativeScale=2.5;out.valid=true;
-        return D::Code::OK;
+        if(geometry==GeometryMode::Default){
+            out.ui={390.5,844};out.fixed={844,390.5};out.nativePixels={1170,2532};out.scale=3;out.nativeScale=2.5;
+        }else{
+            out.ui={414,736};out.fixed={414,736};out.nativePixels={1080,1920};out.scale=3;out.nativeScale=2.5;
+            out.geometryGeneration=17;
+        }
+        out.valid=true;return D::Code::OK;
+    };
+    if(geometry!=GeometryMode::Default)e.touchExtent=[state,geometry](double &w,double &h,uint64_t &generation){
+        const bool second=++state->touchExtentReads==2;
+        assert(state->touchExtentReads<=2);
+        // This callback is the read-only device observation seam. No touch driver,
+        // authorization or emit callback is installed in this companion.
+        if((!second&&geometry==GeometryMode::MissingFirst)||(second&&geometry==GeometryMode::MissingSecond))return false;
+        w=1200;h=2100;generation=41; // Independently observed, deliberately differs from nominal render.
+        if(second&&geometry==GeometryMode::ChangedDimensions)++w;
+        if(second&&geometry==GeometryMode::ChangedGeneration)++generation;
+        if(!second&&geometry==GeometryMode::InvalidFirst)w=1200.5;
+        if(second&&geometry==GeometryMode::InvalidSecond)generation=0;
+        return true;
     };
     e.settings=[state,fail](D::Settings &out,const std::function<bool()> &stop){
         assert(stop&&!stop());++state->reads;if(fail)return D::Code::BackendUnavailable;
@@ -111,7 +130,19 @@ static BOOL execute(TLinkJSManifest *bundle,NSString *platform,NSString *executi
     return TLinkJSSDKRun(ctx,bundle,platform,execution,run,^NSString *{return nil;},
         ^(NSString *level,NSString *message){(void)level;[logs addObject:message];},^BOOL{return YES;});
 }
-static void checkReport(NSDictionary *report,NSString *platform,NSString *name,BOOL failed,NSString *ocrCode=@"ok",BOOL truncated=NO){
+static void printContractField(NSArray<NSString *> *logs){
+    // The lab emits only a fixed contract field label. Never print arbitrary
+    // JS exception text or payloads, even if the component reports failure.
+    NSString *prefix=@"Observation contract mismatch at ";
+    NSCharacterSet *invalid=[[NSCharacterSet characterSetWithCharactersInString:@"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_."] invertedSet];
+    for(NSString *message in logs){
+        if(![message isKindOfClass:NSString.class]||![message hasPrefix:prefix])continue;
+        NSString *field=[message substringFromIndex:prefix.length];
+        if(field.length>0&&field.length<=80&&[field rangeOfCharacterFromSet:invalid].location==NSNotFound)
+            fprintf(stderr,"contract_field=%s\n",field.UTF8String);
+    }
+}
+static void checkReport(NSDictionary *report,NSString *platform,NSString *name,BOOL failed,NSString *ocrCode=@"ok",BOOL truncated=NO,GeometryMode geometryMode=GeometryMode::Default){
     assert([report[@"status"] isEqual:failed?@"FAIL":@"PARTIAL"]);
     NSString *schema=@{@"DeviceSettings":@"tlink_device_settings_qualification_v2",@"SystemStatus":@"tlink_system_status_qualification_v2",
         @"AppQueries":@"tlink_app_queries_qualification_v2",@"ScreenGeometry":@"tlink_screen_geometry_qualification_v2",
@@ -142,12 +173,33 @@ static void checkReport(NSDictionary *report,NSString *platform,NSString *name,B
             [value[@"foreground"] isEqual:@"not_observed"]&&!value[@"items"]);
         assert(!value[@"bundleId"]&&!value[@"pid"]);
     }else if([name isEqual:@"ScreenGeometry"]){
+        const bool baseline=geometryMode==GeometryMode::Default,touch=geometryMode==GeometryMode::Stable;
+        NSArray *fields=@[@"schema",@"version",@"status",@"source",@"mode",@"origin",@"coordinates",@"uiPoints",@"referencePoints",
+            @"nativeDisplayPixels",@"referenceSource",@"scale",@"nativeScale",@"scaleSource",@"nativeScaleSource",
+            @"renderPixels",@"renderPixelsSource",@"renderPixelsVerified",@"touchPixels",@"touchPixelsSource",@"touchMapping",
+            @"touchGeometryGeneration",@"geometryGeneration",@"capturePixels",@"capturePoints",@"pixelsVerified",@"orientation",
+            @"orientationSource",@"rotationTracked",@"uiMapping",@"contextStable",@"verified",@"deviceQualified",@"atomic",@"cache",
+            @"consistency",@"startedMonoMs",@"completedMonoMs"];
+        assert(fields.count==38&&[value count]==fields.count&&[[NSSet setWithArray:[value allKeys]] isEqual:[NSSet setWithArray:fields]]);
         assert([value[@"schema"] isEqual:@"screen_geometry_v2"]&&
-            [value[@"uiPoints"][@"width"] isEqual:@390.5]&&[value[@"referencePoints"][@"width"] isEqual:@844]&&
-            [value[@"nativeDisplayPixels"][@"width"] isEqual:@1170]&&[value[@"nativeScale"] isEqual:@2.5]&&
+            [value[@"uiPoints"][@"width"] isEqual:baseline?@390.5:@414]&&[value[@"referencePoints"][@"width"] isEqual:baseline?@844:@414]&&
+            [value[@"nativeDisplayPixels"][@"width"] isEqual:baseline?@1170:@1080]&&[value[@"nativeScale"] isEqual:@2.5]&&
             [value[@"capturePixels"] isEqual:NSNull.null]&&[value[@"capturePoints"] isEqual:NSNull.null]&&
             [value[@"pixelsVerified"] isEqual:@NO]&&[value[@"uiMapping"] isEqual:@"unsupported"]&&[value[@"orientation"] isEqual:@"unknown"]&&
-            [value[@"rotationTracked"] isEqual:@NO]&&[value[@"contextStable"] isEqual:@NO]);
+            [value[@"rotationTracked"] isEqual:@NO]&&[value[@"contextStable"] isEqual:@NO]&&[value[@"renderPixelsVerified"] isEqual:@NO]&&
+            [value[@"touchMapping"] isEqual:@"unverified"]);
+        if(baseline){
+            assert(value[@"renderPixels"]==NSNull.null&&[value[@"renderPixelsSource"] isEqual:@"unavailable"]&&value[@"geometryGeneration"]==NSNull.null);
+        }else{
+            assert([value[@"renderPixels"][@"width"] isEqual:@1242]&&[value[@"renderPixels"][@"height"] isEqual:@2208]&&
+                [value[@"renderPixelsSource"] isEqual:@"UIScreen.bounds*UIScreen.scale"]&&[value[@"geometryGeneration"] isEqual:@17]);
+        }
+        if(touch){
+            assert([value[@"touchPixels"][@"width"] isEqual:@1200]&&[value[@"touchPixels"][@"height"] isEqual:@2100]&&
+                [value[@"touchPixelsSource"] isEqual:@"numeric_touch_endpoint"]&&[value[@"touchGeometryGeneration"] isEqual:@41]);
+        }else{
+            assert(value[@"touchPixels"]==NSNull.null&&value[@"touchGeometryGeneration"]==NSNull.null&&[value[@"touchPixelsSource"] isEqual:@"unavailable"]);
+        }
     }else{
         assert(isDescription(name)&&[value[@"schema"] isEqual:@"screen_describe_summary_v2"]&&
             [value[@"providerSchema"] isEqual:@"screen_describe_v2"]&&[value[@"atomic"] isEqual:@NO]&&
@@ -189,7 +241,11 @@ int main(int argc,char **argv){@autoreleasepool{
                 auto state=endpoint(platform,failed);
                 JSContext *ctx=[JSContext new];NSMutableArray *logs=[NSMutableArray array];
                 BOOL ok=execute(bundle,platform,@"native",@"component-fixture",ctx,logs);
-                if(ok==failed)fprintf(stderr,"unexpected %s %s: %s\n",name.UTF8String,platform.UTF8String,([ctx.exception toString].UTF8String?:"<no JS exception>"));
+                if(ok==failed){
+                    fprintf(stderr,"unexpected qualification case=%s platform=%s expectedFailure=%d result=%d hasException=%d\n",
+                        name.UTF8String,platform.UTF8String,int(failed),int(ok),ctx.exception?1:0);
+                    printContractField(logs);
+                }
                 assert(ok!=failed&&state->reads==1);
                 if(isDescription(name)){
                     assert(state->captures==1&&state->live==0&&state->releases==(failed?0U:1U)&&state->geometries==(failed?0U:2U)&&
@@ -214,6 +270,28 @@ int main(int argc,char **argv){@autoreleasepool{
                 assert([[repeat.exception toString] containsString:@"report_exists_use_fresh_bundle"]&&state->reads==1);
                 assert([[NSData dataWithContentsOfFile:path] isEqual:before]);
                 if(isDescription(name))assert(state->captures==1&&state->releases==(failed?0U:1U)&&!state->live);
+            }
+        }
+        // Actual shared SDK/Device adapter + CommonJS projection on both native identities.
+        // Only configured source metadata is sampled; no actual input or frame capture.
+        for(NSString *platform in @[@"rootfull",@"trollstore"]){
+            for(GeometryMode geometry:{GeometryMode::Stable,GeometryMode::ChangedDimensions,GeometryMode::ChangedGeneration,
+                GeometryMode::MissingFirst,GeometryMode::MissingSecond,GeometryMode::InvalidFirst,GeometryMode::InvalidSecond}){
+                NSString *name=@"ScreenGeometry";
+                NSString *suffix=[NSString stringWithFormat:@"%@-touch-%u",platform,unsigned(geometry)];
+                NSString *project=copyProject(source,temp,name,suffix);
+                TLinkJSManifest *bundle=[TLinkJSManifest openBundle:project underRoot:temp error:nullptr];assert(bundle);
+                auto state=endpoint(platform,false,F::Code::OK,false,false,geometry);
+                JSContext *ctx=[JSContext new];NSMutableArray *logs=[NSMutableArray array];
+                const BOOL ok=execute(bundle,platform,@"native",@"component-fixture",ctx,logs);
+                if(!ok){
+                    fprintf(stderr,"unexpected geometry platform=%s scenario=%u hasException=%d\n",platform.UTF8String,unsigned(geometry),ctx.exception?1:0);
+                    printContractField(logs);
+                }
+                assert(ok&&!ctx.exception);
+                checkReport(reportAt(reportPath(project,name)),platform,name,NO,@"ok",NO,geometry);
+                const bool firstUnavailable=geometry==GeometryMode::MissingFirst||geometry==GeometryMode::InvalidFirst;
+                assert(state->reads==1&&state->touchExtentReads==(firstUnavailable?1U:2U)&&!state->captures&&!state->releases&&!state->ocrCalls&&!state->geometries);
             }
         }
         // Actual Apple adapter optional OCR failure and native output truncation

@@ -49,9 +49,56 @@ function geometry(){
   return {schema:'screen_geometry_v2',version:2,status:'partial',source:'UIScreen.mainScreen',mode:'liveDisplay',
     origin:'top_left',coordinates:'continuous_edges',uiPoints:{width:390.5,height:844},referencePoints:{width:844,height:390.5},
     nativeDisplayPixels:{width:1170,height:2532},referenceSource:'UIScreen.fixedCoordinateSpace',scale:3,nativeScale:2.5,
-    scaleSource:'UIScreen.scale',nativeScaleSource:'UIScreen.nativeScale',capturePixels:null,capturePoints:null,pixelsVerified:false,
+    scaleSource:'UIScreen.scale',nativeScaleSource:'UIScreen.nativeScale',
+    renderPixels:null,renderPixelsSource:'unavailable',renderPixelsVerified:false,
+    touchPixels:null,touchPixelsSource:'unavailable',touchMapping:'unverified',touchGeometryGeneration:null,geometryGeneration:null,
+    capturePixels:null,capturePoints:null,pixelsVerified:false,
     orientation:'unknown',orientationSource:'unavailable',rotationTracked:false,uiMapping:'unsupported',contextStable:false,
     verified:false,deviceQualified:false,atomic:false,cache:'none',consistency:'endpoint_samples_equal',startedMonoMs:100,completedMonoMs:101};
+}
+function observedGeometry(){
+  const v=geometry();Object.assign(v,{uiPoints:{width:414,height:736},referencePoints:{width:414,height:736},
+    nativeDisplayPixels:{width:1080,height:1920},scale:3,nativeScale:1080/414,renderPixels:{width:1242,height:2208},
+    renderPixelsSource:'UIScreen.bounds*UIScreen.scale',touchPixels:{width:1242,height:2208},
+    touchPixelsSource:'numeric_touch_endpoint',touchGeometryGeneration:9,geometryGeneration:7});return v;
+}
+// Lightweight source-shape regression: compare the actual native top-level
+// dictionary keys against controlled host payloads. Skip nested values while
+// respecting strings and balanced braces/brackets/parentheses. A new native
+// field must not leave the mock/reviewer silently using an obsolete schema.
+function nativeDictionaryKeys(source,schema){
+  const marker='@{@"schema":@"'+schema+'"',start=source.indexOf(marker);
+  assert.ok(start>=0&&source.indexOf(marker,start+marker.length)<0,'Missing/ambiguous native schema '+schema);
+  let pos=start+2,stack=['{'],wantKey=true;const keys=[];
+  const pairs={'}':'{',']':'[',')':'('};
+  while(pos<source.length&&stack.length){
+    const ch=source[pos];
+    if(stack.length===1&&wantKey){
+      const match=/^\s*@"([A-Za-z][A-Za-z0-9_]*)"\s*:/.exec(source.slice(pos));
+      assert.ok(match,'Malformed top-level native dictionary '+schema+' at '+pos);
+      keys.push(match[1]);pos+=match[0].length;wantKey=false;continue;
+    }
+    if(ch==='"'||ch==="'"){
+      const quote=ch;for(++pos;pos<source.length;++pos){if(source[pos]==='\\'){++pos;continue;}if(source[pos]===quote)break;}
+      ++pos;continue;
+    }
+    if(ch==='{'||ch==='['||ch==='(')stack.push(ch);
+    else if(Object.hasOwn(pairs,ch))assert.equal(stack.pop(),pairs[ch],'Unbalanced dictionary '+schema);
+    else if(ch===','&&stack.length===1)wantKey=true;
+    ++pos;
+  }
+  assert.equal(stack.length,0,'Unterminated native dictionary '+schema);
+  assert.equal(new Set(keys).size,keys.length,'Duplicate native fields '+schema);return keys;
+}
+async function nativeShape(path,schema,fixture,wrapperPath){
+  const keys=nativeDictionaryKeys(await readSource(path),schema);
+  // SDK settings/status adapt existing native serializers by explicit key writes.
+  if(wrapperPath){
+    const wrapper=await readSource(wrapperPath);
+    for(const key of [...wrapper.matchAll(/value\[@"([A-Za-z][A-Za-z0-9_]*)"\]\s*=/g)].map(m=>m[1]))
+      if(!keys.includes(key))keys.push(key);
+  }
+  assert.deepEqual(keys.sort(),Object.keys(fixture).sort(),'Exact actual native provider shape '+schema);
 }
 function description(requested){
   return {schema:'screen_describe_v2',version:2,status:'partial',atomic:false,uiStateVerified:false,deviceQualified:false,consistency:'unknown',
@@ -67,6 +114,14 @@ function description(requested){
 }
 const fixture=(name,platform)=>({DeviceSettings:settings,SystemStatus:status,AppQueries:running,ScreenGeometry:geometry,
   DescribeScreen:()=>description(false),DescribeScreenOCR:()=>description(true)})[name](platform);
+await nativeShape('shared/TLinkDeviceSettingsNative.h','device_settings_v1',settings('rootfull'),'shared/jsruntime/TLinkJSSettingsBindings.h');
+await nativeShape('shared/TLinkSystemStatusNative.h','system_status_v1',status('rootfull'),'shared/jsruntime/TLinkJSStatusBindings.h');
+await nativeShape('shared/jsruntime/TLinkJSAppBindings.h','app_running_v2',running());
+await nativeShape('shared/jsruntime/TLinkJSScreenBindings.h','screen_geometry_v2',geometry());
+for(const requested of [false,true]){
+  await nativeShape('shared/jsruntime/TLinkJSDescribeBindings.h','screen_describe_v2',description(requested));
+  await nativeShape('shared/jsruntime/TLinkJSDescribeBindings.h','screen_geometry_v2',description(requested).geometry);
+}
 const temp=await realpath(await mkdtemp(join(tmpdir(),'ptios-testhost-v2-observations-')));
 const cli=(name,...args)=>spawnSync(process.execPath,['scripts/'+name,...args],{cwd:root,encoding:'utf8',timeout:30000});
 try{
@@ -135,6 +190,10 @@ try{
     }else if(name==='ScreenGeometry'){
       assert.equal(report.screenGeometry.uiPoints.width,390.5);assert.equal(report.screenGeometry.referencePoints.width,844);
       assert.equal(report.screenGeometry.nativeScale,2.5);assert.equal(report.screenGeometry.capturePixels,null);
+      assert.equal(report.screenGeometry.renderPixels,null);assert.equal(report.screenGeometry.renderPixelsSource,'unavailable');
+      assert.equal(report.screenGeometry.renderPixelsVerified,false);assert.equal(report.screenGeometry.touchPixels,null);
+      assert.equal(report.screenGeometry.touchPixelsSource,'unavailable');assert.equal(report.screenGeometry.touchGeometryGeneration,null);
+      assert.equal(report.screenGeometry.geometryGeneration,null);assert.equal(report.screenGeometry.touchMapping,'unverified');
     }else if(name==='DescribeScreen'||name==='DescribeScreenOCR'){
       const d=report.screenDescribe;
       assert.equal(d.schema,'screen_describe_summary_v2');assert.equal(d.providerSchema,'screen_describe_v2');
@@ -225,10 +284,56 @@ try{
     v=>v.uiMapping='verified',v=>v.contextStable=true,v=>v.verified=true,v=>v.deviceQualified=true,v=>v.atomic=true,
     v=>v.consistency='atomic',v=>v.completedMonoMs=2100,v=>v.generation=42,v=>v.frameId=1
   ]){const v=geometry();mutate(v);bad('ScreenGeometry',v);}
+  // P3a full native shape: independent render/touch availability and epochs.
+  for(const platform of ['rootfull','trollstore']){
+    for(const variant of ['observed','touch-absent','render-absent','different-driver','no-display-generation']){
+      const v=observedGeometry();
+      if(variant==='touch-absent')Object.assign(v,{touchPixels:null,touchPixelsSource:'unavailable',touchGeometryGeneration:null});
+      if(variant==='render-absent')Object.assign(v,{uiPoints:{width:390.5,height:844},renderPixels:null,renderPixelsSource:'unavailable'});
+      if(variant==='different-driver')v.touchPixels={width:1200,height:2100};
+      if(variant==='no-display-generation')v.geometryGeneration=null;
+      const f=actual('ScreenGeometry',{platform,value:v});
+      assert.equal(f.error,null,variant);assert.equal(f.report.status,'PARTIAL');
+      assert.equal(f.report.screenGeometry.touchMapping,'unverified');assert.equal(f.report.device_verified,false);
+      assert.deepEqual(f.report.screenGeometry,v);
+      const path=join(temp,'geometry-'+platform+'-'+variant+'.json');await writeFile(path,f.stored,{flag:'wx'});
+      const result=await review(path);assert.equal(result.status,'PARTIAL');assert.equal(result.eligible_for_qualification,false);
+    }
+  }
+  const geometryReport=actual('ScreenGeometry',{value:observedGeometry()}).report;
+  for(const mutate of [
+    v=>delete v.renderPixels,v=>delete v.touchGeometryGeneration,v=>delete v.geometryGeneration,
+    v=>v.renderPixels={width:1080,height:1920},v=>v.renderPixels=null,v=>v.renderPixels.width=1241.5,
+    v=>v.renderPixelsSource='capture',v=>v.renderPixelsSource='unavailable',v=>v.renderPixelsVerified=true,
+    v=>v.touchPixels=null,v=>v.touchPixelsSource='UIScreen.bounds*UIScreen.scale',v=>v.touchPixelsSource='unavailable',
+    v=>v.touchPixels={width:32768,height:513},v=>v.touchPixels.width=1242.5,v=>v.touchPixels.height=0,
+    v=>v.touchGeometryGeneration=null,v=>v.touchGeometryGeneration=0,v=>v.touchGeometryGeneration=1.5,
+    v=>v.touchGeometryGeneration=2**53,v=>v.touchMapping='verified',v=>v.geometryGeneration=0,v=>v.geometryGeneration='7',
+    v=>v.geometryGeneration=2**53,v=>v.touchPixels.providerId='PRIVATE',v=>v.extra='PRIVATE'
+  ]){
+    const v=observedGeometry();mutate(v);const f=bad('ScreenGeometry',v);
+    assert.ok(!f.stored.includes('PRIVATE')&&!JSON.stringify(f.calls.logs).includes('PRIVATE'));
+    const r=JSON.parse(JSON.stringify(geometryReport));mutate(r.screenGeometry);assert.throws(()=>contract.validateReport('ScreenGeometry',r));
+  }
+  for(const mutate of [
+    v=>v.renderPixels={width:1172,height:2532},v=>v.renderPixelsSource='UIScreen.bounds*UIScreen.scale',
+    v=>v.touchPixelsSource='numeric_touch_endpoint',v=>v.touchGeometryGeneration=1
+  ]){const v=geometry();mutate(v);bad('ScreenGeometry',v);}
+  // The old 30-key pre-P3a mock/report must fail rather than silently qualify.
+  const addedGeometryFields=['renderPixels','renderPixelsSource','renderPixelsVerified','touchPixels','touchPixelsSource','touchMapping',
+    'touchGeometryGeneration','geometryGeneration'];
+  for(const key of addedGeometryFields){
+    const v=observedGeometry();delete v[key];bad('ScreenGeometry',v);
+  }
+  const stale=observedGeometry();for(const key of addedGeometryFields)delete stale[key];
+  assert.equal(Object.keys(stale).length,30);bad('ScreenGeometry',stale);
+  assert.throws(()=>contract.validateReport('ScreenGeometry',{...geometryReport,screenGeometry:stale}));
   const edge=geometry();edge.nativeDisplayPixels={width:32768,height:512};edge.scale=1;edge.nativeScale=8;
   assert.equal(actual('ScreenGeometry',{value:edge}).report.status,'PARTIAL');
   const accessorGeometry=geometry();
   Object.defineProperty(accessorGeometry.uiPoints,'width',{enumerable:true,get(){++identityGetters;return 390;}});bad('ScreenGeometry',accessorGeometry);
+  const accessorTouch=observedGeometry();
+  Object.defineProperty(accessorTouch,'touchGeometryGeneration',{enumerable:true,get(){++identityGetters;return 9;}});bad('ScreenGeometry',accessorTouch);
   assert.equal(identityGetters,0);
   // D1: one controlled typed request, no foreground/AX, no raw pixels,
   // frame handle or OCR content in the projected report.

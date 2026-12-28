@@ -8,6 +8,12 @@ runtime, provider, license, helper, transport, native TestHost, app packages,
 external controller or device gate changes. The seven v1 companion source
 files and their dedicated checkers remain byte-for-byte unchanged.
 
+Post-P3a: the current ScreenGeometry lab/reviewer includes the additional
+eight exact metadata fields described in [P3a](js-sdk-v2-p3-coordinate-contract.md).
+The original S5g data below is a historical checkpoint, not the current
+live-display shape. Bare frame IDs, arbitrary generation claims and unverified
+mapping remain rejected.
+
 ## Actual typed subset and independent gaps
 
 | Case | v2 operation and evidence | Deliberate gaps |
