@@ -79,9 +79,19 @@
     NSMutableArray *scriptList = [[NSMutableArray alloc] init];
 
     if (!currentFolder)
-        currentFolder = SCRIPTS_PATH;
+        currentFolder = [SCRIPTS_PATH stringByStandardizingPath];
 
     [self insertFileListIntoArray:scriptList fromPath:currentFolder];
+
+    // Keep the current SDK suite visible before retained RAW/user projects.
+    if ([[currentFolder stringByStandardizingPath] isEqualToString:[SCRIPTS_PATH stringByStandardizingPath]]) {
+        NSString *suite = [currentFolder stringByAppendingPathComponent:@"SDK v2 Examples"];
+        NSUInteger index = [scriptList indexOfObject:suite];
+        if (index != NSNotFound && index != 0) {
+            [scriptList removeObjectAtIndex:index];
+            [scriptList insertObject:suite atIndex:0];
+        }
+    }
 
     // add scripts from documents list
     return scriptList;
@@ -118,6 +128,13 @@
     }
     
     return YES;
+}
+
+- (NSString *)displayNameForScriptPath:(NSString *)path {
+    NSString *parent = [[path stringByDeletingLastPathComponent] stringByStandardizingPath];
+    if ([parent isEqualToString:[SCRIPTS_PATH stringByStandardizingPath]] &&
+        [path.lastPathComponent isEqualToString:@"examples"]) return @"RAW & Saved Scripts";
+    return path.lastPathComponent;
 }
 
 - (void)viewDidLoad {
@@ -239,6 +256,7 @@
     }
     cell.parentViewController = self;
     [cell setPropertyWithPath:scriptList[indexPath.row]];
+    [cell setTitle:[self displayNameForScriptPath:scriptList[indexPath.row]]];
     return cell;
 }
 
@@ -256,7 +274,7 @@
         
         
         [scriptBundleContentViewController setFolder:path];
-        scriptBundleContentViewController.title = [path lastPathComponent];
+        scriptBundleContentViewController.title = [self displayNameForScriptPath:path];
 
         [self.navigationController pushViewController:scriptBundleContentViewController animated:YES];
         return;

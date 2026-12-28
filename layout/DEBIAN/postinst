@@ -7,6 +7,7 @@ fi
 rm -rf /Applications/zxtouch.app
 mkdir -p "$TLINK_DATA_ROOT"
 mkdir -p "$TLINK_DATA_ROOT/run"
+mkdir -p "$TLINK_DATA_ROOT/scripts"
 if [ "$TLINK_DATA_ROOT" != "/var/mobile/Library/TLinkauto" ] &&
    [ -d /var/mobile/Library/TLinkauto ]; then
     cp -R /var/mobile/Library/TLinkauto/. "$TLINK_DATA_ROOT/"
@@ -66,6 +67,15 @@ uicache -p /Applications/TLinkauto.app 2>/dev/null
 grep -qxF "mobile ALL=(root) NOPASSWD:/usr/bin/tlinkautob" /etc/sudoers 2>/dev/null || \
     echo "mobile ALL=(root) NOPASSWD:/usr/bin/tlinkautob" >> /etc/sudoers
 chown -R mobile:mobile "$TLINK_DATA_ROOT"
+# Publish v2 before retiring only unchanged historical JS examples. A conflict
+# preserves user data and leaves a visible installation warning/report.
+if [ -x /usr/libexec/tlinkauto-sdk-examples ]; then
+    if ! /usr/libexec/tlinkauto-sdk-examples --install; then
+        echo "WARNING: SDK v2 example migration incomplete; inspect the package manager installation log" >&2
+    fi
+else
+    echo "WARNING: SDK v2 example migration tool missing" >&2
+fi
 chmod +x "$TLINK_DATA_ROOT/coreutils/ScriptRuntime/add_datetime.sh"
 chown root:wheel /Library/LaunchDaemons/com.tlinkauto.tlinkautod.plist
 chmod 644 /Library/LaunchDaemons/com.tlinkauto.tlinkautod.plist

@@ -7,7 +7,19 @@ The 82 historical files (42 JS) exist only under `test/fixtures/legacy-js-v1/`
 with original Git blob hashes, for independent native/protocol regression.
 No v1 JS example is shipped or seeded. The package verifier refuses JS under
 the retired Root examples path and all TrollStore CompatibilityExamples.
-Existing device files are not deleted by installation or this PC tool.
+Rootfull/RootHide/Rootless package installation now copies the verified 33-bundle
+suite into `scripts/SDK v2 Examples` before removing unchanged historical JS v1
+bundles from `scripts/examples`. The installer compares all filenames, lengths,
+SHA-256 hashes and descriptor identities against the 21 archived bundles.
+Edited bundles, extra files, unknown projects and native RAW recordings remain.
+An existing v2 directory is accepted only if its complete inventory matches;
+modified/colliding destinations are preserved and the installer prints a warning.
+The migration prints its result and removed/preserved counts to the package
+manager installation log. RootHide uses the shared `/rootfs/var/mobile` data
+view. No script is executed.
+The app puts `SDK v2 Examples` first. The old `examples` directory is displayed
+as `RAW & Saved Scripts`; its actual path stays unchanged for native callers.
+The PC qualification tool itself never modifies installed device files.
 
 This does not remove native RAW/TCP/helper/controller protocols or their tests.
 The retained compatibility runtime still serves independently audited callers;
@@ -65,7 +77,9 @@ Runtime, StorageRead, StorageHandle, SystemInfo and Wait. StorageCreate remains
 a separately chosen write test. The 27 native-only bundles must refuse helper
 preflight before user entry; that records an expected UNSUPPORTED result, never
 a claim that the provider ran. RootHide/Rootless require independently verified
-managed-path provisioning; their UI import/helper CLI remains unsupported.
+installed managed-path verification; their UI import/helper CLI remains
+unsupported. Their v2 suite is provisioned by the package installer, so the
+unsupported manual Import button is not needed to see the examples.
 
 Execute in this order on an explicitly selected lab device:
 

@@ -5,6 +5,12 @@ only under test/fixtures/legacy-js-v1 and are not packaged or seeded.
 For the PC/Apple/device matrix, exclusive reports and actual evidence requirements,
 see [SDK v2 test runbook](../docs/sdk-v2-test-runbook.md).
 
+Rootfull/RootHide/Rootless packages install this suite into `SDK v2 Examples`
+in the shared scripts list. Installation removes only unchanged historical JS
+v1 example bundles after v2 publication; edited/custom scripts and RAW remain.
+An existing modified v2 directory is preserved and reported as a conflict.
+Nothing runs automatically. TrollStore continues to use explicit Import.
+
 `Screenshot.tl` defaults to preview without capture. Configure a new lowercase
 PNG/JPEG filename in its own `storage/` and an intended frame-pixel ROI before
 enabling `scenario.json`. It creates only one exclusive managed file, returns

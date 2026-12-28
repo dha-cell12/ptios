@@ -27,6 +27,9 @@ jobs:
           path: ${{ runner.temp }}/sdk-v2-plan-root/
           if-no-files-found: error
 
+      - name: Validate SDK v2 installation and legacy cleanup
+        run: node test/js-sdk-v2-examples-migration-test.mjs
+
       - name: Validate license and package contracts
         run: |
           set -euo pipefail
@@ -307,6 +310,9 @@ jobs:
           mkdir -p "$ROOTFS"
           dpkg-deb -x "$DEB_PATH" "$ROOTFS"
           node scripts/stage-js-sdk-v2-examples.mjs --verify "$TLINK_PACKAGE_RUNTIME" --root "$ROOTFS"
+          MIGRATION_ROOT="$ROOTFS"
+          if [ "$TLINK_PACKAGE_RUNTIME" = "rootless" ]; then MIGRATION_ROOT="$ROOTFS/var/jb"; fi
+          test -x "$MIGRATION_ROOT/usr/libexec/tlinkauto-sdk-examples"
           if [ "$TLINK_PACKAGE_RUNTIME" = "rootless" ]; then
             dpkg-deb -e "$DEB_PATH" "$ROOTFS/DEBIAN"
           fi

@@ -57,7 +57,7 @@ export async function createPlan(candidate){
     cases.push({id:lane.id+'/'+mode+'/'+name,lane:lane.id,sdkRuntime:lane.sdkRuntime,artifact:lane.platform+'/'+mode,bundle,group,
       execution:lane.execution,expected:denied?'unsupported':'observation',
       helperSmoke:lane.execution==='helper'&&helperCases.includes(name),
-      requiresManualProvisioning:['roothide','rootless'].includes(lane.platform),
+      requiresManualProvisioning:false,
       requiresScenarioConfiguration:scenario&&!denied,checks});
   }
   const lifecycle=lanes.flatMap(l=>['observe','enforced'].flatMap(mode=>Object.entries(faultChecks).map(([fault,checks])=>({
@@ -68,6 +68,7 @@ export async function createPlan(candidate){
     gates:['PC_COMPONENTS','APPLE_COMPONENTS','PACKAGE_BUILD','REAL_RUNNER_SMOKE','DEVICE_GROUND_TRUTH','STOP_AND_SOAK'],
     soakIterations:20,deviceQualified:false,
     limits:['RootHide/Rootless UI import and helper smoke remain unsupported.',
+      'Root packages provision v2 and retire only exact historical v1 bundles during package installation.',
       'RootHide/Rootless are package flavors; their shared SDK identity remains rootfull.',
       'Observe license mode reports policy without requiring enforced-mode refusal.',
       'Preview success alone does not pass an enabled scenario.',

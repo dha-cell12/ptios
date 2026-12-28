@@ -40,7 +40,7 @@ endif
 export TLINK_LICENSE_MODE
 export TLINK_LICENSE_FORCE_ENFORCEMENT
 
-SUBPROJECTS = appdelegate license-authority tlinkauto-binary tlinkauto-jsd vpn-broker pccontrol
+SUBPROJECTS = appdelegate license-authority tlinkauto-binary tlinkauto-jsd vpn-broker pccontrol sdk-examples
 
 include $(THEOS)/makefiles/common.mk
 include $(THEOS)/makefiles/aggregate.mk
