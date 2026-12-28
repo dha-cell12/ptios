@@ -30,6 +30,12 @@ jobs:
       - name: Validate SDK v2 installation and legacy cleanup
         run: node test/js-sdk-v2-examples-migration-test.mjs
 
+      - name: Validate script log display and bounded foreground observation
+        run: |
+          set -euo pipefail
+          node test/root-script-log-reader-test.mjs
+          node test/js-sdk-v2-frontmost-test.mjs
+
       - name: Validate license and package contracts
         run: |
           set -euo pipefail

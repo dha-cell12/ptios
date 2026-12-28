@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import {readSource} from '../scripts/lib/js-sdk-v2-contract.mjs';
+import {readSource,root} from '../scripts/lib/js-sdk-v2-contract.mjs';
+import {mkdtemp,rm,realpath} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join,dirname,basename} from 'node:path';
+import {spawnSync} from 'node:child_process';
 const [args,bootstrap,loader,wait]=await Promise.all(['shared/jsruntime/TLinkJSArguments.js','shared/jsruntime/TLinkJSSDKBootstrap.js','shared/jsruntime/TLinkJSModuleLoader.js','shared/jsruntime/TLinkJSWait.js'].map(readSource));
 const base='Examples-JavaScript-v2/FrontmostApp.tl/',manifest=JSON.parse(await readSource(base+'manifest.json')),source=await readSource(base+'main.js');
 function boot(platform,{execution='native',required=manifest.requiredCapabilities,optional=[],denied=false,unsupported=false,unknown=false,changed=false}={}){
@@ -41,4 +45,19 @@ assert.match(native,/host\[@"appFrontmost"\][\s\S]*app.frontmost[\s\S]*invokeFro
 assert.match(rootReg,/TLinkRootfullLicenseTaskAllowed\(34/);assert.match(trollReg,/TLinkLicenseFeatureAllowed\(@"automation"/);
 assert.match(provider,/_accessibilityFrontMostApplication[\s\S]*bundleIdentifier[\s\S]*SBSCopyFrontmostApplicationDisplayIdentifier/);
 assert(!/TLinkRememberFrontmost|TLinkHandleFrontmostAppId|TLinkFBSCurrentFrontmostBundleId|TLinkResolvePidForBundleId|executeRawPayload|SBSLaunchApplicationWithIdentifier|proc_pidpath|objc_msgSend.*launch/.test(provider));
+assert.match(provider,/dispatch_async\(dispatch_get_main_queue\(\),read\)/);
+assert.match(provider,/abandoned\.store/);assert.match(provider,/milliseconds\(500\)/);
+assert.doesNotMatch(provider,/TLinkNativeDispatchSync\(/);
+if(process.platform==='darwin'){
+    const temp=await mkdtemp(join(tmpdir(),'ptios-frontmost-bounded-'));
+    try{
+        const binary=join(temp,'frontmost-darwin');
+        let r=spawnSync('xcrun',['clang++','-std=c++14','-fobjc-arc','-fobjc-arc-exceptions','-Wall','-Wextra','-Werror',
+            '-Wno-nullability-completeness','-fsanitize=address,undefined','-fno-omit-frame-pointer','-framework','Foundation','-framework','CoreFoundation',
+            join(root,'test/js-sdk-v2-frontmost-darwin-test.mm'),'-o',binary],{cwd:root,encoding:'utf8',timeout:120000});
+        assert.equal(r.status,0,(r.stdout||'')+(r.stderr||'')+(r.error?.message||''));
+        r=spawnSync(binary,[],{cwd:root,encoding:'utf8',timeout:20000});
+        assert.equal(r.status,0,(r.stdout||'')+(r.stderr||''));process.stdout.write(r.stdout);
+    }finally{assert.equal(await realpath(dirname(temp)),await realpath(tmpdir()));assert.ok(basename(temp).startsWith('ptios-frontmost-bounded-'));await rm(temp,{recursive:true,force:true});}
+}
 console.log('SDK v2 app.frontmost noargs, explicit manifest, shared example, partial direct source, helper/permission/unknown/context guards PASS.');

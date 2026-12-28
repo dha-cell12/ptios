@@ -43,6 +43,11 @@
     LogViewController *logEditorViewController = [[LogViewController alloc] initWithNibName: @"LogViewController" bundle: nil];
     
     logEditorViewController.title = @"Log";
+    NSString *bundle = currentFolder;
+    while (bundle.length > [SCRIPTS_PATH length]) {
+        if ([bundle.pathExtension isEqualToString:@"tl"]) { logEditorViewController.scriptBundlePath = bundle; break; }
+        bundle = [bundle stringByDeletingLastPathComponent];
+    }
     //[logEditorViewController setFile:RUNTIME_OUTPUT_PATH];
 
     [self presentViewController:logEditorViewController animated:YES completion:nil];

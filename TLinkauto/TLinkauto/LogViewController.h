@@ -11,6 +11,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 @interface LogViewController : UIViewController
 @property (weak, nonatomic) IBOutlet UITextView *textView;
+@property (copy, nonatomic, nullable) NSString *scriptBundlePath;
 - (IBAction)doneButtonClick:(id)sender;
 - (IBAction)clearButtonClick:(id)sender;
 

@@ -26,6 +26,7 @@ run(process.execPath, ['test/js-sdk-v2-adoption-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-examples-package-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-examples-import-source-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-examples-migration-test.mjs']);
+run(process.execPath, ['test/root-script-log-reader-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-examples-legacy-retirement-test.mjs']);
 run(process.execPath, ['test/sdk-v2-qualification-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-helper-qualification-source-test.mjs']);
@@ -273,11 +274,6 @@ try {
       resolve(root,'shared/jsruntime/TLinkJSManifest.mm'),resolve(root,'shared/jsruntime/TLinkJSSDKBootstrap.mm'),resolve(root,'shared/TLinkJSFileHandle.mm'),
       resolve(root,'test/js-sdk-v2-frontmost-jsc-runtime-test.mm'),'-o',frontmostRuntime]);
     run(frontmostRuntime,[]);
-    const frontmostDarwin=join(temp,'frontmost-darwin');
-    run('xcrun',['clang++','-std=c++14','-fobjc-arc','-fobjc-arc-exceptions','-Wall','-Wextra','-Werror',
-      '-Wno-nullability-completeness','-fsanitize=address,undefined','-fno-omit-frame-pointer',
-      '-framework','Foundation','-framework','CoreFoundation',resolve(root,'test/js-sdk-v2-frontmost-darwin-test.mm'),'-o',frontmostDarwin]);
-    run(frontmostDarwin,[]);
     const waitAppRuntime=join(temp,'wait-app-runtime');
     run('xcrun',['clang++','-std=c++14','-fobjc-arc','-fobjc-arc-exceptions','-Wall','-Wextra','-Werror',
       '-Wno-nullability-completeness','-fsanitize=address,undefined','-fno-omit-frame-pointer',

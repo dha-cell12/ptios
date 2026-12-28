@@ -6,6 +6,8 @@
 #import <TargetConditionals.h>
 #import <objc/runtime.h>
 #include <dlfcn.h>
+#include <atomic>
+#include <condition_variable>
 
 @protocol TLinkSDKFrontmostSpringBoard <NSObject>
 + (id)sharedApplication;
@@ -58,14 +60,30 @@ inline Code rootFrontmostSupport(){
     @try{return rootFrontmostSupportForClass(NSBundle.mainBundle.bundleIdentifier,NSClassFromString(@"SpringBoard"));}
     @catch(__unused NSException *exception){return Code::BackendUnavailable;}
 }
+inline std::atomic<bool> &rootFrontmostDispatchPending(){static std::atomic<bool> pending{false};return pending;}
 inline Code readRootFrontmostWithClass(NSString *processBundle,Class factory,FrontmostSample &out,const std::function<bool()> &stop){
     @try{try{
         Code code=frontmostStop(stop);if(code!=Code::OK)return code;
         code=rootFrontmostSupportForClass(processBundle,factory);if(code!=Code::OK)return code;
-        __block Code readCode=Code::BackendUnavailable;__block FrontmostSample pending;
-        // Synchronous main queue. The native budget is inherited by the worker
-        // delivery, and only native TLS is checked there (not owner-thread callbacks).
+        struct Delivery {
+            std::mutex mutex;std::condition_variable changed;
+            std::atomic<bool> abandoned{false};bool done=false;
+            Code code=Code::BackendUnavailable;FrontmostSample value;
+        };
+        const auto delivery=std::make_shared<Delivery>();
+        const auto budget=TLinkCurrentNativeBudget();
+        const bool queued=![NSThread isMainThread];
+        // Never wait indefinitely for SpringBoard's main queue while the JS
+        // worker owns its VM lock. Detached delivery owns no caller references.
         const auto read=^{
+            struct Release {
+                bool held;
+                ~Release(){if(held)rootFrontmostDispatchPending().store(false,std::memory_order_release);}
+            } release{queued};
+            if(delivery->abandoned.load(std::memory_order_acquire))return;
+            TLinkNativeBudgetScope scope(budget);
+            Code readCode=Code::BackendUnavailable;FrontmostSample pending;
+            const auto observe=[&]{
             @autoreleasepool{@try{try{
                 readCode=frontmostNativeStop();if(readCode!=Code::OK)return;
                 if(![NSThread isMainThread]){readCode=Code::BackendUnavailable;return;}
@@ -86,11 +104,36 @@ inline Code readRootFrontmostWithClass(NSString *processBundle,Class factory,Fro
                 readCode=frontmostValue(identifier,FrontmostSource::RootSpringBoard,pending);
             }catch(...){readCode=Code::BackendUnavailable;}}
             @catch(__unused NSException *exception){readCode=Code::BackendUnavailable;}}
+            };
+            if(!delivery->abandoned.load(std::memory_order_acquire))observe();
+            if(release.held){rootFrontmostDispatchPending().store(false,std::memory_order_release);release.held=false;}
+            {std::lock_guard<std::mutex> lock(delivery->mutex);
+                if(!delivery->abandoned.load(std::memory_order_acquire)){
+                    delivery->code=readCode;delivery->value=std::move(pending);
+                }
+                delivery->done=true;
+            }
+            delivery->changed.notify_all();
         };
-        if([NSThread isMainThread])read();else TLinkNativeDispatchSync(dispatch_get_main_queue(),read);
+        if(queued){
+            bool expected=false;
+            if(!rootFrontmostDispatchPending().compare_exchange_strong(expected,true,std::memory_order_acq_rel))return Code::Busy;
+            dispatch_async(dispatch_get_main_queue(),read);
+        }else read();
+        const auto deadline=std::chrono::steady_clock::now()+std::chrono::milliseconds(500);
+        for(;;){
+            code=frontmostStop(stop);
+            if(code!=Code::OK){delivery->abandoned.store(true,std::memory_order_release);return code;}
+            std::unique_lock<std::mutex> lock(delivery->mutex);
+            if(delivery->done)break;
+            if(std::chrono::steady_clock::now()>=deadline){
+                delivery->abandoned.store(true,std::memory_order_release);return Code::Timeout;
+            }
+            delivery->changed.wait_for(lock,std::chrono::milliseconds(5));
+        }
         code=frontmostStop(stop);if(code!=Code::OK)return code;
-        if(readCode==Code::OK){out=std::move(pending);}
-        return readCode;
+        if(delivery->code==Code::OK){out=std::move(delivery->value);}
+        return delivery->code;
     }catch(...){return Code::BackendUnavailable;}}
     @catch(__unused NSException *exception){return Code::BackendUnavailable;}
 }

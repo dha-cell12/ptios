@@ -60,7 +60,7 @@ int main(){@autoreleasepool{
     nilBoard=true;assert(readRoot()==Code::BackendUnavailable);nilBoard=false;
     throwProvider=true;assert(readRoot()==Code::BackendUnavailable);throwProvider=false;
     const unsigned before=rootFactories;assert(Front::readRootFrontmostWithClass(@"com.apple.springboard",factory,value,stopped)==Code::Cancelled&&rootFactories==before);
-    // A worker submits the synchronous read to the real process main run loop.
+    // A worker submits the bounded read to the real process main run loop.
     {TLinkAppleFixtureMainLoop::Completion completion;
         std::thread worker([&]{@autoreleasepool{
             FrontmostSample observed;auto budget=std::make_shared<TLinkNativeBudget>(nullptr,TLinkNativeDeadline(5),512);
@@ -68,6 +68,30 @@ int main(){@autoreleasepool{
             completion.signal();
         }});
         completion.wait(10,"SDK frontmost main-thread fixture");worker.join();
+    }
+    // Deliberately do not pump the main queue while joining the worker.
+    // This models a main/worker wait cycle; dispatch_sync never returns here.
+    {const unsigned callsBefore=rootFactories;Code observed=Code::OK;
+        const auto started=std::chrono::steady_clock::now();
+        std::thread worker([&]{@autoreleasepool{
+            FrontmostSample result;auto budget=std::make_shared<TLinkNativeBudget>(nullptr,TLinkNativeDeadline(.04),512);
+            TLinkNativeBudgetScope scope(budget);
+            observed=Front::readRootFrontmostWithClass(@"com.apple.springboard",factory,result,running);
+        }});
+        worker.join();assert(observed==Code::Timeout);
+        assert(std::chrono::steady_clock::now()-started<std::chrono::seconds(2));
+        // At most one abandoned dispatch can wait on a blocked main queue.
+        std::thread contending([&]{@autoreleasepool{
+            FrontmostSample result;
+            observed=Front::readRootFrontmostWithClass(@"com.apple.springboard",factory,result,running);
+        }});
+        contending.join();assert(observed==Code::Busy);
+        TLinkAppleFixtureMainLoop::Completion drained;
+        auto *completion=&drained;
+        dispatch_async(dispatch_get_main_queue(),^{completion->signal();});
+        drained.wait(5,"abandoned frontmost main delivery");
+        assert(rootFactories==callsBefore); // No private getter after expiry.
+        assert(!Front::rootFrontmostDispatchPending().load());
     }
     cancelOnFactory=std::make_shared<TLinkNativeCancellation>();const unsigned beforeFrontmost=rootFrontmostCalls;
     {auto budget=std::make_shared<TLinkNativeBudget>(cancelOnFactory,TLinkNativeDeadline(1),512);TLinkNativeBudgetScope scope(budget);
