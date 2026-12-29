@@ -27,7 +27,7 @@ try{
     if(process.platform==='darwin'){
         const native=join(temp,'toast-ui-runtime');
         await writeFile(join(temp,'ToastPresentationUnderTest.inc'),presenter.replace('#include "../shared/TLinkToastPresentation.h"','')
-            .replaceAll('NSStringFromCGRect','ToastFixtureRectString').replaceAll('NSLineBreakByTruncatingTail','ToastFixtureTruncatingTail'));
+            .replace('#include "../shared/jsruntime/TLinkJSFeedbackCore.h"','').replaceAll('NSStringFromCGRect','ToastFixtureRectString').replaceAll('NSLineBreakByTruncatingTail','ToastFixtureTruncatingTail'));
         run(compiler,['-std=c++14','-Wall','-Wextra','-Werror','-fobjc-arc','-fsanitize=address,undefined','-framework','Foundation','-framework','CoreGraphics','-I',temp,join(root,'test/toast-presentation-runtime-test.mm'),'-o',native]);run(native,[]);
     }else console.log('Actual toast presenter with controlled UIKit/queues is included in macOS CI; real iOS rendering needs device verification.');
 }finally{assert.equal(dirname(temp),tempRoot);assert.ok(basename(temp).startsWith('tlink-toast-ui-'));await rm(temp,{recursive:true,force:true,maxRetries:5,retryDelay:100});}

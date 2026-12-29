@@ -7,7 +7,7 @@ The 82 historical files (42 JS) exist only under `test/fixtures/legacy-js-v1/`
 with original Git blob hashes, for independent native/protocol regression.
 No v1 JS example is shipped or seeded. The package verifier refuses JS under
 the retired Root examples path and all TrollStore CompatibilityExamples.
-Rootfull/RootHide/Rootless package installation now copies the verified 33-bundle
+Rootfull/RootHide/Rootless package installation now copies the verified 34-bundle
 suite into `scripts/SDK v2 Examples` before removing unchanged historical JS v1
 bundles from `scripts/examples`. The installer compares all filenames, lengths,
 SHA-256 hashes and descriptor identities against the 21 archived bundles.
@@ -65,7 +65,7 @@ registers it on the default branch; the CLI works directly from the checkout.
 ## Actual device matrix
 
 The checklist contains eight package variants: Rootfull, RootHide, Rootless and
-TrollStore, each observe/enforced. It contains 330 example cases: all 33 bundles
+TrollStore, each observe/enforced. It contains 340 example cases: all 34 bundles
 across those four native lanes plus Rootfull helper, each license mode.
 RootHide/Rootless are package variants, not new SDK runtime names: their
 `device.runtime.info()` identity remains rootfull/native. Check package flavor
@@ -74,7 +74,7 @@ authority; enforced-mode faults require authorization refusal and cleanup.
 
 Five baseline helper examples use the existing explicit helper smoke CLI:
 Runtime, StorageRead, StorageHandle, SystemInfo and Wait. StorageCreate remains
-a separately chosen write test. The 27 native-only bundles must refuse helper
+a separately chosen write test. The 28 native-only bundles must refuse helper
 preflight before user entry; that records an expected UNSUPPORTED result, never
 a claim that the provider ran. RootHide/Rootless require independently verified
 installed managed-path verification; their UI import/helper CLI remains

@@ -22,6 +22,7 @@ run(process.execPath, ['test/js-sdk-v2-wait-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-wait-color-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-wait-image-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-wait-text-test.mjs']);
+run(process.execPath, ['test/js-sdk-v2-feedback-toast-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-adoption-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-examples-package-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-examples-import-source-test.mjs']);
@@ -64,6 +65,7 @@ try {
     const sources=[resolve(root,fixture)];
     if(['test/js-sdk-v2-touch-broker-test.cpp','test/js-sdk-v2-touch-native-test.cpp'].includes(fixture))sources.push(resolve(root,'test/js-sdk-v2-touch-broker-other.cpp'));
     if(['test/js-sdk-v2-app-test.cpp','test/js-sdk-v2-frontmost-core-test.cpp'].includes(fixture))sources.push(resolve(root,'test/js-sdk-v2-app-other.cpp'));
+    if(fixture==='test/js-sdk-v2-feedback-core-test.cpp')sources.push(resolve(root,'test/js-sdk-v2-feedback-core-other.cpp'));
     if(['test/js-sdk-v2-device-test.cpp','test/js-sdk-v2-screen-test.cpp','test/js-sdk-v2-status-test.cpp','test/js-sdk-v2-settings-test.cpp','test/js-sdk-v2-geometry-test.cpp'].includes(fixture))sources.push(resolve(root,'test/js-sdk-v2-device-other.cpp'));
     const args=msvc?['/nologo','/std:c++14','/W4','/WX','/EHsc',...sources,`/Fe${binary}`,`/Fo${temp}${sep}`]:
       [...(apple&&!process.env.CXX?['clang++']:[]),'-std=c++14','-Wall','-Wextra','-Werror','-Wmisleading-indentation','-pthread',
@@ -83,6 +85,8 @@ try {
     compileCore('test/js-sdk-v2-touch-rpc-test.cpp',rpc,false);run(rpc,[]);
     const systemInfo=join(temp,windows?'system-info.exe':'system-info');
     compileCore('test/js-sdk-v2-system-info-test.cpp',systemInfo,false);run(systemInfo,[]);
+    const feedback=join(temp,windows?'feedback-core.exe':'feedback-core');
+    compileCore('test/js-sdk-v2-feedback-core-test.cpp',feedback,false);run(feedback,[]);
     const app=join(temp,windows?'app.exe':'app');
     compileCore('test/js-sdk-v2-app-test.cpp',app,false);run(app,[]);
     const appInfo=join(temp,windows?'app-info.exe':'app-info');
@@ -183,6 +187,12 @@ try {
       resolve(root,'shared/jsruntime/TLinkJSManifest.mm'),resolve(root,'shared/jsruntime/TLinkJSSDKBootstrap.mm'),resolve(root,'shared/TLinkJSFileHandle.mm'),
       resolve(root,'test/js-sdk-v2-unavailable-capabilities-runtime-test.mm'),'-o',blockedRuntime]);
     run(blockedRuntime,[resolve(root,'test/fixtures/js-sdk-v2-unavailable-probe.js'),resolve(root,'test/fixtures/js-sdk-v2-unavailable-capabilities.json')]);
+    const feedbackRuntime=join(temp,'feedback-toast-runtime');
+    run('xcrun',['clang++','-std=c++14','-fobjc-arc','-fobjc-arc-exceptions','-Wall','-Wextra','-Werror','-Wno-nullability-completeness',
+      '-fsanitize=address,undefined','-fno-omit-frame-pointer','-framework','Foundation','-framework','CoreFoundation','-framework','JavaScriptCore',
+      resolve(root,'shared/jsruntime/TLinkJSManifest.mm'),resolve(root,'shared/jsruntime/TLinkJSSDKBootstrap.mm'),resolve(root,'shared/TLinkJSFileHandle.mm'),
+      resolve(root,'test/js-sdk-v2-feedback-runtime-test.mm'),'-o',feedbackRuntime]);
+    run(feedbackRuntime,[]);
     const storageRuntime=join(temp,'storage-runtime');
     run('xcrun',['clang++','-std=c++14','-fobjc-arc','-fobjc-arc-exceptions','-Wall','-Wextra','-Werror',
       '-Wno-nullability-completeness','-fsanitize=address,undefined','-fno-omit-frame-pointer',

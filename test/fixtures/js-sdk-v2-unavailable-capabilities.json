@@ -51,11 +51,6 @@
       "capability": "storage.remove"
     },
     {
-      "id": 100,
-      "symbol": "FeedbackToast",
-      "capability": "feedback.toast"
-    },
-    {
       "id": 101,
       "symbol": "FeedbackAlert",
       "capability": "feedback.alert"
@@ -109,5 +104,15 @@
     "releaseAllFrames"
   ],
   "unknown": "unregistered.testCapability",
-  "hardStop": "runtime.stop.hard"
+  "hardStop": "runtime.stop.hard",
+  "wiredUnavailable": {
+    "id": 100,
+    "symbol": "FeedbackToast",
+    "capability": "feedback.toast",
+    "reasons": {
+      "rootfull/native": "native_ui_presenter_unavailable",
+      "rootfull/helper": "native_ui_owner_unavailable",
+      "trollstore/native": "owner_bound_ui_service_unavailable"
+    }
+  }
 }

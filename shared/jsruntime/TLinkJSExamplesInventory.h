@@ -4,9 +4,9 @@
 
 namespace TLinkJSSDK { namespace ExamplesImport {
 struct Row {const char *path; size_t bytes; const char *sha256;};
-constexpr size_t BundleCount=33, FileCount=87, AutoBundleCount=6;
+constexpr size_t BundleCount=34, FileCount=90, AutoBundleCount=6;
 constexpr size_t MaxFileBytes=1024*1024, MaxSuiteBytes=8*1024*1024;
-constexpr char InventorySHA256[]="55da48e5bef9879605b05fdb5b08e5bfd7d9a5f8b2177517d54a8704bd5766e7";
+constexpr char InventorySHA256[]="2e9bd9fd52db1724dd4732ef1bd17419dc55f34c66991d552f74fbaeb603eec4";
 inline const Row *rows(size_t &count){
     static constexpr Row inventory[]={
         {"AppInfo.tl/bundle.json", 37, "f24c1008cb653a60436be2f060893c546607c6567761440b45ef3d3308d7a162"},
@@ -77,6 +77,9 @@ inline const Row *rows(size_t &count){
         {"SystemInfo.tl/manifest.json", 278, "dddbaaaac33b709f521bd5c46e9eb9cbfd63d84c0fc63c506f5e77fe66abb352"},
         {"SystemStatus.tl/main.js", 422, "ba6a7d62539a16987500a26215a2467e6eb82d4cee5ef171fcbc7d3685b57a08"},
         {"SystemStatus.tl/manifest.json", 276, "95c4f4b66283ad2d59e6c7109c7fb959172c361e78f28cc8bc429574d76a6c30"},
+        {"Toast.tl/main.js", 1015, "fd2cba021ce10cda4a452a0ddbdc2e2a61f8f5b493e883dbee391eba3ae19f36"},
+        {"Toast.tl/manifest.json", 320, "f7401742754b53e3dc86c43a6966562b98ee3b55d02c78cf4ba2a478941acc2b"},
+        {"Toast.tl/scenario.json", 166, "78985b4c12ea407bf8ffdcf9049c57d3e87a6fe3fc520af7b84a4c0a85290f1a"},
         {"Touch.tl/main.js", 617, "80eb4618702f2575f247cbdbdeadff399edf17444ecd274925623a064fdf6561"},
         {"Touch.tl/manifest.json", 299, "dc313922da52d6a93eaf3250cdb5e6131097fcccf19399d3f37b1937e82afb9b"},
         {"Touch.tl/scenario.json", 475, "f7a616d23fb3d497d506b84dc3498d743891639beb5e1df71444bbcb6a64d828"},

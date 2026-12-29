@@ -11,7 +11,7 @@ controllers remain unchanged.
 ## Registry is not authorization
 
 The actual stable registry in `shared/jsruntime/TLinkJSContract.def` has 61
-operations, 47 implementation-wired and the following **14 registry-only**
+operations, 48 implementation-wired after P5a and the following **13 registry-only**
 operations. Implementation-wired does not mean a provider is available on
 every platform, authorized for this run or physically qualified. The new
 test-only JSON fixture pins the exact IDs/symbols/capabilities and the actual
@@ -34,18 +34,40 @@ availability precedes authorization. A manifest is intent, never a grant.
 | 75 | wait.element | Proven typed safe ui.find provider with exact unknown/partial/refusal, deadline and cancellation; cannot substitute color/text matching or polling an unsupported result. |
 | 76 | wait.elementGone | Same, with independently observed disappearance, not absence inferred from partial/unsupported data. |
 | 86 | storage.remove | Separate approved create/owned managed-storage deletion transaction, descriptor identity/race/link bounds and destructive action semantics; existing storage remains read-only/create-exclusive. |
-| 100 | feedback.toast | Typed authorized UI host, effect scope, cancellation/lifetime, runtime and device evidence. |
 | 101 | feedback.alert | Same, with modal/action semantics independently validated. |
 | 102 | feedback.dialog | Same, including input/result/privacy and cancellation semantics. |
 | 110 | clipboard.metadata | Trusted authorized foreground metadata context and approved privacy-bounded provider, with no content, no fallback and evidence that authorization cannot invoke a board outside that scope. |
 
 Separate from the registry, `runtime.stop.hard` is a **metadata-only**
 unavailable capability with reason `actual_runner_watchdog_not_qualified`;
-it must not be counted among the 14 or represented as working simply because
+it must not be counted among the 13 or represented as working simply because
 cooperative `runtime.shouldStop()` or stop polling exists. A future hard
 watchdog guarantee requires actual runner termination/late-callback/ownership
 and device evidence; no test here simulates that claim. An unregistered
 syntactically valid name also fails preflight.
+
+## P5a wired toast with unavailable-host refusal
+
+`feedback.toast` (ID 100) is no longer registry-only: Root native now has
+typed implementation wiring. In this generic fixture, however, no native
+UI presenter endpoint is installed. The three tested identities report
+`apiAvailable:true`, `backendAvailable:false`, `authorized:false`, and
+`qualification:'not_run'` for toast, with reasons
+`native_ui_presenter_unavailable` (Root native), `native_ui_owner_unavailable`
+(Root helper), and `owner_bound_ui_service_unavailable` (TrollStore native).
+No declaration, required or optional, can grant an unavailable backend.
+The test obtains refusal via `runtime.require` and does not invoke toast.
+Alert and dialog remain registry-only, and legacy aliases remain absent.
+
+TrollStore's previous unauthenticated loopback TCP 6017 UIService transport
+does not join the caller's run owner, deadline or cancellation, and its
+legacy ACK can report queued even if presentation rejects. The clipboardd
+fallback can asynchronously retry after the original caller exits. These
+paths must not be substituted for a typed provider. A future separate
+owner-bound UIService route needs verified peer identity, bounded admission
+and commit semantics, stop/deadline before presentation, exact ownership
+and expiry, no legacy-window replacement or raw tunnel, and actual Apple
+and device qualification without expanding privileges.
 
 ## Why AX and clipboard are not migrated
 
@@ -83,12 +105,12 @@ No actual app state, image, OCR, UI or clipboard is touched.
 ## Actual component test matrix (same source across Node and Apple)
 
 - `test/fixtures/js-sdk-v2-unavailable-capabilities.json` pins registry-only
-  operations, the separate hard-stop metadata name, six shared baseline
+  operations, the wired-but-unavailable toast case, the separate hard-stop metadata name, six shared baseline
   capabilities, unknown valid token and legacy alias denylist.
 - `test/fixtures/js-sdk-v2-unavailable-probe.js` is an internal test entry,
   never packaged or staged into managed Scripts. Verifies actual runtime
   metadata immutable, explicit optional/undeclared flags false, absent
-  namespaces/methods/legacy raw/task/content aliases and global bridge names,
+  unimplemented namespaces/methods/legacy raw/task/content aliases and global bridge names,
   denied direct/mixed/batched runtime.require, duplicate and unknown errors,
   same denial returned by wait.until once and separate cooperative control.
 - `test/js-sdk-v2-unavailable-capabilities-test.mjs` uses the actual shared
@@ -96,7 +118,7 @@ No actual app state, image, OCR, UI or clipboard is touched.
   host hooks that throw on any backend or fallback. It verifies actual source
   registry/default-vs-override/native wiring, no AX/clipboard/raw provider
   references in v2, and guards retained legacy call sites and 42-source
-  inventory. Required single capability (14+hard), all blocked, unknown and
+  inventory. Required single capability (13 registry-only + unavailable toast + hard), all blocked, unknown and
   mixed shared capabilities refuse before module reader/clock/fallback.
 - `test/js-sdk-v2-unavailable-capabilities-runtime-test.mm` creates independent
   scratch fixture manifests, calls actual Foundation capability snapshot and
@@ -107,8 +129,8 @@ No actual app state, image, OCR, UI or clipboard is touched.
   Assert exact NSError code/name, no entry canary, device global or log.
   No physical device, privileged provider, service, pasteboard or network.
 
-Matrix: Rootfull native, Rootfull helper, TrollStore native; all 14 stable
-registry-only plus separate hard watchdog, mixed/all/unknown required refusal,
+Matrix: Rootfull native, Rootfull helper, TrollStore native; all 13 stable
+registry-only plus wired-but-unavailable toast and separate hard watchdog, mixed/all/unknown required refusal,
 optional all and undeclared. 51 required refusals, six successful structural
 component-only probe runs, 90 one-evaluation unsupported waits. Every probe
 sets device_verified:false, qualification_complete:false. These are
@@ -168,4 +190,4 @@ gates are unchanged.
 
 ## Final local evidence
 
-Final local S5i Windows/VS 2019 MSVC x64 immutable implementation regression: 110 official independent manifest checkers + one diagnostic-runner unit = 111/111 PASS, exit 0, 498 seconds in one pass. Strict SDK (`node scripts/check-js-sdk-runtime.mjs --require-native`) PASS in 98.9s; TestHost Q0 PASS in 11.9s. Focused AX snapshot/admission 100k+ lifecycles and 160k concurrent attempts, C1 metadata 100k lifecycles/80k concurrency, unchanged SmartWait v1 and C1 legacy TestHost companions, 25 runner/20 evidence Python tests, six staged S5f/g/h bundles and new S5i controlled Node 51 refusals/6 probes/90 unsupported waits PASS. Actual Apple Foundation/JavaScriptCore preflight/entry fixture source reviewed and wired, NOT RUN here; iOS/TestHost package Q2 and real device/independent qualification Q3 NOT RUN. No native/legacy/production/transport or gate behavior changed, and only narrow S5i fixture paths were added to existing StreamControl workflow path filters. Six lab source bundles/24 files inventory unchanged (SHA-256 d980f579b66d523e48fc63ffb8e9daf40552c3a043ed53c569bb82616eb319e0).
+Historical final local S5i (before P5a) Windows/VS 2019 MSVC x64 immutable implementation regression: 110 official independent manifest checkers + one diagnostic-runner unit = 111/111 PASS, exit 0, 498 seconds in one pass. Strict SDK (`node scripts/check-js-sdk-runtime.mjs --require-native`) PASS in 98.9s; TestHost Q0 PASS in 11.9s. Focused AX snapshot/admission 100k+ lifecycles and 160k concurrent attempts, C1 metadata 100k lifecycles/80k concurrency, unchanged SmartWait v1 and C1 legacy TestHost companions, 25 runner/20 evidence Python tests, six staged S5f/g/h bundles and new S5i controlled Node 51 refusals/6 probes/90 unsupported waits PASS. Actual Apple Foundation/JavaScriptCore preflight/entry fixture source reviewed and wired, NOT RUN here; iOS/TestHost package Q2 and real device/independent qualification Q3 NOT RUN. No native/legacy/production/transport or gate behavior changed, and only narrow S5i fixture paths were added to existing StreamControl workflow path filters. Six lab source bundles/24 files inventory unchanged (SHA-256 d980f579b66d523e48fc63ffb8e9daf40552c3a043ed53c569bb82616eb319e0).

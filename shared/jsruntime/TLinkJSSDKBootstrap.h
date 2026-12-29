@@ -20,6 +20,7 @@
 // screen.screenshot creates only a managed bundle storage PNG/JPEG, never a pixel array or album entry.
 // storage.readText/readJSON/exists read only the pinned bundle/storage descriptor.
 // image.open opens a bounded pinned bundle/assets image; private run-local close.
+// feedback.toast queues one bounded, run-owned native UI presentation. Root native only until a trusted TrollStore host exists.
 FOUNDATION_EXPORT NSDictionary *TLinkJSSDKCapabilities(NSString *platform, NSString *execution);
 FOUNDATION_EXPORT BOOL TLinkJSSDKRequested(NSDictionary *manifest);
 FOUNDATION_EXPORT BOOL TLinkJSSDKPreflight(NSDictionary *manifest, NSString *platform, NSString *execution, NSError **error);

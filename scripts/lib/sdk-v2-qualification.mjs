@@ -10,7 +10,7 @@ const groups={
   device:['Battery','ScreenSize','ScreenGeometry','SettingsRead','SystemStatus'],
   pixels:['FrameCapture','FrameColors','FrameSearch','FrameMultiColor','FrameCrop','FrameMatch','ImageOpen'],
   visual:['FrameOCR','ScreenDescribe','ScreenDescribeContext','Screenshot','WaitColor','WaitImage','WaitText'],
-  input:['Touch']
+  input:['Touch'], feedback:['Toast']
 };
 const faultChecks={
   requiredCapability:['refusedBeforeEntry','noBackendEffects'],
@@ -41,30 +41,33 @@ const keys=(value,wanted)=>value&&typeof value==='object'&&!Array.isArray(value)
 export async function createPlan(candidate){
   assert.ok(/^[a-f0-9]{40}$/.test(candidate.head)&&typeof candidate.dirty==='boolean','Invalid candidate identity');
   const source=await sourceInventory();
-  assert.equal(bundleNames.length,33);assert.equal(Object.values(groups).flat().length,33);
+  assert.equal(bundleNames.length,34);assert.equal(Object.values(groups).flat().length,34);
   const artifacts=['rootfull','roothide','rootless','trollstore'].flatMap(platform=>['observe','enforced'].map(mode=>({id:platform+'/'+mode,platform,licenseMode:mode})));
   const cases=[];
   for(const lane of lanes)for(const mode of ['observe','enforced'])for(const bundle of bundleNames){
     const name=bundle.slice(0,-3),group=Object.keys(groups).find(g=>groups[g].includes(name));assert.ok(group,'Example group missing');
     const manifest=JSON.parse(source.files.get(bundle+'/manifest.json'));
     const denied=lane.execution==='helper'&&manifest.execution==='native';
+    const toastUnsupported=name==='Toast'&&lane.platform==='trollstore';
     const scenario=source.files.has(bundle+'/scenario.json');
     const checks=denied?['preflightUnsupported','entryNotExecuted','noBackendEffects']:
       ['runtimeIdentity','requiredCapabilities','expectedResult','normalTerminal','cleanupComplete'];
-    if(!denied&&scenario)checks.push('previewNoEffects','configuredScenarioGroundTruth');
+    if(toastUnsupported)checks.splice(0,checks.length,'runtimeIdentity','capabilityUnsupported','entryRefusedWithoutFallback','noBackendEffects','normalTerminal','cleanupComplete');
+    if(!denied&&!toastUnsupported&&scenario)checks.push('previewNoEffects','configuredScenarioGroundTruth');
+    if(group==='feedback'&&!denied&&!toastUnsupported)checks.push('controlledTestHost','exactEffectCount','queuedNotRenderedClaim','independentDisplayAndExpiry');
     if(!denied&&['pixels','visual','input'].includes(group))checks.push('controlledTestHost','exactEffectCount','stopCleanup');
     if(group==='storage'&&!denied)checks.push('exclusiveCreate','existingDestinationRefused');
     cases.push({id:lane.id+'/'+mode+'/'+name,lane:lane.id,sdkRuntime:lane.sdkRuntime,artifact:lane.platform+'/'+mode,bundle,group,
-      execution:lane.execution,expected:denied?'unsupported':'observation',
+      execution:lane.execution,expected:denied||toastUnsupported?'unsupported':'observation',
       helperSmoke:lane.execution==='helper'&&helperCases.includes(name),
       requiresManualProvisioning:false,
-      requiresScenarioConfiguration:scenario&&!denied,checks});
+      requiresScenarioConfiguration:scenario&&!denied&&!toastUnsupported,checks});
   }
   const lifecycle=lanes.flatMap(l=>['observe','enforced'].flatMap(mode=>Object.entries(faultChecks).map(([fault,checks])=>({
     id:l.id+'/'+mode+'/fault/'+fault,lane:l.id,artifact:l.platform+'/'+mode,fault,
     checks:fault==='licenseRevoke'&&mode==='observe'?['observePolicyReported','noUnexpectedPrivilegeChange','cleanupComplete']:checks}))));
   const body={schema:'sdk_v2_qualification_plan_v1',candidate:{head:candidate.head,dirty:candidate.dirty,indexHiddenFlags:!!candidate.indexHiddenFlags},
-    canonicalInventory:source.evidence.sha256,exampleCount:33,artifacts,lanes,cases,lifecycle,
+    canonicalInventory:source.evidence.sha256,exampleCount:34,artifacts,lanes,cases,lifecycle,
     gates:['PC_COMPONENTS','APPLE_COMPONENTS','PACKAGE_BUILD','REAL_RUNNER_SMOKE','DEVICE_GROUND_TRUTH','STOP_AND_SOAK'],
     soakIterations:20,deviceQualified:false,
     limits:['RootHide/Rootless UI import and helper smoke remain unsupported.',
@@ -80,9 +83,9 @@ export function verifyPlan(plan){
   assert.ok(plan&&typeof plan==='object','Invalid plan');
   const {planSHA256,...body}=plan;
   assert.ok(hash(planSHA256)&&digest(body)===planSHA256,'Plan digest mismatch');
-  assert.ok(plan.schema==='sdk_v2_qualification_plan_v1'&&plan.exampleCount===33&&plan.deviceQualified===false,'Invalid plan schema');
+  assert.ok(plan.schema==='sdk_v2_qualification_plan_v1'&&plan.exampleCount===34&&plan.deviceQualified===false,'Invalid plan schema');
   assert.ok(/^[a-f0-9]{40}$/.test(plan.candidate?.head)&&typeof plan.candidate.dirty==='boolean'&&typeof plan.candidate.indexHiddenFlags==='boolean'&&hash(plan.canonicalInventory),'Invalid plan candidate');
-  assert.ok(plan.artifacts.length===8&&plan.cases.length===330&&new Set(plan.cases.map(c=>c.id)).size===330,'Invalid plan matrix');
+  assert.ok(plan.artifacts.length===8&&plan.cases.length===340&&new Set(plan.cases.map(c=>c.id)).size===340,'Invalid plan matrix');
   assert.ok(plan.lifecycle.length===100&&new Set(plan.lifecycle.map(c=>c.id)).size===100,'Invalid lifecycle matrix');
   return plan;
 }
@@ -100,7 +103,7 @@ export function reviewResults(plan,data){
   assert.ok(keys(data,['schema','planSHA256','candidateSHA','canonicalInventory','deviceQualified','artifacts','cases','lifecycle']),'Unknown/missing report fields');
   assert.ok(data.schema==='sdk_v2_manual_results_v1'&&data.deviceQualified===false,'Invalid report schema/qualification claim');
   assert.ok(data.planSHA256===plan.planSHA256&&data.candidateSHA===plan.candidate.head&&data.canonicalInventory===plan.canonicalInventory,'Report candidate/inventory mismatch');
-  assert.ok(Array.isArray(data.artifacts)&&data.artifacts.length===8&&Array.isArray(data.cases)&&data.cases.length===330,'Incomplete report matrix');
+  assert.ok(Array.isArray(data.artifacts)&&data.artifacts.length===8&&Array.isArray(data.cases)&&data.cases.length===340,'Incomplete report matrix');
   assert.ok(Array.isArray(data.lifecycle)&&data.lifecycle.length===100,'Incomplete lifecycle report');
   const artifactMap=new Map(),seen=new Set();
   let artifactFailures=0,artifactPending=0;
@@ -143,7 +146,7 @@ export function reviewResults(plan,data){
 }
 export function renderChecklist(plan){
   const lines=['# SDK v2 qualification checklist',`Candidate: ${plan.candidate.head}; dirty: ${plan.candidate.dirty}`,
-    `33 examples; 8 package variants; ${plan.cases.length} example/runtime/license and ${plan.lifecycle.length} lifecycle cases.`,
+    `34 examples; 8 package variants; ${plan.cases.length} example/runtime/license and ${plan.lifecycle.length} lifecycle cases.`,
     'All device cases start NOT_RUN. Complete both preview and configured enabled ground truth where required.',
     'PC/Apple component success does not complete package/device gates. Keep real log references and independent artifact/installed identity evidence.',
     '',...plan.limits.map(x=>'- '+x),'',

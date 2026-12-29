@@ -427,6 +427,39 @@
         if (foreground) return {ok:true,code:'ok',value:{timeoutMs:timeout,maxOutputBytes:output,ocr:ocr,ocrTimeoutMs:ocrTimeout,foreground:true}};
         return {ok:true,code:'ok',value:{timeoutMs:timeout,maxOutputBytes:output,ocr:ocr,ocrTimeoutMs:ocrTimeout}};
     };
+    // Toast is a bounded text-only effect. Validate Unicode scalars without coercion.
+    api.feedbackToast = function (options) {
+        function reject(message) {
+            return {ok: false, code: 'invalid_argument', error: message, retryable: false, effect: 'none'};
+        }
+        var input;
+        try { input = frameData(options, ['text', 'style', 'placement', 'durationMs', 'fontSize']); }
+        catch (e) { return reject('Expected data-only toast options'); }
+        if (!input) return reject('Expected data-only toast options');
+        var text = frameField(input, 'text'), style = frameField(input, 'style', 'message'),
+            placement = frameField(input, 'placement', 'top'), duration = frameField(input, 'durationMs', 2000),
+            font = frameField(input, 'fontSize', 0);
+        if (typeof text !== 'string' || !text.length || text.length > 256)
+            return reject('Toast text must contain 1..128 Unicode scalars and at most 512 UTF-8 bytes');
+        var bytes = 0, scalars = 0;
+        for (var i = 0; i < text.length; ++i) {
+            var c = ocrCode(text, i);
+            if (c < 0x20 || (c >= 0x7f && c <= 0x9f)) return reject('Toast text contains a control character');
+            if (c >= 0xd800 && c <= 0xdbff) {
+                var low = ocrCode(text, ++i);
+                if (!(low >= 0xdc00 && low <= 0xdfff)) return reject('Toast text contains an unpaired surrogate');
+                bytes += 4;
+            } else if (c >= 0xdc00 && c <= 0xdfff) return reject('Toast text contains an unpaired surrogate');
+            else bytes += c < 0x80 ? 1 : c < 0x800 ? 2 : 3;
+            if (++scalars > 128 || bytes > 512)
+                return reject('Toast text must contain 1..128 Unicode scalars and at most 512 UTF-8 bytes');
+        }
+        if (jsonIndex(['message', 'success', 'warning', 'error'], style) < 0 ||
+            jsonIndex(['top', 'bottom'], placement) < 0 || !scanInteger(duration, 250, 5000) ||
+            (font !== 0 && !scanInteger(font, 12, 32)))
+            return reject('Invalid toast style, placement, durationMs or fontSize');
+        return {ok: true, code: 'ok', value: {text: text, style: style, placement: placement, durationMs: duration, fontSize: font}};
+    };
     api.screenScreenshot = function (options) {
         var input=frameData(options,['path','format','quality','region']);
         if (!input) return invalid('Expected data-only screenshot options');

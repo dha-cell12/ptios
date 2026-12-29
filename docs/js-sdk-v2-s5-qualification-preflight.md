@@ -51,8 +51,8 @@ The current immutable source inventory dimensions are:
 
 | Inputs | Exact source scope | SHA-256 |
 | --- | --- | --- |
-| Production canonical examples | 33 bundles, 87 files, 49,130 bytes | `3a283900371bb681d89c17350baecee9cd7972424f2027c16df4ea56651cb737` |
-| Separate manual lab observations | 6 bundles, 24 staged files | `d980f579b66d523e48fc63ffb8e9daf40552c3a043ed53c569bb82616eb319e0` |
+| Production canonical examples | 34 bundles, 90 files, 52,195 bytes | `2e9bd9fd52db1724dd4732ef1bd17419dc55f34c66991d552f74fbaeb603eec4` |
+| Separate manual lab observations | 6 bundles, 24 staged files | `03e01125d2573291cae25c1ef7fe91664c407ca210cd140d6ab78472857028da` |
 | Rootfull helper selected inputs | 5 bundles, 15 files (subset of canonical) | `a672edfe365e82961ca0513cb58b0001e1c754722ba30328acedd94f8cd48f32` (subset digest, not helper CLI's full canonical inventory digest) |
 
 The tool revalidates exact canonical manifests and disabled visual preview
@@ -234,3 +234,5 @@ added to the existing strict SDK check, not a new official checker.
 ## Final local evidence
 
 Final local S5j Windows/VS 2019 MSVC x64 immutable implementation regression: 110 official independent checkers plus one diagnostic-runner unit = 111/111 PASS, exit 0, 435 seconds in one pass. Strict SDK (`node scripts/check-js-sdk-runtime.mjs --require-native`) PASS in 131.3s, TestHost Q0 PASS in 10.1s. Focused actual isolated preflight CLI clean/dirty/mismatch/hidden-index/replacement-object tests, data-only staged/source linked/throw canary, six lab bootstrap, canonical package verifier, helper source policy, TestHost 100k state/25+20 Python tests, settings candidate 100k/80k/7 Python cases all PASS. Real current Windows checkout preflight correctly returned BLOCKED `checkout_dirty`, with expected HEAD 03cd74fcc552103189b85326dd3532271d88e050 and 105/105 candidate Git input blobs matching; optional evidence was NOT_PROVIDED. Exact canonical 33/87, lab 6/24 and helper 5/15 inventories current. No Apple Foundation/JavaScriptCore Q1, iOS/package/TestHost Q2 or physical device Q3 executed; no build, dispatch, install, device contact, source capability, transport or release-gate change. The fixture's isolated Git commits are synthetic test-only; the actual user's index/HEAD was untouched.
+
+P5a current canonical inventory: 34 bundles, 90 files, 52,195 bytes, SHA-256 `2e9bd9fd52db1724dd4732ef1bd17419dc55f34c66991d552f74fbaeb603eec4`. The P5a preflight binds 124 candidate Git input blobs (including ten typed toast provider/bootstrap/registration/presentation inputs); the S5j historical evidence and table above remain historical.

@@ -18,6 +18,7 @@
 #include "TLinkJSFrameBindings.h"
 #include "TLinkJSScreenshotBindings.h"
 #include "TLinkJSDescribeBindings.h"
+#include "TLinkJSFeedbackBindings.h"
 #include "TLinkJSImageBindings.h"
 #include <atomic>
 #include <chrono>
@@ -101,6 +102,7 @@ NSDictionary *TLinkJSSDKCapabilitiesWithTouch(NSString *platform,NSString *execu
     const auto ocrAuth=TLinkJSSDK::Frame::availability(platform.UTF8String?:"",execution.UTF8String?:"",TLinkJSSDK::Operation::FrameOCR);
     const auto screenshotAuth=TLinkJSStorageCreatePOSIX::supported()?TLinkJSSDK::Frame::availability(platform.UTF8String?:"",execution.UTF8String?:"",TLinkJSSDK::Operation::ScreenScreenshot):TLinkJSSDK::Frame::Code::Unsupported;
     const auto describeAuth=TLinkJSSDK::Frame::availability(platform.UTF8String?:"",execution.UTF8String?:"",TLinkJSSDK::Operation::ScreenDescribe);
+    const auto toastAuth=TLinkJSSDK::Feedback::availability(platform,execution);
     for(size_t i=0;i<count;++i){
         NSString *name=[NSString stringWithUTF8String:contracts[i].capability];
         BOOL touch=operation(contracts[i].operation);
@@ -285,6 +287,21 @@ NSDictionary *TLinkJSSDKCapabilitiesWithTouch(NSString *platform,NSString *execu
         if(contracts[i].operation==TLinkJSSDK::Operation::WaitApp){
             features[name]=SDKWaitAppFeature(features[@"app.state"],features[@"app.frontmost"],YES);
         }
+        if(contracts[i].operation==TLinkJSSDK::Operation::FeedbackToast){
+            using FeedbackCode=TLinkJSSDK::Feedback::Code;
+            const BOOL backend=toastAuth!=FeedbackCode::Unsupported&&toastAuth!=FeedbackCode::BackendUnavailable&&
+                toastAuth!=FeedbackCode::ContextChanged&&toastAuth!=FeedbackCode::OwnerMismatch;
+            NSString *code=[NSString stringWithUTF8String:TLinkJSSDK::Touch::name(toastAuth)];
+            NSString *reason=toastAuth==FeedbackCode::OK?@"native_owned_ui_presenter":code;
+            if(toastAuth==FeedbackCode::Unsupported)
+                reason=[execution isEqual:@"helper"]?@"native_ui_owner_unavailable":
+                    [platform isEqual:@"trollstore"]?@"owner_bound_ui_service_unavailable":@"native_ui_presenter_unavailable";
+            features[name]=@{@"apiAvailable":@YES,@"backendAvailable":@(backend),@"authorized":@(toastAuth==FeedbackCode::OK),
+                @"authorizationCode":code,@"qualification":@"not_run",@"reason":reason,
+                @"renderedVerified":@NO,@"deviceQualified":@NO,@"maxTextBytes":@(TLinkJSSDK::Feedback::MaxTextBytes),
+                @"maxTextScalars":@(TLinkJSSDK::Feedback::MaxTextScalars),@"maxAttemptsPerRun":@(TLinkJSSDK::Feedback::MaxAttempts),
+                @"supportedStyles":@[@"message",@"success",@"warning",@"error"],@"supportedPlacements":@[@"top",@"bottom"]};
+        }
     }
     SDKRefreshDescribeForeground(features);
     features[@"module.require"]=@{@"apiAvailable":@YES,@"backendAvailable":@YES,@"authorized":@YES,
@@ -298,6 +315,12 @@ static NSDictionary *SDKCapabilitiesForManifest(NSString *platform,NSString *exe
     NSMutableDictionary *snapshot=[TLinkJSSDKCapabilitiesWithTouch(platform,execution,driver) mutableCopy];
     NSMutableDictionary *features=[snapshot[@"features"] mutableCopy];
     const BOOL captureDeclared=[manifest[@"requiredCapabilities"] containsObject:@"screen.capture"]||[manifest[@"optionalCapabilities"] containsObject:@"screen.capture"];
+    const BOOL toastDeclared=[manifest[@"requiredCapabilities"] containsObject:@"feedback.toast"]||[manifest[@"optionalCapabilities"] containsObject:@"feedback.toast"];
+    if(!toastDeclared&&[features[@"feedback.toast"][@"backendAvailable"] boolValue]){
+        NSMutableDictionary *feature=[features[@"feedback.toast"] mutableCopy];feature[@"authorized"]=@NO;
+        feature[@"authorizationCode"]=@"permission_denied";feature[@"reason"]=@"manifest_declaration_required";
+        features[@"feedback.toast"]=[feature copy];
+    }
     const BOOL imageDeclared=[manifest[@"requiredCapabilities"] containsObject:@"image.open"]||[manifest[@"optionalCapabilities"] containsObject:@"image.open"];
     const BOOL cropDeclared=[manifest[@"requiredCapabilities"] containsObject:@"frame.crop"]||[manifest[@"optionalCapabilities"] containsObject:@"frame.crop"];
     for(NSString *name in @[@"storage.writeText",@"storage.writeJSON",@"screen.capture",@"frame.pickColor",@"frame.pickColors",@"frame.findColor",@"frame.isColors",@"frame.findMultiColor",@"image.open",@"frame.crop",@"frame.matchImage"]){
@@ -523,6 +546,30 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
         adjusted[@"features"]=[features copy];snapshot=[adjusted copy];
     }
     auto appProvider=TLinkJSSDK::App::nativeProvider(platform.UTF8String?:"",execution.UTF8String?:"");
+    auto feedbackProvider=TLinkJSSDK::Feedback::nativeProvider(platform.UTF8String?:"",execution.UTF8String?:"",runId.UTF8String?:"");
+    const BOOL toastDeclared=[bundle.manifest[@"requiredCapabilities"] containsObject:@"feedback.toast"]||
+        [bundle.manifest[@"optionalCapabilities"] containsObject:@"feedback.toast"];
+    if(toastDeclared){
+        using FeedbackCode=TLinkJSSDK::Feedback::Code;
+        const auto actual=!feedbackProvider?FeedbackCode::Unsupported:feedbackProvider->ownerValid()?
+            TLinkJSSDK::Feedback::availability(feedbackProvider):FeedbackCode::OwnerMismatch;
+        if(actual!=FeedbackCode::OK){
+            NSString *code=[NSString stringWithUTF8String:TLinkJSSDK::Touch::name(actual)];
+            if([bundle.manifest[@"requiredCapabilities"] containsObject:@"feedback.toast"]){
+                context.exception=[JSValue valueWithNewErrorFromMessage:[code stringByAppendingString:@": Native toast run unavailable"] inContext:context];return NO;
+            }
+            // Preserve exact platform unavailable reason when no endpoint is
+            // installed; only adjust a previously available run snapshot.
+            if([snapshot[@"features"][@"feedback.toast"][@"backendAvailable"] boolValue]){
+                NSMutableDictionary *adjusted=[snapshot mutableCopy],*features=[snapshot[@"features"] mutableCopy];
+                NSMutableDictionary *feature=[features[@"feedback.toast"] mutableCopy];feature[@"authorized"]=@NO;
+                if(actual==FeedbackCode::Unsupported||actual==FeedbackCode::BackendUnavailable||actual==FeedbackCode::OwnerMismatch||actual==FeedbackCode::ContextChanged)
+                    feature[@"backendAvailable"]=@NO;
+                feature[@"authorizationCode"]=code;feature[@"reason"]=code;features[@"feedback.toast"]=[feature copy];
+                adjusted[@"features"]=[features copy];snapshot=[adjusted copy];
+            }
+        }
+    }
     const BOOL frontmostDeclared=[bundle.manifest[@"requiredCapabilities"] containsObject:@"app.frontmost"]||
         [bundle.manifest[@"optionalCapabilities"] containsObject:@"app.frontmost"];
     const BOOL frontmostRunBound=[runId isKindOfClass:NSString.class]&&runId.length>0&&runId.length<=128;
@@ -577,9 +624,17 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
     struct ActiveScope {
         std::shared_ptr<std::atomic<bool>> value;TLinkJSSDK::Touch::DriverPtr driver;TLinkJSSDK::App::ProviderPtr app;TLinkJSSDK::Device::ProviderPtr device;
         std::shared_ptr<TLinkJSSDK::Storage::FileRun> files;std::shared_ptr<TLinkJSSDK::Frame::Run> frames;
-        std::shared_ptr<TLinkJSSDK::Image::Run> images;
-        ~ActiveScope(){value->store(false,std::memory_order_release);files->closeAll();frames->closeAll();images->closeAll();if(device)device->close();if(app)app->close();if(driver){try{TLinkJSSDK::Touch::SafeDriver safe(*driver);safe.close();}catch(...){}}}
-    } activeScope{active,driver,appProvider,deviceProvider,files,frames,images};
+        std::shared_ptr<TLinkJSSDK::Image::Run> images;TLinkJSSDK::Feedback::ProviderPtr feedback;
+        ~ActiveScope(){value->store(false,std::memory_order_release);files->closeAll();frames->closeAll();images->closeAll();if(feedback)feedback->close();if(device)device->close();if(app)app->close();if(driver){try{TLinkJSSDK::Touch::SafeDriver safe(*driver);safe.close();}catch(...){}}}
+    } activeScope{active,driver,appProvider,deviceProvider,files,frames,images,feedbackProvider};
+    host[@"feedbackToast"]=^NSDictionary *(JSValue *options){
+        using FeedbackCode=TLinkJSSDK::Feedback::Code;
+        if(!active->load(std::memory_order_acquire))return TLinkJSSDK::Feedback::failure(FeedbackCode::Cancelled);
+        if(!toastDeclared)return TLinkJSSDK::Feedback::failure(FeedbackCode::PermissionDenied);
+        return TLinkJSSDK::Feedback::invoke([options toObject],feedbackProvider,[active,stop]{
+            return active->load(std::memory_order_acquire)?TLinkJSSDK::Feedback::stopped(stop()):FeedbackCode::Cancelled;
+        });
+    };
     NSMutableArray *touchOperations=[NSMutableArray array];
     size_t operationCount=0;const auto contracts=TLinkJSSDK::Contracts(operationCount);
     for(size_t i=0;i<operationCount;++i)if(TLinkJSSDK::Touch::operation(contracts[i].operation)){

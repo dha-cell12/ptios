@@ -10,6 +10,20 @@ import {discoverAppleChecks} from './apple-native-diagnostics.mjs';
 import {verifyCanonical,verifyTessdata,inventory as tessdataInventory,modelCommit} from '../stage-tesseract-model-package.mjs';
 
 export const helperCases=Object.freeze(['Runtime','StorageRead','StorageHandle','SystemInfo','Wait']);
+// Pin P5a's actual typed JS/Foundation/native presentation chain as candidate
+// Git blobs in addition to example bytes; this is identity, not execution.
+export const toastProviderInputs=Object.freeze([
+  'shared/jsruntime/TLinkJSFeedbackCore.h',
+  'shared/jsruntime/TLinkJSFeedbackBindings.h',
+  'shared/jsruntime/TLinkJSArguments.js',
+  'shared/jsruntime/TLinkJSSDKBootstrap.h',
+  'shared/jsruntime/TLinkJSSDKBootstrap.js',
+  'shared/jsruntime/TLinkJSSDKBootstrap.mm',
+  'shared/jsruntime/TLinkJSSources.h',
+  'pccontrol/jsruntime/TLinkAppQueriesRoot.inc',
+  'pccontrol/jsruntime/TLinkSDKToastRoot.inc',
+  'pccontrol/ToastPresentation.inc'
+]);
 const packageTargets=new Set(['rootfull','rootless','roothide','trollstore']);
 const hex=(v,len)=>typeof v==='string'&&v.length===len&&!/[^0-9a-f]/.test(v);
 const integer=(v,min,max)=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=min&&v<=max;
@@ -191,6 +205,7 @@ async function sourceSnapshots(){
   add(bound,'shared/jsruntime/TLinkJSHelperV2Qualification.h',helperHeader);
   add(bound,'shared/jsruntime/TLinkJSContract.def',registry);
   add(bound,'tlinkauto-jsd/TLinkJSHelperV2QualificationNative.h',helperNative);
+  for(const path of toastProviderInputs)add(bound,path,normalizeText(await readBounded(join(root,path),256*1024)));
   return {canonical,lab,bound,helper:{cases:[...helperCases],fileCount:subsetEntries.length,
     sha256:sha256(Buffer.from(JSON.stringify(subsetEntries),'utf8')),canonicalInventorySHA256:canonical.evidence.sha256}};
 }

@@ -4,6 +4,8 @@
 #include <cassert>
 #include <cmath>
 #include <cstdio>
+#include <thread>
+#include "../shared/jsruntime/TLinkJSFeedbackCore.h"
 #include "../shared/TLinkToastPresentation.h"
 typedef struct {CGFloat top,left,bottom,right;} UIEdgeInsets;
 static const UIEdgeInsets UIEdgeInsetsZero={0,0,0,0};
@@ -84,6 +86,7 @@ static NSString *ToastFixtureRectString(CGRect rect){return [NSString stringWith
 @end
 @implementation UIWindowScene @end
 static unsigned sceneInitializers=0,legacyInitializers=0;
+static bool throwOnAttach=false,throwOnLayout=false;
 @interface UIWindow:UIView {UIViewController *_rootViewController;}
 @property(nonatomic,weak)UIWindowScene *windowScene;
 @property(nonatomic,strong)UIViewController *rootViewController;
@@ -94,8 +97,8 @@ static unsigned sceneInitializers=0,legacyInitializers=0;
 @synthesize rootViewController=_rootViewController;
 -(instancetype)initWithFrame:(CGRect)frame{self=[super initWithFrame:frame];if(self)++legacyInitializers;return self;}
 -(instancetype)initWithWindowScene:(UIWindowScene *)scene{self=[super initWithFrame:scene.coordinateSpace.bounds];if(self){self.windowScene=scene;++sceneInitializers;}return self;}
--(void)setRootViewController:(UIViewController *)controller{_rootViewController=controller;if(controller)controller.view.frame=self.bounds;}
--(void)layoutIfNeeded{self.rootViewController.view.frame=self.bounds;[self.rootViewController viewDidLayoutSubviews];}
+-(void)setRootViewController:(UIViewController *)controller{if(controller&&throwOnAttach)@throw [NSException exceptionWithName:@"fixture_attach" reason:nil userInfo:nil];_rootViewController=controller;if(controller)controller.view.frame=self.bounds;}
+-(void)layoutIfNeeded{if(throwOnLayout)@throw [NSException exceptionWithName:@"fixture_layout" reason:nil userInfo:nil];self.rootViewController.view.frame=self.bounds;[self.rootViewController viewDidLayoutSubviews];}
 @end
 @interface UIApplication:NSObject @property(nonatomic,strong)NSSet<UIScene *> *connectedScenes;+(instancetype)sharedApplication; @end
 @implementation UIApplication
@@ -110,17 +113,20 @@ static unsigned sceneInitializers=0,legacyInitializers=0;
 -(void)show;-(void)setContent:(NSString *)content;-(void)setBackgroundColor:(UIColor *)color;-(void)setDuration:(int)value;
 @end
 static NSMutableArray *pending,*timers,*delays;
-static void toastAsync(dispatch_queue_t queue,dispatch_block_t block){assert(queue==dispatch_get_main_queue());[pending addObject:[block copy]];}
-static dispatch_time_t toastTime(dispatch_time_t base,int64_t delta){assert(base==DISPATCH_TIME_NOW&&delta>=0);return (dispatch_time_t)delta;}
+static void toastAsync(dispatch_queue_t queue,dispatch_block_t block){assert(queue==dispatch_get_main_queue());@synchronized(pending){[pending addObject:[block copy]];}}
+static dispatch_time_t toastTime(dispatch_time_t base,int64_t delta){assert(base==DISPATCH_TIME_NOW&&delta>=0);return delta<int64_t(250)*int64_t(NSEC_PER_MSEC)?dispatch_time(base,delta):(dispatch_time_t)delta;}
 static void toastAfter(dispatch_time_t when,dispatch_queue_t queue,dispatch_block_t block){assert(queue==dispatch_get_main_queue());[timers addObject:[block copy]];[delays addObject:@(when)];}
 #define dispatch_async toastAsync
 #define dispatch_after toastAfter
 #define dispatch_time toastTime
+#define TLINK_SDK_TOAST_FIXTURE 1
 #include "ToastPresentationUnderTest.inc"
 #undef dispatch_async
 #undef dispatch_after
 #undef dispatch_time
-static void drain(){while(pending.count){dispatch_block_t block=(dispatch_block_t)pending[0];[pending removeObjectAtIndex:0];block();}}
+static NSUInteger pendingCount(){@synchronized(pending){return pending.count;}}
+static void waitPending(){for(unsigned i=0;i<3000&&!pendingCount();++i)std::this_thread::sleep_for(std::chrono::milliseconds(1));assert(pendingCount()==1);}
+static void drain(){for(;;){dispatch_block_t block=nil;@synchronized(pending){if(!pending.count)break;block=(dispatch_block_t)pending[0];[pending removeObjectAtIndex:0];}block();}}
 static void fire(NSUInteger index){dispatch_block_t block=(dispatch_block_t)timers[index];block();}
 static UIWindowScene *scene(UIScreen *screen,UISceneActivationState state){
     UIWindowScene *value=[UIWindowScene new];value.screen=screen;value.activationState=state;
@@ -164,5 +170,52 @@ int main(){@autoreleasepool{
         fire(timers.count-1);
     }}
     assert(!sTLinkToastWindow&&!pending.count);[timers removeAllObjects];[UIApplication sharedApplication].connectedScenes=[NSSet set];
+
+    // SDK typed presenter: real implementation, controlled UIKit and synchronized main queue.
+    using namespace TLinkJSSDK::Feedback;
+    const Owner owner{"fixture-root",1};Plan plan;plan.text="SDK toast";plan.durationMs=750;plan.fontSize=22;
+    const Stop allowed=[]{return Code::OK;};
+    assert(TLinkPresentSDKRootToast(owner,plan,allowed).code==Code::OK);
+    assert(sTLinkToastWindow&&!sTLinkToastWindow.hidden&&timers.count==1);
+    UIWindow *sdk=sTLinkToastWindow;
+    auto result=TLinkPresentSDKRootToast(Owner{"different-run",1},plan,allowed);
+    assert(result.code==Code::Busy&&!result.accepted&&sTLinkToastWindow==sdk&&timers.count==1);
+    [Toast showToastWithContent:@"legacy replacement" type:3 duration:2 position:1 fontSize:0];drain();
+    assert(sTLinkToastWindow!=sdk&&timers.count==2);fire(0);assert(sTLinkToastWindow);
+    sdk=nil;UIWindow *legacyWindow=sTLinkToastWindow;
+    result=TLinkPresentSDKRootToast(owner,plan,allowed);
+    assert(result.code==Code::Busy&&!result.accepted&&sTLinkToastWindow==legacyWindow);
+    fire(1);assert(!sTLinkToastWindow);legacyWindow=nil;
+    [timers removeAllObjects];[delays removeAllObjects];
+    // Exact own timer expires without requiring run close or a subsequent request.
+    result=TLinkPresentSDKRootToast(owner,plan,allowed);
+    assert(result.code==Code::OK&&result.accepted&&sTLinkToastWindow&&timers.count==1);
+    assert([delays[0] unsignedLongLongValue]==750000000ULL);fire(0);assert(!sTLinkToastWindow);
+    [timers removeAllObjects];[delays removeAllObjects];
+    unsigned polls=0;
+    result=TLinkPresentSDKRootToast(owner,plan,[&]{return ++polls>=3?Code::Cancelled:Code::OK;});
+    assert(result.code==Code::Cancelled&&!result.accepted&&!sTLinkToastWindow&&!timers.count);
+    throwOnAttach=true;result=TLinkPresentSDKRootToast(owner,plan,allowed);throwOnAttach=false;
+    assert(result.code==Code::BackendUnavailable&&!result.accepted&&!sTLinkToastWindow&&!timers.count);
+    throwOnLayout=true;result=TLinkPresentSDKRootToast(owner,plan,allowed);throwOnLayout=false;
+    assert(result.code==Code::OutcomeUncertain&&result.accepted&&!sTLinkToastWindow&&timers.count==1);
+    fire(0);assert(!sTLinkToastWindow);[timers removeAllObjects];[delays removeAllObjects];
+    // Worker dispatch uses actual semaphore wait but a manually drained, synchronized UI queue.
+    std::atomic<bool> stopWorker{false};DispatchResult workerResult;
+    std::thread worker([&]{@autoreleasepool{workerResult=TLinkPresentSDKRootToast(owner,plan,[&]{
+        return stopWorker.load()?Code::Cancelled:Code::OK;
+    });}});
+    waitPending();stopWorker.store(true);worker.join();
+    assert(workerResult.code==Code::Cancelled&&!workerResult.accepted);
+    assert(pendingCount()==1&&!sTLinkToastWindow);
+    result=TLinkPresentSDKRootToast(owner,plan,allowed);
+    assert(result.code==Code::Busy&&!result.accepted);
+    drain();assert(!sTLinkToastWindow&&!timers.count&&!sSDKToastQueued.load());
+    std::thread worker2([&]{@autoreleasepool{workerResult=TLinkPresentSDKRootToast(owner,plan,allowed);}});
+    waitPending();drain();worker2.join();
+    assert(workerResult.code==Code::OK&&workerResult.accepted&&sTLinkToastWindow&&timers.count==1);
+    fire(0);assert(!sTLinkToastWindow&&!pendingCount());[timers removeAllObjects];[delays removeAllObjects];
+    puts("SDK Root typed toast presenter passed: owned non-displacing admission, generation expiry, precommit stop/exceptions, uncertain commit cleanup, worker cancellation and bounded queue.");
+
     puts("Toast UIKit adapter passed: actual scene/root-controller/point layout, active main-display selection, legacy fallback, immutable message, above-host non-key passthrough, timer starts after main delivery, replacement/hide/rotation/stale callbacks and 128 lifecycles. UIKit is controlled; real iOS 16.5 rendering remains a device check.");
 }return 0;}

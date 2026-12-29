@@ -21,7 +21,7 @@ const bundles = {
   ScreenGeometry: [], Screenshot: ['scenario.json', 'storage/README.txt'],
   ScreenSize: [], SettingsRead: [], StorageCreate: ['storage/README.txt'],
   StorageHandle: ['storage/data.txt'], StorageRead: ['storage/config.json', 'storage/message.txt'],
-  SystemInfo: [], SystemStatus: [], Touch: ['scenario.json'],
+  SystemInfo: [], SystemStatus: [], Toast: ['scenario.json'], Touch: ['scenario.json'],
   Wait: [], WaitApp: [], WaitColor: ['scenario.json'], WaitForegroundApp: [],
   WaitImage: ['assets/sample.png', 'scenario.json'], WaitText: ['scenario.json']
 };

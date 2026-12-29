@@ -1,0 +1,10 @@
+{
+  "enabled": false,
+  "toast": {
+    "text": "PTIOS SDK v2 Toast",
+    "style": "success",
+    "placement": "top",
+    "durationMs": 1500,
+    "fontSize": 20
+  }
+}

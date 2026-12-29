@@ -373,6 +373,18 @@
             return result.ok ? ok(fileHandle(result.value.token, mode)) : result;
         };
     }
+    if (typeof host.feedbackToast === 'function') {
+        device.feedback = {toast: function (options) {
+            if (arguments.length !== 1)
+                return {ok: false, code: 'invalid_argument', error: 'feedback.toast requires one options record', retryable: false, effect: 'none'};
+            var plan = prepare.feedbackToast(options);
+            if (!plan.ok) return plan;
+            var admission = requireCapabilities(['feedback.toast']);
+            if (!admission.ok)
+                return {ok: false, code: admission.code, error: admission.error, retryable: false, effect: 'none'};
+            return host.feedbackToast(plan.value);
+        }};
+    }
     if (typeof waitFactory === 'function' && typeof host.waitClock === 'function' && typeof host.sleep === 'function') {
         device.wait = waitFactory(host, prepare, requireCapabilities, device, imageGet);
     }

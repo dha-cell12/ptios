@@ -10,9 +10,11 @@ const [fixtureJSON,main,bootstrapSource,argumentSource,moduleSource,waitSource,n
   fixturePath,sourcePath,'shared/jsruntime/TLinkJSSDKBootstrap.js','shared/jsruntime/TLinkJSArguments.js',
   'shared/jsruntime/TLinkJSModuleLoader.js','shared/jsruntime/TLinkJSWait.js','shared/jsruntime/TLinkJSSDKBootstrap.mm',
   'shared/jsruntime/TLinkJSContract.def'].map(readSource));
-const fixture=JSON.parse(fixtureJSON),names=fixture.blocked.map(x=>x.capability),requested=[...names,fixture.hardStop];
-assert.equal(names.length,14);assert.equal(new Set(names).size,14);
+const fixture=JSON.parse(fixtureJSON),names=fixture.blocked.map(x=>x.capability),toast=fixture.wiredUnavailable,requested=[...names,toast.capability,fixture.hardStop];
+assert.equal(names.length,13);assert.equal(new Set(names).size,13);
 const registry=parseRegistry(registrySource);
+assert.equal(registry.length,61);assert.equal(registry.length-names.length,48);
+assert.deepEqual(registry.filter(op=>op.id===toast.id).map(op=>[op.symbol,op.capability]),[[toast.symbol,toast.capability]]);
 for(const row of fixture.blocked){
   const op=registry.find(x=>x.id===row.id);
   assert.ok(op,row.capability);assert.equal(op.symbol,row.symbol);assert.equal(op.name,row.capability);assert.equal(op.capability,row.capability);
@@ -83,6 +85,8 @@ function boot(platform,execution,required,optional){
     manifest:{name:'Blocked SDK fixture',runtime:'javascriptcore',apiVersion:2,entry:'main.js',coordinateSpace:'native-pixels',
       execution,profile:'rich',requiredCapabilities:required,optionalCapabilities:optional}};
   const features=Object.fromEntries([...fixture.base.map(n=>[n,sharedFeature()]),...names.map(n=>[n,blockedFeature()])]);
+  features[toast.capability]={apiAvailable:true,backendAvailable:false,authorized:false,qualification:'not_run',
+    reason:toast.reasons[platform+'/'+execution],authorizationCode:'unsupported'};
   features[fixture.hardStop]={apiAvailable:false,backendAvailable:false,authorized:false,qualification:'not_run',reason:'actual_runner_watchdog_not_qualified'};
   const trap=name=>()=>{calls.fallbacks.push(name);throw new Error('Unexpected backend '+name);};
   const host={info,capabilities:{contractVersion:2,runtime:platform,execution,features},stopCode:()=>null,
@@ -118,8 +122,9 @@ for(const [platform,execution] of identities){
   for(const optional of [[],requested]){
     const f=boot(platform,execution,fixture.base,optional);const result=f.install().run();
     assert.deepEqual(Array.from(result.blocked),names);assert.equal(result.blockedCount,names.length);
-    assert.equal(result.waitRefusals,requested.length);assert.equal(result.sharedWaitControl,true);assert.equal(result.hardStopBlocked,true);assert.equal(result.componentOnly,true);
+    assert.equal(result.waitRefusals,requested.length);assert.equal(result.sharedWaitControl,true);assert.equal(result.hardStopBlocked,true);assert.equal(result.toastBackendUnavailable,true);assert.equal(result.componentOnly,true);
     assert.equal(result.device_verified,false);assert.equal(result.qualification_complete,false);
+    assert.equal(typeof f.context.device.feedback.toast,'function','installed toast hook has typed API even when backend is unavailable');
     assert.equal(f.context.blockedProbeStarted,true);assert.deepEqual(f.calls.reads,['main.js','blocked.json']);
     assert.deepEqual(f.calls.sleeps,[]);assert.deepEqual(f.calls.fallbacks,[]);
     ++optionalRuns;

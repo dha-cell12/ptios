@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {runInNewContext} from 'node:vm';
 import {cp, lstat, link, mkdir, mkdtemp, readFile, readdir, rename, rm, symlink, unlink, writeFile} from 'node:fs/promises';
 import {spawnSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
@@ -7,17 +8,35 @@ import {root, readSource} from '../scripts/lib/js-sdk-v2-contract.mjs';
 import {bundleNames, canonicalSource, expectedFiles, sourceInventory, stageSuite, suiteName, verifySuite} from '../scripts/lib/js-sdk-v2-examples.mjs';
 
 const canonical = await sourceInventory();
-assert.equal(bundleNames.length,33);
-assert.equal(expectedFiles.length,87);
+assert.equal(bundleNames.length,34);
+assert.equal(expectedFiles.length,90);
 const auto=[];
 for(const bundle of bundleNames) {
   const m=JSON.parse(canonical.files.get(bundle+'/manifest.json'));
   if(m.execution==='auto') auto.push(bundle);
 }
 assert.deepEqual(auto,['Runtime.tl','StorageCreate.tl','StorageHandle.tl','StorageRead.tl','SystemInfo.tl','Wait.tl']);
+const toastManifest=JSON.parse(canonical.files.get('Toast.tl/manifest.json'));
+assert.equal(toastManifest.execution,'native');
+assert.ok(toastManifest.optionalCapabilities.includes('feedback.toast'));
+assert.ok(!toastManifest.requiredCapabilities.includes('feedback.toast'));
+const toastCode=canonical.files.get('Toast.tl/main.js').toString('utf8');
+const toastScenario=JSON.parse(canonical.files.get('Toast.tl/scenario.json'));
+const accepted={ok:true,code:'ok',value:{schema:'feedback_toast_v2',status:'queued',effect:'queued',renderedVerified:false,deviceQualified:false,durationMs:1500}};
+const refused={ok:false,code:'unsupported',retryable:false};
+for(const [availability,enabled,expected] of [[refused,false,0],[refused,true,0],[{ok:true},false,0],[{ok:true},true,1]]){
+  let effects=0;const module={exports:null};
+  runInNewContext(toastCode,{require:path=>{assert.equal(path,'./scenario.json');return {...toastScenario,enabled};},
+    module,console:{log(){}},device:{runtime:{require:capabilities=>{assert.equal(JSON.stringify(capabilities),'["feedback.toast"]');return availability;}},
+      feedback:{toast:options=>{effects++;assert.deepEqual(options,toastScenario.toast);return accepted;}}}});
+  assert.equal(effects,expected);
+  if(!availability.ok)assert.equal(module.exports,refused);
+  else if(enabled)assert.equal(module.exports,accepted);
+  else assert.equal(module.exports.preview,true);
+}
 const native=bundleNames.filter(b=>!auto.includes(b));
-assert.equal(native.length,27);
-for(const name of ['Touch','FrameOCR','ScreenDescribe','ScreenDescribeContext','Screenshot','WaitColor','WaitImage','WaitText']){
+assert.equal(native.length,28);
+for(const name of ['Toast','Touch','FrameOCR','ScreenDescribe','ScreenDescribeContext','Screenshot','WaitColor','WaitImage','WaitText']){
   assert.equal(JSON.parse(canonical.files.get(name+'.tl/scenario.json')).enabled,false,name);
 }
 for(const [path,pattern] of [
@@ -129,9 +148,9 @@ try {
   await symlink(source,join(linkedApp,suiteName),process.platform==='win32'?'junction':'dir');
   await assert.rejects(stageSuite(linkedApp,'troll-app'),/Unsafe directory/);
   assert.deepEqual((await sourceInventory(source)).evidence,canonical.evidence);
-  console.log('SDK v2 common examples package staging/verification PASS: 33 bundles, 87 files; '+
+  console.log('SDK v2 common examples package staging/verification PASS: 34 bundles, 90 files; '+
     'Root/TrollStore byte parity, rootless layout, no overwrite, strict source allowlist and link/tamper faults. '+
-    '6 auto / 27 native-only examples; no runtime/device qualification.');
+    '6 auto / 28 native-only examples; no runtime/device qualification.');
 }finally{
   const rel=relative(resolve(tmpdir()),resolve(temp));
   assert.ok(rel.startsWith('ptios-sdk-examples-')&&!rel.includes(sep)&&!(await lstat(temp)).isSymbolicLink());

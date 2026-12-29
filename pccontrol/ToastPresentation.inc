@@ -145,3 +145,143 @@ static void zx_toastHideOnMain(void) {
     });
 }
 @end
+
+#if TARGET_OS_IPHONE || defined(TLINK_SDK_TOAST_FIXTURE)
+// SDK-only bounded request lane. The legacy presenter above is deliberately unchanged.
+#include "../shared/jsruntime/TLinkJSFeedbackCore.h"
+#include <atomic>
+#include <memory>
+#include <dispatch/dispatch.h>
+namespace {
+using SDKToastCode=TLinkJSSDK::Feedback::Code;
+using SDKToastResult=TLinkJSSDK::Feedback::DispatchResult;
+struct SDKToastRequest {
+    enum Phase {Pending, Committed, Cancelled};
+    std::atomic<int> phase{Pending};
+    std::atomic<bool> completed{false};
+    SDKToastResult result;
+    dispatch_semaphore_t signal=dispatch_semaphore_create(0);
+};
+std::atomic<bool> sSDKToastQueued{false};
+struct SDKToastQueueReservation {
+    bool handedOff=false;
+    ~SDKToastQueueReservation(){if(!handedOff)sSDKToastQueued.store(false,std::memory_order_release);}
+};
+}
+TLinkJSSDK::Feedback::DispatchResult TLinkPresentSDKRootToast(
+    const TLinkJSSDK::Feedback::Owner &owner,const TLinkJSSDK::Feedback::Plan &plan,
+    const TLinkJSSDK::Feedback::Stop &stop){
+    using namespace TLinkJSSDK::Feedback;
+    if(!owner.valid()||!valid(plan)||!stop)return {Code::InvalidArgument,false};
+    const auto start=std::chrono::steady_clock::now();
+    const auto deadline=start+std::chrono::milliseconds(5000);
+    Code initial=stop();if(initial!=Code::OK)return {initial,false};
+    NSString *message=[[NSString alloc] initWithBytes:plan.text.data() length:plan.text.size() encoding:NSUTF8StringEncoding];
+    if(!message)return {Code::InvalidArgument,false};
+    auto request=std::make_shared<SDKToastRequest>();
+    if(!request->signal)return {Code::BackendUnavailable,false};
+    bool free=false;
+    if(!sSDKToastQueued.compare_exchange_strong(free,true,std::memory_order_acq_rel))return {Code::Busy,false};
+    SDKToastQueueReservation reservation;
+    const auto poll=stop;
+    const int type=plan.style==Style::Success?4:plan.style==Style::Error?1:plan.style==Style::Warning?2:3;
+    const int position=plan.placement==Placement::Bottom?1:0;
+    const uint32_t fontSize=plan.fontSize,durationMs=plan.durationMs;
+    void (^work)(void)=^{
+        SDKToastResult result{Code::BackendUnavailable,false};
+        TLinkRootToastWindow *candidate=nil;
+        const auto check=[&]()->Code{
+            if(request->phase.load(std::memory_order_acquire)!=SDKToastRequest::Pending)return Code::Cancelled;
+            if(std::chrono::steady_clock::now()>=deadline)return Code::Timeout;
+            const Code status=poll();
+            return std::chrono::steady_clock::now()>=deadline?Code::Timeout:status;
+        };
+        @try {try {
+            result.code=check();
+            if(result.code==Code::OK){
+                // Never replace a legacy or another owned toast, even if a request arrived earlier.
+                if(sTLinkToastWindow)result.code=Code::Busy;
+                else {
+                    UIWindow *host=nil;UIWindowScene *scene=nil;
+                    if(@available(iOS 13.0,*))scene=zx_toastScene(&host);
+                    CGRect bounds=[UIScreen mainScreen].bounds;
+                    if(@available(iOS 13.0,*)){if(scene)bounds=scene.coordinateSpace.bounds;}
+                    if(std::isfinite(bounds.size.width)&&std::isfinite(bounds.size.height)&&
+                        bounds.size.width>0&&bounds.size.height>0&&bounds.size.width<=16384&&bounds.size.height<=16384){
+                        TLinkRootToastWindow *window=nil;
+                        if(@available(iOS 13.0,*)){if(scene)window=[[TLinkRootToastWindow alloc] initWithWindowScene:scene];}
+                        if(!window)window=[[TLinkRootToastWindow alloc] initWithFrame:bounds];
+                        candidate=window;
+                        TLinkRootToastController *controller=[TLinkRootToastController new];
+                        if(window&&controller){
+                            window.hidden=YES;window.frame=bounds;window.backgroundColor=[UIColor clearColor];
+                            window.opaque=NO;window.userInteractionEnabled=NO;window.windowLevel=UIWindowLevelAlert+1;
+                            if(@available(iOS 13.0,*)){
+                                for(UIWindow *peer in scene.windows){
+                                    if(peer==window||peer.hidden||peer.alpha<=0||!std::isfinite(peer.windowLevel))continue;
+                                    window.windowLevel=MAX(window.windowLevel,MIN(peer.windowLevel,100000000.0)+1);
+                                }
+                            }
+                            controller.message=message;controller.toastType=type;controller.position=position;
+                            controller.hostInsets=host?host.safeAreaInsets:UIEdgeInsetsZero;
+                            const CGFloat automatic=MIN(30.0,MAX(15.0,0.015*bounds.size.width*[UIScreen mainScreen].scale));
+                            controller.fontSize=fontSize?(CGFloat)fontSize:automatic;
+                            window.rootViewController=controller;
+                            result.code=check();
+                            int expected=SDKToastRequest::Pending;
+                            if(result.code==Code::OK&&request->phase.compare_exchange_strong(expected,SDKToastRequest::Committed,std::memory_order_acq_rel)){
+                                // Commit is generation scoped; any later legacy replacement invalidates expiry.
+                                result={Code::OutcomeUncertain,true};
+                                const uint64_t generation=sTLinkToastGeneration.advance();
+                                sTLinkToastWindow=window;
+                                dispatch_after(dispatch_time(DISPATCH_TIME_NOW,int64_t(durationMs)*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
+                                    if(sTLinkToastGeneration.current(generation))zx_toastHideOnMain();
+                                });
+                                window.hidden=NO;
+                                [window layoutIfNeeded];[controller.view setNeedsLayout];[controller.view layoutIfNeeded];
+                                const Code after=poll();
+                                if(after==Code::OK&&std::chrono::steady_clock::now()<deadline)result={Code::OK,true};
+                            }else if(result.code==Code::OK)result.code=Code::Cancelled;
+                        }else result.code=Code::BackendUnavailable;
+                    }else result.code=Code::BackendUnavailable;
+                }
+            }
+        }catch(...){result=request->phase.load(std::memory_order_acquire)==SDKToastRequest::Committed?
+            SDKToastResult{Code::OutcomeUncertain,true}:SDKToastResult{Code::BackendUnavailable,false};}}
+        @catch(__unused NSException *exception){result=request->phase.load(std::memory_order_acquire)==SDKToastRequest::Committed?
+            SDKToastResult{Code::OutcomeUncertain,true}:SDKToastResult{Code::BackendUnavailable,false};}
+        // A hidden candidate is never published on precommit refusal. On an uncertain
+        // committed failure detach only our exact window (a replacement must survive).
+        if(candidate&&result.code!=Code::OK){
+            if(sTLinkToastWindow==candidate){
+                @try{zx_toastHideOnMain();}@catch(__unused NSException *exception){}
+            }else{
+                @try{candidate.hidden=YES;}@catch(__unused NSException *exception){}
+                @try{candidate.rootViewController=nil;}@catch(__unused NSException *exception){}
+                if(@available(iOS 13.0,*)){
+                    @try{candidate.windowScene=nil;}@catch(__unused NSException *exception){}
+                }
+            }
+        }
+        request->result=result;request->completed.store(true,std::memory_order_release);
+        sSDKToastQueued.store(false,std::memory_order_release);dispatch_semaphore_signal(request->signal);
+    };
+    // Only the callback can now retire this reserved queue slot, including
+    // a callback which arrives after the bounded waiter cancelled it.
+    reservation.handedOff=true;
+    if([NSThread isMainThread])work();else dispatch_async(dispatch_get_main_queue(),work);
+    for(;;){
+        if(request->completed.load(std::memory_order_acquire))return request->result;
+        Code status=Code::BackendUnavailable;try{status=poll();}catch(...){}
+        if(std::chrono::steady_clock::now()>=deadline)status=Code::Timeout;
+        if(status!=Code::OK){
+            int expected=SDKToastRequest::Pending;
+            if(request->phase.compare_exchange_strong(expected,SDKToastRequest::Cancelled,std::memory_order_acq_rel))
+                return {status,false};
+            if(request->completed.load(std::memory_order_acquire))return request->result;
+            return {Code::OutcomeUncertain,true};
+        }
+        (void)dispatch_semaphore_wait(request->signal,dispatch_time(DISPATCH_TIME_NOW,10*NSEC_PER_MSEC));
+    }
+}
+#endif

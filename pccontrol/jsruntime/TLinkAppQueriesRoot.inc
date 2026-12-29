@@ -23,6 +23,7 @@ __attribute__((constructor)) static void TLinkRegisterSDKAppRunningRoot(){
 // END SDK v2 Root app observation registration.
 #if TARGET_OS_IPHONE
 #include "TLinkSDKFrameRoot.inc"
+#include "TLinkSDKToastRoot.inc"
 #endif
 static NSDictionary *TLinkRootAppQuery(id<TLinkAppQueryActor> actor,NSString *boundRun,TLinkTaskExecutionContext *context,NSDictionary *request){
     @try{try{
