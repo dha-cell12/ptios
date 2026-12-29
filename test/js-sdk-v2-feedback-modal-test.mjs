@@ -76,7 +76,10 @@ assert.equal(getters,0);assert.equal(coerces,0);assert.equal(b.stats().calls.len
 for(const value of [
     {ok:true,code:'ok',value:{schema:'feedback_dialog_v2',response:'choice',choiceIndex:1}},
     {ok:true,code:'ok',value:{schema:'feedback_dialog_v2',response:'cancel',choiceIndex:null}},
-    {ok:false,code:'timeout',error:'Timed out',retryable:false,effect:'maybe_shown'},
+    {ok:false,code:'timeout',error:'Timed out',retryable:false,effect:'maybe_shown',
+        transport:{schema:'feedback_modal_transport_v1',retirement:'receipt',closed:true,responseFlagClass:3,serviceTTLSeconds:9}},
+    {ok:false,code:'outcome_uncertain',error:'Uncertain',retryable:false,effect:'maybe_shown',
+        transport:{schema:'feedback_modal_transport_v1',retirement:'pending',closed:false,responseFlagClass:-1}},
     {ok:false,code:'outcome_uncertain',error:'Uncertain',retryable:false,effect:'maybe_shown'},
     {ok:false,code:'permission_denied',error:'Denied',retryable:false,effect:'none'}
 ]){

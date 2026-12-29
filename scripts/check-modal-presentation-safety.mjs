@@ -8,6 +8,7 @@ const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const read=async path=>(await readFile(join(root,path),'utf8')).replaceAll('\r\n','\n');
 const presenter=await read('pccontrol/ModalPresentation.inc'),adapter=await read('pccontrol/jsruntime/TLinkSDKModalRoot.inc');
 const runtimeFixture=await read('test/modal-presentation-runtime-test.mm');
+const core=await read('shared/jsruntime/TLinkJSModalCore.h'),binding=await read('shared/jsruntime/TLinkJSModalBindings.h');
 for(const target of [presenter,adapter,runtimeFixture])
     assert.doesNotMatch(target,/using\s+namespace\s+TLinkJSSDK::Modal\b/,'Native Apple TUs must qualify SDK modal types');
 
@@ -26,15 +27,29 @@ assert.match(presenter,/SDKModalRequest::Aborted/);
 assert.match(presenter,/deadlineNs=std::min\(deadlineNs,budget->deadline\(\)\)/);
 assert.match(presenter,/if\(!request->signal\)/);
 assert.match(presenter,/dispatch_async\(dispatch_get_global_queue\(QOS_CLASS_UTILITY,0\),work\)/);
-assert.match(presenter,/CFUserNotificationCreate\(nullptr,remaining,kCFUserNotificationPlainAlertLevel,/);
+assert.match(presenter,/CFUserNotificationCreate\(nullptr,double\(ttlSeconds\),kCFUserNotificationPlainAlertLevel,/);
+assert.match(presenter,/if\(code==ModalSDK::Code::OK&&ttlSeconds\)/);
+assert.match(core,/remainingNs\/ServiceSecondNs/);
+assert.match(core,/remainingNs\/ServiceMillisecondNs/);
+assert.match(presenter,/CFUserNotificationReceiveResponse\(notification,double\(waitMs\)\/1000\.0,&flags\)/);
+assert.match(presenter,/if\(!waitMs\)break/);
 assert.equal([...presenter.matchAll(/CFUserNotificationCreate\(/g)].length,1,'exactly one presentation effect site');
 assert.match(presenter,/status==0&&flags!=SDKModalNoFlags/);
 assert.match(presenter,/status==MACH_RCV_TIMED_OUT\)continue/);
 assert.match(presenter,/CFUserNotificationCancel\(notification\)/);
 assert.match(presenter,/sdkModalCancelAndDrain\(notification,[\s\S]*?CFRelease\(notification\)/);
 assert.match(presenter,/sdkModalFinish\(request,result,!attempted\|\|terminal\)/);
-assert.match(presenter,/decodeServiceButton\(kind,choiceCount,uint64_t\(flags\),decision,choice\)/);
-assert.match(presenter,/SDKModalReceiveLimit=602,SDKModalCleanupReceiveLimit=5/);
+assert.match(presenter,/result=ModalSDK::serviceReceipt\(kind,choiceCount,uint64_t\(flags\),code\)/);
+assert.match(core,/if\(stop!=Code::OK\)return \{stop,true,Decision::None,0,true\}/);
+assert.match(core,/if\(flags==3&&[\s\S]*?return \{Code::Timeout,true,Decision::None,0,true\}/);
+assert.match(core,/source\.accepted&&source\.closed/);
+assert.match(core,/Retirement::Receipt:return reply\.accepted&&reply\.closed/);
+assert.match(presenter,/std::max\(deadline,TLinkNativeClock::now\(\)\)\+std::chrono::milliseconds\(SDKModalCleanupGraceMs\)/);
+assert.match(presenter,/responseFlagClass=flags<3\?0:flags==3\?3:4/);
+assert.match(binding,/feedback_modal_transport_v1/);
+assert.match(binding,/\[PTIOS_MODAL_TRANSPORT_V1\]/);
+assert.match(binding,/encoded\.length<=ModalReplyLimit/);
+assert.match(presenter,/SDKModalReceiveLimit=602,SDKModalCleanupReceiveLimit=606/);
 assert.match(presenter,/50\*NSEC_PER_MSEC/);
 assert.match(presenter,/250\*NSEC_PER_MSEC/);
 assert.doesNotMatch(presenter,/UIWindow|UIAlertController|makeKeyAndVisible|CFUserNotificationDisplayAlert|CFUserNotificationGetResponse|clearDialog|showAlertBox|SecureTextField|dispatch_get_main_queue/);
@@ -49,6 +64,10 @@ const sourcePublication=[...presenter.matchAll(/^    r->result=result;[\s\S]*?  
 assert.equal(sourcePublication.length,1,'Missing or ambiguous modal completion publication');
 assert.match(runtimeFixture,/--cancel-unack/);
 assert.match(runtimeFixture,/--create-null/);
+assert.match(runtimeFixture,/--consumed-sentinel/);
+assert.match(runtimeFixture,/Service expiry at integer TTL/);
+assert.match(runtimeFixture,/Clipped subsecond parent budget/);
+assert.match(runtimeFixture,/Late exact terminal after the caller/);
 assert.match(runtimeFixture,/blocked create committed/);
 assert.match(runtimeFixture,/late button racing stop/i);
 assert.match(runtimeFixture,/late button receive entered/);
@@ -95,6 +114,6 @@ try{
     if(process.platform==='darwin'){
         const binary=join(temp,'modal-ui-runtime');
         run(compiler,['-std=c++14','-Wall','-Wextra','-Werror','-fobjc-arc','-fobjc-arc-exceptions','-fsanitize=address,undefined','-framework','Foundation','-framework','CoreFoundation',join(root,'test/modal-presentation-runtime-test.mm'),'-o',binary]);
-        run(binary,[]);run(binary,['--cancel-unack']);run(binary,['--create-null']);
+        run(binary,[]);run(binary,['--cancel-unack']);run(binary,['--create-null']);run(binary,['--consumed-sentinel']);
     }else console.log('Root modal source and publication invariants passed; Apple controlled native presenter fixture not run on this host.');
 }finally{assert.equal(dirname(temp),tempRoot);assert.ok(basename(temp).startsWith('tlink-modal-ui-'));await rm(temp,{recursive:true,force:true});}

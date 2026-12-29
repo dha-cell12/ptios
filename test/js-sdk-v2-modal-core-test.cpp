@@ -34,6 +34,30 @@ static void validation(){
     assert(!validDecision(d,{Code::OK,true,Decision::Selected,2,true}));
     assert(!validDecision(d,{Code::OK,true,Decision::Cancelled,2,true}));
     static_assert(MaxChoices==2&&PresentationContractVersion==2,"CF ordinary-button contract");
+    // Exact CF unit conversion, including subsecond create=invalid (zero
+    // would disable expiry) and positive integer millisecond receive bounds.
+    for(uint64_t ns=0;ns<31000000000ULL;ns+=999983){
+        const auto ttl=serviceTTLSeconds(ns),poll=serviceReceiveMs(ns);
+        assert(ttl==std::min<uint64_t>(ns/1000000000ULL,30));
+        assert(poll==std::min<uint64_t>(ns/1000000ULL,50));
+        assert(uint64_t(ttl)*1000000000ULL<=ns&&uint64_t(poll)*1000000ULL<=ns);
+    }
+    assert(serviceTTLSeconds(999999999)==0&&serviceTTLSeconds(1000000000)==1&&
+        serviceTTLSeconds(17999999999ULL)==17&&serviceTTLSeconds(UINT64_MAX)==30);
+    assert(serviceReceiveMs(999999)==0&&serviceReceiveMs(1000000)==1&&serviceReceiveMs(UINT64_MAX)==50);
+    for(Kind kind:{Kind::Alert,Kind::Dialog}){
+        const size_t n=kind==Kind::Alert?0:2;
+        auto expired=serviceReceipt(kind,n,3,Code::OK);
+        assert(expired.code==Code::Timeout&&expired.accepted&&expired.closed&&expired.decision==Decision::None);
+        for(uint64_t flags:{0ULL,1ULL,2ULL,3ULL,256ULL}){
+            for(Code local:{Code::Cancelled,Code::Timeout,Code::LicenseRequired,Code::ContextChanged,Code::OutputLimit}){
+                auto stopped=serviceReceipt(kind,n,flags,local);
+                assert(stopped.code==local&&stopped.accepted&&stopped.closed&&stopped.decision==Decision::None);
+            }
+        }
+        const auto malformed=serviceReceipt(kind,n,256,Code::OK);
+        assert(malformed.code==Code::OutcomeUncertain&&malformed.accepted&&malformed.closed&&malformed.decision==Decision::None);
+    }
     for(Kind kind:{Kind::Alert,Kind::Dialog,static_cast<Kind>(99)}){
         for(size_t n=0;n<=4;++n){
             for(uint64_t flags:{uint64_t(0),uint64_t(1),uint64_t(2),uint64_t(3),uint64_t(4),uint64_t(256),uint64_t(UINT64_MAX)}){
@@ -54,7 +78,7 @@ struct Fixture {
     uint64_t now=1000;Code caller=Code::OK,alertAuth=Code::OK,dialogAuth=Code::OK;
     unsigned calls=0;Owner owner;Plan plan;Stop saved;
     enum Mode{Normal,CancelChoice,Busy,BeforeStop,AfterStop,TimeBefore,TimeAfter,AfterUnclosed,WrongDecision,Malformed,
-        RevokeAfter,ReplaceAfter,Throw,KeepStop,Unknown} mode=Normal;
+        RevokeAfter,ReplaceAfter,Throw,KeepStop,Unknown,NaturalExpiry,ClosedUnknown,PendingUnknown,Quarantined} mode=Normal;
     Endpoint endpoint(Kind kind){
         Endpoint value;value.platform=Platform::Rootfull;
         value.support=[] {return Code::OK;};
@@ -78,6 +102,19 @@ struct Fixture {
                 case Throw:throw 7;
                 case KeepStop:saved=check;return {Code::Busy};
                 case Unknown:return {Code::OutcomeUncertain,false};
+                case NaturalExpiry:case ClosedUnknown:{
+                    auto response=serviceReceipt(p.kind,p.choices.size(),mode==NaturalExpiry?3:256,Code::OK);
+                    response.transport.retirement=Retirement::Receipt;response.transport.serviceTTLSeconds=9;
+                    response.transport.createReturned=true;response.transport.receiveReturned=true;
+                    response.transport.responseFlagClass=mode==NaturalExpiry?3:4;
+                    return response;
+                }
+                case PendingUnknown:case Quarantined:{
+                    Response response{Code::OutcomeUncertain,true};
+                    response.transport.retirement=mode==PendingUnknown?Retirement::Pending:Retirement::Quarantined;
+                    if(mode==Quarantined)response.transport.serviceTTLSeconds=9;
+                    return response;
+                }
             }
             return {Code::BackendUnavailable};
         };
@@ -114,7 +151,8 @@ int main(){
     assert(p->invoke(a,f.stop(),f.clock()).code==Code::OutputLimit&&f.calls==MaxAttempts);
     p->close();assert(p->invoke(a,f.stop(),f.clock()).code==Code::Cancelled);
     for(auto mode:{Fixture::Busy,Fixture::BeforeStop,Fixture::AfterStop,Fixture::TimeBefore,Fixture::TimeAfter,
-        Fixture::AfterUnclosed,Fixture::WrongDecision,Fixture::Malformed,Fixture::RevokeAfter,Fixture::ReplaceAfter,Fixture::Throw,Fixture::Unknown}){
+        Fixture::AfterUnclosed,Fixture::WrongDecision,Fixture::Malformed,Fixture::RevokeAfter,Fixture::ReplaceAfter,Fixture::Throw,Fixture::Unknown,
+        Fixture::NaturalExpiry,Fixture::ClosedUnknown,Fixture::PendingUnknown,Fixture::Quarantined}){
         f.reset();f.mode=mode;auto current=run();const unsigned prior=f.calls;
         response=current->invoke(d,f.stop(),f.clock());assert(f.calls==prior+1);
         assert(response.decision==Decision::None);
@@ -123,6 +161,12 @@ int main(){
         else if(mode==Fixture::AfterStop)assert(response.code==Code::Cancelled&&response.accepted&&response.closed);
         else if(mode==Fixture::TimeBefore)assert(response.code==Code::Timeout&&!response.accepted);
         else if(mode==Fixture::TimeAfter)assert(response.code==Code::Timeout&&response.accepted&&response.closed);
+        else if(mode==Fixture::NaturalExpiry)assert(response.code==Code::Timeout&&response.accepted&&response.closed&&
+            response.transport.retirement==Retirement::Receipt&&response.transport.responseFlagClass==3&&transportConsistent(response));
+        else if(mode==Fixture::ClosedUnknown)assert(response.code==Code::OutcomeUncertain&&response.accepted&&response.closed&&
+            response.transport.retirement==Retirement::Receipt&&response.transport.responseFlagClass==4&&transportConsistent(response));
+        else if(mode==Fixture::PendingUnknown||mode==Fixture::Quarantined)assert(response.code==Code::OutcomeUncertain&&response.accepted&&!response.closed&&
+            response.transport.retirement==(mode==Fixture::PendingUnknown?Retirement::Pending:Retirement::Quarantined)&&transportConsistent(response));
         else assert(response.code==Code::OutcomeUncertain&&response.accepted);
     }
     f.reset();auto stale=run();M::installEndpoint(Kind::Alert,f.endpoint(Kind::Alert));const unsigned prior=f.calls;

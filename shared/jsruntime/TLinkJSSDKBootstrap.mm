@@ -701,14 +701,14 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
         if(!alertDeclared)return M::failure(M::Code::PermissionDenied);
         return M::invoke(M::Kind::Alert,[options toObject],modalProvider,[active,stop]{
             return active->load(std::memory_order_acquire)?TLinkJSSDK::Feedback::stopped(stop()):M::Code::Cancelled;
-        });
+        },mayLog,log);
     };
     host[@"feedbackDialog"]=^NSDictionary *(JSValue *options){
         if(!active->load(std::memory_order_acquire))return M::failure(M::Code::Cancelled);
         if(!dialogDeclared)return M::failure(M::Code::PermissionDenied);
         return M::invoke(M::Kind::Dialog,[options toObject],modalProvider,[active,stop]{
             return active->load(std::memory_order_acquire)?TLinkJSSDK::Feedback::stopped(stop()):M::Code::Cancelled;
-        });
+        },mayLog,log);
     };
     NSMutableArray *touchOperations=[NSMutableArray array];
     size_t operationCount=0;const auto contracts=TLinkJSSDK::Contracts(operationCount);

@@ -7,6 +7,58 @@ inline NSDictionary *failure(Code code,bool accepted=false){
     return @{@"ok":@NO,@"code":[NSString stringWithUTF8String:Touch::name(code)],@"error":@"Modal feedback unavailable",
         @"retryable":@NO,@"effect":(accepted||code==Code::OutcomeUncertain)?@"maybe_shown":@"none"};
 }
+// Additive only on a native failure. No public status query, text, run IDs,
+// choices, native references or response dictionary; bounded fixed fields.
+constexpr size_t ModalReplyLimit=512;
+inline NSDictionary *transportRecord(const Response &reply){
+    if(!transportConsistent(reply))return nil;
+    const auto &t=reply.transport;
+    NSString *retirement=nil;
+    switch(t.retirement){
+        case Retirement::NoEffect:retirement=@"no_effect";break;
+        case Retirement::Receipt:retirement=@"receipt";break;
+        case Retirement::Pending:retirement=@"pending";break;
+        case Retirement::Quarantined:retirement=@"quarantined";break;
+        case Retirement::Unreported:return nil;
+    }
+    if(!retirement)return nil;
+    id create=t.createReturned?(id)@(t.createStatus):(id)NSNull.null;
+    id receive=t.receiveReturned?(id)@(t.receiveStatus):(id)NSNull.null;
+    id cancel=t.cancelReturned?(id)@(t.cancelStatus):(id)NSNull.null;
+    id fault=t.receiveFault?(id)@(t.receiveFaultStatus):(id)NSNull.null;
+    return @{@"schema":@"feedback_modal_transport_v1",@"retirement":retirement,@"closed":@(reply.closed),
+        @"serviceTTLSeconds":@(t.serviceTTLSeconds),@"receivePolls":@(t.receivePolls),@"elapsedMs":@(t.elapsedMs),
+        @"createStatus":create,@"receiveStatus":receive,@"receiveFaultStatus":fault,@"responseFlagClass":@(t.responseFlagClass),
+        @"cancelAttempted":@(t.cancelAttempted),@"cancelStatus":cancel,
+        @"stopCode":[NSString stringWithUTF8String:Touch::name(t.stop)]};
+}
+inline NSDictionary *transportFailure(const Response &reply,const std::shared_ptr<TLinkNativeBudget> &budget){
+    NSDictionary *base=Modal::failure(reply.code,reply.accepted);
+    @try{try{
+        NSDictionary *record=transportRecord(reply);if(!record)return base;
+        NSMutableDictionary *answer=[base mutableCopy];answer[@"transport"]=record;
+        NSData *encoded=[NSJSONSerialization dataWithJSONObject:answer options:0 error:nil];
+        if(encoded.length&&encoded.length<=ModalReplyLimit&&budget&&budget->outputAllowed(encoded.length))return [answer copy];
+    }catch(...){}}
+    @catch(__unused NSException *exception){}
+    return base;
+}
+// Emit at most one own-run record per admitted operation using the existing
+// bounded log sink and its live policy. Never let telemetry change a result.
+inline void logTransport(Kind kind,const Response &reply,BOOL (^mayLog)(void),void (^log)(NSString *,NSString *))noexcept{
+    @try{try{
+        if(!mayLog||!log||!mayLog())return;
+        NSDictionary *record=transportRecord(reply);if(!record)return;
+        NSMutableDictionary *summary=[record mutableCopy];
+        summary[@"operation"]=kind==Kind::Alert?@"feedback.alert":@"feedback.dialog";
+        summary[@"code"]=[NSString stringWithUTF8String:Touch::name(reply.code)];
+        NSData *encoded=[NSJSONSerialization dataWithJSONObject:summary options:0 error:nil];
+        if(!encoded.length||encoded.length>ModalReplyLimit)return;
+        NSString *json=[[NSString alloc]initWithData:encoded encoding:NSUTF8StringEncoding];
+        if(json.length&&mayLog())log(@"info",[@"[PTIOS_MODAL_TRANSPORT_V1] " stringByAppendingString:json]);
+    }catch(...){}}
+    @catch(__unused NSException *exception){}
+}
 inline bool integer(id value,uint32_t &out){
     if(![value isKindOfClass:NSNumber.class]||CFGetTypeID((__bridge CFTypeRef)value)==CFBooleanGetTypeID())return false;
     const double n=[value doubleValue];
@@ -52,7 +104,8 @@ inline Code availability(Kind kind,NSString *platform,NSString *execution){
     @try{try{return Modal::availability(kind,std::string(platform.UTF8String?:""),std::string(execution.UTF8String?:""));}catch(...){return Code::BackendUnavailable;}}
     @catch(__unused NSException *exception){return Code::BackendUnavailable;}
 }
-inline NSDictionary *invoke(Kind kind,id input,const ProviderPtr &provider,const Stop &stop){
+inline NSDictionary *invoke(Kind kind,id input,const ProviderPtr &provider,const Stop &stop,
+    BOOL (^mayLog)(void)=nullptr,void (^log)(NSString *,NSString *)=nullptr){
     bool mayHaveAccepted=false;
     @try{try{
         Plan plan;if(!readPlan(kind,input,plan))return Modal::failure(Code::InvalidArgument);
@@ -61,9 +114,8 @@ inline NSDictionary *invoke(Kind kind,id input,const ProviderPtr &provider,const
         if(!provider)return Modal::failure(Code::Unsupported);
         const auto parent=TLinkCurrentNativeBudget();
         const uint64_t deadline=TLinkNativeDeadline(double(plan.timeoutMs)/1000.0);
-        constexpr size_t ReplyLimit=512;
         const auto budget=parent?std::make_shared<TLinkNativeBudget>(deadline,parent):
-            std::make_shared<TLinkNativeBudget>(nullptr,deadline,ReplyLimit);
+            std::make_shared<TLinkNativeBudget>(nullptr,deadline,ModalReplyLimit);
         TLinkNativeBudgetScope scope(budget);
         const Stop check=[budget,stop]{
             const Code caller=stop();if(caller!=Code::OK)return caller;
@@ -76,12 +128,19 @@ inline NSDictionary *invoke(Kind kind,id input,const ProviderPtr &provider,const
             return Code::Cancelled;
         };
         code=check();if(code!=Code::OK)return Modal::failure(code);
-        if(!budget->outputAllowed(ReplyLimit))return Modal::failure(Code::OutputLimit);
+        if(!budget->outputAllowed(ModalReplyLimit))return Modal::failure(Code::OutputLimit);
         mayHaveAccepted=true;
         const Response result=provider->invoke(plan,check);
         mayHaveAccepted=result.accepted;
-        if(result.code!=Code::OK)return Modal::failure(result.code,result.accepted);
-        if(!result.accepted||!result.closed||!validDecision(plan,result))return Modal::failure(Code::OutcomeUncertain,true);
+        if(result.code!=Code::OK){
+            logTransport(kind,result,mayLog,log);
+            return transportFailure(result,budget);
+        }
+        if(!result.accepted||!result.closed||!validDecision(plan,result)){
+            const Response uncertainResult=Modal::uncertain(result);
+            logTransport(kind,uncertainResult,mayLog,log);
+            return transportFailure(uncertainResult,budget);
+        }
         NSString *decision=result.decision==Decision::Confirmed?@"confirmed":result.decision==Decision::Cancelled?@"cancelled":@"selected";
         id choiceIndex=result.decision==Decision::Selected?(id)@(result.choiceIndex):(id)NSNull.null;
         NSDictionary *reply=@{@"ok":@YES,@"code":@"ok",@"value":@{
@@ -89,8 +148,12 @@ inline NSDictionary *invoke(Kind kind,id input,const ProviderPtr &provider,const
             @"status":@"closed",@"effect":@"user_response",@"response":decision,@"choiceIndex":choiceIndex,
             @"renderedVerified":@NO,@"deviceQualified":@NO}};
         NSData *encoded=[NSJSONSerialization dataWithJSONObject:reply options:0 error:nil];
-        if(!encoded||encoded.length>ReplyLimit||!budget->outputAllowed(encoded.length)||check()!=Code::OK||
-            Modal::availability(kind,provider)!=Code::OK||check()!=Code::OK)return Modal::failure(Code::OutcomeUncertain,true);
+        if(!encoded||encoded.length>ModalReplyLimit||!budget->outputAllowed(encoded.length)||check()!=Code::OK||
+            Modal::availability(kind,provider)!=Code::OK||check()!=Code::OK){
+            const Response uncertainResult=Modal::uncertain(result);
+            logTransport(kind,uncertainResult,mayLog,log);
+            return transportFailure(uncertainResult,budget);
+        }
         return reply;
     }catch(...){return Modal::failure(mayHaveAccepted?Code::OutcomeUncertain:Code::BackendUnavailable,mayHaveAccepted);}}
     @catch(__unused NSException *exception){return Modal::failure(mayHaveAccepted?Code::OutcomeUncertain:Code::BackendUnavailable,mayHaveAccepted);}

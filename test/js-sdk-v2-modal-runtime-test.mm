@@ -22,7 +22,25 @@ static M::Endpoint endpoint(M::Kind kind){
         if(mode==2){caller=M::Code::Cancelled;assert(stop()==M::Code::Cancelled);return {M::Code::Cancelled};}
         if(mode==3){caller=M::Code::Cancelled;return {M::Code::Cancelled,true,M::Decision::None,0,true};}
         if(mode==4)@throw [NSException exceptionWithName:@"fixture" reason:@"native modal commit unknown" userInfo:nil];
-        if(mode==5)return {M::Code::Timeout,true,M::Decision::None,0,true};
+        if(mode==5||mode==8){
+            auto result=M::serviceReceipt(kind,plan.choices.size(),mode==5?3:256,M::Code::OK);
+            result.transport.retirement=M::Retirement::Receipt;result.transport.serviceTTLSeconds=9;
+            result.transport.createReturned=true;result.transport.receiveReturned=true;
+            result.transport.responseFlagClass=mode==5?3:4;result.transport.receivePolls=180;
+            result.transport.elapsedMs=9010;return result;
+        }
+        if(mode==9||mode==10){
+            M::Response result{M::Code::OutcomeUncertain,true};
+            result.transport.retirement=mode==9?M::Retirement::Pending:M::Retirement::Quarantined;
+            result.transport.stop=M::Code::Cancelled;
+            if(mode==10){
+                result.transport.serviceTTLSeconds=9;result.transport.createReturned=true;
+                result.transport.receiveReturned=true;result.transport.receiveStatus=-123;
+                result.transport.receiveFault=true;result.transport.receiveFaultStatus=-123;
+                result.transport.cancelAttempted=true;result.transport.cancelReturned=true;
+            }
+            return result;
+        }
         if(mode==6)return {M::Code::OK,true,M::Decision::Cancelled,0,true};
         if(mode==7)return {M::Code::OK,true,M::Decision::Selected,99,true};
         return {M::Code::OK,true,kind==M::Kind::Alert?M::Decision::Confirmed:M::Decision::Selected,
@@ -76,14 +94,50 @@ static void nativeCases(){
     assert([r[@"code"] isEqual:@"cancelled"]&&[r[@"effect"] isEqual:@"none"]&&calls==5);
     caller=M::Code::OK;mode=3;r=M::invoke(M::Kind::Alert,options(M::Kind::Alert),p,stop);
     assert([r[@"code"] isEqual:@"cancelled"]&&[r[@"effect"] isEqual:@"maybe_shown"]&&![r[@"retryable"] boolValue]&&calls==6);
-    caller=M::Code::OK;mode=5;r=M::invoke(M::Kind::Dialog,options(M::Kind::Dialog),p,stop);
-    assert([r[@"code"] isEqual:@"timeout"]&&[r[@"effect"] isEqual:@"maybe_shown"]&&calls==7);
+    caller=M::Code::OK;mode=5;__block unsigned logs=0;__block NSString *line=nil;
+    r=M::invoke(M::Kind::Dialog,options(M::Kind::Dialog),p,stop,^BOOL{return YES;},
+        ^(NSString *level,NSString *message){assert([level isEqual:@"info"]);++logs;line=[message copy];});
+    NSDictionary *record=r[@"transport"];
+    assert([r[@"code"] isEqual:@"timeout"]&&[r[@"effect"] isEqual:@"maybe_shown"]&&calls==7&&
+        ![r[@"retryable"] boolValue]&&!r[@"value"]&&[record[@"schema"] isEqual:@"feedback_modal_transport_v1"]&&
+        [record[@"retirement"] isEqual:@"receipt"]&&[record[@"closed"] boolValue]&&[record[@"responseFlagClass"] isEqual:@3]&&
+        [record[@"serviceTTLSeconds"] isEqual:@9]&&[record[@"receiveStatus"] isEqual:@0]&&
+        record[@"cancelStatus"]==NSNull.null&&record[@"receiveFaultStatus"]==NSNull.null&&logs==1&&
+        [line hasPrefix:@"[PTIOS_MODAL_TRANSPORT_V1] "]&&![line containsString:@"Controlled fixture"]&&
+        ![line containsString:@"native-modal-fixture"]&&![line containsString:@"One"]);
+    assert([NSJSONSerialization dataWithJSONObject:r options:0 error:nil].length<=M::ModalReplyLimit);
     mode=4;r=M::invoke(M::Kind::Dialog,options(M::Kind::Dialog),p,stop);
     assert([r[@"code"] isEqual:@"outcome_uncertain"]&&[r[@"effect"] isEqual:@"maybe_shown"]&&calls==8);
     mode=0;r=M::invoke(M::Kind::Alert,options(M::Kind::Alert),p,stop);
     // An Objective-C throw may cross the C++ failure boundary after an admitted
     // attempt, but the shared quota still accounts for that invocation.
     assert([r[@"code"] isEqual:@"output_limit"]&&calls==8);
+    auto fresh=M::nativeProvider("rootfull","native","transport-diagnostic-fixture");
+    for(int variant:{8,9,10}){
+        mode=variant;r=M::invoke(M::Kind::Dialog,options(M::Kind::Dialog),fresh,stop,^BOOL{return NO;},
+            ^(NSString *level,NSString *message){(void)level;(void)message;++logs;});
+        assert([r[@"code"] isEqual:@"outcome_uncertain"]&&[r[@"effect"] isEqual:@"maybe_shown"]&&
+            ![r[@"retryable"] boolValue]&&!r[@"value"]&&logs==1);
+        NSDictionary *transport=r[@"transport"];assert(transport&&
+            [transport[@"retirement"] isEqual:(variant==8?@"receipt":variant==9?@"pending":@"quarantined")]&&
+            [transport[@"closed"] boolValue]==(variant==8));
+        if(variant==8)assert([transport[@"responseFlagClass"] isEqual:@4]);
+        else assert([transport[@"responseFlagClass"] isEqual:@-1]);
+        if(variant==10)assert([transport[@"receiveFaultStatus"] isEqual:@-123]&&[transport[@"cancelAttempted"] boolValue]);
+        assert([NSJSONSerialization dataWithJSONObject:r options:0 error:nil].length<=M::ModalReplyLimit);
+    }
+    // Worst bounded numeric telemetry remains within the existing envelope.
+    M::Response worst{M::Code::OutcomeUncertain,true};
+    worst.transport.retirement=M::Retirement::Quarantined;worst.transport.serviceTTLSeconds=30;
+    worst.transport.receivePolls=1208;worst.transport.elapsedMs=UINT32_MAX;
+    worst.transport.createReturned=worst.transport.receiveReturned=worst.transport.receiveFault=true;
+    worst.transport.cancelAttempted=worst.transport.cancelReturned=true;
+    worst.transport.createStatus=worst.transport.receiveStatus=worst.transport.receiveFaultStatus=worst.transport.cancelStatus=INT32_MIN;
+    worst.transport.stop=M::Code::GeometryTransformUnsupported;
+    const auto budget=std::make_shared<TLinkNativeBudget>(nullptr,TLinkNativeDeadline(1),M::ModalReplyLimit);
+    r=M::transportFailure(worst,budget);
+    assert(r[@"transport"]&&[NSJSONSerialization dataWithJSONObject:r options:0 error:nil].length<=M::ModalReplyLimit);
+    mode=0;
 }
 static NSString *child(NSString *root,NSString *name){return [root stringByAppendingPathComponent:name];}
 static TLinkJSManifest *project(NSString *root,NSString *execution,NSArray *required,NSArray *optional,NSString *source){

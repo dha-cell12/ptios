@@ -15,6 +15,8 @@ namespace {
 using ModalCode=TLinkJSSDK::Modal::Code;
 using ModalResponse=TLinkJSSDK::Modal::Response;
 using ModalDecision=TLinkJSSDK::Modal::Decision;
+using ModalTrace=TLinkJSSDK::Modal::TransportTrace;
+using ModalRetirement=TLinkJSSDK::Modal::Retirement;
 using ModalTime=TLinkNativeClock::time_point;
 struct SDKModalRequest {
     enum Phase{Pending,Committed,Aborted};
@@ -37,10 +39,12 @@ static void sdkModalFinish(const std::shared_ptr<SDKModalRequest> &r,ModalRespon
     // cancel send is not a terminal reply; unknown retirement keeps it reserved.
     result.closed=result.accepted&&closed;
     const auto stopped=r->stopped.load(std::memory_order_acquire);
-    if(result.code==ModalCode::OK&&stopped!=ModalCode::OK){
+    if((result.code==ModalCode::OK||result.code==ModalCode::Timeout)&&stopped!=ModalCode::OK){
         result.code=stopped;result.decision=ModalDecision::None;result.choiceIndex=0;
     }
     if(result.accepted&&!closed){result.code=ModalCode::OutcomeUncertain;result.decision=ModalDecision::None;result.choiceIndex=0;}
+    result.transport.stop=stopped;
+    result.transport.retirement=closed?(result.accepted?ModalRetirement::Receipt:ModalRetirement::NoEffect):ModalRetirement::Quarantined;
     r->result=result;
     if(closed)sSDKModalInFlight.store(false,std::memory_order_release);
     r->finished.store(true,std::memory_order_release);
@@ -65,13 +69,17 @@ static ModalCode sdkModalStop(const std::shared_ptr<SDKModalRequest> &request,
     }
     return request->stopped.load(std::memory_order_acquire);
 }
-static double sdkModalRemaining(const ModalTime &deadline){
-    return std::chrono::duration<double>(deadline-TLinkNativeClock::now()).count();
+static uint64_t sdkModalRemainingNs(const ModalTime &deadline){
+    const auto remaining=std::chrono::duration_cast<std::chrono::nanoseconds>(deadline-TLinkNativeClock::now()).count();
+    return remaining>0?static_cast<uint64_t>(remaining):0;
+}
+static uint32_t sdkModalElapsedMs(const ModalTime &start){
+    const auto elapsed=std::chrono::duration_cast<std::chrono::milliseconds>(TLinkNativeClock::now()-start).count();
+    return elapsed>0?static_cast<uint32_t>(std::min<uint64_t>(static_cast<uint64_t>(elapsed),UINT32_MAX)):0;
 }
 static constexpr CFOptionFlags SDKModalNoFlags=~CFOptionFlags(0);
-static constexpr double SDKModalPollSeconds=0.05;
-static constexpr double SDKModalMinSeconds=0.001;
-static constexpr unsigned SDKModalReceiveLimit=602,SDKModalCleanupReceiveLimit=5;
+static constexpr unsigned SDKModalReceiveLimit=602,SDKModalCleanupReceiveLimit=606;
+static constexpr unsigned SDKModalCleanupGraceMs=200;
 // No text, choices, run identity, native reference, screen contents, or user
 // input in these bounded diagnostics. The system owns actual display.
 static void sdkModalDiagnostic(unsigned kind,unsigned phase,SInt32 status,unsigned polls,
@@ -87,21 +95,42 @@ static bool sdkModalTerminal(SInt32 status,CFOptionFlags flags){
     // already consumed CF notification must never look like button zero.
     return status==0&&flags!=SDKModalNoFlags;
 }
-static bool sdkModalCancelAndDrain(CFUserNotificationRef notification,unsigned kind,unsigned &polls,
-    const ModalTime &start){
-    SInt32 cancelStatus=-1;
-    @try{try{cancelStatus=CFUserNotificationCancel(notification);}catch(...){}}@catch(__unused NSException *e){}
-    sdkModalDiagnostic(kind,3,cancelStatus,polls,false,start);
-    // Once stopped no response may be exposed as a user decision. Drain only
-    // this reference for a bounded grace, including a button racing cancel.
-    // The caller's 250ms grace is independent. If transport returns late,
-    // safely drain the exact cancelled object even after the caller left.
-    const auto cleanupEnd=TLinkNativeClock::now()+std::chrono::milliseconds(200);
-    for(unsigned i=0;i<SDKModalCleanupReceiveLimit&&sdkModalRemaining(cleanupEnd)>=SDKModalMinSeconds;++i){
+static SInt32 sdkModalReceive(CFUserNotificationRef notification,uint32_t waitMs,CFOptionFlags &flags,ModalTrace &trace){
+    // Positive integral milliseconds avoid CF's zero/unbounded receive path.
+    flags=SDKModalNoFlags;++trace.receivePolls;
+    const SInt32 status=CFUserNotificationReceiveResponse(notification,double(waitMs)/1000.0,&flags);
+    trace.receiveReturned=true;trace.receiveStatus=status;
+    if(sdkModalTerminal(status,flags))trace.responseFlagClass=flags<3?0:flags==3?3:4; // never log a button ordinal
+    else if(status!=MACH_RCV_TIMED_OUT&&!trace.receiveFault){
+        trace.receiveFault=true;trace.receiveFaultStatus=status;
+    }
+    return status;
+}
+static ModalResponse sdkModalPending(ModalCode code,bool accepted,ModalCode stopped){
+    ModalResponse result{code,accepted,ModalDecision::None,0,false};
+    // Caller has no right to read the worker's mutable trace before publish.
+    // Pending is not a terminal receipt and does not promise future reuse.
+    result.transport.retirement=ModalRetirement::Pending;result.transport.stop=stopped;
+    return result;
+}
+static bool sdkModalCancelAndDrain(CFUserNotificationRef notification,unsigned kind,ModalTrace &trace,
+    const ModalTime &start,const ModalTime &deadline){
+    SInt32 cancelStatus=-1;trace.cancelAttempted=true;
+    @try{try{cancelStatus=CFUserNotificationCancel(notification);trace.cancelReturned=true;trace.cancelStatus=cancelStatus;}
+        catch(...){}}@catch(__unused NSException *e){}
+    sdkModalDiagnostic(kind,3,cancelStatus,trace.receivePolls,false,start);
+    // Send success is not a receipt. Never create/cancel again. Retain only
+    // this exact CF object to receive any delayed terminal after caller leaves.
+    // A stop before the deadline can observe its original service expiry;
+    // use the original deadline plus bounded cleanup grace (or, if a CF call
+    // already stalled past it, one bounded grace after that call returns).
+    // No extended caller/action deadline, no decision from this drain.
+    const auto cleanupEnd=std::max(deadline,TLinkNativeClock::now())+std::chrono::milliseconds(SDKModalCleanupGraceMs);
+    for(unsigned i=0;i<SDKModalCleanupReceiveLimit;++i){
         CFOptionFlags flags=SDKModalNoFlags;SInt32 status=-1;
-        const double wait=std::min(SDKModalPollSeconds,sdkModalRemaining(cleanupEnd));
-        if(wait<SDKModalMinSeconds)break;
-        @try{try{++polls;status=CFUserNotificationReceiveResponse(notification,wait,&flags);}catch(...){}}@catch(__unused NSException *e){}
+        const uint32_t waitMs=TLinkJSSDK::Modal::serviceReceiveMs(sdkModalRemainingNs(cleanupEnd));
+        if(!waitMs)break;
+        @try{try{status=sdkModalReceive(notification,waitMs,flags,trace);}catch(...){}}@catch(__unused NSException *e){}
         if(sdkModalTerminal(status,flags))return true;
         if(status!=MACH_RCV_TIMED_OUT)break;
     }
@@ -154,44 +183,44 @@ TLinkJSSDK::Modal::Response TLinkPresentSDKRootModal(
         TLinkNativeBudgetScope scope(budget);
         CFUserNotificationRef notification=nullptr;
         bool attempted=false,terminal=false;
-        unsigned polls=0;
+        ModalTrace trace;
         ModalResponse result{ModalSDK::Code::BackendUnavailable,false,ModalSDK::Decision::None,0,false};
         @try{try{
             ModalSDK::Code code=sdkModalStop(request,poll,deadline);
             int expected=SDKModalRequest::Pending;
+            if(code==ModalSDK::Code::OK&&!ModalSDK::serviceTTLSeconds(sdkModalRemainingNs(deadline)))
+                code=ModalSDK::Code::Timeout;
             if(code==ModalSDK::Code::OK&&request->phase.compare_exchange_strong(expected,SDKModalRequest::Committed,std::memory_order_acq_rel)){
                 // No effect has happened yet. Last live check, then exactly one
                 // create. A concurrent stop after this point is uncertain.
-                sdkModalDiagnostic(unsigned(kind),1,0,polls,false,start);
+                sdkModalDiagnostic(unsigned(kind),1,0,trace.receivePolls,false,start);
                 code=sdkModalStop(request,poll,deadline);
-                const double remaining=sdkModalRemaining(deadline);
-                if(code==ModalSDK::Code::OK&&remaining>=SDKModalMinSeconds){
+                const uint32_t ttlSeconds=ModalSDK::serviceTTLSeconds(sdkModalRemainingNs(deadline));
+                if(code==ModalSDK::Code::OK&&ttlSeconds){
                     SInt32 createStatus=-1;
+                    trace.serviceTTLSeconds=ttlSeconds;
                     attempted=true;result={ModalSDK::Code::OutcomeUncertain,true,ModalSDK::Decision::None,0,false};
-                    notification=CFUserNotificationCreate(nullptr,remaining,kCFUserNotificationPlainAlertLevel,&createStatus,
+                    notification=CFUserNotificationCreate(nullptr,double(ttlSeconds),kCFUserNotificationPlainAlertLevel,&createStatus,
                         (__bridge CFDictionaryRef)dictionary);
-                    sdkModalDiagnostic(unsigned(kind),2,createStatus,polls,false,start);
+                    trace.createReturned=true;trace.createStatus=createStatus;
+                    sdkModalDiagnostic(unsigned(kind),2,createStatus,trace.receivePolls,false,start);
                     if(notification&&createStatus==0){
-                        for(;polls<SDKModalReceiveLimit;){
+                        for(;trace.receivePolls<SDKModalReceiveLimit;){
                             code=sdkModalStop(request,poll,deadline);
                             if(code!=ModalSDK::Code::OK){result.code=code;break;}
-                            const double wait=std::min(SDKModalPollSeconds,sdkModalRemaining(deadline));
-                            if(wait<SDKModalMinSeconds){result.code=ModalSDK::Code::Timeout;break;}
+                            const uint32_t waitMs=ModalSDK::serviceReceiveMs(sdkModalRemainingNs(deadline));
+                            if(!waitMs){result.code=ModalSDK::Code::Timeout;break;}
                             CFOptionFlags flags=SDKModalNoFlags;
-                            ++polls;
-                            const SInt32 status=CFUserNotificationReceiveResponse(notification,wait,&flags);
+                            const SInt32 status=sdkModalReceive(notification,waitMs,flags,trace);
                             if(status==MACH_RCV_TIMED_OUT)continue; // receive only; no duplicate create
                             if(sdkModalTerminal(status,flags)){
                                 terminal=true;
                                 code=sdkModalStop(request,poll,deadline);
-                                ModalDecision decision=ModalDecision::None;uint32_t choice=0;
-                                if(code!=ModalSDK::Code::OK)result.code=code;
-                                else if(ModalSDK::decodeServiceButton(kind,choiceCount,uint64_t(flags),decision,choice))
-                                    result={ModalSDK::Code::OK,true,decision,choice,true};
-                                // A system cancellation/expiry or unexpected flag is
-                                // never the explicit Cancel button or a success.
+                                // Exact flag 3 is CF's service-expiry receipt,
+                                // never explicit Cancel. The parent may stop first.
+                                result=ModalSDK::serviceReceipt(kind,choiceCount,uint64_t(flags),code);
                             }
-                            break; // unknown receive failure is not a timeout or retry
+                            break; // unknown receive failure is not timeout or retry
                         }
                     }
                 }else result.code=code==ModalSDK::Code::OK?ModalSDK::Code::Timeout:code;
@@ -199,12 +228,13 @@ TLinkJSSDK::Modal::Response TLinkPresentSDKRootModal(
         }catch(...){result={attempted?ModalSDK::Code::OutcomeUncertain:ModalSDK::Code::BackendUnavailable,attempted,ModalSDK::Decision::None,0,false};}}
         @catch(__unused NSException *e){result={attempted?ModalSDK::Code::OutcomeUncertain:ModalSDK::Code::BackendUnavailable,attempted,ModalSDK::Decision::None,0,false};}
         if(notification){
-            if(!terminal)terminal=sdkModalCancelAndDrain(notification,unsigned(kind),polls,start);
+            if(!terminal)terminal=sdkModalCancelAndDrain(notification,unsigned(kind),trace,start,deadline);
             CFRelease(notification);notification=nullptr;
         }
         // No reference can be sent to a later owner. In particular a null
         // create after commit is not proof that the service saw no request.
-        sdkModalDiagnostic(unsigned(kind),4,SInt32(result.code),polls,terminal,start);
+        trace.elapsedMs=sdkModalElapsedMs(start);result.transport=trace;
+        sdkModalDiagnostic(unsigned(kind),4,SInt32(result.code),trace.receivePolls,terminal,start);
         sdkModalFinish(request,result,!attempted||terminal);
         }
     };
@@ -216,12 +246,12 @@ TLinkJSSDK::Modal::Response TLinkPresentSDKRootModal(
         if(status!=ModalSDK::Code::OK){
             int expected=SDKModalRequest::Pending;
             if(request->phase.compare_exchange_strong(expected,SDKModalRequest::Aborted,std::memory_order_acq_rel))
-                return {status,false,ModalSDK::Decision::None,0,false};
+                return sdkModalPending(status,false,status);
             // Transport may stall even with finite service TTL. The caller
             // does not block beyond grace or let another owner replay it.
             (void)dispatch_semaphore_wait(request->signal,dispatch_time(DISPATCH_TIME_NOW,250*NSEC_PER_MSEC));
             if(request->finished.load(std::memory_order_acquire))return request->result;
-            return {ModalSDK::Code::OutcomeUncertain,true,ModalSDK::Decision::None,0,false};
+            return sdkModalPending(ModalSDK::Code::OutcomeUncertain,true,status);
         }
         (void)dispatch_semaphore_wait(request->signal,dispatch_time(DISPATCH_TIME_NOW,50*NSEC_PER_MSEC));
     }

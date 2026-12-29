@@ -16,6 +16,16 @@ constexpr uint32_t PresentationContractVersion=2;
 constexpr uint32_t MinTimeoutMs=1000,MaxTimeoutMs=30000,DefaultTimeoutMs=10000,MaxAttempts=Feedback::MaxAttempts;
 enum class Kind {Alert,Dialog};
 enum class Decision {None,Confirmed,Cancelled,Selected};
+// Apple's CF client serializes create TTL as whole seconds (zero means no
+// expiry); receives are integer milliseconds (zero means unbounded wait).
+constexpr uint64_t ServiceSecondNs=1000000000ULL,ServiceMillisecondNs=1000000ULL;
+constexpr uint32_t ServicePollMs=50;
+inline uint32_t serviceTTLSeconds(uint64_t remainingNs){
+    return static_cast<uint32_t>(std::min<uint64_t>(remainingNs/ServiceSecondNs,MaxTimeoutMs/1000));
+}
+inline uint32_t serviceReceiveMs(uint64_t remainingNs){
+    return static_cast<uint32_t>(std::min<uint64_t>(remainingNs/ServiceMillisecondNs,ServicePollMs));
+}
 // CFUserNotification ordinary response flags are 0 (default), 1 (alternate),
 // 2 (other), 3 (system cancellation/expiry). No text/checkbox/other flags are
 // admitted. Only explicitly installed buttons count as operator decisions.
@@ -63,6 +73,17 @@ inline bool valid(const Plan &plan){
     }
     return true;
 }
+// Exact receipt is separate from a user decision. Only owner-scoped numeric
+// transport metadata is retained; never a CF reference, text or identity.
+enum class Retirement {Unreported,NoEffect,Receipt,Pending,Quarantined};
+struct TransportTrace {
+    Retirement retirement=Retirement::Unreported;
+    uint32_t serviceTTLSeconds=0,receivePolls=0,elapsedMs=0;
+    int32_t createStatus=0,receiveStatus=0,cancelStatus=0,receiveFaultStatus=0;
+    bool createReturned=false,receiveReturned=false,cancelAttempted=false,cancelReturned=false,receiveFault=false;
+    int32_t responseFlagClass=-1; // -1 absent, 0 ordinary button (ordinal redacted), 3 expiry, 4 unexpected.
+    Code stop=Code::OK;
+};
 struct Response {
     Code code=Code::BackendUnavailable;
     bool accepted=false;
@@ -71,7 +92,44 @@ struct Response {
     // True only after the exact owned presentation is closed. It is neither
     // a rendered-pixel assertion nor permission to dismiss any other UI.
     bool closed=false;
+    TransportTrace transport{};
 };
+inline bool transportConsistent(const Response &reply){
+    const auto &t=reply.transport;
+    if(t.serviceTTLSeconds>MaxTimeoutMs/1000||t.receivePolls>1208||
+       (t.responseFlagClass!=-1&&t.responseFlagClass!=0&&t.responseFlagClass!=3&&t.responseFlagClass!=4)||
+       (t.cancelReturned&&!t.cancelAttempted)||(t.receiveFault&&!t.receiveReturned))return false;
+    switch(t.retirement){
+        case Retirement::Unreported:return false;
+        case Retirement::NoEffect:return !reply.accepted&&!reply.closed&&t.responseFlagClass==-1;
+        case Retirement::Receipt:return reply.accepted&&reply.closed&&t.serviceTTLSeconds&&t.createReturned&&t.receiveReturned&&
+            t.receiveStatus==0&&t.responseFlagClass>=0;
+        case Retirement::Pending:return !reply.closed&&t.responseFlagClass==-1;
+        case Retirement::Quarantined:return reply.accepted&&!reply.closed&&t.serviceTTLSeconds&&t.responseFlagClass==-1;
+    }
+    return false;
+}
+inline Response withoutDecision(Code code,const Response &source,bool accepted,bool closed){
+    Response result{code,accepted,Decision::None,0,closed};
+    if(source.accepted==accepted&&source.closed==closed&&transportConsistent(source))result.transport=source.transport;
+    return result;
+}
+inline Response uncertain(const Response &source){
+    // An invalid/late user decision does not erase independently proved
+    // retirement. Conversely closed without an admitted effect proves nothing.
+    return withoutDecision(Code::OutcomeUncertain,source,true,source.accepted&&source.closed);
+}
+// Call ONLY after an actual successful receive with a changed flags sentinel.
+// CF's documented cancel-response value 3 means expiry without a button;
+// local stop/revoke/deadline takes precedence. Never decode it as Cancel.
+inline Response serviceReceipt(Kind kind,size_t choices,uint64_t flags,Code stop){
+    if(stop!=Code::OK)return {stop,true,Decision::None,0,true};
+    if(flags==3&&((kind==Kind::Alert&&choices==0)||(kind==Kind::Dialog&&choices>=1&&choices<=MaxChoices)))
+        return {Code::Timeout,true,Decision::None,0,true};
+    Decision decision=Decision::None;uint32_t index=0;
+    if(decodeServiceButton(kind,choices,flags,decision,index))return {Code::OK,true,decision,index,true};
+    return {Code::OutcomeUncertain,true,Decision::None,0,true};
+}
 inline bool validDecision(const Plan &plan,const Response &reply){
     if(reply.decision==Decision::Cancelled)return reply.choiceIndex==0;
     if(plan.kind==Kind::Alert)return reply.decision==Decision::Confirmed&&reply.choiceIndex==0;
@@ -181,18 +239,18 @@ public:
             const Code after=check();
             if(reply.code==Code::OK){
                 if(reply.accepted&&reply.closed&&after==Code::OK&&validDecision(plan,reply))return reply;
-                return {Code::OutcomeUncertain,true};
+                return uncertain(reply);
             }
-            if(reply.code==Code::OutcomeUncertain)return {Code::OutcomeUncertain,true};
-            if(reply.decision!=Decision::None||reply.choiceIndex!=0)return {Code::OutcomeUncertain,true};
+            if(reply.code==Code::OutcomeUncertain)return uncertain(reply);
+            if(reply.decision!=Decision::None||reply.choiceIndex!=0)return uncertain(reply);
             if(reply.accepted){
-                if(!reply.closed)return {Code::OutcomeUncertain,true};
+                if(!reply.closed)return uncertain(reply);
                 // Confirmed cleanup permits truthful timeout/stop error. A
                 // failed call does not expose a choice or imply no visible UI.
-                return {after==Code::OK?reply.code:after,true,Decision::None,0,true};
+                return withoutDecision(after==Code::OK?reply.code:after,reply,true,true);
             }
-            if(reply.closed)return {Code::OutcomeUncertain,true};
-            return {after==Code::OK?reply.code:after};
+            if(reply.closed)return uncertain(reply);
+            return withoutDecision(after==Code::OK?reply.code:after,reply,false,false);
         }catch(...){return {Code::BackendUnavailable};}
     }
 };
