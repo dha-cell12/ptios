@@ -38,9 +38,13 @@ static void sdkModalFinish(const std::shared_ptr<SDKModalRequest> &r,ModalRespon
     r->alert=nil;r->window=nil;
     result.closed=result.accepted&&closed;
     if(result.accepted&&!closed){result.code=ModalCode::OutcomeUncertain;result.decision=ModalDecision::None;result.choiceIndex=0;}
-    r->result=result;r->finished.store(true,std::memory_order_release);
+    r->result=result;
     // If UIKit failed to detach, fail closed rather than admit a competing modal.
+    // If cleanup succeeded, release the slot before publishing finished: the
+    // worker can observe finished without waiting on the semaphore and may
+    // immediately issue another request. All UI callbacks remain main-serial.
     if(closed)sSDKModalInFlight.store(false,std::memory_order_release);
+    r->finished.store(true,std::memory_order_release);
     dispatch_semaphore_signal(r->signal);
 }
 static ModalCode sdkModalStop(const TLinkJSSDK::Modal::Stop &stop,

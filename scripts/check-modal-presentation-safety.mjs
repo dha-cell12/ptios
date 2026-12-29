@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {readFile,mkdtemp,rm} from 'node:fs/promises';
+import {readFile,mkdtemp,rm,writeFile} from 'node:fs/promises';
 import {dirname,basename,join,resolve} from 'node:path';
 import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
@@ -29,14 +29,55 @@ assert.match(adapter,/TLinkRootfullLicenseTaskAllowed\(19,&denial\)&&TLinkRootfu
 assert.match(adapter,/kind==ModalSDK::Kind::Alert\?12:42/);
 assert.match(await read('pccontrol/Toast.xm'),/#if TARGET_OS_IPHONE\n#include "ModalPresentation.inc"\n#endif/);
 assert.match(await read('pccontrol/jsruntime/TLinkAppQueriesRoot.inc'),/#include "TLinkSDKModalRoot.inc"/);
-if(process.platform==='darwin'){
-    const tempRoot=resolve(tmpdir()),temp=await mkdtemp(join(tempRoot,'tlink-modal-ui-'));
-    try{
-        const compiler=process.env.CXX||'clang++',binary=join(temp,'modal-ui-runtime');
-        function run(command,args){const result=spawnSync(command,args,{cwd:root,encoding:'utf8',timeout:120000});
-            if(result.stdout)process.stdout.write(result.stdout);if(result.stderr)process.stderr.write(result.stderr);
-            if(result.error)throw result.error;assert.equal(result.status,0,command+' failed signal='+result.signal);}
+// Check the actual publication statements on every host, not a rewritten
+// model. Finishing after a known detach must make the admission slot reusable
+// before the waiting worker can observe completion. Unknown detach retains it.
+const sourcePublication=[...presenter.matchAll(/^    r->result=result;[\s\S]*?    dispatch_semaphore_signal\(r->signal\);$/gm)];
+assert.equal(sourcePublication.length,1,'Missing or ambiguous modal completion publication');
+assert.match(runtimeFixture,/precommit-abort-slot-retired/);
+assert.match(runtimeFixture,/precommit-abort-no-presentation/);
+assert.match(runtimeFixture,/precommit-abort-previous-owner-intact/);
+assert.match(runtimeFixture,/stale-action-no-effect/);
+assert.match(runtimeFixture,/cleanup-fault-no-replacement/);
+const tempRoot=resolve(tmpdir()),temp=await mkdtemp(join(tempRoot,'tlink-modal-ui-'));
+try{
+    const windows=process.platform==='win32',compiler=process.env.CXX||(windows?'cl':'clang++'),msvc=/^(cl|cl\.exe)$/i.test(basename(compiler));
+    function run(command,args){const result=spawnSync(command,args,{cwd:root,encoding:'utf8',timeout:120000});
+        if(result.stdout)process.stdout.write(result.stdout);if(result.stderr)process.stderr.write(result.stderr);
+        if(result.error)throw result.error;assert.equal(result.status,0,command+' failed signal='+result.signal);}
+    const publicationFile=join(temp,'modal-publication.cpp'),publicationBinary=join(temp,windows?'modal-publication.exe':'modal-publication');
+    await writeFile(publicationFile,[
+        '#include <atomic>',
+        '#include <cassert>',
+        '#include <cstddef>',
+        '#include <cstdio>',
+        'enum Event {Result,Slot,Finished,Signal};',
+        'static Event events[4]; static std::size_t count=0;',
+        'static void record(Event e){assert(count<4);events[count++]=e;}',
+        'struct ResultValue { int value=0; ResultValue &operator=(const ResultValue &other){record(Result);value=other.value;return *this;} };',
+        'struct Flag {std::atomic<bool> value; Event event;',
+        'Flag(bool initial,Event e):value(initial),event(e){}',
+        'void store(bool v,std::memory_order order){assert(order==std::memory_order_release);record(event);value.store(v,order);}};',
+        'struct Request {ResultValue result; Flag finished{false,Finished}; int signal=7;};',
+        'static Flag sSDKModalInFlight(true,Slot);',
+        'static void dispatch_semaphore_signal(int signal){assert(signal==7);record(Signal);}',
+        'static void publish(Request *r, const ResultValue &result, bool closed){',
+        sourcePublication[0][0],
+        '}',
+        'int main(){const ResultValue result{9};Request closed;',
+        'publish(&closed,result,true);assert(count==4&&events[0]==Result&&events[1]==Slot&&events[2]==Finished&&events[3]==Signal);',
+        'assert(closed.finished.value.load(std::memory_order_acquire)&&closed.result.value==9&&!sSDKModalInFlight.value.load());',
+        'count=0;sSDKModalInFlight.value.store(true);Request unclear;publish(&unclear,result,false);',
+        'assert(count==3&&events[0]==Result&&events[1]==Finished&&events[2]==Signal);',
+        'assert(unclear.finished.value.load(std::memory_order_acquire)&&unclear.result.value==9&&sSDKModalInFlight.value.load());',
+        'puts("Actual modal publication ordering passed: reusable slot before finished on known detach, fail-closed reservation on unknown detach.");}'
+    ].join('\n')+'\n','utf8');
+    run(compiler,msvc?['/nologo','/std:c++14','/W4','/WX','/EHsc',publicationFile,`/Fe${publicationBinary}`,`/Fo${join(temp,'publication.obj')}`]:
+        ['-std=c++14','-Wall','-Wextra','-Werror','-Wmisleading-indentation','-fsanitize=address,undefined',publicationFile,'-o',publicationBinary]);
+    run(publicationBinary,[]);
+    if(process.platform==='darwin'){
+        const binary=join(temp,'modal-ui-runtime');
         run(compiler,['-std=c++14','-Wall','-Wextra','-Werror','-fobjc-arc','-fsanitize=address,undefined','-framework','Foundation','-framework','CoreGraphics',join(root,'test/modal-presentation-runtime-test.mm'),'-o',binary]);
         run(binary,[]);
-    }finally{assert.equal(dirname(temp),tempRoot);assert.ok(basename(temp).startsWith('tlink-modal-ui-'));await rm(temp,{recursive:true,force:true});}
-}else console.log('Root modal source invariants passed; Apple controlled native presenter fixture not run on this host.');
+    }else console.log('Root modal source and publication invariants passed; Apple controlled native presenter fixture not run on this host.');
+}finally{assert.equal(dirname(temp),tempRoot);assert.ok(basename(temp).startsWith('tlink-modal-ui-'));await rm(temp,{recursive:true,force:true});}
