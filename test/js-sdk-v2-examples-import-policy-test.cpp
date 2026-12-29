@@ -7,7 +7,7 @@ using namespace TLinkJSSDK::ExamplesImport;
 int main(){
     assert(validInventory());
     size_t count=0;const auto *table=rows(count);
-    assert(count==FileCount&&FileCount==96&&BundleCount==36&&AutoBundleCount==6);
+    assert(count==FileCount&&FileCount==105&&BundleCount==39&&AutoBundleCount==7);
     assert(validDigest(InventorySHA256));
     assert(std::strcmp(DestinationName,"SDK v2 Examples")==0);
     size_t total=0;

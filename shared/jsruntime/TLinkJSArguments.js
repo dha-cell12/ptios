@@ -504,6 +504,45 @@
             return {ok: true, code: 'ok', value: {text: text, choices: choices, timeoutMs: timeout}};
         } catch (e) { return reject('Expected data-only modal options'); }
     }
+    api.zoom = function (options) {
+        function pair(value) {
+            if (!jsonArray(value) || (jsonSymbols && jsonSymbols(value).length) || jsonNames(value).length !== 3) return null;
+            var length = jsonDescriptor(value, 'length');
+            if (!length || !jsonOwn(length, 'value') || length.value !== 2) return null;
+            var prepared = [];
+            for (var i=0;i<2;++i) {
+                var field = jsonDescriptor(value, jsonIndexString(i));
+                if (!field || !jsonOwn(field,'value') || !field.enumerable) return null;
+                var p = frameData(field.value,['x','y','space']);
+                if(!p || !jsonOwn(p,'x') || !jsonOwn(p,'y') || !jsonOwn(p,'space')) return null;
+                if(p.space==='touch-pixels'){
+                    if(!scanInteger(p.x,0,9999)||!scanInteger(p.y,0,9999))return null;
+                }else if(p.space==='normalized'){
+                    if(typeof p.x!=='number'||typeof p.y!=='number'||!jsonFinite(p.x)||!jsonFinite(p.y)||
+                        p.x<0||p.y<0||p.x>=1||p.y>=1)return null;
+                }else return null;
+                frameDefine(prepared,jsonIndexString(i),{value:{x:p.x,y:p.y,space:p.space},enumerable:true,writable:true,configurable:true});
+            }
+            return prepared;
+        }
+        try{
+            var input=frameData(options,['from','to','durationMs']);
+            if(!input||!jsonOwn(input,'from')||!jsonOwn(input,'to'))return invalid('Expected two own-data zoom pairs');
+            var from=pair(input.from),to=pair(input.to),duration=frameField(input,'durationMs',400);
+            if(!from||!to||!scanInteger(duration,50,5000)||from[0].space!==from[1].space||
+                from[0].space!==to[0].space||from[0].space!==to[1].space)return invalid('Expected explicit same-space touch-pixels or normalized pairs and bounded duration');
+            return {ok:true,code:'ok',value:{from:from,to:to,durationMs:duration}};
+        }catch(e){return invalid('Expected data-only zoom options');}
+    };
+    api.appOpen = function (options) {
+        function reject() { return {ok:false,code:'invalid_argument',error:'Expected a single bundleId data option',retryable:false,effect:'none'}; }
+        try {
+            var input=frameData(options,['bundleId']);
+            if(!input || !jsonOwn(input,'bundleId') || typeof input.bundleId!=='string' ||
+                /[^A-Za-z0-9_.-]/.test(input.bundleId) || !bundleId(input.bundleId).ok) return reject();
+            return {ok:true,code:'ok',value:{bundleId:input.bundleId}};
+        } catch (e) { return reject(); }
+    };
     api.feedbackAlert = function (options) { return feedbackModal(options, false); };
     api.feedbackDialog = function (options) { return feedbackModal(options, true); };
     api.screenScreenshot = function (options) {

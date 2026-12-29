@@ -2,6 +2,7 @@
 #include "TLinkJSContract.h"
 #include "TLinkJSStorageCreatePOSIX.h"
 #include "TLinkJSStorageCore.h"
+#include "TLinkJSStorageStatDarwin.h"
 #include "TLinkJSImageCore.h"
 #include <cstring>
 #include <fcntl.h>
@@ -154,7 +155,7 @@ class TLinkJSStorageWalk{
     NSArray<NSString *> *parts_;
     TLinkJSFD file_;
 public:
-    struct stat initial{};
+    struct stat initial{},namedInitial{};
     ~TLinkJSStorageWalk(){for(int fd:directories_)close(fd);}
     int fd()const{return file_.value;}
     int release(){int fd=file_.value;file_.value=-1;return fd;}
@@ -172,6 +173,27 @@ public:
             TLinkJSReject(error,@"context_changed",@"Storage file identity changed");return false;
         }
         return true;
+    }
+    bool statSnapshot(struct stat &out,NSString *(^stop)(void),NSError **error)const{
+        using namespace TLinkJSSDK::Storage;
+        out={};struct stat opened{},named{};
+        if(TLinkJSStorageStop(stop,error))return false;
+        if(!recheck(error))return false;
+        if(fstat(file_.value,&opened)!=0||
+            fstatat(directories_.back(),parts_.lastObject.fileSystemRepresentation,&named,AT_SYMLINK_NOFOLLOW)!=0||
+            !sameFileStat(namedInitial,initial)||!sameFileStat(initial,opened)||!sameFileStat(opened,named)){
+            TLinkJSReject(error,@"context_changed",@"Storage file changed while observing metadata");return false;
+        }
+        if(!recheck(error))return false;
+        // Sample again after ancestor/identity rejoin. No result is published
+        // when a same-inode mutation was observable during either boundary.
+        struct stat finalOpened{},finalNamed{};
+        if(fstat(file_.value,&finalOpened)!=0||
+            fstatat(directories_.back(),parts_.lastObject.fileSystemRepresentation,&finalNamed,AT_SYMLINK_NOFOLLOW)!=0||
+            !sameFileStat(opened,finalOpened)||!sameFileStat(finalOpened,finalNamed)){
+            TLinkJSReject(error,@"context_changed",@"Storage file changed while observing metadata");return false;
+        }
+        out=finalOpened;return true;
     }
     bool open(int root,NSString *relative,NSString *(^stop)(void),NSError **error,NSString *folder=@"storage"){
         if(!TLinkJSStoragePath(relative)){TLinkJSReject(error,@"invalid_argument",@"Invalid storage-relative path");return false;}
@@ -193,6 +215,7 @@ public:
         if(fstatat(directories_.back(),leaf,&named,AT_SYMLINK_NOFOLLOW)!=0){TLinkJSReject(error,TLinkJSStorageOpenCode(errno),@"Storage leaf unavailable");return false;}
         if(!S_ISREG(named.st_mode)){TLinkJSReject(error,@"invalid_argument",@"Storage file must be regular");return false;}
         if(named.st_nlink!=1){TLinkJSReject(error,@"permission_denied",@"Hard-linked storage file refused");return false;}
+        namedInitial=named;
         file_.value=openat(directories_.back(),leaf,O_RDONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK);
         if(file_.value<0){TLinkJSReject(error,TLinkJSStorageOpenCode(errno),@"Storage leaf open failed");return false;}
         if(fstat(file_.value,&initial)!=0||!S_ISREG(initial.st_mode)||!TLinkJSIdentity(initial,named)){
@@ -557,10 +580,28 @@ static bool TLinkJSScreenshotSignature(NSData *data,NSString *format){
 }
 - (NSDictionary *)storageAtRelativePath:(NSString *)relativePath operation:(NSString *)operation stop:(NSString *(^)(void))stop {
     const auto failed=[](NSString *code){return @{@"ok":@NO,@"code":code,@"error":@"Storage observation unavailable",@"retryable":@NO};};
-    if(!TLinkJSStoragePath(relativePath)||![@[@"readText",@"readJSON",@"exists"] containsObject:operation])return failed(@"invalid_argument");
+    if(!TLinkJSStoragePath(relativePath)||![@[@"readText",@"readJSON",@"exists",@"stat"] containsObject:operation])return failed(@"invalid_argument");
     if(!stop)return failed(@"cancelled");
     if(NSString *code=stop())return failed(code);
     NSError *error=nil;const BOOL exists=[operation isEqual:@"exists"];
+    if([operation isEqual:@"stat"]){
+        if(![_manifest[@"requiredCapabilities"] containsObject:@"storage.stat"]&&
+            ![_manifest[@"optionalCapabilities"] containsObject:@"storage.stat"])return failed(@"permission_denied");
+        TLinkJSStorageWalk walk;
+        if(!walk.open(_rootFD,relativePath,stop,&error))return failed(error.userInfo[@"code"]?:@"backend_unavailable");
+        struct stat snapshot{};
+        if(!walk.statSnapshot(snapshot,stop,&error))return failed(error.userInfo[@"code"]?:@"backend_unavailable");
+        NSDictionary *value=TLinkJSSDK::Storage::statValue(snapshot);
+        if(!value)return failed(@"backend_unavailable");
+        NSDictionary *reply=@{@"ok":@YES,@"code":@"ok",@"value":value};
+        // The same held descriptor/ancestor chain must remain eligible after
+        // boxing metadata. Never reopen by name or read file contents.
+        struct stat last{};
+        if(!walk.statSnapshot(last,stop,&error))return failed(error.userInfo[@"code"]?:@"backend_unavailable");
+        if(!TLinkJSSDK::Storage::sameFileStat(snapshot,last))return failed(@"context_changed");
+        if(NSString *code=stop())return failed(code);
+        return reply;
+    }
     NSData *data=[self readRelative:[@"storage/" stringByAppendingString:relativePath] limit:TLinkJSSDK::MaxTransferBytes
         stop:stop metadataOnly:exists storageOnly:YES error:&error];
     if(NSString *code=stop())return failed(code);
@@ -617,6 +658,14 @@ static bool TLinkJSScreenshotSignature(NSData *data,NSString *format){
     if(!identity||!S_ISREG(identity->st_mode)||identity->st_nlink!=1)return TLinkJSReject(error,@"invalid_argument",@"Storage descriptor identity required");
     TLinkJSStorageWalk walk;if(!walk.open(_rootFD,relativePath,stop,error))return NO;
     if(!TLinkJSIdentity(*identity,walk.initial))return TLinkJSReject(error,@"context_changed",@"Storage file identity changed");
+    return YES;
+}
+- (BOOL)storageReadOnlyPath:(NSString *)relativePath matchesStat:(const struct stat *)snapshot stop:(NSString *(^)(void))stop error:(NSError **)error {
+    if(!snapshot||!TLinkJSSDK::Storage::statStamp(*snapshot).valid())return TLinkJSReject(error,@"invalid_argument",@"Storage metadata snapshot required");
+    TLinkJSStorageWalk walk;if(!walk.open(_rootFD,relativePath,stop,error))return NO;
+    struct stat current{};
+    if(!walk.statSnapshot(current,stop,error))return NO;
+    if(!TLinkJSSDK::Storage::sameFileStat(*snapshot,current))return TLinkJSReject(error,@"context_changed",@"Storage metadata changed");
     return YES;
 }
 

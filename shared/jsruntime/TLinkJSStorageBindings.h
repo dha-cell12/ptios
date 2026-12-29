@@ -25,7 +25,7 @@ inline NSDictionary *invoke(Operation operation,id path,TLinkJSManifest *bundle,
         };
         if(NSString *code=check())return failure(code);
         Admission admission;if(!admission)return failure(@"busy");
-        NSString *name=operation==Operation::StorageReadText?@"readText":operation==Operation::StorageReadJSON?@"readJSON":@"exists";
+        NSString *name=operation==Operation::StorageReadText?@"readText":operation==Operation::StorageReadJSON?@"readJSON":operation==Operation::StorageExists?@"exists":@"stat";
         NSDictionary *reply=[bundle storageAtRelativePath:path operation:name stop:check];
         if(NSString *code=check())return failure(code);
         if(![reply[@"ok"] boolValue])return reply?:failure(@"backend_unavailable");

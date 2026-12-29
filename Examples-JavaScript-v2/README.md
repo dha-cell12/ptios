@@ -127,6 +127,24 @@ TrollStore native execution. `bundle.json` initially selects Settings.
 means unknown and does not establish that an app stopped or is in foreground.
 The example launches/kills nothing. Helper fails required preflight.
 
+P5d Zoom.tl is preview-only by default and requires an authorized controlled
+pinch surface, native execution, a declared optional touch.zoom capability,
+and an available atomic two-finger driver. Helper remains unsupported. The
+sample uses symmetric normalized points in the actual touch raster, not
+unverified frame/display mapping; success does not prove visible completion.
+There is no fallback or automatic retry.
+
+P5d StorageStat.tl is a shared auto/Core metadata-only example. It compares
+the managed fixture's exact decimal size via storage.stat and its own read-only
+FileHandle.stat, closes in finally, and never reads content or writes/deletes.
+It does not add to the five-case formal Rootfull helper CLI smoke suite.
+
+P5c AppOpen.tl is an optional-capability Root-native-only launch example.
+The scenario ships disabled and names Calculator only. Enable manually only
+for an authorized controlled target. Helper and TrollStore runners cannot
+launch. Accepted means one launch request accepted, not foreground verified;
+no automatic retry. Packaging, import, preflight and preview launch nothing.
+
 `AppInfo.tl` exercises S2g `device.app.info(bundleId)` once on Root/TrollStore
 native execution. `bundle.json` selects the registered bundle, initially
 `com.apple.Preferences`. Names/versions may be `null`; the observation makes

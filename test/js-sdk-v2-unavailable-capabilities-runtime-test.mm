@@ -52,7 +52,7 @@ int main(int argc,char **argv){@autoreleasepool{
     NSData *spec=[NSData dataWithContentsOfFile:[NSString stringWithUTF8String:argv[2]]];assert(main&&spec);
     NSDictionary *data=[NSJSONSerialization JSONObjectWithData:spec options:0 error:nullptr];assert([data isKindOfClass:NSDictionary.class]);
     NSArray *rows=data[@"blocked"],*base=data[@"base"];NSString *unknown=data[@"unknown"],*hard=data[@"hardStop"];
-    assert(rows.count==11&&base.count==6&&unknown.length&&[hard isEqual:@"runtime.stop.hard"]);
+    assert(rows.count==9&&base.count==6&&unknown.length&&[hard isEqual:@"runtime.stop.hard"]);
     NSMutableArray *names=[NSMutableArray array];
     size_t count=0;const auto contracts=TLinkJSSDK::Contracts(count);
     for(NSDictionary *row in rows){
@@ -66,7 +66,7 @@ int main(int argc,char **argv){@autoreleasepool{
     }
     assert([NSSet setWithArray:names].count==rows.count);
     NSArray *wired=data[@"wiredUnavailable"];NSMutableArray *wiredNames=[NSMutableArray array];
-    assert(wired.count==3&&count==61&&count-names.count==50);
+    assert(wired.count==5&&count==63&&count-names.count==54);
     for(NSDictionary *row in wired){
         NSString *name=row[@"capability"];BOOL found=NO;
         for(size_t i=0;i<count;++i)if(static_cast<uint16_t>(contracts[i].operation)==[row[@"id"] unsignedIntValue]){
@@ -75,7 +75,7 @@ int main(int argc,char **argv){@autoreleasepool{
         }
         assert(found);[wiredNames addObject:name];
     }
-    assert(([wiredNames isEqual:@[@"feedback.toast",@"feedback.alert",@"feedback.dialog"]]));
+    assert(([wiredNames isEqual:@[@"feedback.toast",@"feedback.alert",@"feedback.dialog",@"app.open",@"touch.zoom"]]));
     NSArray *requested=[[names arrayByAddingObjectsFromArray:wiredNames] arrayByAddingObject:hard];
     assert([NSSet setWithArray:requested].count==15);
     NSString *root=child(NSTemporaryDirectory(),[NSString stringWithFormat:@"ptios-unavailable-v2-%@",NSUUID.UUID.UUIDString]);
@@ -116,7 +116,7 @@ int main(int argc,char **argv){@autoreleasepool{
                 if(!ok)fprintf(stderr,"Unavailable fixture %s/%s: %s\n",platform.UTF8String,execution.UTF8String,([ctx.exception toString].UTF8String?:"<no JS exception>"));
                 assert(ok&&!ctx.exception&&logs.count==0&&[ctx[@"blockedProbeStarted"] toBool]);
                 NSDictionary *result=[ctx[@"blockedProbe"] toDictionary];assert(result);
-                assert([result[@"schema"] isEqual:@"sdk_v2_unavailable_component_fixture_v1"]&&[result[@"blockedCount"] isEqual:@11]&&
+                assert([result[@"schema"] isEqual:@"sdk_v2_unavailable_component_fixture_v1"]&&[result[@"blockedCount"] isEqual:@9]&&
                     [result[@"blocked"] isEqual:names]&&[result[@"waitRefusals"] isEqual:@15]&&[result[@"sharedWaitControl"] isEqual:@YES]&&[result[@"hardStopBlocked"] isEqual:@YES]&&[result[@"wiredUnavailable"] isEqual:wiredNames]&&
                     [result[@"componentOnly"] isEqual:@YES]&&[result[@"device_verified"] isEqual:@NO]&&[result[@"qualification_complete"] isEqual:@NO]);
                 waitRefusals+=[result[@"waitRefusals"] unsignedIntValue];++runs;

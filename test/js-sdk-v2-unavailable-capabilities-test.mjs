@@ -11,10 +11,10 @@ const [fixtureJSON,main,bootstrapSource,argumentSource,moduleSource,waitSource,n
   'shared/jsruntime/TLinkJSModuleLoader.js','shared/jsruntime/TLinkJSWait.js','shared/jsruntime/TLinkJSSDKBootstrap.mm',
   'shared/jsruntime/TLinkJSContract.def'].map(readSource));
 const fixture=JSON.parse(fixtureJSON),names=fixture.blocked.map(x=>x.capability),wired=fixture.wiredUnavailable,wiredNames=wired.map(x=>x.capability),requested=[...names,...wiredNames,fixture.hardStop];
-assert.equal(names.length,11);assert.equal(new Set(names).size,11);
-assert.deepEqual(wiredNames,['feedback.toast','feedback.alert','feedback.dialog']);assert.equal(new Set(requested).size,15);
+assert.equal(names.length,9);assert.equal(new Set(names).size,9);
+assert.deepEqual(wiredNames,['feedback.toast','feedback.alert','feedback.dialog','app.open','touch.zoom']);assert.equal(new Set(requested).size,15);
 const registry=parseRegistry(registrySource);
-assert.equal(registry.length,61);assert.equal(registry.length-names.length,50);
+assert.equal(registry.length,63);assert.equal(registry.length-names.length,54);
 for(const row of wired)assert.deepEqual(registry.filter(op=>op.id===row.id).map(op=>[op.symbol,op.name,op.capability]),[[row.symbol,row.capability,row.capability]]);
 for(const row of fixture.blocked){
   const op=registry.find(x=>x.id===row.id);
@@ -126,6 +126,8 @@ for(const [platform,execution] of identities){
     assert.equal(result.waitRefusals,requested.length);assert.equal(result.sharedWaitControl,true);assert.equal(result.hardStopBlocked,true);assert.deepEqual(Array.from(result.wiredUnavailable),wiredNames);assert.equal(result.componentOnly,true);
     assert.equal(result.device_verified,false);assert.equal(result.qualification_complete,false);
     for(const name of ['toast','alert','dialog'])assert.equal(typeof f.context.device.feedback[name],'function','installed '+name+' hook has typed API even when backend is unavailable');
+    assert.equal(typeof f.context.device.app.open,'function','app.open wired but unavailable');
+    assert.equal(typeof f.context.device.touch.zoom,'function','touch.zoom wired but unavailable');
     assert.equal(f.context.blockedProbeStarted,true);assert.deepEqual(f.calls.reads,['main.js','blocked.json']);
     assert.deepEqual(f.calls.sleeps,[]);assert.deepEqual(f.calls.fallbacks,[]);
     ++optionalRuns;

@@ -11,7 +11,7 @@ export const canonicalSource = join(root, suiteName);
 // Explicit checkout allowlist: a new example or new fixture is a reviewable
 // packaging change. Never package editor backups, generated storage or links.
 const bundles = {
-  Alert: ['scenario.json'], AppInfo: ['bundle.json'], AppList: [], AppState: ['bundle.json'], Battery: [], Dialog: ['scenario.json'],
+  Alert: ['scenario.json'], AppInfo: ['bundle.json'], AppList: [], AppOpen: ['scenario.json'], AppState: ['bundle.json'], Battery: [], Dialog: ['scenario.json'],
   FrameCapture: [], FrameColors: [], FrameCrop: [],
   FrameMatch: ['assets/sample.png'], FrameMultiColor: [],
   FrameOCR: ['scenario.json'], FrameSearch: [], FrontmostApp: [],
@@ -20,10 +20,10 @@ const bundles = {
   ScreenDescribe: ['scenario.json'], ScreenDescribeContext: ['scenario.json'],
   ScreenGeometry: [], Screenshot: ['scenario.json', 'storage/README.txt'],
   ScreenSize: [], SettingsRead: [], StorageCreate: ['storage/README.txt'],
-  StorageHandle: ['storage/data.txt'], StorageRead: ['storage/config.json', 'storage/message.txt'],
+  StorageHandle: ['storage/data.txt'], StorageRead: ['storage/config.json', 'storage/message.txt'], StorageStat: ['storage/fixture.txt'],
   SystemInfo: [], SystemStatus: [], Toast: ['scenario.json'], Touch: ['scenario.json'],
   Wait: [], WaitApp: [], WaitColor: ['scenario.json'], WaitForegroundApp: [],
-  WaitImage: ['assets/sample.png', 'scenario.json'], WaitText: ['scenario.json']
+  WaitImage: ['assets/sample.png', 'scenario.json'], WaitText: ['scenario.json'], Zoom: ['scenario.json']
 };
 export const bundleNames = Object.freeze(Object.keys(bundles).map(name => name + '.tl').sort());
 export const expectedFiles = Object.freeze(['README.md', ...bundleNames.flatMap(name =>
@@ -155,7 +155,7 @@ const blockedRequired=new Set(['touch.zoom','app.open','app.canHandleURL','ui.sn
   'wait.element','wait.elementGone','storage.remove','feedback.toast','feedback.alert','feedback.dialog','clipboard.metadata']);
 const helperRequired=new Set(['runtime.info','runtime.capabilities','runtime.require','runtime.shouldStop','module.require','sleep',
   'touch.tap','touch.swipe','touch.longPress','touch.gesture','touch.batch','system.info','wait.until',
-  'storage.readText','storage.readJSON','storage.writeText','storage.writeJSON','storage.exists','storage.open','file.close']);
+  'storage.readText','storage.readJSON','storage.writeText','storage.writeJSON','storage.exists','storage.stat','storage.open','file.stat','file.close']);
 export async function sourceInventory(source = canonicalSource) {
   const snapshot = await inventory(await rootDirectory(source));
   const capabilities = new Set(parseRegistry(await readSource('shared/jsruntime/TLinkJSContract.def')).map(op => op.capability));

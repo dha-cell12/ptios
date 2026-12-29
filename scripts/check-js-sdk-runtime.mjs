@@ -24,6 +24,8 @@ run(process.execPath, ['test/js-sdk-v2-wait-image-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-wait-text-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-feedback-toast-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-feedback-modal-test.mjs']);
+run(process.execPath, ['test/js-sdk-v2-app-open-test.mjs']);
+run(process.execPath, ['test/js-sdk-v2-zoom-stat-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-adoption-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-examples-package-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-examples-import-source-test.mjs']);
@@ -91,6 +93,14 @@ try {
     compileCore('test/js-sdk-v2-feedback-core-test.cpp',feedback,false);run(feedback,[]);
     const modal=join(temp,windows?'modal-core.exe':'modal-core');
     compileCore('test/js-sdk-v2-modal-core-test.cpp',modal,false);run(modal,[]);
+    const appOpen=join(temp,windows?'app-open-core.exe':'app-open-core');
+    compileCore('test/js-sdk-v2-app-open-core-test.cpp',appOpen,false);run(appOpen,[]);
+    const zoom=join(temp,windows?'zoom-core.exe':'zoom-core');
+    compileCore('test/js-sdk-v2-zoom-core-test.cpp',zoom,false);run(zoom,[]);
+    const zoomNative=join(temp,windows?'zoom-native.exe':'zoom-native');
+    compileCore('test/js-sdk-v2-zoom-native-test.cpp',zoomNative,false);run(zoomNative,[]);
+    const storageStat=join(temp,windows?'storage-stat-core.exe':'storage-stat-core');
+    compileCore('test/js-sdk-v2-storage-stat-core-test.cpp',storageStat,false);run(storageStat,[]);
     const app=join(temp,windows?'app.exe':'app');
     compileCore('test/js-sdk-v2-app-test.cpp',app,false);run(app,[]);
     const appInfo=join(temp,windows?'app-info.exe':'app-info');
@@ -203,6 +213,23 @@ try {
       resolve(root,'shared/jsruntime/TLinkJSManifest.mm'),resolve(root,'shared/jsruntime/TLinkJSSDKBootstrap.mm'),resolve(root,'shared/TLinkJSFileHandle.mm'),
       resolve(root,'test/js-sdk-v2-modal-runtime-test.mm'),'-o',modalRuntime]);
     run(modalRuntime,[]);
+    const appOpenRuntime=join(temp,'app-open-runtime');
+    run('xcrun',['clang++','-std=c++14','-fobjc-arc','-fobjc-arc-exceptions','-Wall','-Wextra','-Werror','-Wno-nullability-completeness',
+      '-fsanitize=address,undefined','-fno-omit-frame-pointer','-framework','Foundation','-framework','CoreFoundation','-framework','JavaScriptCore',
+      resolve(root,'shared/jsruntime/TLinkJSManifest.mm'),resolve(root,'shared/jsruntime/TLinkJSSDKBootstrap.mm'),resolve(root,'shared/TLinkJSFileHandle.mm'),
+      resolve(root,'test/js-sdk-v2-app-open-runtime-test.mm'),'-o',appOpenRuntime]);
+    run(appOpenRuntime,[]);
+    const appOpenRootRuntime=join(temp,'app-open-root-runtime');
+    run('xcrun',['clang++','-std=c++14','-fobjc-arc','-fobjc-arc-exceptions','-Wall','-Wextra','-Werror','-Wno-nullability-completeness',
+      '-fsanitize=address,undefined','-fno-omit-frame-pointer','-framework','Foundation','-framework','CoreFoundation',
+      resolve(root,'test/js-sdk-v2-app-open-root-runtime-test.mm'),'-o',appOpenRootRuntime]);
+    run(appOpenRootRuntime,[]);
+    const zoomRuntime=join(temp,'zoom-runtime');
+    run('xcrun',['clang++','-std=c++14','-fobjc-arc','-fobjc-arc-exceptions','-Wall','-Wextra','-Werror','-Wno-nullability-completeness',
+      '-fsanitize=address,undefined','-fno-omit-frame-pointer','-framework','Foundation','-framework','CoreFoundation','-framework','JavaScriptCore',
+      resolve(root,'shared/jsruntime/TLinkJSManifest.mm'),resolve(root,'shared/jsruntime/TLinkJSSDKBootstrap.mm'),resolve(root,'shared/TLinkJSFileHandle.mm'),
+      resolve(root,'test/js-sdk-v2-zoom-runtime-test.mm'),'-o',zoomRuntime]);
+    run(zoomRuntime,[]);
     const storageRuntime=join(temp,'storage-runtime');
     run('xcrun',['clang++','-std=c++14','-fobjc-arc','-fobjc-arc-exceptions','-Wall','-Wextra','-Werror',
       '-Wno-nullability-completeness','-fsanitize=address,undefined','-fno-omit-frame-pointer',

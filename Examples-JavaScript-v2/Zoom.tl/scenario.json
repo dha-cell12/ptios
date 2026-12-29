@@ -1,0 +1,30 @@
+{
+  "enabled": false,
+  "zoom": {
+    "from": [
+      {
+        "x": 0.375,
+        "y": 0.5,
+        "space": "normalized"
+      },
+      {
+        "x": 0.625,
+        "y": 0.5,
+        "space": "normalized"
+      }
+    ],
+    "to": [
+      {
+        "x": 0.125,
+        "y": 0.5,
+        "space": "normalized"
+      },
+      {
+        "x": 0.875,
+        "y": 0.5,
+        "space": "normalized"
+      }
+    ],
+    "durationMs": 400
+  }
+}

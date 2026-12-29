@@ -8,14 +8,68 @@ import {root, readSource} from '../scripts/lib/js-sdk-v2-contract.mjs';
 import {bundleNames, canonicalSource, expectedFiles, sourceInventory, stageSuite, suiteName, verifySuite} from '../scripts/lib/js-sdk-v2-examples.mjs';
 
 const canonical = await sourceInventory();
-assert.equal(bundleNames.length,36);
-assert.equal(expectedFiles.length,96);
+assert.equal(bundleNames.length,39);
+assert.equal(expectedFiles.length,105);
 const auto=[];
 for(const bundle of bundleNames) {
   const m=JSON.parse(canonical.files.get(bundle+'/manifest.json'));
   if(m.execution==='auto') auto.push(bundle);
 }
-assert.deepEqual(auto,['Runtime.tl','StorageCreate.tl','StorageHandle.tl','StorageRead.tl','SystemInfo.tl','Wait.tl']);
+assert.deepEqual(auto,['Runtime.tl','StorageCreate.tl','StorageHandle.tl','StorageRead.tl','StorageStat.tl','SystemInfo.tl','Wait.tl']);
+const zoomManifest=JSON.parse(canonical.files.get('Zoom.tl/manifest.json'));
+const zoomScenario=JSON.parse(canonical.files.get('Zoom.tl/scenario.json'));
+const zoomCode=canonical.files.get('Zoom.tl/main.js').toString('utf8');
+assert.equal(zoomManifest.execution,'native');assert.equal(zoomManifest.profile,'rich');
+assert.deepEqual(zoomManifest.optionalCapabilities,['touch.zoom']);assert.ok(!zoomManifest.requiredCapabilities.includes('touch.zoom'));
+assert.equal(zoomScenario.enabled,false);
+const zoomAccepted={ok:true,code:'ok',value:{completedCommands:1,effect:'injected',cleanupComplete:true,physicalCompletionVerified:false}},zoomUncertain={ok:false,code:'outcome_uncertain',retryable:false};
+for(const [availability,enabled,reply,expectedCalls] of [[{ok:false,code:'unsupported'},true,zoomAccepted,0],
+  [{ok:true},false,zoomAccepted,0],[{ok:true},true,zoomAccepted,1],[{ok:true},true,zoomUncertain,1]]){
+  let effects=0;const module={exports:null};
+  runInNewContext(zoomCode,{require:path=>{assert.equal(path,'./scenario.json');return {...zoomScenario,enabled};},
+    module,console:{log(){}},device:{runtime:{require:capabilities=>{assert.equal(JSON.stringify(capabilities),'["touch.zoom"]');return availability;}},
+    touch:{zoom:options=>{effects++;assert.deepEqual(options,zoomScenario.zoom);return reply;}}}});
+  assert.equal(effects,expectedCalls);
+  if(!availability.ok)assert.equal(module.exports,availability);
+  else if(enabled)assert.equal(module.exports,reply);
+  else assert.equal(module.exports.preview,true);
+}
+const statManifest=JSON.parse(canonical.files.get('StorageStat.tl/manifest.json'));
+assert.equal(statManifest.execution,'auto');assert.equal(statManifest.profile,'core');
+assert.deepEqual(statManifest.requiredCapabilities,['runtime.info','storage.stat','storage.open','file.stat','file.close']);
+const statCode=canonical.files.get('StorageStat.tl/main.js').toString('utf8');
+assert.equal(canonical.files.get('StorageStat.tl/storage/fixture.txt').length,11);
+const statValue={schema:'storage_stat_v2',kind:'file',sizeBytes:'11',atomic:false,deviceQualified:false};
+for(const fault of [false,true]){
+  let reads=0,opens=0,handleStats=0,closes=0;const module={exports:null};
+  const run=()=>runInNewContext(statCode,{module,console:{log(){}},device:{storage:{
+    stat:path=>{assert.equal(path,'fixture.txt');reads++;return {ok:true,value:statValue};},
+    open:(path,mode)=>{assert.equal(path,'fixture.txt');assert.equal(mode,'r');opens++;return {ok:true,value:{
+      stat:()=>{handleStats++;return fault?{ok:false,code:'backend_unavailable'}:{ok:true,value:statValue};},
+      close:()=>{closes++;return {ok:true,value:{closed:true,alreadyClosed:false}};}}};}}}});
+  if(fault)assert.throws(run,/backend_unavailable/);else {run();assert.equal(module.exports.byPath,statValue);assert.equal(module.exports.byHandle,statValue);}
+  assert.deepEqual([reads,opens,handleStats,closes],[1,1,1,1]);
+}
+const openManifest=JSON.parse(canonical.files.get('AppOpen.tl/manifest.json'));
+const openScenario=JSON.parse(canonical.files.get('AppOpen.tl/scenario.json'));
+const openCode=canonical.files.get('AppOpen.tl/main.js').toString('utf8');
+assert.equal(openManifest.execution,'native');assert.equal(openManifest.profile,'rich');
+assert.deepEqual(openManifest.optionalCapabilities,['app.open']);assert.ok(!openManifest.requiredCapabilities.includes('app.open'));
+assert.deepEqual(openScenario,{enabled:false,bundleId:'com.apple.calculator'});
+const launchAccepted={ok:true,code:'ok',value:{schema:'app_open_v2',effect:'accepted',foregroundVerified:false,deviceQualified:false}};
+const launchUncertain={ok:false,code:'outcome_uncertain',retryable:false};
+for(const [availability,enabled,reply,expectedCalls] of [[{ok:false,code:'unsupported'},false,launchAccepted,0],
+  [{ok:false,code:'unsupported'},true,launchAccepted,0],[{ok:true},false,launchAccepted,0],
+  [{ok:true},true,launchAccepted,1],[{ok:true},true,launchUncertain,1]]){
+  let effects=0;const module={exports:null};
+  runInNewContext(openCode,{require:path=>{assert.equal(path,'./scenario.json');return {...openScenario,enabled};},
+    module,console:{log(){}},device:{runtime:{require:capabilities=>{assert.equal(JSON.stringify(capabilities),'["app.open"]');return availability;}},
+    app:{open:options=>{effects++;assert.equal(options.bundleId,openScenario.bundleId);return reply;}}}});
+  assert.equal(effects,expectedCalls);
+  if(!availability.ok)assert.equal(module.exports,availability);
+  else if(enabled)assert.equal(module.exports,reply);
+  else assert.equal(module.exports.preview,true);
+}
 const toastManifest=JSON.parse(canonical.files.get('Toast.tl/manifest.json'));
 assert.equal(toastManifest.execution,'native');
 assert.ok(toastManifest.optionalCapabilities.includes('feedback.toast'));
@@ -60,8 +114,8 @@ for(const name of ['Alert','Dialog']){
   }
 }
 const native=bundleNames.filter(b=>!auto.includes(b));
-assert.equal(native.length,30);
-for(const name of ['Alert','Dialog','Toast','Touch','FrameOCR','ScreenDescribe','ScreenDescribeContext','Screenshot','WaitColor','WaitImage','WaitText']){
+assert.equal(native.length,32);
+for(const name of ['Alert','AppOpen','Dialog','Toast','Touch','FrameOCR','ScreenDescribe','ScreenDescribeContext','Screenshot','WaitColor','WaitImage','WaitText','Zoom']){
   assert.equal(JSON.parse(canonical.files.get(name+'.tl/scenario.json')).enabled,false,name);
 }
 for(const [path,pattern] of [
@@ -173,9 +227,9 @@ try {
   await symlink(source,join(linkedApp,suiteName),process.platform==='win32'?'junction':'dir');
   await assert.rejects(stageSuite(linkedApp,'troll-app'),/Unsafe directory/);
   assert.deepEqual((await sourceInventory(source)).evidence,canonical.evidence);
-  console.log('SDK v2 common examples package staging/verification PASS: 36 bundles, 96 files; '+
+  console.log('SDK v2 common examples package staging/verification PASS: 39 bundles, 105 files; '+
     'Root/TrollStore byte parity, rootless layout, no overwrite, strict source allowlist and link/tamper faults. '+
-    '6 auto / 30 native-only examples; no runtime/device qualification.');
+    '7 auto / 32 native-only examples; no runtime/device qualification.');
 }finally{
   const rel=relative(resolve(tmpdir()),resolve(temp));
   assert.ok(rel.startsWith('ptios-sdk-examples-')&&!rel.includes(sep)&&!(await lstat(temp)).isSymbolicLink());

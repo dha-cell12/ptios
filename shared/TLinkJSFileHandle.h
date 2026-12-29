@@ -1,5 +1,6 @@
 #import <Foundation/Foundation.h>
 #import <JavaScriptCore/JavaScriptCore.h>
+#include <sys/stat.h>
 
 #ifdef __cplusplus
 #import "TLinkJSFileModePlan.h"
@@ -35,6 +36,8 @@ NS_ASSUME_NONNULL_BEGIN
                                 maxTransferBytes:(NSUInteger)maxTransferBytes
                                            error:(NSString * _Nullable * _Nullable)error;
 - (BOOL)sdkReadOnlyDescriptorStillEligible;
+// Exact current owned descriptor metadata; never reopens by path or seeks.
+- (BOOL)sdkReadOnlyDescriptorStat:(struct stat *)snapshot;
 // END SDK v2 adopted read-only descriptor.
 
 - (NSDictionary *)readRequest:(nullable id)request;

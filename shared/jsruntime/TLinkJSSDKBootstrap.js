@@ -68,6 +68,19 @@
             };
         });
     }
+    if (typeof host.touchZoom === 'function') {
+        device.touch = device.touch || {};
+        device.touch.zoom = function (options) {
+            if (arguments.length !== 1) return fail('invalid_argument','touch.zoom requires one options record');
+            var plan = prepare.zoom(options);
+            if (!plan.ok) return plan;
+            var admission = requireCapabilities(['touch.zoom']);
+            if (!admission.ok) return admission;
+            if (info.manifest.requiredCapabilities.indexOf('touch.zoom')<0 && info.manifest.optionalCapabilities.indexOf('touch.zoom')<0)
+                return fail('permission_denied','Zoom capability must be declared');
+            return host.touchZoom(plan.value);
+        };
+    }
     if (typeof host.screenSize === 'function') {
         device.screen = {
             size: function () {
@@ -244,6 +257,19 @@
             }
         };
     }
+    if (typeof host.appOpen === 'function') {
+        device.app = device.app || {};
+        device.app.open = function (options) {
+            if (arguments.length !== 1)
+                return {ok:false,code:'invalid_argument',error:'app.open requires one options record',retryable:false,effect:'none'};
+            var plan=prepare.appOpen(options);
+            if (!plan.ok) return plan;
+            var admission=requireCapabilities(['app.open']);
+            if (!admission.ok)
+                return {ok:false,code:admission.code,error:admission.error,retryable:false,effect:'none'};
+            return host.appOpen(plan.value);
+        };
+    }
     if (typeof host.appFrontmost === 'function') {
         device.app = device.app || {};
         device.app.frontmost = function () {
@@ -284,13 +310,16 @@
     }
     if (typeof host.storageRead === 'function') {
         device.storage = {};
-        [{name: 'readText', id: 80}, {name: 'readJSON', id: 82}, {name: 'exists', id: 85}].forEach(function (operation) {
+        [{name: 'readText', id: 80}, {name: 'readJSON', id: 82}, {name: 'exists', id: 85}, {name: 'stat', id: 88}].forEach(function (operation) {
             device.storage[operation.name] = function (path) {
                 if (arguments.length !== 1) return fail('invalid_argument', 'storage requires exactly one relative path');
                 var prepared = prepare.storagePath(path);
                 if (!prepared.ok) return prepared;
                 var admission = requireCapabilities(['storage.' + operation.name]);
-                return admission.ok ? host.storageRead(operation.id, prepared.value) : admission;
+                if(!admission.ok)return admission;
+                if(operation.name==='stat'&&info.manifest.requiredCapabilities.indexOf('storage.stat')<0&&info.manifest.optionalCapabilities.indexOf('storage.stat')<0)
+                    return fail('permission_denied','Storage metadata capability must be declared');
+                return host.storageRead(operation.id,prepared.value);
             };
         });
     }
@@ -352,6 +381,14 @@
                 },
                 tell: function () {
                     return arguments.length ? fail('invalid_argument', 'tell takes no arguments') : invoke('tell', [], false);
+                },
+                stat: function () {
+                    if(arguments.length)return fail('invalid_argument','stat takes no arguments');
+                    var admission=requireCapabilities(['storage.open','file.stat']);
+                    if(!admission.ok)return admission;
+                    if(info.manifest.requiredCapabilities.indexOf('file.stat')<0&&info.manifest.optionalCapabilities.indexOf('file.stat')<0)
+                        return fail('permission_denied','File metadata capability must be declared');
+                    return host.storageFileCall(token,'stat',[]);
                 },
                 close: function () {
                     return arguments.length ? fail('invalid_argument', 'close takes no arguments') : invoke('close', [], true);

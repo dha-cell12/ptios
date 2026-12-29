@@ -4,9 +4,9 @@
 
 namespace TLinkJSSDK { namespace ExamplesImport {
 struct Row {const char *path; size_t bytes; const char *sha256;};
-constexpr size_t BundleCount=36, FileCount=96, AutoBundleCount=6;
+constexpr size_t BundleCount=39, FileCount=105, AutoBundleCount=7;
 constexpr size_t MaxFileBytes=1024*1024, MaxSuiteBytes=8*1024*1024;
-constexpr char InventorySHA256[]="efcb080aba86a0747fb3db0d724a45e2153c85074c27491ca01605a40ca9e23f";
+constexpr char InventorySHA256[]="cd7cfd001482838220ecc5913a5d20b22ab7af1daf780b2dae97c3bf62b40599";
 inline const Row *rows(size_t &count){
     static constexpr Row inventory[]={
         {"Alert.tl/main.js", 1456, "8f34a8829f522d09643e63fa53918e9f891cee8dffdefebea6d7f84b46743168"},
@@ -17,6 +17,9 @@ inline const Row *rows(size_t &count){
         {"AppInfo.tl/manifest.json", 269, "fd61377aae442130f13e585adc9884215d81d0baafaf3d9d6acab1cce4946a3b"},
         {"AppList.tl/main.js", 654, "88e66d33554d4d0a050e064cacd2842394f4400fa04619aaacd601726513e1d1"},
         {"AppList.tl/manifest.json", 276, "a65e0d6e19726a009c1c461648c65912f371aee08e3a5c5da665202ab116d0a3"},
+        {"AppOpen.tl/main.js", 878, "f8c547458c147277e31bb7a9116ac9c45eb68f64bbff1630fca3fb037501bf78"},
+        {"AppOpen.tl/manifest.json", 317, "ce381745e07c8d6b7de9bb7bb5dcc74089c3fe7e14eaf64e6174f391780c4808"},
+        {"AppOpen.tl/scenario.json", 61, "885c7dd245cb7f57083c7be1a636b1956ae556823f0400e5771d03880f569886"},
         {"AppState.tl/bundle.json", 37, "f24c1008cb653a60436be2f060893c546607c6567761440b45ef3d3308d7a162"},
         {"AppState.tl/main.js", 569, "891326513bb9b8a666c27150cf492b518616cbb32f0d4ff1b0a348030cd07319"},
         {"AppState.tl/manifest.json", 269, "1c09350ab011e73ad228bcab4a12869dd1f7712614bd2d179133871c8a4de55d"},
@@ -46,7 +49,7 @@ inline const Row *rows(size_t &count){
         {"ImageOpen.tl/assets/sample.png", 77, "f78324a3d1694c16d07b199eeae7738382a488185cebfd4633a5929aba9da24f"},
         {"ImageOpen.tl/main.js", 458, "ce97ba50bd9d6c5ff765a291cb1f985c5ba0074a04e3c38e64786fd2aa0094e7"},
         {"ImageOpen.tl/manifest.json", 287, "758f93dd4c11c2d08b6db1f2f917e304de81402481c1c7f98ff5e732fc162d1a"},
-        {"README.md", 13553, "965265f34681efdd334f465631f04eae7e87a00891cb0b88f572642012ef978e"},
+        {"README.md", 14660, "26ee092c9e936af5bfec0e4ac5d1ae388e9f597321d9587dafb5abd12e1ca464"},
         {"RunningApps.tl/main.js", 650, "1cefd52844d600128256045e9841acc9d8878ae316c194a8c294d12ceea7f800"},
         {"RunningApps.tl/manifest.json", 273, "7fe1cd11b1ed37bed7b25a70af6f4da140d754738e2f36c2f6535b15a84b09ec"},
         {"Runtime.tl/lib/unicode.json", 68, "87b4521a72653eeb9be3c503bb5825cf320011a614d028506bcf53567a2a3389"},
@@ -79,6 +82,9 @@ inline const Row *rows(size_t &count){
         {"StorageRead.tl/manifest.json", 330, "ac4b2f08afdecd962f60ac40daa90dea536d01be5b29500db083d1a88d04f53b"},
         {"StorageRead.tl/storage/config.json", 50, "7df0f0227a5a4a51b22e90f456cfb828ff973aeee13abf2805cdb588df210afd"},
         {"StorageRead.tl/storage/message.txt", 31, "0d26ea0972faaf81c4a152931031b1f05c094adb4e81b072e00b730741cd61e2"},
+        {"StorageStat.tl/main.js", 878, "b9e484af19f5323a58d04a33fbf5b0d13c9b381142f9bd66f04f3c5672768b5f"},
+        {"StorageStat.tl/manifest.json", 361, "f5bfc76f1242f72d76118842aafc6c4f4c718a21fa94e1e7609123bc72298eac"},
+        {"StorageStat.tl/storage/fixture.txt", 11, "29e8c56c7a6bec19537939c1da57c0babf7def8034a6d4046b9bf17b83904be7"},
         {"SystemInfo.tl/main.js", 2006, "a11237877385817d70e19d2651fd0f9b2f7a8854e58ad6bd1977efcdeba5e508"},
         {"SystemInfo.tl/manifest.json", 278, "dddbaaaac33b709f521bd5c46e9eb9cbfd63d84c0fc63c506f5e77fe66abb352"},
         {"SystemStatus.tl/main.js", 422, "ba6a7d62539a16987500a26215a2467e6eb82d4cee5ef171fcbc7d3685b57a08"},
@@ -105,6 +111,9 @@ inline const Row *rows(size_t &count){
         {"WaitText.tl/main.js", 254, "b5a193d60bb27220f074543eb6aca6dd71b4337b5b30593327406f2dcd834ea1"},
         {"WaitText.tl/manifest.json", 349, "46d74fa3d5a396bfad7270a0bd0d340f24391e2b1fe57655ba727635108260e3"},
         {"WaitText.tl/scenario.json", 442, "dcb76f67f0fe8e1eb5aac6bb637c4c6c455e7d20e6b58c137e95dd0b038ebddc"},
+        {"Zoom.tl/main.js", 896, "7ac647a113b63db058c636d2cadb72d7c98004dfb0c875bfde3421d9d7dfc67c"},
+        {"Zoom.tl/manifest.json", 320, "3eec11a06a4a386400671a3135519fc506c224dbc1a0643ded70137bed6ba08a"},
+        {"Zoom.tl/scenario.json", 440, "c7a69a5d11fc172e013901c86c8c9a094077b713f9b1bbe8f5a3f7afd0c03948"},
     };
     count=sizeof(inventory)/sizeof(inventory[0]);return inventory;
 }

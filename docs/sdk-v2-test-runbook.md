@@ -7,7 +7,7 @@ The 82 historical files (42 JS) exist only under `test/fixtures/legacy-js-v1/`
 with original Git blob hashes, for independent native/protocol regression.
 No v1 JS example is shipped or seeded. The package verifier refuses JS under
 the retired Root examples path and all TrollStore CompatibilityExamples.
-Rootfull/RootHide/Rootless package installation now copies the verified 36-bundle
+Rootfull/RootHide/Rootless package installation now copies the verified 39-bundle
 suite into `scripts/SDK v2 Examples` before removing unchanged historical JS v1
 bundles from `scripts/examples`. The installer compares all filenames, lengths,
 SHA-256 hashes and descriptor identities against the 21 archived bundles.
@@ -65,7 +65,7 @@ registers it on the default branch; the CLI works directly from the checkout.
 ## Actual device matrix
 
 The checklist contains eight package variants: Rootfull, RootHide, Rootless and
-TrollStore, each observe/enforced. It contains 360 example cases: all 36 bundles
+TrollStore, each observe/enforced. It contains 390 example cases: all 39 bundles
 across those four native lanes plus Rootfull helper, each license mode.
 RootHide/Rootless are package variants, not new SDK runtime names: their
 `device.runtime.info()` identity remains rootfull/native. Check package flavor
@@ -74,12 +74,21 @@ authority; enforced-mode faults require authorization refusal and cleanup.
 
 Five baseline helper examples use the existing explicit helper smoke CLI:
 Runtime, StorageRead, StorageHandle, SystemInfo and Wait. StorageCreate remains
-a separately chosen write test. The 30 native-only bundles must refuse helper
+a separately chosen write test. The 32 native-only bundles must refuse helper
 preflight before user entry; that records an expected UNSUPPORTED result, never
 a claim that the provider ran. RootHide/Rootless require independently verified
 installed managed-path verification; their UI import/helper CLI remains
 unsupported. Their v2 suite is provisioned by the package installer, so the
 unsupported manual Import button is not needed to see the examples.
+
+P5d Zoom is a disabled native-only scenario, requiring a separately authorized
+pinch surface, admitted atomic pairs, exact effect count, stop cleanup and
+independent visible pinch verification. StorageStat is shared auto/Core,
+metadata-only; the exact known fixture size must agree for path and owned
+handle queries and the handle must close. Formal helper smoke remains the
+existing five examples, not all auto bundles.
+
+P5c AppOpen is Root-native only, optional and disabled by default. Its enabled manual scenario requires an authorized controlled target, one launch attempt, accepted-not-foreground result and independent foreground observation. Helper and TrollStore refuse without effects. No automatic retry.
 
 P5b Alert/Dialog examples ship disabled and use optional feedback capabilities.
 On Root native, manually enable a scenario only when an operator is present

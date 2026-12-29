@@ -5,7 +5,7 @@ import {restoreStorageJSONWrites,storageJSONWriteSpecs,storageJSONWriteBefore,ch
 import {restoreFilePlan,restoreFilePlanHeader,restoreFilePlanFrontend,checkFileModePlan,filePlanSpecs} from './lib/file-plan-baseline.mjs';
 import {restoreStorageOperations,storageOperationSpecs,storageOperationPart,storageOperationBefore} from './lib/storage-operations-baseline.mjs';
 import assert from 'node:assert/strict';
-import {restoreSDKV2FileAdoption} from './lib/sdk-v2-file-adoption-baseline.mjs';
+import {restoreSDKV2FileAdoption,restoreSDKV2FileStat} from './lib/sdk-v2-file-adoption-baseline.mjs';
 import {access,readFile,writeFile,mkdtemp,rm} from 'node:fs/promises';
 import {dirname,basename,join,resolve} from 'node:path';
 import {tmpdir} from 'node:os';
@@ -18,6 +18,13 @@ import {restoreFilePayload,checkFileIOHeader} from './lib/file-handle-payload-ba
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const read=async path=>(await readFile(join(root,path),'utf8')).replaceAll('\r\n','\n');
 const [actualFileSource,currentHeader,frozen]=await Promise.all(['shared/TLinkJSFileHandle.mm','shared/TLinkJSFileHandle.h','test/fixtures/js-file-handle-legacy-v1.inc'].map(read));
+for(const [kind,source] of [['header',currentHeader],['implementation',actualFileSource]]){
+    assert.match(source,/sdkReadOnlyDescriptorStat:/,'P5d owned descriptor metadata remains wired');
+    assert.notEqual(restoreSDKV2FileStat(source,kind),source,'exact P5d insertion removed before original frozen guards');
+    assert.throws(()=>restoreSDKV2FileStat(source.replace('sdkReadOnlyDescriptorStat:','sdkReadOnlyDescriptorStat:/* changed */'),kind),/complete P5d SDK v2 descriptor stat/);
+    assert.throws(()=>restoreSDKV2FileAdoption(source.replace('// BEGIN SDK v2 adopted read-only descriptor.',
+        '// BEGIN SDK v2 adopted read-only descriptor.\n// unrelated'),kind),/complete SDK v2 descriptor adoption/);
+}
 const previousHeader=restoreSDKV2FileAdoption(currentHeader,'header');
 assert.notEqual(previousHeader,currentHeader);
 assert.throws(()=>restoreSDKV2FileAdoption(actualFileSource+'\n// unrelated','implementation'),/complete SDK v2 descriptor adoption/);

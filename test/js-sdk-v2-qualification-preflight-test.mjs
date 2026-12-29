@@ -8,7 +8,7 @@ import {sourceInventory,stageSuite,suiteName} from '../scripts/lib/js-sdk-v2-exa
 import {sourceFiles,prepare,cases} from '../scripts/lib/testhost-sdk-v2-observations.mjs';
 import {discoverAppleChecks} from '../scripts/lib/apple-native-diagnostics.mjs';
 import {verifyCanonical,stageTessdata,modelCommit} from '../scripts/stage-tesseract-model-package.mjs';
-import {candidateInputBlobs,checkoutSnapshot,helperCases,toastProviderInputs,modalProviderInputs,appObservationInputs,parseQualificationArgs,reviewHelperSummary,verifyExactTree} from '../scripts/lib/js-sdk-v2-qualification-preflight.mjs';
+import {candidateInputBlobs,checkoutSnapshot,helperCases,toastProviderInputs,modalProviderInputs,appObservationInputs,appOpenInputs,zoomInputs,storageStatInputs,parseQualificationArgs,reviewHelperSummary,verifyExactTree} from '../scripts/lib/js-sdk-v2-qualification-preflight.mjs';
 
 const expectedSHA='a'.repeat(40),inventory=await sourceInventory(),lab=await sourceFiles(),models=await verifyCanonical();
 assert.deepEqual(parseQualificationArgs(['--expected-sha',expectedSHA,'--package','rootfull','one','--package','trollstore','two']).packages,
@@ -95,7 +95,9 @@ try{
   assert.equal(toastProviderInputs.length,10);
   assert.equal(modalProviderInputs.length,7);
   assert.equal(appObservationInputs.length,18);
-  for(const path of [...toastProviderInputs,...modalProviderInputs,...appObservationInputs])files.set(path,Buffer.from(await readSource(path),'utf8'));
+  assert.equal(appOpenInputs.length,3);
+  assert.equal(zoomInputs.length,6);assert.equal(storageStatInputs.length,9);
+  for(const path of [...toastProviderInputs,...modalProviderInputs,...appObservationInputs,...appOpenInputs,...zoomInputs,...storageStatInputs])files.set(path,Buffer.from(await readSource(path),'utf8'));
   const checks=await discoverAppleChecks(root);assert.equal(checks.checks.length,110);assert.equal(checks.unsupported.length,0);
   for(const c of checks.checks)files.set('scripts/'+c.name,Buffer.from(await readSource('scripts/'+c.name),'utf8'));
   files.set('fixture-marker.txt',Buffer.from('clean\n'));
@@ -108,7 +110,7 @@ try{
   assert.equal(candidateInputBlobs(repo,candidate,new Map([['fixture-marker.txt',Buffer.from('tamper\n')]])).matches,false);
   assert.equal(candidateInputBlobs(repo,candidate,new Map([['absent.txt',Buffer.from('untracked')]])).matches,false);
   const base=output(invoke(...arg),0,'local_structural_preflight_only');
-  assert.equal(base.status,'READY_FOR_MANUAL_QUALIFICATION');assert.equal(base.candidateInputs.matchedCount,155);assert.equal(base.candidateInputs.fileCount,155);
+  assert.equal(base.status,'READY_FOR_MANUAL_QUALIFICATION');assert.equal(base.candidateInputs.matchedCount,182);assert.equal(base.candidateInputs.fileCount,182);
   assert.equal(base.inventories.canonical.sha256,inventory.evidence.sha256);assert.equal(base.inventories.lab.sha256,lab.evidence.sha256);
   assert.deepEqual(base.inventories.ocrModels,{modelCommit,modelCount:2,fileCount:5,compiledInventoryMatches:true});
   assert.equal(base.inventories.helper.fileCount,15);assert.equal(base.checkers.independent,110);assert.equal(base.checkers.executed,false);
@@ -124,18 +126,30 @@ try{
   const toastPath=join(repo,'shared/jsruntime/TLinkJSFeedbackCore.h'),toastBytes=await readFile(toastPath);
   await writeFile(toastPath,Buffer.concat([toastBytes,Buffer.from('\n// test-only mutation\n')]));
   const toastDirty=output(invoke(...arg),1,'checkout_dirty');
-  assert.equal(toastDirty.candidateInputs.matches,false);assert.equal(toastDirty.candidateInputs.matchedCount,154);
+  assert.equal(toastDirty.candidateInputs.matches,false);assert.equal(toastDirty.candidateInputs.matchedCount,181);
   await writeFile(toastPath,toastBytes);
   const modalPath=join(repo,'shared/jsruntime/TLinkJSModalCore.h'),modalBytes=await readFile(modalPath);
   await writeFile(modalPath,Buffer.concat([modalBytes,Buffer.from('\n// test-only modal mutation\n')]));
   const modalDirty=output(invoke(...arg),1,'checkout_dirty');
-  assert.equal(modalDirty.candidateInputs.matches,false);assert.equal(modalDirty.candidateInputs.matchedCount,154);
+  assert.equal(modalDirty.candidateInputs.matches,false);assert.equal(modalDirty.candidateInputs.matchedCount,181);
   await writeFile(modalPath,modalBytes);
   const appGuardPath=join(repo,'shared/TLinkLicenseHotState.h'),appGuardBytes=await readFile(appGuardPath);
   await writeFile(appGuardPath,Buffer.concat([appGuardBytes,Buffer.from('\n// test-only app guard mutation\n')]));
   const appGuardDirty=output(invoke(...arg),1,'checkout_dirty');
-  assert.equal(appGuardDirty.candidateInputs.matches,false);assert.equal(appGuardDirty.candidateInputs.matchedCount,154);
+  assert.equal(appGuardDirty.candidateInputs.matches,false);assert.equal(appGuardDirty.candidateInputs.matchedCount,181);
   await writeFile(appGuardPath,appGuardBytes);
+  const appOpenPath=join(repo,'shared/jsruntime/TLinkJSAppOpenCore.h'),appOpenBytes=await readFile(appOpenPath);
+  await writeFile(appOpenPath,Buffer.concat([appOpenBytes,Buffer.from('\n// test-only app open mutation\n')]));
+  const appOpenDirty=output(invoke(...arg),1,'checkout_dirty');
+  assert.equal(appOpenDirty.candidateInputs.matches,false);assert.equal(appOpenDirty.candidateInputs.matchedCount,181);
+  await writeFile(appOpenPath,appOpenBytes);
+  for(const input of ['shared/jsruntime/TLinkJSZoomCore.h','shared/jsruntime/TLinkJSStorageStatCore.h']){
+    const path=join(repo,input),bytes=await readFile(path);
+    await writeFile(path,Buffer.concat([bytes,Buffer.from('\n// test-only new provider mutation\n')]));
+    const changed=output(invoke(...arg),1,'checkout_dirty');
+    assert.equal(changed.candidateInputs.matches,false);assert.equal(changed.candidateInputs.matchedCount,181);
+    await writeFile(path,bytes);
+  }
   // A corrupt or missing source model fails before any optional package evidence.
   const sourceModel=join(repo,'third_party','tessdata_fast','4.1.0','eng.traineddata');
   const originalModel=models.get('eng.traineddata'),corruptModel=Buffer.from(originalModel);corruptModel[0]^=1;
@@ -145,7 +159,7 @@ try{
   const modelHeader=join(repo,'shared','TLinkManagedTessdataInventory.h'),headerBytes=await readFile(modelHeader);
   await writeFile(modelHeader,Buffer.concat([headerBytes,Buffer.from('\n// local edited inventory\n')]));
   const modelHeaderDirty=output(invoke(...arg),1,'checkout_dirty');assert.equal(modelHeaderDirty.candidateInputs.matches,false);
-  assert.equal(modelHeaderDirty.candidateInputs.matchedCount,154);await writeFile(modelHeader,headerBytes);
+  assert.equal(modelHeaderDirty.candidateInputs.matchedCount,181);await writeFile(modelHeader,headerBytes);
   assert.equal(git(['status','--porcelain']),'');
   await writeFile(marker,'staged\n');git(['add','fixture-marker.txt']);output(invoke(...arg),1,'checkout_dirty');
   await writeFile(marker,'clean\n');git(['add','fixture-marker.txt']);assert.equal(git(['status','--porcelain']),'');
@@ -237,7 +251,7 @@ try{
   // Re-run the clean real CLI with optional evidence omitted; no output file,
   // mutation or change to the synthetic candidate checkout occurs.
   output(invoke(...arg),0,'local_structural_preflight_only');assert.equal(git(['status','--porcelain']),'');
-  console.log('S5j offline preflight PASS: actual CLI clean/dirty/mismatch/hidden-index, 155 Git blobs, six lab and five helper inputs, extracted example/model package byte checks, strict helper smoke summary and separate qualification flags (isolated synthetic checkout/fixtures; no device).');
+  console.log('S5j offline preflight PASS: actual CLI clean/dirty/mismatch/hidden-index, 182 Git blobs, six lab and five helper inputs, extracted example/model package byte checks, strict helper smoke summary and separate qualification flags (isolated synthetic checkout/fixtures; no device).');
 }finally{
   const rel=relative(await realpath(tmpdir()),temp);assert.ok(rel.startsWith('ptios-sdk-v2-qualification-preflight-')&&!rel.includes(sep)&&!(await lstat(temp)).isSymbolicLink());
   await rm(temp,{recursive:true,force:true,maxRetries:5,retryDelay:100});

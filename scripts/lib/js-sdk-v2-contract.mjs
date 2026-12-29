@@ -166,5 +166,16 @@ export function validateMapping(baseline, operations, bindings) {
       Object.entries(expected).every(([key, value]) => current[key] === value),
       `Frozen operation changed: ${frozen.name}`);
   }
+  // Explicit P5d additions; the original S0 descriptors remain frozen.
+  const extensions=[
+    {id:88,symbol:'StorageStat',name:'storage.stat',capability:'storage.stat',profile:'core',permission:'bundle-read',owner:'run',deadlineMs:5000,arguments:'storage-path',value:'storage-stat'},
+    {id:89,symbol:'FileStat',name:'file.stat',capability:'file.stat',profile:'core',permission:'bundle-read',owner:'handle',deadlineMs:5000,arguments:'none',value:'storage-stat'}
+  ];
+  requireInvariant(operations.length===baseline.contractOperations.length+extensions.length,'Unreviewed operation registry expansion');
+  for(const extension of extensions){
+    const current=operations.find(op=>op.id===extension.id);
+    requireInvariant(current&&Object.keys(current).length===Object.keys(extension).length&&
+      Object.entries(extension).every(([key,value])=>current[key]===value),'P5d metadata operation changed: '+extension.name);
+  }
   return baseline;
 }

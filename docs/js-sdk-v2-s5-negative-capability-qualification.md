@@ -10,8 +10,8 @@ controllers remain unchanged.
 
 ## Registry is not authorization
 
-The actual stable registry in `shared/jsruntime/TLinkJSContract.def` has 61
-operations, 50 implementation-wired after P5b and the following **11 registry-only**
+The actual stable registry in `shared/jsruntime/TLinkJSContract.def` has 63
+operations, 54 implementation-wired after P5d and the following **9 registry-only**
 operations. Implementation-wired does not mean a provider is available on
 every platform, authorized for this run or physically qualified. The new
 test-only JSON fixture pins the exact IDs/symbols/capabilities and the actual
@@ -24,8 +24,6 @@ availability precedes authorization. A manifest is intent, never a grant.
 
 | ID | Capability | Concrete prerequisite before any future implementation |
 | --- | --- | --- |
-| 15 | touch.zoom | Typed native input owner and validated pinch semantics, exact geometry/cancellation/touch cleanup and physical qualification; legacy experimental support is not proof. |
-| 55 | app.open | Explicitly authorized target and typed effect admission/owner/deadline/outcome semantics, no uncertainty retry; actual effect qualification. |
 | 56 | app.canHandleURL | Existing A2 has no exact trusted URL-handler answer; require independently verified scoped handler observation, no launch/network/inference from installed schemes. |
 | 60 | ui.snapshot | Independently established already-authorized read-only AX provider, foreground/scene/identity join, secure-field policy before access, bounded output/time and real TestHost comparison. |
 | 61 | ui.find | Same safe bounded provider plus exact typed selectors, uniqueness and partial/unknown semantics. |
@@ -38,13 +36,17 @@ availability precedes authorization. A manifest is intent, never a grant.
 
 Separate from the registry, `runtime.stop.hard` is a **metadata-only**
 unavailable capability with reason `actual_runner_watchdog_not_qualified`;
-it must not be counted among the 11 or represented as working simply because
+it must not be counted among the 9 or represented as working simply because
 cooperative `runtime.shouldStop()` or stop polling exists. A future hard
 watchdog guarantee requires actual runner termination/late-callback/ownership
 and device evidence; no test here simulates that claim. An unregistered
 syntactically valid name also fails preflight.
 
-## P5a/b wired feedback with unavailable-host refusal
+## P5a/b/c/d wired effects with unavailable-host refusal
+
+P5d touch.zoom (15) is wired on Root/TrollStore native only with a qualified atomic-pair adapter; unavailable-driver and helper contexts report native_atomic_pair_unavailable. Shared storage.stat and file.stat add two metadata-only operations (88/89) across admitted storage runners. Their presence grants no new data scope or device qualification.
+
+P5c app.open (55) is wired for Root native only with a direct one-attempt launch provider. In the controlled fixture without an endpoint it reports native_app_launcher_unavailable; helper reports native_app_owner_unavailable and TrollStore owner_bound_app_launcher_unavailable. Required capability refusal and optional probe remain side-effect-free; no automatic launch, fallback, or device qualification.
 
 `feedback.toast` (ID 100), `feedback.alert` (ID 101) and `feedback.dialog`
 (ID 102) are no longer registry-only: Root native now has typed implementation
@@ -108,7 +110,7 @@ No actual app state, image, OCR, UI or clipboard is touched.
 ## Actual component test matrix (same source across Node and Apple)
 
 - `test/fixtures/js-sdk-v2-unavailable-capabilities.json` pins registry-only
-  operations, the three wired-but-unavailable feedback cases, the separate hard-stop metadata name, six shared baseline
+  operations, the five wired-but-unavailable effect cases, the separate hard-stop metadata name, six shared baseline
   capabilities, unknown valid token and legacy alias denylist.
 - `test/fixtures/js-sdk-v2-unavailable-probe.js` is an internal test entry,
   never packaged or staged into managed Scripts. Verifies actual runtime
@@ -121,7 +123,7 @@ No actual app state, image, OCR, UI or clipboard is touched.
   host hooks that throw on any backend or fallback. It verifies actual source
   registry/default-vs-override/native wiring, no AX/clipboard/raw provider
   references in v2, and guards retained legacy call sites and 42-source
-  inventory. Required single capability (11 registry-only + three unavailable feedback operations + hard), all blocked, unknown and
+  inventory. Required single capability (9 registry-only + five unavailable effect operations + hard), all blocked, unknown and
   mixed shared capabilities refuse before module reader/clock/fallback.
 - `test/js-sdk-v2-unavailable-capabilities-runtime-test.mm` creates independent
   scratch fixture manifests, calls actual Foundation capability snapshot and
@@ -132,8 +134,8 @@ No actual app state, image, OCR, UI or clipboard is touched.
   Assert exact NSError code/name, no entry canary, device global or log.
   No physical device, privileged provider, service, pasteboard or network.
 
-Matrix: Rootfull native, Rootfull helper, TrollStore native; all 11 stable
-registry-only plus three wired-but-unavailable feedback operations and separate hard watchdog, mixed/all/unknown required refusal,
+Matrix: Rootfull native, Rootfull helper, TrollStore native; all 9 stable
+registry-only plus five wired-but-unavailable effect operations and separate hard watchdog, mixed/all/unknown required refusal,
 optional all and undeclared. 51 required refusals, six successful structural
 component-only probe runs, 90 one-evaluation unsupported waits. Every probe
 sets device_verified:false, qualification_complete:false. These are

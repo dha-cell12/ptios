@@ -42,7 +42,7 @@ var probeGlobal=this;
         names.push(name);
     });
     // Typed API wiring is not a universal backend. In these controlled hosts
-    // no UI endpoint is installed. This probe never invokes feedback effects.
+    // no UI or app-launch endpoint is installed. This probe never invokes effects.
     var wiredUnavailable=[];
     fixture.wiredUnavailable.forEach(function(row){
         var name=row.capability,feature=caps.value.features[name],

@@ -2,6 +2,7 @@
 #include "TLinkJSContract.h"
 #include "TLinkJSCoordinate.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <vector>
@@ -11,6 +12,7 @@
 namespace TLinkJSSDK { namespace Touch {
 constexpr size_t MaxCommands=256, MaxPointsPerGesture=512, MaxBatchPoints=8192;
 struct Point {double x=0,y=0;Coordinate::Space space=Coordinate::Space::TouchPixels;};
+using Pair=std::array<Point,2>;
 struct Command {
     Operation operation=Operation::TouchTap;
     uint32_t durationMs=50;
@@ -114,6 +116,9 @@ public:
     virtual Code check(const Owner &,double width,double height)=0;
     virtual Code acquire(const Owner &,uint32_t fingers,uint64_t &lease)=0;
     virtual Delivery emit(const Owner &,uint64_t lease,Phase,unsigned finger,const Point &,bool cleanup)=0;
+    // Local native atomic pair frame only; helper/legacy drivers fail closed.
+    virtual bool atomicPairs(){return false;}
+    virtual Delivery emitPair(const Owner &,uint64_t,Phase,const Pair &,bool){return Delivery::Rejected;}
     virtual Code waitUntil(const Owner &,uint64_t lease,uint64_t absoluteNs)=0;
     virtual bool release(const Owner &,uint64_t lease)=0;
     virtual uint64_t now()=0;

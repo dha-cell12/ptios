@@ -3,7 +3,7 @@
 #include <atomic>
 #include <array>
 namespace TLinkJSSDK { namespace Storage {
-inline bool readOperation(Operation operation){return operation==Operation::StorageReadText||operation==Operation::StorageReadJSON||operation==Operation::StorageExists;}
+inline bool readOperation(Operation operation){return operation==Operation::StorageReadText||operation==Operation::StorageReadJSON||operation==Operation::StorageExists||operation==Operation::StorageStat;}
 inline bool createOperation(Operation operation){return operation==Operation::StorageWriteText||operation==Operation::StorageWriteJSON;}
 constexpr unsigned MaxCreateAttempts=32;
 class CreateRunQuota {

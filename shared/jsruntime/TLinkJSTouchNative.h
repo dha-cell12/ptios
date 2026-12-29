@@ -12,6 +12,7 @@ struct NativeEndpoint {
     std::function<Code()> authorize;
     std::function<bool(double &,double &)> geometry;
     std::function<Delivery(Phase,unsigned,const Point &,bool)> emit;
+    std::function<Delivery(Phase,const Pair &,bool)> emitPair;
 };
 inline NativeEndpoint numericEndpoint(NativePlatform platform,std::function<Code()> authorize,
     std::function<bool(double &,double &)> geometry,bool (*frame)(const TLinkTouchPoint *,int)){
@@ -23,6 +24,21 @@ inline NativeEndpoint numericEndpoint(NativePlatform platform,std::function<Code
             std::floor(p.x)!=p.x||std::floor(p.y)!=p.y||(phase!=Phase::Down&&phase!=Phase::Move&&phase!=Phase::Up))return Delivery::Rejected;
         const TLinkTouchPoint point{phase==Phase::Down?1:phase==Phase::Move?2:0,int(finger),int(p.x),int(p.y)};
         return observeDispatch([&]{return frame(&point,1);});
+    };
+    if(frame)endpoint.emitPair=[frame](Phase phase,const Pair &points,bool cleanup){
+        const auto &claim=inputClaim();
+        if(claim.broker!=&processInputBroker()||!claim.owner.valid()||!claim.lease)return Delivery::Rejected;
+        if((phase!=Phase::Down&&phase!=Phase::Move&&phase!=Phase::Up)||(cleanup&&phase!=Phase::Up))return Delivery::Rejected;
+        const int type=phase==Phase::Down?1:phase==Phase::Move?2:0;
+        TLinkTouchPoint native[2];
+        for(size_t i=0;i<points.size();++i){
+            const Point &p=points[i];
+            if(p.space!=Coordinate::Space::TouchPixels||!std::isfinite(p.x)||!std::isfinite(p.y)||p.x<0||p.y<0||p.x>9999||p.y>9999||
+                std::floor(p.x)!=p.x||std::floor(p.y)!=p.y)return Delivery::Rejected;
+            native[i]={type,int(i),int(p.x),int(p.y)};
+        }
+        // One validated parent HID frame containing both fixed finger IDs.
+        return observeDispatch([&]{return frame(native,2);});
     };
     return endpoint;
 }
@@ -93,6 +109,9 @@ inline DriverCallbacks nativeCallbacks(const std::shared_ptr<NativeRun> &run){
     DriverCallbacks callbacks;callbacks.admission=[run]{return run->admission();};
     callbacks.geometry=[run](double &w,double &h){return run->endpoint.geometry&&run->endpoint.geometry(w,h);};
     callbacks.emit=[run](Phase phase,unsigned finger,const Point &point,bool cleanup){return run->endpoint.emit(phase,finger,point,cleanup);};
+    if(run->endpoint.emitPair)callbacks.emitPair=[run](Phase phase,const Pair &points,bool cleanup){
+        return run->endpoint.emitPair?run->endpoint.emitPair(phase,points,cleanup):Delivery::Rejected;
+    };
     callbacks.now=[run]{return run->now();};callbacks.waitUntil=[run](uint64_t ns){return run->wait(ns);};
     callbacks.beforeDispatch=[run]{return run->dispatchAdmission();};return callbacks;
 }
@@ -101,13 +120,20 @@ class NativeDriver : public BrokerDriver {
 public:
     NativeDriver(InputBroker &broker,Owner owner,std::shared_ptr<NativeRun> run):BrokerDriver(broker,owner,nativeCallbacks(run)),run_(std::move(run)){}
     uint64_t geometryGeneration()override{return run_->endpoint.generation;}
+    bool atomicPairs()override{return bool(run_->endpoint.emitPair)&&BrokerDriver::atomicPairs();}
     Code beginOperation(Operation operation)override{
-        if(!Touch::operation(operation))return Code::InvalidArgument;
+        if(operation==Operation::TouchZoom){
+            if(!atomicPairs()||(run_->endpoint.platform!=NativePlatform::Rootfull&&run_->endpoint.platform!=NativePlatform::TrollStore))
+                return Code::InvalidArgument;
+        }else if(!Touch::operation(operation))return Code::InvalidArgument;
         const Code code=availability();if(code!=Code::OK)return code;
         if(run_->operationActive)return Code::Busy;
         size_t count=0;const auto contracts=Contracts(count);uint32_t limit=0;
         for(size_t i=0;i<count;++i)if(contracts[i].operation==operation){limit=contracts[i].deadlineMs;break;}
         if(!limit)return Code::Unsupported;
+        // Zoom has its own local bounded dispatch budget; the wider registry
+        // ceiling cannot extend a caller deadline or the 5s gesture duration.
+        if(operation==Operation::TouchZoom)limit=std::min<uint32_t>(limit,6000);
         const uint64_t now=run_->now(),duration=uint64_t(limit)*1000000;
         if(now>uint64_t(INT64_MAX)-duration)return Code::InvalidArgument;
         run_->deadline=now+duration;run_->operationActive=true;return Code::OK;

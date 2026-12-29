@@ -58,6 +58,30 @@ export const appObservationInputs=Object.freeze([
   'pccontrol/Makefile',
   'stream-app/streamd/Makefile'
 ]);
+export const appOpenInputs=Object.freeze([
+  'shared/jsruntime/TLinkJSAppOpenCore.h',
+  'shared/jsruntime/TLinkJSAppOpenBindings.h',
+  'pccontrol/jsruntime/TLinkSDKAppOpenRoot.inc'
+]);
+export const zoomInputs=Object.freeze([
+  'shared/jsruntime/TLinkJSZoomCore.h',
+  'shared/jsruntime/TLinkJSZoomBindings.h',
+  'shared/jsruntime/TLinkJSTouchCore.h',
+  'shared/jsruntime/TLinkJSTouchNative.h',
+  'shared/jsruntime/TLinkJSTouchBrokerDriver.h',
+  'shared/jsruntime/TLinkJSTouchBindings.h'
+]);
+export const storageStatInputs=Object.freeze([
+  'shared/jsruntime/TLinkJSManifest.h',
+  'shared/jsruntime/TLinkJSManifest.mm',
+  'shared/jsruntime/TLinkJSStorageCore.h',
+  'shared/jsruntime/TLinkJSStorageBindings.h',
+  'shared/jsruntime/TLinkJSStorageFileBindings.h',
+  'shared/jsruntime/TLinkJSStorageStatCore.h',
+  'shared/jsruntime/TLinkJSStorageStatDarwin.h',
+  'shared/TLinkJSFileHandle.h',
+  'shared/TLinkJSFileHandle.mm'
+]);
 const packageTargets=new Set(['rootfull','rootless','roothide','trollstore']);
 const hex=(v,len)=>typeof v==='string'&&v.length===len&&!/[^0-9a-f]/.test(v);
 const integer=(v,min,max)=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=min&&v<=max;
@@ -123,7 +147,7 @@ export async function checkoutSnapshot(repo=root){
   return {head,branch,dirty:status.length!==0,indexHiddenFlags:hidden,statusSHA256:sha256(status),indexFlagsSHA256:sha256(flags)};
 }
 export function candidateInputBlobs(repo,expectedSHA,files){
-  need(hex(expectedSHA,40)&&files instanceof Map&&files.size>0&&files.size<=160&&
+  need(hex(expectedSHA,40)&&files instanceof Map&&files.size>0&&files.size<=192&&
     [...files].every(([p,bytes])=>relativeKey(p)&&Buffer.isBuffer(bytes)),'candidate_input_invalid');
   const rows=git(repo,['ls-tree','-r','-z',expectedSHA,'--',...files.keys()]).toString('utf8').split('\0').filter(Boolean);
   const seen=new Set();let matched=0;
@@ -239,7 +263,7 @@ async function sourceSnapshots(){
   add(bound,'shared/jsruntime/TLinkJSHelperV2Qualification.h',helperHeader);
   add(bound,'shared/jsruntime/TLinkJSContract.def',registry);
   add(bound,'tlinkauto-jsd/TLinkJSHelperV2QualificationNative.h',helperNative);
-  for(const path of [...toastProviderInputs,...modalProviderInputs,...appObservationInputs])add(bound,path,normalizeText(await readBounded(join(root,path),256*1024)));
+  for(const path of [...toastProviderInputs,...modalProviderInputs,...appObservationInputs,...appOpenInputs,...zoomInputs,...storageStatInputs])add(bound,path,normalizeText(await readBounded(join(root,path),256*1024)));
   return {canonical,lab,bound,helper:{cases:[...helperCases],fileCount:subsetEntries.length,
     sha256:sha256(Buffer.from(JSON.stringify(subsetEntries),'utf8')),canonicalInventorySHA256:canonical.evidence.sha256}};
 }

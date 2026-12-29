@@ -27,6 +27,10 @@ public:
     Delivery emit(const Owner &o,uint64_t lease,Phase p,unsigned finger,const Point &point,bool cleanup)override{
         TLINK_TOUCH_SAFE(target_.emit(o,lease,p,finger,point,cleanup))
     }
+    bool atomicPairs()override{TLINK_TOUCH_SAFE(target_.atomicPairs())}
+    Delivery emitPair(const Owner &o,uint64_t lease,Phase p,const Pair &points,bool cleanup)override{
+        TLINK_TOUCH_SAFE(target_.emitPair(o,lease,p,points,cleanup))
+    }
     Code waitUntil(const Owner &o,uint64_t lease,uint64_t ns)override{TLINK_TOUCH_SAFE(target_.waitUntil(o,lease,ns))}
     bool release(const Owner &o,uint64_t lease)override{TLINK_TOUCH_SAFE(target_.release(o,lease))}
     uint64_t now()override{TLINK_TOUCH_SAFE(target_.now())}

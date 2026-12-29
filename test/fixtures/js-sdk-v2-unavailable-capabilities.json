@@ -1,16 +1,6 @@
 {
   "blocked": [
     {
-      "id": 15,
-      "symbol": "TouchZoom",
-      "capability": "touch.zoom"
-    },
-    {
-      "id": 55,
-      "symbol": "AppOpen",
-      "capability": "app.open"
-    },
-    {
       "id": 56,
       "symbol": "AppCanHandleURL",
       "capability": "app.canHandleURL"
@@ -124,6 +114,26 @@
         "rootfull/native": "native_ui_presenter_unavailable",
         "rootfull/helper": "native_ui_owner_unavailable",
         "trollstore/native": "owner_bound_ui_service_unavailable"
+      }
+    },
+    {
+      "id": 55,
+      "symbol": "AppOpen",
+      "capability": "app.open",
+      "reasons": {
+        "rootfull/native": "native_app_launcher_unavailable",
+        "rootfull/helper": "native_app_owner_unavailable",
+        "trollstore/native": "owner_bound_app_launcher_unavailable"
+      }
+    },
+    {
+      "id": 15,
+      "symbol": "TouchZoom",
+      "capability": "touch.zoom",
+      "reasons": {
+        "rootfull/native": "native_atomic_pair_unavailable",
+        "rootfull/helper": "native_atomic_pair_unavailable",
+        "trollstore/native": "native_atomic_pair_unavailable"
       }
     }
   ]

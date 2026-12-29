@@ -15,13 +15,15 @@
 + (NSDictionary *)readMetadataAtBundle:(NSString *)bundlePath error:(NSError **)error;
 - (NSDictionary *)moduleAtRelativePath:(NSString *)relativePath;
 // Read-only storage paths are relative to bundle/storage/. No directory creation.
-// operation: readText, readJSON, exists. The synchronous stop callback is required.
+// operation: readText, readJSON, exists, stat. The synchronous stop callback is required.
 - (NSDictionary *)storageAtRelativePath:(NSString *)relativePath operation:(NSString *)operation stop:(NSString *(^)(void))stop;
 // Native-only bounded pinned bundle/assets snapshot; never returns a path.
 - (NSData *)imageAssetAtRelativePath:(NSString *)relativePath stop:(NSString *(^)(void))stop error:(NSError **)error;
 // Native-only: caller owns a successfully returned read-only descriptor.
 - (int)openStorageReadOnlyDescriptor:(NSString *)relativePath stop:(NSString *(^)(void))stop identity:(struct stat *)identity error:(NSError **)error;
 - (BOOL)storageReadOnlyPath:(NSString *)relativePath matchesIdentity:(const struct stat *)identity stop:(NSString *(^)(void))stop error:(NSError **)error;
+// Native-only: rejoin a current owned descriptor observation with the exact named file/stamp.
+- (BOOL)storageReadOnlyPath:(NSString *)relativePath matchesStat:(const struct stat *)snapshot stop:(NSString *(^)(void))stop error:(NSError **)error;
 // Native-only, underRoot-admitted bundles; never overwrites or removes.
 - (NSDictionary *)createStorageAtRelativePath:(NSString *)relativePath data:(NSData *)data requireJSON:(BOOL)requireJSON stop:(NSString *(^)(void))stop;
 // Native-only screenshot transaction; validates and pins its destination before capture.

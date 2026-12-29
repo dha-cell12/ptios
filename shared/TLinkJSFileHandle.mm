@@ -336,6 +336,19 @@ static NSMutableDictionary *TLinkJSFileLineDataResult(NSData *data, BOOL eof, BO
             S_ISREG(attributes.st_mode)&&attributes.st_nlink==1;
     }
 }
+- (BOOL)sdkReadOnlyDescriptorStat:(struct stat *)snapshot
+{
+    if(!snapshot)return NO;
+    *snapshot={};
+    @synchronized(self){
+        if(self.closed||_fd<0||!_readable||_writable)return NO;
+        struct stat attributes{};
+        const int flags=fcntl(_fd,F_GETFL);
+        if(flags<0||(flags&O_ACCMODE)!=O_RDONLY||fstat(_fd,&attributes)!=0||
+            !S_ISREG(attributes.st_mode)||attributes.st_nlink!=1||attributes.st_size<0)return NO;
+        *snapshot=attributes;return YES;
+    }
+}
 // END SDK v2 adopted read-only descriptor.
 
 - (void)dealloc

@@ -1,0 +1,17 @@
+{
+  "name": "SDK v2 Read-only Storage Metadata",
+  "runtime": "javascriptcore",
+  "apiVersion": 2,
+  "entry": "main.js",
+  "coordinateSpace": "native-pixels",
+  "execution": "auto",
+  "profile": "core",
+  "requiredCapabilities": [
+    "runtime.info",
+    "storage.stat",
+    "storage.open",
+    "file.stat",
+    "file.close"
+  ],
+  "optionalCapabilities": []
+}

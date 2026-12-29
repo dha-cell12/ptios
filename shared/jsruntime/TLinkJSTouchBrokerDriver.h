@@ -14,6 +14,8 @@ struct DriverCallbacks {
     // Final policy/stop check inside the locked dispatcher; it must not read
     // geometry or reenter the broker. Owned cleanup UP intentionally bypasses it.
     std::function<Code()> beforeDispatch;
+    // Optional one same-phase parent frame, never two independent dispatches.
+    std::function<Delivery(Phase,const Pair &,bool)> emitPair;
 };
 // Local executor only. The callback adapter must use a broker-guarded numeric
 // injector, report actual dispatch admission and never implement per-frame RPC.
@@ -62,6 +64,20 @@ public:
         if(status!=Code::OK&&!(cleanup&&status==Code::OutcomeUncertain)){rejected_=status;return Delivery::Rejected;}
         InputClaimScope scope(broker_,owner_,lease_,!cleanup&&callbacks_.beforeDispatch?&callbacks_.beforeDispatch:nullptr,&rejected_);
         return callbacks_.emit(phase,finger,point,cleanup);
+    }
+    bool atomicPairs()override{return onThread()&&bool(callbacks_.emitPair);}
+    Delivery emitPair(const Owner &owner,uint64_t lease,Phase phase,const Pair &points,bool cleanup)override{
+        rejected_=Code::BackendUnavailable;
+        if(!matches(owner,lease)){rejected_=Code::OwnerMismatch;return Delivery::Rejected;}
+        if(!callbacks_.emitPair){rejected_=Code::Unsupported;return Delivery::Rejected;}
+        if((phase!=Phase::Down&&phase!=Phase::Move&&phase!=Phase::Up)||(cleanup&&phase!=Phase::Up)){
+            rejected_=Code::InvalidArgument;return Delivery::Rejected;
+        }
+        if(!cleanup){const Code code=availability();if(code!=Code::OK){rejected_=code;return Delivery::Rejected;}}
+        const Code status=broker_.check(owner_,lease_);
+        if(status!=Code::OK&&!(cleanup&&status==Code::OutcomeUncertain)){rejected_=status;return Delivery::Rejected;}
+        InputClaimScope scope(broker_,owner_,lease_,!cleanup&&callbacks_.beforeDispatch?&callbacks_.beforeDispatch:nullptr,&rejected_);
+        return callbacks_.emitPair(phase,points,cleanup);
     }
     Code rejectedCode()override{return rejected_;}
     Code waitUntil(const Owner &owner,uint64_t lease,uint64_t ns)override{

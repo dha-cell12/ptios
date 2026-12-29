@@ -1,5 +1,6 @@
 #pragma once
 #include "TLinkJSStorageBindings.h"
+#include "TLinkJSStorageStatDarwin.h"
 #import "../TLinkJSFileHandle.h"
 #include <thread>
 #include <sys/stat.h>
@@ -108,18 +109,41 @@ public:
             if(!active_)return failure(@"cancelled");
             if(slot==HandleSlots::Invalid)return failure(slots_.issued(token)?@"expired":@"owner_mismatch");
             const bool text=[method isEqual:@"readText"],base64=[method isEqual:@"readBase64"],line=[method isEqual:@"readLine"];
-            const bool seek=[method isEqual:@"seek"],tell=[method isEqual:@"tell"];
+            const bool seek=[method isEqual:@"seek"],tell=[method isEqual:@"tell"],stat=[method isEqual:@"stat"];
             double offset=0;
             if(text||base64){if(count!=1||!integerNumber(arguments[0],0,MaxTransferBytes,offset))return failure(@"invalid_argument");}
             else if(seek){if(count!=2||![@[@"set",@"cur",@"end"] containsObject:arguments[0]]||
                 !integerNumber(arguments[1],-double(MaxHandleToken),double(MaxHandleToken),offset))return failure(@"invalid_argument");}
-            else if((!line&&!tell)||count)return failure(@"invalid_argument");
+            else if((!line&&!tell&&!stat)||count)return failure(@"invalid_argument");
+            if(stat&&(![bundle_.manifest[@"requiredCapabilities"] containsObject:@"file.stat"]&&
+                ![bundle_.manifest[@"optionalCapabilities"] containsObject:@"file.stat"]))return failure(@"permission_denied");
             auto budget=fileBudget();TLinkNativeBudgetScope scope(budget);
             NSString *(^check)(void)=^NSString *{return fileStop(stop,budget);};
             if(NSString *code=check()){retire(slot);return failure(code);}
             Admission admission;if(!admission)return failure(@"busy");
             // Any observed identity drift retires the handle; no content is published.
             auto &entry=entries_[slot];if(!eligible(entry,check)){retire(slot);return failure(check()?:@"context_changed");}
+            if(stat){
+                struct stat first{},last{};
+                NSError *error=nil;
+                if(![entry.handle sdkReadOnlyDescriptorStat:&first]||
+                    ![bundle_ storageReadOnlyPath:entry.path matchesStat:&first stop:check error:&error]||
+                    ![entry.handle sdkReadOnlyDescriptorStat:&last]||!sameFileStat(first,last)){
+                    retire(slot);return failure(check()?:@"context_changed");
+                }
+                NSDictionary *value=statValue(first);
+                if(!value){retire(slot);return failure(@"backend_unavailable");}
+                NSDictionary *reply=ok(value);
+                if(!fileOutput(reply,budget))return failure(@"output_limit");
+                if(NSString *code=check()){retire(slot);return failure(code);}
+                // Rejoin the owned descriptor and named stamp after output boxing.
+                if(![bundle_ storageReadOnlyPath:entry.path matchesStat:&first stop:check error:&error]||
+                    ![entry.handle sdkReadOnlyDescriptorStat:&last]||!sameFileStat(first,last)){
+                    retire(slot);return failure(check()?:@"context_changed");
+                }
+                if(NSString *code=check()){retire(slot);return failure(code);}
+                return reply;
+            }
             NSDictionary *result=nil;
             if(text)result=[entry.handle readTextRequest:@(offset)];
             else if(base64)result=[entry.handle readBase64Request:@(offset)];

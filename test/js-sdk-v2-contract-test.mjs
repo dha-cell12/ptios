@@ -31,6 +31,15 @@ for(const id of [101,102]){
   const tampered=copy(baseline);tampered.contractOperations.find(row=>row.id===id).deadlineMs=30000;
   assert.throws(()=>validateMapping(tampered,operations,baseline.nativeMethods),/Frozen P5b modal baseline/);
 }
+for(const id of [88,89]){
+  const index=operations.findIndex(row=>row.id===id);assert(index>=0);
+  for(const patch of [{profile:'rich'},{permission:'bundle-write'},{owner:'run'===operations[index].owner?'handle':'run'},{value:'raw'},{deadlineMs:5001}]){
+    const changed=copy(operations);Object.assign(changed[index],patch);
+    assert.throws(()=>validateMapping(baseline,changed,baseline.nativeMethods),/P5d metadata operation changed/);
+  }
+}
+const missingStat=operations.filter(row=>row.id!==88);
+assert.throws(()=>validateMapping(baseline,missingStat,baseline.nativeMethods),/registry expansion/);
 for (const patch of [{id: 65500}, {capability: 'admin.raw'}, {profile: 'extension'}, {deadlineMs: 2}]) {
   const changed = copy(operations); Object.assign(changed[0], patch);
   assert.throws(() => validateMapping(baseline, changed, baseline.nativeMethods), /Frozen operation/);
