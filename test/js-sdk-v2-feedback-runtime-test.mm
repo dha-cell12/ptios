@@ -91,11 +91,14 @@ int main(){@autoreleasepool{
         NSDictionary *toast=features[@"feedback.toast"];
         assert([toast[@"apiAvailable"] boolValue]&&[toast[@"backendAvailable"] boolValue]&&[toast[@"authorized"] boolValue]);
         assert([toast[@"qualification"] isEqual:@"not_run"]&&![toast[@"renderedVerified"] boolValue]);
-        assert(![features[@"feedback.alert"][@"apiAvailable"] boolValue]&&![features[@"feedback.dialog"][@"apiAvailable"] boolValue]);
+        for(NSString *name in @[@"feedback.alert",@"feedback.dialog"]){
+            assert([features[name][@"apiAvailable"] boolValue]&&![features[name][@"backendAvailable"] boolValue]&&
+                ![features[name][@"authorized"] boolValue]);
+        }
         NSArray *required=@[@"runtime.info",@"feedback.toast"];
         const unsigned prior=calls;
         NSString *script=@"this.toastResult=device.feedback.toast({text:'Fixture \\u0110\\u1ecf',style:'warning',placement:'bottom',durationMs:250,fontSize:12});"
-            @"this.admitted=device.runtime.require(['feedback.toast']);this.noOther=typeof device.feedback.alert==='undefined'&&typeof device.feedback.dialog==='undefined'&&typeof device.toast==='undefined';";
+            @"this.admitted=device.runtime.require(['feedback.toast']);this.noOther=typeof device.feedback.alert==='function'&&typeof device.feedback.dialog==='function'&&typeof device.toast==='undefined';";
         TLinkJSManifest *bundle=project(root,@"native",required,@[],script);
         NSError *error=nil;assert(TLinkJSSDKPreflight(bundle.manifest,@"rootfull",@"native",&error)&&!error&&calls==prior);
         JSContext *ctx=[JSContext new];assert(run(ctx,bundle,@"rootfull",@"native",@"sdk-toast-actual")&&!ctx.exception);

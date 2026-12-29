@@ -20,6 +20,17 @@ assert.deepEqual(extractBindings('rootfull', '@protocol TLinkautoDeviceJSExport 
 assert.throws(() => extractBindings('trollstore', 'device[@"tap"] = call;'), /boundary/);
 
 const baseline = JSON.parse(await readSource('test/js-sdk-v2-baseline.json'));
+for(const id of [101,102]){
+  const index=operations.findIndex(row=>row.id===id),frozen=baseline.contractOperations.find(row=>row.id===id);
+  assert.equal(frozen.deadlineMs,5000);assert.equal(frozen.value,'queued');
+  assert.deepEqual(operations[index],{...frozen,deadlineMs:30000,value:'user_response'});
+  for(const patch of [{deadlineMs:5000},{deadlineMs:30001},{value:'queued'},{permission:'none'},{owner:'handle'},{arguments:'raw'}]){
+    const changed=copy(operations);Object.assign(changed[index],patch);
+    assert.throws(()=>validateMapping(baseline,changed,baseline.nativeMethods),/Frozen operation/);
+  }
+  const tampered=copy(baseline);tampered.contractOperations.find(row=>row.id===id).deadlineMs=30000;
+  assert.throws(()=>validateMapping(tampered,operations,baseline.nativeMethods),/Frozen P5b modal baseline/);
+}
 for (const patch of [{id: 65500}, {capability: 'admin.raw'}, {profile: 'extension'}, {deadlineMs: 2}]) {
   const changed = copy(operations); Object.assign(changed[0], patch);
   assert.throws(() => validateMapping(baseline, changed, baseline.nativeMethods), /Frozen operation/);

@@ -149,8 +149,21 @@ export function validateMapping(baseline, operations, bindings) {
     'Duplicate frozen operation ID');
   for (const frozen of baseline.contractOperations) {
     const current = operations.find(op => op.id === frozen.id);
-    requireInvariant(current && Object.keys(current).length === Object.keys(frozen).length &&
-      Object.entries(frozen).every(([key, value]) => current[key] === value),
+    // The two reserved S0 feedback modal descriptors were queued placeholders.
+    // P5b explicitly changes only their result kind and bounded interactive
+    // deadline. Keep the original frozen rows and every other field immutable.
+    const modal=({101:['FeedbackAlert','feedback.alert','alert'],102:['FeedbackDialog','feedback.dialog','dialog']})[frozen.id];
+    let expected=frozen;
+    if(modal){
+      const [symbol,name,args]=modal;
+      requireInvariant(frozen.symbol===symbol&&frozen.name===name&&frozen.capability===name&&
+        frozen.profile==='rich'&&frozen.permission==='feedback'&&frozen.owner==='run'&&
+        frozen.deadlineMs===5000&&frozen.arguments===args&&frozen.value==='queued',
+        `Frozen P5b modal baseline changed: ${frozen.name}`);
+      expected={...frozen,deadlineMs:30000,value:'user_response'};
+    }
+    requireInvariant(current && Object.keys(current).length === Object.keys(expected).length &&
+      Object.entries(expected).every(([key, value]) => current[key] === value),
       `Frozen operation changed: ${frozen.name}`);
   }
   return baseline;

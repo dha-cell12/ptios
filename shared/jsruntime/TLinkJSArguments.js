@@ -460,6 +460,52 @@
             return reject('Invalid toast style, placement, durationMs or fontSize');
         return {ok: true, code: 'ok', value: {text: text, style: style, placement: placement, durationMs: duration, fontSize: font}};
     };
+    // Modal feedback uses strict text and dense own data choices. The native host
+    // owns the fixed cancel action and supplies only a zero-based choice index.
+    function modalText(text, maxScalars, maxBytes) {
+        if (typeof text !== 'string' || !text.length || text.length > 2 * maxScalars) return false;
+        var bytes = 0, scalars = 0;
+        for (var i = 0; i < text.length; ++i) {
+            var c = ocrCode(text, i);
+            if (c < 0x20 || (c >= 0x7f && c <= 0x9f) || c === 0x061c || c === 0x200e || c === 0x200f ||
+                (c >= 0x202a && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069)) return false;
+            if (c >= 0xd800 && c <= 0xdbff) {
+                var low = ocrCode(text, ++i);
+                if (!(low >= 0xdc00 && low <= 0xdfff)) return false;
+                bytes += 4;
+            } else if (c >= 0xdc00 && c <= 0xdfff) return false;
+            else bytes += c < 0x80 ? 1 : c < 0x800 ? 2 : 3;
+            if (++scalars > maxScalars || bytes > maxBytes) return false;
+        }
+        return true;
+    }
+    function feedbackModal(options, dialog) {
+        function reject(message) {
+            return {ok: false, code: 'invalid_argument', error: message, retryable: false, effect: 'none'};
+        }
+        try {
+            var input = frameData(options, dialog ? ['text', 'choices', 'timeoutMs'] : ['text', 'timeoutMs']);
+            if (!input) return reject('Expected data-only modal options');
+            var text = frameField(input, 'text'), timeout = frameField(input, 'timeoutMs', 10000);
+            if (!modalText(text, 128, 512) || !scanInteger(timeout, 1000, 30000))
+                return reject('Invalid modal text or timeoutMs');
+            if (!dialog) return {ok: true, code: 'ok', value: {text: text, timeoutMs: timeout}};
+            var raw = frameField(input, 'choices'), choices = [];
+            if (!jsonArray(raw) || (jsonSymbols && jsonSymbols(raw).length)) return reject('Expected dense dialog choices');
+            var length = jsonDescriptor(raw, 'length');
+            if (!length || !jsonOwn(length, 'value') || !scanInteger(length.value, 1, 3) ||
+                jsonNames(raw).length !== length.value + 1) return reject('Expected 1..3 dense dialog choices');
+            for (var i = 0; i < length.value; ++i) {
+                var field = jsonDescriptor(raw, jsonIndexString(i));
+                if (!field || !jsonOwn(field, 'value') || !field.enumerable || !modalText(field.value, 32, 128) ||
+                    jsonIndex(choices, field.value) >= 0) return reject('Invalid or duplicate dialog choice');
+                frameDefine(choices, jsonIndexString(i), {value: field.value, enumerable: true, writable: true, configurable: true});
+            }
+            return {ok: true, code: 'ok', value: {text: text, choices: choices, timeoutMs: timeout}};
+        } catch (e) { return reject('Expected data-only modal options'); }
+    }
+    api.feedbackAlert = function (options) { return feedbackModal(options, false); };
+    api.feedbackDialog = function (options) { return feedbackModal(options, true); };
     api.screenScreenshot = function (options) {
         var input=frameData(options,['path','format','quality','region']);
         if (!input) return invalid('Expected data-only screenshot options');

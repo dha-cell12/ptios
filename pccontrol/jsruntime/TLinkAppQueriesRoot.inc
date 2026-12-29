@@ -24,6 +24,7 @@ __attribute__((constructor)) static void TLinkRegisterSDKAppRunningRoot(){
 #if TARGET_OS_IPHONE
 #include "TLinkSDKFrameRoot.inc"
 #include "TLinkSDKToastRoot.inc"
+#include "TLinkSDKModalRoot.inc"
 #endif
 static NSDictionary *TLinkRootAppQuery(id<TLinkAppQueryActor> actor,NSString *boundRun,TLinkTaskExecutionContext *context,NSDictionary *request){
     @try{try{

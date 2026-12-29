@@ -1055,4 +1055,5 @@ try {
   await rm(temp, { recursive: true, force: true });
 }
 await import('./check-toast-presentation-safety.mjs');
+await import('./check-modal-presentation-safety.mjs');
 await import('./check-touch-profile-safety.mjs');

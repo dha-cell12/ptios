@@ -385,6 +385,32 @@
             return host.feedbackToast(plan.value);
         }};
     }
+    if (typeof host.feedbackAlert === 'function') {
+        device.feedback = device.feedback || {};
+        device.feedback.alert = function (options) {
+            if (arguments.length !== 1)
+                return {ok: false, code: 'invalid_argument', error: 'feedback.alert requires one options record', retryable: false, effect: 'none'};
+            var plan = prepare.feedbackAlert(options);
+            if (!plan.ok) return plan;
+            var admission = requireCapabilities(['feedback.alert']);
+            if (!admission.ok)
+                return {ok: false, code: admission.code, error: admission.error, retryable: false, effect: 'none'};
+            return host.feedbackAlert(plan.value);
+        };
+    }
+    if (typeof host.feedbackDialog === 'function') {
+        device.feedback = device.feedback || {};
+        device.feedback.dialog = function (options) {
+            if (arguments.length !== 1)
+                return {ok: false, code: 'invalid_argument', error: 'feedback.dialog requires one options record', retryable: false, effect: 'none'};
+            var plan = prepare.feedbackDialog(options);
+            if (!plan.ok) return plan;
+            var admission = requireCapabilities(['feedback.dialog']);
+            if (!admission.ok)
+                return {ok: false, code: admission.code, error: admission.error, retryable: false, effect: 'none'};
+            return host.feedbackDialog(plan.value);
+        };
+    }
     if (typeof waitFactory === 'function' && typeof host.waitClock === 'function' && typeof host.sleep === 'function') {
         device.wait = waitFactory(host, prepare, requireCapabilities, device, imageGet);
     }

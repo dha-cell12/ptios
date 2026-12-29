@@ -61,3 +61,7 @@ void showToastFromRawData(UInt8 *eventData, NSError **error)
 
 #import <QuartzCore/QuartzCore.h>
 #include "ToastPresentation.inc"
+
+#if TARGET_OS_IPHONE
+#include "ModalPresentation.inc"
+#endif

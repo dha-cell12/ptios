@@ -8,8 +8,8 @@ import {root, readSource} from '../scripts/lib/js-sdk-v2-contract.mjs';
 import {bundleNames, canonicalSource, expectedFiles, sourceInventory, stageSuite, suiteName, verifySuite} from '../scripts/lib/js-sdk-v2-examples.mjs';
 
 const canonical = await sourceInventory();
-assert.equal(bundleNames.length,34);
-assert.equal(expectedFiles.length,90);
+assert.equal(bundleNames.length,36);
+assert.equal(expectedFiles.length,96);
 const auto=[];
 for(const bundle of bundleNames) {
   const m=JSON.parse(canonical.files.get(bundle+'/manifest.json'));
@@ -34,9 +34,34 @@ for(const [availability,enabled,expected] of [[refused,false,0],[refused,true,0]
   else if(enabled)assert.equal(module.exports,accepted);
   else assert.equal(module.exports.preview,true);
 }
+for(const name of ['Alert','Dialog']){
+  const kind=name.toLowerCase(),base=name+'.tl/';
+  const manifest=JSON.parse(canonical.files.get(base+'manifest.json'));
+  assert.equal(manifest.execution,'native');assert.equal(manifest.profile,'rich');
+  assert.ok(manifest.optionalCapabilities.includes('feedback.'+kind));
+  assert.ok(!manifest.requiredCapabilities.includes('feedback.'+kind));
+  const scenario=JSON.parse(canonical.files.get(base+'scenario.json'));
+  const code=canonical.files.get(base+'main.js').toString('utf8');
+  const accepted=response=>({ok:true,code:'ok',value:{schema:'feedback_'+kind+'_v2',status:'closed',effect:'user_response',
+    response,choiceIndex:response==='selected'?0:null,renderedVerified:false,deviceQualified:false}});
+  const wanted=accepted(kind==='alert'?'confirmed':'selected'),cancelled=accepted('cancelled');
+  const timeout={ok:false,code:'timeout',effect:'maybe_shown',retryable:false};
+  for(const [available,enabled,reply,calls,matched] of [
+    [refused,false,wanted,0,null],[refused,true,wanted,0,null],[{ok:true},false,wanted,0,null],
+    [{ok:true},true,wanted,1,true],[{ok:true},true,cancelled,1,false],[{ok:true},true,timeout,1,false]]){
+    let invoked=0;const module={exports:null};
+    runInNewContext(code,{require:path=>{assert.equal(path,'./scenario.json');return {...scenario,enabled};},
+      module,console:{log(){}},device:{runtime:{require:capabilities=>{assert.equal(JSON.stringify(capabilities),JSON.stringify(['feedback.'+kind]));return available;}},
+        feedback:{[kind]:options=>{invoked++;assert.deepEqual(options,scenario[kind]);return reply;}}}});
+    assert.equal(invoked,calls);
+    if(!available.ok)assert.equal(module.exports,refused);
+    else if(!enabled){assert.equal(module.exports.preview,true);assert.equal(module.exports.renderedVerified,false);}
+    else {assert.equal(module.exports.result,reply);assert.equal(module.exports.scenarioMatched,matched);}
+  }
+}
 const native=bundleNames.filter(b=>!auto.includes(b));
-assert.equal(native.length,28);
-for(const name of ['Toast','Touch','FrameOCR','ScreenDescribe','ScreenDescribeContext','Screenshot','WaitColor','WaitImage','WaitText']){
+assert.equal(native.length,30);
+for(const name of ['Alert','Dialog','Toast','Touch','FrameOCR','ScreenDescribe','ScreenDescribeContext','Screenshot','WaitColor','WaitImage','WaitText']){
   assert.equal(JSON.parse(canonical.files.get(name+'.tl/scenario.json')).enabled,false,name);
 }
 for(const [path,pattern] of [
@@ -148,9 +173,9 @@ try {
   await symlink(source,join(linkedApp,suiteName),process.platform==='win32'?'junction':'dir');
   await assert.rejects(stageSuite(linkedApp,'troll-app'),/Unsafe directory/);
   assert.deepEqual((await sourceInventory(source)).evidence,canonical.evidence);
-  console.log('SDK v2 common examples package staging/verification PASS: 34 bundles, 90 files; '+
+  console.log('SDK v2 common examples package staging/verification PASS: 36 bundles, 96 files; '+
     'Root/TrollStore byte parity, rootless layout, no overwrite, strict source allowlist and link/tamper faults. '+
-    '6 auto / 28 native-only examples; no runtime/device qualification.');
+    '6 auto / 30 native-only examples; no runtime/device qualification.');
 }finally{
   const rel=relative(resolve(tmpdir()),resolve(temp));
   assert.ok(rel.startsWith('ptios-sdk-examples-')&&!rel.includes(sep)&&!(await lstat(temp)).isSymbolicLink());

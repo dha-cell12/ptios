@@ -1,0 +1,15 @@
+{
+  "enabled": false,
+  "dialog": {
+    "text": "PTIOS SDK v2 Dialog Test",
+    "timeoutMs": 10000,
+    "choices": [
+      "Alpha",
+      "Beta"
+    ]
+  },
+  "expected": {
+    "response": "selected",
+    "choiceIndex": 0
+  }
+}

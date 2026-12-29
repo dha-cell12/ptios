@@ -4,11 +4,14 @@
 
 namespace TLinkJSSDK { namespace ExamplesImport {
 struct Row {const char *path; size_t bytes; const char *sha256;};
-constexpr size_t BundleCount=34, FileCount=90, AutoBundleCount=6;
+constexpr size_t BundleCount=36, FileCount=96, AutoBundleCount=6;
 constexpr size_t MaxFileBytes=1024*1024, MaxSuiteBytes=8*1024*1024;
-constexpr char InventorySHA256[]="2e9bd9fd52db1724dd4732ef1bd17419dc55f34c66991d552f74fbaeb603eec4";
+constexpr char InventorySHA256[]="efcb080aba86a0747fb3db0d724a45e2153c85074c27491ca01605a40ca9e23f";
 inline const Row *rows(size_t &count){
     static constexpr Row inventory[]={
+        {"Alert.tl/main.js", 1456, "8f34a8829f522d09643e63fa53918e9f891cee8dffdefebea6d7f84b46743168"},
+        {"Alert.tl/manifest.json", 320, "cef453198674de0011f35b64160ea9057b873b5e11c8e304d79c62dd3a247d88"},
+        {"Alert.tl/scenario.json", 177, "61de7cc6c9d6852dcf354d19946043a4891f315d4b903c1d2a261bc3a070de21"},
         {"AppInfo.tl/bundle.json", 37, "f24c1008cb653a60436be2f060893c546607c6567761440b45ef3d3308d7a162"},
         {"AppInfo.tl/main.js", 476, "778bc4a463548882247ad45b474ecdfeb10c4f77eba8049000f8d7e0c6512d8f"},
         {"AppInfo.tl/manifest.json", 269, "fd61377aae442130f13e585adc9884215d81d0baafaf3d9d6acab1cce4946a3b"},
@@ -19,6 +22,9 @@ inline const Row *rows(size_t &count){
         {"AppState.tl/manifest.json", 269, "1c09350ab011e73ad228bcab4a12869dd1f7712614bd2d179133871c8a4de55d"},
         {"Battery.tl/main.js", 470, "f82bff9c7599d5f282c70dcb0a5246cb168eda8907618f731c02fb266abf085b"},
         {"Battery.tl/manifest.json", 285, "52293cd145a422b27cc566e2f027b5a958ca3032a021d181b3df4167681e029e"},
+        {"Dialog.tl/main.js", 1620, "39b74216bfdf0758c004a4f42289f998b1833a414c61928d3f8311060c069234"},
+        {"Dialog.tl/manifest.json", 322, "9ce8a4c822cacab53fbd7cd8c54edb5f2d66ca9c3870a7eb06c9833c6f797b0d"},
+        {"Dialog.tl/scenario.json", 227, "b458c5997a7aa501a2d1374db7ea6e5ad42dca4a3eba851402d2eb74c3e8a5fb"},
         {"FrameCapture.tl/main.js", 638, "0c4e061b907eb03a0d212e4707a19bbab02a4b5aafd750ae38c0041893018806"},
         {"FrameCapture.tl/manifest.json", 301, "ed0204d43843d76331af83bde2db491c0f339bb556822de0f41115fddd4f213a"},
         {"FrameColors.tl/main.js", 757, "06e5ca20dcbde2f102075532e0f8e6f67189b7f006c776c202fd5b1772581116"},

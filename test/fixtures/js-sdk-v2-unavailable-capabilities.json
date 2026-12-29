@@ -51,16 +51,6 @@
       "capability": "storage.remove"
     },
     {
-      "id": 101,
-      "symbol": "FeedbackAlert",
-      "capability": "feedback.alert"
-    },
-    {
-      "id": 102,
-      "symbol": "FeedbackDialog",
-      "capability": "feedback.dialog"
-    },
-    {
       "id": 110,
       "symbol": "ClipboardMetadata",
       "capability": "clipboard.metadata"
@@ -105,14 +95,36 @@
   ],
   "unknown": "unregistered.testCapability",
   "hardStop": "runtime.stop.hard",
-  "wiredUnavailable": {
-    "id": 100,
-    "symbol": "FeedbackToast",
-    "capability": "feedback.toast",
-    "reasons": {
-      "rootfull/native": "native_ui_presenter_unavailable",
-      "rootfull/helper": "native_ui_owner_unavailable",
-      "trollstore/native": "owner_bound_ui_service_unavailable"
+  "wiredUnavailable": [
+    {
+      "id": 100,
+      "symbol": "FeedbackToast",
+      "capability": "feedback.toast",
+      "reasons": {
+        "rootfull/native": "native_ui_presenter_unavailable",
+        "rootfull/helper": "native_ui_owner_unavailable",
+        "trollstore/native": "owner_bound_ui_service_unavailable"
+      }
+    },
+    {
+      "id": 101,
+      "symbol": "FeedbackAlert",
+      "capability": "feedback.alert",
+      "reasons": {
+        "rootfull/native": "native_ui_presenter_unavailable",
+        "rootfull/helper": "native_ui_owner_unavailable",
+        "trollstore/native": "owner_bound_ui_service_unavailable"
+      }
+    },
+    {
+      "id": 102,
+      "symbol": "FeedbackDialog",
+      "capability": "feedback.dialog",
+      "reasons": {
+        "rootfull/native": "native_ui_presenter_unavailable",
+        "rootfull/helper": "native_ui_owner_unavailable",
+        "trollstore/native": "owner_bound_ui_service_unavailable"
+      }
     }
-  }
+  ]
 }

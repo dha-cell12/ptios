@@ -11,7 +11,7 @@ controllers remain unchanged.
 ## Registry is not authorization
 
 The actual stable registry in `shared/jsruntime/TLinkJSContract.def` has 61
-operations, 48 implementation-wired after P5a and the following **13 registry-only**
+operations, 50 implementation-wired after P5b and the following **11 registry-only**
 operations. Implementation-wired does not mean a provider is available on
 every platform, authorized for this run or physically qualified. The new
 test-only JSON fixture pins the exact IDs/symbols/capabilities and the actual
@@ -34,36 +34,39 @@ availability precedes authorization. A manifest is intent, never a grant.
 | 75 | wait.element | Proven typed safe ui.find provider with exact unknown/partial/refusal, deadline and cancellation; cannot substitute color/text matching or polling an unsupported result. |
 | 76 | wait.elementGone | Same, with independently observed disappearance, not absence inferred from partial/unsupported data. |
 | 86 | storage.remove | Separate approved create/owned managed-storage deletion transaction, descriptor identity/race/link bounds and destructive action semantics; existing storage remains read-only/create-exclusive. |
-| 101 | feedback.alert | Same, with modal/action semantics independently validated. |
-| 102 | feedback.dialog | Same, including input/result/privacy and cancellation semantics. |
 | 110 | clipboard.metadata | Trusted authorized foreground metadata context and approved privacy-bounded provider, with no content, no fallback and evidence that authorization cannot invoke a board outside that scope. |
 
 Separate from the registry, `runtime.stop.hard` is a **metadata-only**
 unavailable capability with reason `actual_runner_watchdog_not_qualified`;
-it must not be counted among the 13 or represented as working simply because
+it must not be counted among the 11 or represented as working simply because
 cooperative `runtime.shouldStop()` or stop polling exists. A future hard
 watchdog guarantee requires actual runner termination/late-callback/ownership
 and device evidence; no test here simulates that claim. An unregistered
 syntactically valid name also fails preflight.
 
-## P5a wired toast with unavailable-host refusal
+## P5a/b wired feedback with unavailable-host refusal
 
-`feedback.toast` (ID 100) is no longer registry-only: Root native now has
-typed implementation wiring. In this generic fixture, however, no native
-UI presenter endpoint is installed. The three tested identities report
+`feedback.toast` (ID 100), `feedback.alert` (ID 101) and `feedback.dialog`
+(ID 102) are no longer registry-only: Root native now has typed implementation
+wiring. Alert and dialog use their own modal endpoints, not a toast endpoint
+or legacy fallback. The shared API accepts text and optional timeout for
+alert, and text, bounded choices and optional timeout for dialog, with no
+input field. In this generic fixture, however, no native UI endpoint is
+installed. The three tested identities report
 `apiAvailable:true`, `backendAvailable:false`, `authorized:false`, and
-`qualification:'not_run'` for toast, with reasons
+`qualification:'not_run'` for all three operations, with reasons
 `native_ui_presenter_unavailable` (Root native), `native_ui_owner_unavailable`
 (Root helper), and `owner_bound_ui_service_unavailable` (TrollStore native).
 No declaration, required or optional, can grant an unavailable backend.
-The test obtains refusal via `runtime.require` and does not invoke toast.
-Alert and dialog remain registry-only, and legacy aliases remain absent.
+The test obtains refusal via `runtime.require` and never invokes any of the three effects. Legacy aliases remain absent.
 
 TrollStore's previous unauthenticated loopback TCP 6017 UIService transport
 does not join the caller's run owner, deadline or cancellation, and its
 legacy ACK can report queued even if presentation rejects. The clipboardd
 fallback can asynchronously retry after the original caller exits. These
-paths must not be substituted for a typed provider. A future separate
+paths must not be substituted for a typed provider. Alert and dialog likewise
+remain unavailable on TrollStore and Root helper until a verified owner-bound
+modal presenter is implemented. A future separate
 owner-bound UIService route needs verified peer identity, bounded admission
 and commit semantics, stop/deadline before presentation, exact ownership
 and expiry, no legacy-window replacement or raw tunnel, and actual Apple
@@ -105,7 +108,7 @@ No actual app state, image, OCR, UI or clipboard is touched.
 ## Actual component test matrix (same source across Node and Apple)
 
 - `test/fixtures/js-sdk-v2-unavailable-capabilities.json` pins registry-only
-  operations, the wired-but-unavailable toast case, the separate hard-stop metadata name, six shared baseline
+  operations, the three wired-but-unavailable feedback cases, the separate hard-stop metadata name, six shared baseline
   capabilities, unknown valid token and legacy alias denylist.
 - `test/fixtures/js-sdk-v2-unavailable-probe.js` is an internal test entry,
   never packaged or staged into managed Scripts. Verifies actual runtime
@@ -118,7 +121,7 @@ No actual app state, image, OCR, UI or clipboard is touched.
   host hooks that throw on any backend or fallback. It verifies actual source
   registry/default-vs-override/native wiring, no AX/clipboard/raw provider
   references in v2, and guards retained legacy call sites and 42-source
-  inventory. Required single capability (13 registry-only + unavailable toast + hard), all blocked, unknown and
+  inventory. Required single capability (11 registry-only + three unavailable feedback operations + hard), all blocked, unknown and
   mixed shared capabilities refuse before module reader/clock/fallback.
 - `test/js-sdk-v2-unavailable-capabilities-runtime-test.mm` creates independent
   scratch fixture manifests, calls actual Foundation capability snapshot and
@@ -129,8 +132,8 @@ No actual app state, image, OCR, UI or clipboard is touched.
   Assert exact NSError code/name, no entry canary, device global or log.
   No physical device, privileged provider, service, pasteboard or network.
 
-Matrix: Rootfull native, Rootfull helper, TrollStore native; all 13 stable
-registry-only plus wired-but-unavailable toast and separate hard watchdog, mixed/all/unknown required refusal,
+Matrix: Rootfull native, Rootfull helper, TrollStore native; all 11 stable
+registry-only plus three wired-but-unavailable feedback operations and separate hard watchdog, mixed/all/unknown required refusal,
 optional all and undeclared. 51 required refusals, six successful structural
 component-only probe runs, 90 one-evaluation unsupported waits. Every probe
 sets device_verified:false, qualification_complete:false. These are

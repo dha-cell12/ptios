@@ -24,6 +24,17 @@ export const toastProviderInputs=Object.freeze([
   'pccontrol/jsruntime/TLinkSDKToastRoot.inc',
   'pccontrol/ToastPresentation.inc'
 ]);
+// P5b adds the owned modal provider and the existing Toast.xm compilation
+// unit that includes its presentation seam; shared bootstrap and registry
+// are already pinned by the previous source inventory.
+export const modalProviderInputs=Object.freeze([
+  'shared/jsruntime/TLinkJSModalCore.h',
+  'shared/jsruntime/TLinkJSModalBindings.h',
+  'pccontrol/ModalPresentation.inc',
+  'pccontrol/jsruntime/TLinkSDKModalRoot.inc',
+  'pccontrol/Toast.xm',
+  'scripts/lib/js-sdk-v2-contract.mjs'
+]);
 const packageTargets=new Set(['rootfull','rootless','roothide','trollstore']);
 const hex=(v,len)=>typeof v==='string'&&v.length===len&&!/[^0-9a-f]/.test(v);
 const integer=(v,min,max)=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=min&&v<=max;
@@ -205,7 +216,7 @@ async function sourceSnapshots(){
   add(bound,'shared/jsruntime/TLinkJSHelperV2Qualification.h',helperHeader);
   add(bound,'shared/jsruntime/TLinkJSContract.def',registry);
   add(bound,'tlinkauto-jsd/TLinkJSHelperV2QualificationNative.h',helperNative);
-  for(const path of toastProviderInputs)add(bound,path,normalizeText(await readBounded(join(root,path),256*1024)));
+  for(const path of [...toastProviderInputs,...modalProviderInputs])add(bound,path,normalizeText(await readBounded(join(root,path),256*1024)));
   return {canonical,lab,bound,helper:{cases:[...helperCases],fileCount:subsetEntries.length,
     sha256:sha256(Buffer.from(JSON.stringify(subsetEntries),'utf8')),canonicalInventorySHA256:canonical.evidence.sha256}};
 }

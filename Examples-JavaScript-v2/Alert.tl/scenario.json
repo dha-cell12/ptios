@@ -1,0 +1,11 @@
+{
+  "enabled": false,
+  "alert": {
+    "text": "PTIOS SDK v2 Alert Test",
+    "timeoutMs": 10000
+  },
+  "expected": {
+    "response": "confirmed",
+    "choiceIndex": null
+  }
+}

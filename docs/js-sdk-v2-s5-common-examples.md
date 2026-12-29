@@ -5,8 +5,8 @@ not S4g AX implementation, a clean-break retirement, or device qualification.
 
 ## One canonical package source
 
-The 34 project bundles in Examples-JavaScript-v2/ are the only v2 example
-source. All bundle files (90 including the suite README) are packed as
+The 36 project bundles in Examples-JavaScript-v2/ are the only v2 example
+source. All bundle files (96 including the suite README) are packed as
 the exact bytes from the checkout; there are no generated duplicate source
 trees, v1 aliases or format conversions. The manifest is the actual v2 entry
 truth; info.plist is optional in current native v2 admission.
@@ -98,7 +98,7 @@ or device checks, nor a claim of shared provider availability. The remaining
 | touch.zoom | Legacy experimental native support is not v2 device-qualified or typed equivalence. |
 | storage.remove | Existing v2 storage is read-only or create-exclusive, never overwrite/delete; removal requires separately approved managed transaction semantics. |
 | feedback.toast | P5a Root native typed queued acceptance; optional scenario ships disabled; helper/TrollStore remain unsupported. See [P5a](js-sdk-v2-p5a-feedback-toast.md). |
-| feedback.alert / feedback.dialog | Not migrated; review modal UI host, cancellation/side effects and actual runtime support before typed adapters. |
+| feedback.alert / feedback.dialog | P5b Root native owned modal response; optional disabled scenarios require an operator. Helper/TrollStore unsupported. Independent display/dismissal and actual matching response are required for device qualification. |
 | clipboard.metadata | Existing C1b trusted foreground metadata provider gate remains closed; no clipboard content read or permission expansion. |
 
 Root helper continues its existing restricted typed subset; no AX, app,

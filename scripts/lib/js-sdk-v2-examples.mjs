@@ -11,7 +11,7 @@ export const canonicalSource = join(root, suiteName);
 // Explicit checkout allowlist: a new example or new fixture is a reviewable
 // packaging change. Never package editor backups, generated storage or links.
 const bundles = {
-  AppInfo: ['bundle.json'], AppList: [], AppState: ['bundle.json'], Battery: [],
+  Alert: ['scenario.json'], AppInfo: ['bundle.json'], AppList: [], AppState: ['bundle.json'], Battery: [], Dialog: ['scenario.json'],
   FrameCapture: [], FrameColors: [], FrameCrop: [],
   FrameMatch: ['assets/sample.png'], FrameMultiColor: [],
   FrameOCR: ['scenario.json'], FrameSearch: [], FrontmostApp: [],
