@@ -4,6 +4,7 @@
 #include "../shared/TLinkFrameLifecycle.h"
 #include "../shared/TLinkRootfullLicensePolicy.h"
 #include "../shared/TLinkLicenseVerifier.h"
+#include "../shared/jsruntime/TLinkJSAppCachedAuthority.h"
 #include "../pccontrol/TLinkTaskContext.h"
 #include "../pccontrol/jsruntime/TLinkJSNativeRequest.h"
 #include "../pccontrol/jsruntime/TLinkJSNativeResponse.h"
@@ -14,6 +15,11 @@ static unsigned licenseCalls=0,providerCalls=0;
 static std::function<void()> licenseHook,providerHook;
 BOOL TLinkRootfullLicenseTaskAllowed(NSInteger task,NSString **error){(void)error;assert(task==25);++licenseCalls;if(licenseHook)licenseHook();return licenseAllowed;}
 BOOL TLinkLicenseFeatureAllowed(NSString *feature,NSString **error){(void)error;assert([feature isEqual:@"automation"]);++licenseCalls;if(licenseHook)licenseHook();return licenseAllowed;}
+// This fixture exercises the independent A2 legacy JS/native route. It must
+// never instantiate or invoke the SDK-v2-only direct authorization guard.
+BOOL TLinkLicenseCachedAutomationAllowed(void){assert(false&&"legacy route entered direct cached authority");return NO;}
+BOOL TLinkRootfullLicenseCachedAutomationTaskAllowed(NSInteger task){(void)task;assert(false&&"legacy route entered direct Root authority");return NO;}
+TLinkLicenseAutomationAuthorization TLinkLicenseAutomationAuthorizationForOwner(NSString *owner){(void)owner;assert(false&&"legacy route entered owner guard");return nil;}
 static void running(void *,TLinkAppQueries::RunningObservation &out,const std::function<bool()> &stop){
     ++providerCalls;assert(TLinkCurrentNativeBudget());if(providerHook)providerHook();
     TLinkAppQueries::Running r;r.kind=TLinkAppQueries::Kind::Application;r.before={"test.fixture",12,100};r.after=r.before;

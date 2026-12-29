@@ -312,7 +312,7 @@ NSDictionary *TLinkJSSDKCapabilitiesWithTouch(NSString *platform,NSString *execu
             const BOOL backend=auth!=M::Code::Unsupported&&auth!=M::Code::BackendUnavailable&&
                 auth!=M::Code::ContextChanged&&auth!=M::Code::OwnerMismatch;
             NSString *code=[NSString stringWithUTF8String:TLinkJSSDK::Touch::name(auth)];
-            NSString *reason=auth==M::Code::OK?@"native_owned_ui_presenter":code;
+            NSString *reason=auth==M::Code::OK?@"native_owned_cf_notification":code;
             if(auth==M::Code::Unsupported)
                 reason=[execution isEqual:@"helper"]?@"native_ui_owner_unavailable":
                     [platform isEqual:@"trollstore"]?@"owner_bound_ui_service_unavailable":@"native_ui_presenter_unavailable";
@@ -321,7 +321,8 @@ NSDictionary *TLinkJSSDKCapabilitiesWithTouch(NSString *platform,NSString *execu
                 @"renderedVerified":@NO,@"deviceQualified":@NO,@"maxTextBytes":@(TLinkJSSDK::Feedback::MaxTextBytes),
                 @"maxTextScalars":@(TLinkJSSDK::Feedback::MaxTextScalars),@"maxAttemptsPerRun":@(M::MaxAttempts),
                 @"maxTimeoutMs":@(M::MaxTimeoutMs),@"minTimeoutMs":@(M::MinTimeoutMs),
-                @"defaultTimeoutMs":@(M::DefaultTimeoutMs),@"maxChoices":@(dialog?M::MaxChoices:0u)};
+                @"defaultTimeoutMs":@(M::DefaultTimeoutMs),@"maxChoices":@(dialog?M::MaxChoices:0u),
+                @"presentationContractVersion":@(M::PresentationContractVersion)};
         }
     }
     SDKRefreshDescribeForeground(features);
@@ -574,7 +575,13 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
         }
         adjusted[@"features"]=[features copy];snapshot=[adjusted copy];
     }
-    auto appProvider=TLinkJSSDK::App::nativeProvider(platform.UTF8String?:"",execution.UTF8String?:"");
+    // Bind the actual native run without lossy string/NUL truncation.
+    std::string appRun;
+    if([runId isKindOfClass:NSString.class]&&runId.length<=128){
+        NSData *runBytes=[runId dataUsingEncoding:NSUTF8StringEncoding allowLossyConversion:NO];
+        if(runBytes.length&&runBytes.length<=128)appRun.assign(static_cast<const char *>(runBytes.bytes),runBytes.length);
+    }
+    auto appProvider=TLinkJSSDK::App::nativeProvider(platform.UTF8String?:"",execution.UTF8String?:"",appRun);
     auto feedbackProvider=TLinkJSSDK::Feedback::nativeProvider(platform.UTF8String?:"",execution.UTF8String?:"",runId.UTF8String?:"");
     const BOOL toastDeclared=[bundle.manifest[@"requiredCapabilities"] containsObject:@"feedback.toast"]||
         [bundle.manifest[@"optionalCapabilities"] containsObject:@"feedback.toast"];

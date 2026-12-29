@@ -43,7 +43,7 @@ static void nativeCases(){
     for(id text in @[@"",@"a\nb",@"\u202E",[@"" stringByPaddingToLength:129 withString:@"x" startingAtIndex:0]]){
         NSMutableDictionary *d=[options(M::Kind::Alert) mutableCopy];d[@"text"]=text;assert(!M::readPlan(M::Kind::Alert,d,plan));
     }
-    for(id choices in @[@[],@[@"One",@"One"],@[@"a",@"b",@"c",@"d"],@[@YES],@[@"\u2066"],@"One",NSNull.null]){
+    for(id choices in @[@[],@[@"One",@"One"],@[@"a",@"b",@"c"],@[@"a",@"b",@"c",@"d"],@[@YES],@[@"\u2066"],@"One",NSNull.null]){
         NSMutableDictionary *d=[options(M::Kind::Dialog) mutableCopy];d[@"choices"]=choices;assert(!M::readPlan(M::Kind::Dialog,d,plan));
     }
     NSMutableDictionary *extra=[options(M::Kind::Alert) mutableCopy];extra[@"title"]=@"No";assert(!M::readPlan(M::Kind::Alert,extra,plan));
@@ -112,20 +112,22 @@ int main(){@autoreleasepool{
         NSDictionary *features=TLinkJSSDKCapabilities(@"rootfull",@"native")[@"features"];
         for(NSString *name in @[@"feedback.alert",@"feedback.dialog"]){
             NSDictionary *f=features[name];assert([f[@"apiAvailable"] boolValue]&&[f[@"backendAvailable"] boolValue]&&[f[@"authorized"] boolValue]&&
-                [f[@"qualification"] isEqual:@"not_run"]&&![f[@"renderedVerified"] boolValue]&&[f[@"maxTimeoutMs"] isEqual:@30000]);
+                [f[@"qualification"] isEqual:@"not_run"]&&![f[@"renderedVerified"] boolValue]&&[f[@"maxTimeoutMs"] isEqual:@30000]&&[f[@"presentationContractVersion"] isEqual:@2]&&
+                [f[@"maxChoices"] isEqual:([name isEqual:@"feedback.dialog"]?@2:@0)]);
         }
         const unsigned prior=calls;
         NSArray *required=@[@"runtime.info",@"feedback.alert",@"feedback.dialog"];
         NSString *script=@"this.a=device.feedback.alert({text:'Fixture'});"
             @"this.d=device.feedback.dialog({text:'Pick',choices:['One','Two'],timeoutMs:2000});"
             @"this.invalid=device.feedback.dialog({text:'bad',choices:['same','same']});"
+            @"this.third=device.feedback.dialog({text:'bad',choices:['One','Two','Three']});"
             @"this.noRaw=typeof device.alert==='undefined'&&typeof device.dialog==='undefined';";
         TLinkJSManifest *bundle=project(root,@"native",required,@[],script);
         NSError *error=nil;assert(TLinkJSSDKPreflight(bundle.manifest,@"rootfull",@"native",&error)&&!error&&calls==prior);
         JSContext *ctx=[JSContext new];assert(run(ctx,bundle,@"rootfull",@"native",@"sdk-modal-actual")&&!ctx.exception);
         assert([[ctx[@"a"][@"value"][@"response"] toString] isEqual:@"confirmed"]&&
             [[ctx[@"d"][@"value"][@"response"] toString] isEqual:@"selected"]&&[ctx[@"d"][@"value"][@"choiceIndex"] toInt32]==1&&
-            [[ctx[@"invalid"][@"code"] toString] isEqual:@"invalid_argument"]&&[ctx[@"noRaw"] toBool]&&calls==prior+2);
+            [[ctx[@"invalid"][@"code"] toString] isEqual:@"invalid_argument"]&&[[ctx[@"third"][@"code"] toString] isEqual:@"invalid_argument"]&&[ctx[@"noRaw"] toBool]&&calls==prior+2);
         assert(owner.runId=="sdk-modal-actual"&&owner.sequence==2&&lastPlan.kind==M::Kind::Dialog&&lastPlan.timeoutMs==2000);
         TLinkJSManifest *undeclared=project(root,@"native",@[@"runtime.info",@"feedback.alert"],@[],
             @"this.denied=device.feedback.dialog({text:'No effect',choices:['No']});");

@@ -9,6 +9,7 @@
 #include "../shared/jsruntime/TLinkJSSDKBootstrap.h"
 #include "../shared/TLinkRootfullLicensePolicy.h"
 #include "../shared/TLinkLicenseVerifier.h"
+#include "../shared/jsruntime/TLinkJSAppCachedAuthority.h"
 #include <cassert>
 #include <cstdio>
 #include <limits>
@@ -22,6 +23,14 @@ static D::Code stopped=D::Code::OK;
 BOOL TLinkRootfullLicenseTaskAllowed(NSInteger task,NSString **error){(void)error;
     assert(task==25||task==32||task==33||task==53||task==34);++licenseCalls;return licensed;}
 BOOL TLinkLicenseFeatureAllowed(NSString *feature,NSString **error){(void)error;assert([feature isEqual:@"automation"]);++licenseCalls;return licensed;}
+// App registration is linked in this device fixture; the legacy counters
+// above remain specific to the existing component license callbacks.
+BOOL TLinkLicenseCachedAutomationAllowed(void){return licensed?YES:NO;}
+BOOL TLinkRootfullLicenseCachedAutomationTaskAllowed(NSInteger task){assert(task==25||task==32||task==33||task==53);return licensed?YES:NO;}
+TLinkLicenseAutomationAuthorization TLinkLicenseAutomationAuthorizationForOwner(NSString *owner){
+    NSString *bound=[owner copy];
+    return [^BOOL(NSString *candidate){return bound.length&&[bound isEqual:candidate]&&licensed?YES:NO;} copy];
+}
 @interface UIDevice:NSObject
 + (id)currentDevice;
 - (BOOL)isBatteryMonitoringEnabled;

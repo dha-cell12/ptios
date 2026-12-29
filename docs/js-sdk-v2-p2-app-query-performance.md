@@ -88,6 +88,77 @@ existing log budget and per-run quota. A query returning timeout can still
 emit its measurement if the enclosing run remains authorized to log. A
 cancelled/revoked run never gains a new diagnostic path.
 
+## P2b — Live authorization without repeated discovery
+
+On the later exact RootHide observe build `86c62ffd`, functional Calculator
+smoke established the following (inclusive native provider profile, not a
+portable simulation):
+
+| Operation | Provider elapsed | Control | Availability |
+| --- | ---: | ---: | ---: |
+| AppList | 1,425.074 ms (PASS) | 641.486 ms / 5,739 calls | 622.112 ms / 1,914 calls |
+| RunningApps | 2,004.752 ms (timeout) | 1,268.559 ms / 11,582 calls | 1,229.866 ms / 3,859 calls |
+
+AppState and WaitApp running also timed out on that physical candidate.
+Control spans include their child availability checks, so these numbers must
+not be added. Registry traversal and PID/registration revalidation also
+remain measurable work. The previous profile did not distinguish how much
+availability time belonged to support discovery versus authorization.
+
+The prior SDK observation control called full provider availability at every
+safe point: Darwin metadata/selector and symbol discovery, endpoint rejoin
+and full automation feature snapshot. On the old phone this dominated the
+bulk observations. P2b explicitly separates the direct reader's boundaries:
+
+1. Before actual native work, discover the real provider and rejoin current
+   endpoint. The current Root task must map to automation (25 running,
+   33 info, 32 state, 53 list); TrollStore already requires automation.
+   Activate the existing license snapshot with the narrow nonblocking cached
+   gate. The two SDK-only wrappers live in isolated implementation includes
+   within the already-compiled native Root/Troll app-registration units,
+   calling existing cached-status and exact policy APIs. The frozen license
+   verifier, policy and product Makefiles are unchanged.
+   Cold/stale/expired/unlicensed/missing-feature conditions fail closed
+   rather than waiting up to three seconds in a 500/2,000 ms query.
+2. Bind the existing live automation authorization guard to the actual
+   native owner: Root run UUID/token or TrollStore's decimal sessionId:run.
+   No arbitrary owner is synthesized; no positive allow decision is cached
+   per call/run. This guard checks current license epoch, usable view,
+   recent generation probe, verification wall/expiry/offline time and exact
+   owner at **every original inner stop callback**, alongside caller stop,
+   parent/cooperative deadline and endpoint identity. A denial or drift is
+   latched for this observation even if the state later recovers.
+3. Rejoin full support + current cached policy + live guard after native
+   observation and before/after Foundation JSON serialization. An invalid
+   rejoin discards the result. The private WaitApp running probe also uses
+   the same AppState guard and its own Boolean publication rejoin; its
+   500 ms ceiling, original interval and absolute parent deadline remain.
+4. Foreground observation and endpoints without explicit live opt-in retain
+   the old full support/authorization at every check. Public capability
+   discovery/preflight continues to use existing full authorization.
+   A2 legacy, TCP/RAW/controllers, task feature policy, read identities,
+   registration/PID/path rechecks, candidate limits, 2,000/500 ms ceilings
+   and all no-partial result semantics remain unchanged.
+
+Portable synthetic workload oracle on the direct provider compares the same
+results and the exact same caller-stop callback count against legacy full
+checks. With 4,096 bulk safe points, full discovery/authorization drops from
+4,098 to two support/cached-policy boundary checks; with 512 targeted safe
+points it drops from 514 to two. Every safe point still checks the live
+guard (4,098 or 514 checks in those direct fixtures). Foundation invocation
+adds two serialization rejoin boundaries; WaitApp running additionally
+rejoins its private Boolean probe. Actual time speedup remains unmeasured
+until a built P2b package is installed and tested on the device.
+
+The fixed existing `PTIOS_APP_QUERY_PROFILE_V1` numeric report now also
+includes `support_discovery`, `full_authority`, `cached_authority` and
+`live_authority`. It retains the 3,072-byte and 32-line limits and no identity
+data. Repeat AppList/RunningApps on the exact installed P2b candidate and
+also verify AppState and WaitApp running (same known fixture). Compare
+30 serial samples, cold/warm separated, failure counts plus elapsed
+P50/P95/max and the new stages before judging device performance. Do not
+extend the deadlines or drop identity rechecks if a physical timeout remains.
+
 ## Tests and device follow-up
 
 - Run `node scripts/check-app-queries-safety.mjs` and

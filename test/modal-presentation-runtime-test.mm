@@ -1,244 +1,286 @@
 #import <Foundation/Foundation.h>
-#import <CoreGraphics/CoreGraphics.h>
+#import <CoreFoundation/CFUserNotification.h>
+#include <mach/message.h>
 #include <dispatch/dispatch.h>
 #include <cassert>
 #include <thread>
 #include <chrono>
 #include <cstdio>
+#include <mutex>
+#include <condition_variable>
 #include "../shared/jsruntime/TLinkJSModalCore.h"
-static const CGFloat UIWindowLevelNormal=0;
-typedef NSInteger UISceneActivationState;
-static const UISceneActivationState UISceneActivationStateForegroundActive=0;
-@interface UIColor:NSObject
-+(instancetype)clearColor;
-@end
-@implementation UIColor
-+(instancetype)clearColor{return [self new];}
-@end
-@interface UIScreen:NSObject
-@property(nonatomic) CGRect bounds;
-+(instancetype)mainScreen;
-@end
-@implementation UIScreen
-+(instancetype)mainScreen{static UIScreen *s;static dispatch_once_t once;dispatch_once(&once,^{s=[self new];s.bounds=CGRectMake(0,0,390,844);});return s;}
-@end
-@interface ModalCoordinateSpace:NSObject
-@property(nonatomic) CGRect bounds;
-@end
-@implementation ModalCoordinateSpace @end
-@interface UIWindowScene:NSObject
-@property(nonatomic,strong) ModalCoordinateSpace *coordinateSpace;
-@property(nonatomic) UISceneActivationState activationState;
-@end
-@implementation UIWindowScene @end
-static bool failPresentation=false,failHide=false;
-static unsigned windowCreations=0,alertCreations=0,presentationAttempts=0,showTransitions=0;
-@class UIWindow;
-static __weak UIWindow *lastWindow;
-static UIWindow *inspectWindow; // Deliberately retained only for immediate-fault cases.
-static bool inspectNextWindow=false;
-@interface UIViewController:NSObject
-@property(nonatomic,strong) UIViewController *presentedViewController;
--(void)presentViewController:(UIViewController *)controller animated:(BOOL)animated completion:(void (^)(void))completion;
-@end
-@implementation UIViewController
--(void)presentViewController:(UIViewController *)controller animated:(BOOL)animated completion:(void (^)(void))completion{
-    (void)animated;assert([NSThread isMainThread]);++presentationAttempts;
-    if(failPresentation)@throw [NSException exceptionWithName:@"fixture_present" reason:nil userInfo:nil];
-    self.presentedViewController=controller;if(completion)completion();
+namespace M=TLinkJSSDK::Modal;
+
+// Controlled system-notification transport. It intentionally does not claim
+// that macOS stand-ins prove iOS visibility, foreground stacking or button hit.
+struct Service {
+    std::mutex lock;
+    std::condition_variable changed;
+    CFUserNotificationRef active=nullptr;
+    CFTypeRef legacy=nullptr;
+    bool ready=false,terminal=false,holdCreate=false,holdReceive=false;
+    bool acknowledgeCancel=true,makeNull=false,createError=false,receiveError=false,noFlagsOnce=false;
+    CFOptionFlags flags=0;
+    unsigned creates=0,receives=0,cancels=0,releases=0;
+    double ttl=0;
+};
+static Service service;
+static NSDictionary *lastDictionary;
+static NSMutableArray *pending;
+static CFUserNotificationRef modalCreate(CFAllocatorRef allocator,CFTimeInterval ttl,CFOptionFlags flags,SInt32 *error,CFDictionaryRef dictionary){
+    assert(![NSThread isMainThread]&&!allocator&&ttl>=0.001&&ttl<=30.0&&flags==kCFUserNotificationPlainAlertLevel&&error&&dictionary);
+    std::unique_lock<std::mutex> lock(service.lock);assert(!service.active);
+    ++service.creates;service.ttl=ttl;lastDictionary=[(__bridge NSDictionary *)dictionary copy];
+    service.changed.notify_all();service.changed.wait(lock,[]{return !service.holdCreate;});
+    *error=service.createError?17:0;
+    if(service.makeNull)return nullptr;
+    const auto token=CFDictionaryCreateMutable(nullptr,0,&kCFTypeDictionaryKeyCallBacks,&kCFTypeDictionaryValueCallBacks);
+    assert(token&&token!=service.legacy);
+    service.active=reinterpret_cast<CFUserNotificationRef>(token);
+    service.ready=false;service.terminal=false;service.changed.notify_all();
+    return service.active;
 }
-@end
-@interface UIWindow:NSObject {BOOL _hidden;}
-@property(nonatomic) BOOL hidden,userInteractionEnabled;
-@property(nonatomic) CGRect frame;
-@property(nonatomic) CGFloat windowLevel;
-@property(nonatomic,strong) UIColor *backgroundColor;
-@property(nonatomic,strong) UIViewController *rootViewController;
-@property(nonatomic,strong) UIWindowScene *windowScene;
--(instancetype)initWithWindowScene:(UIWindowScene *)scene;
--(instancetype)initWithFrame:(CGRect)frame;
-@end
-@implementation UIWindow
-@synthesize hidden=_hidden;
--(instancetype)initWithFrame:(CGRect)frame{
-    (void)frame;assert([NSThread isMainThread]);self=[super init];
-    if(self){_hidden=YES;++windowCreations;lastWindow=self;if(inspectNextWindow){inspectWindow=self;inspectNextWindow=false;}}
-    return self;
+static SInt32 modalReceive(CFUserNotificationRef reference,CFTimeInterval timeout,CFOptionFlags *flags){
+    assert(![NSThread isMainThread]&&timeout>=0.001&&timeout<=0.05&&flags);
+    std::unique_lock<std::mutex> lock(service.lock);
+    assert(reference&&reference==service.active&&reference!=service.legacy);
+    ++service.receives;service.changed.notify_all();
+    service.changed.wait(lock,[]{return !service.holdReceive;});
+    if(service.receiveError){service.receiveError=false;return 71;}
+    if(service.noFlagsOnce){service.noFlagsOnce=false;return 0;}
+    if(service.terminal)return 0; // A consumed reference cannot manufacture a button-zero acknowledgement.
+    if(!service.changed.wait_for(lock,std::chrono::duration<double>(timeout),[]{return service.ready;}))return MACH_RCV_TIMED_OUT;
+    *flags=service.flags;service.ready=false;service.terminal=true;
+    return 0;
 }
--(instancetype)initWithWindowScene:(UIWindowScene *)scene{self=[self initWithFrame:CGRectZero];if(self)self.windowScene=scene;return self;}
--(void)setHidden:(BOOL)value{
-    assert([NSThread isMainThread]);
-    if(failHide&&value&&!_hidden)@throw [NSException exceptionWithName:@"fixture_hide" reason:nil userInfo:nil];
-    if(_hidden&&!value)++showTransitions;
-    _hidden=value;
+static SInt32 modalCancel(CFUserNotificationRef reference){
+    assert(![NSThread isMainThread]);
+    std::lock_guard<std::mutex> lock(service.lock);
+    assert(reference&&reference==service.active&&reference!=service.legacy&&!service.terminal);
+    ++service.cancels;
+    if(service.acknowledgeCancel&&!service.ready){service.ready=true;service.flags=kCFUserNotificationCancelResponse;}
+    service.changed.notify_all();
+    return 0; // Transport send, not an acknowledgement that the UI closed.
 }
-@end
-typedef NSInteger UIAlertActionStyle,UIAlertControllerStyle;
-static const UIAlertActionStyle UIAlertActionStyleDefault=0,UIAlertActionStyleCancel=1;
-static const UIAlertControllerStyle UIAlertControllerStyleAlert=1;
-@interface UIAlertAction:NSObject
-@property(nonatomic,copy) NSString *title;
-@property(nonatomic) UIAlertActionStyle style;
-@property(nonatomic,copy) void (^handler)(UIAlertAction *);
-+(instancetype)actionWithTitle:(NSString *)title style:(UIAlertActionStyle)style handler:(void (^)(UIAlertAction *))handler;
-@end
-@implementation UIAlertAction
-+(instancetype)actionWithTitle:(NSString *)title style:(UIAlertActionStyle)style handler:(void (^)(UIAlertAction *))handler{UIAlertAction *a=[self new];a.title=title;a.style=style;a.handler=handler;return a;}
-@end
-@interface UIAlertController:UIViewController
-@property(nonatomic,copy) NSString *title,*message;
-@property(nonatomic,strong) NSMutableArray<UIAlertAction *> *actions;
-+(instancetype)alertControllerWithTitle:(NSString *)title message:(NSString *)message preferredStyle:(UIAlertControllerStyle)style;
--(void)addAction:(UIAlertAction *)action;
-@end
-static UIWindowScene *activeScene;
-static bool simulateSceneDrift=false;
-static __weak UIAlertController *lastAlert;
-@implementation UIAlertController
-+(instancetype)alertControllerWithTitle:(NSString *)title message:(NSString *)message preferredStyle:(UIAlertControllerStyle)style{
-    assert([NSThread isMainThread]&&style==UIAlertControllerStyleAlert);
-    UIAlertController *a=[self new];a.title=title;a.message=message;a.actions=[NSMutableArray array];
-    ++alertCreations;lastAlert=a;if(simulateSceneDrift)activeScene=nil;return a;
+static void modalRelease(CFTypeRef reference){
+    assert(![NSThread isMainThread]);
+    {
+        std::lock_guard<std::mutex> lock(service.lock);
+        assert(reference&&reference==service.active&&reference!=service.legacy);
+        ++service.releases;service.active=nullptr;service.changed.notify_all();
+    }
+    CFRelease(reference);
 }
--(void)addAction:(UIAlertAction *)action{[self.actions addObject:action];}
-@end
-static UIWindowScene *zx_toastScene(UIWindow **host){*host=nil;return activeScene;}
-static NSMutableArray *pending,*timers;
 static NSUInteger pendingCount(){@synchronized(pending){return pending.count;}}
-static void waitPending(){for(unsigned i=0;i<3000&&!pendingCount();++i)std::this_thread::sleep_for(std::chrono::milliseconds(1));assert(pendingCount()>0);}
-static void modalAsync(dispatch_queue_t q,dispatch_block_t block){assert(q==dispatch_get_main_queue());@synchronized(pending){[pending addObject:[block copy]];}}
-static void modalAfter(dispatch_time_t when,dispatch_queue_t q,dispatch_block_t block){(void)when;assert(q==dispatch_get_main_queue()&&[NSThread isMainThread]);[timers addObject:[block copy]];}
+static void modalAsync(dispatch_queue_t queue,dispatch_block_t block){
+    assert(queue==dispatch_get_global_queue(QOS_CLASS_UTILITY,0));
+    @synchronized(pending){[pending addObject:[block copy]];}
+}
+#define CFUserNotificationCreate modalCreate
+#define CFUserNotificationReceiveResponse modalReceive
+#define CFUserNotificationCancel modalCancel
+#define CFRelease modalRelease
 #define dispatch_async modalAsync
-#define dispatch_after modalAfter
 #include "../pccontrol/ModalPresentation.inc"
 #undef dispatch_async
-#undef dispatch_after
-static void drain(){
-    assert([NSThread isMainThread]);
-    // Model a main-queue work item with its own autorelease boundary; the
-    // outer test pool must not define whether a detached alert remains alive.
-    for(;;){@autoreleasepool{
-        dispatch_block_t block=nil;@synchronized(pending){if(!pending.count)break;block=(dispatch_block_t)pending[0];[pending removeObjectAtIndex:0];}block();
-    }}
+#undef CFRelease
+#undef CFUserNotificationCancel
+#undef CFUserNotificationReceiveResponse
+#undef CFUserNotificationCreate
+template<class Predicate> static void requireEventually(Predicate predicate,const char *phase){
+    for(unsigned i=0;i<3000&&!predicate();++i)std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    if(!predicate()){
+        std::lock_guard<std::mutex> lock(service.lock);
+        fprintf(stderr,"Modal service fixture phase=%s inFlight=%d creates=%u receives=%u cancels=%u releases=%u active=%d\n",
+            phase,int(sSDKModalInFlight.load()),service.creates,service.receives,service.cancels,service.releases,int(service.active!=nullptr));
+    }
+    assert(predicate());
 }
-static void fire(NSUInteger index){@autoreleasepool{dispatch_block_t block=(dispatch_block_t)timers[index];block();}}
-static bool detached(UIWindow *window){return window&&window.hidden&&window.rootViewController==nil&&window.windowScene==nil;}
-static void requirePhase(bool ok,const char *phase){
-    if(!ok){
-        UIWindow *window=lastWindow;UIAlertController *alert=lastAlert;
-        fprintf(stderr,"Modal fixture phase=%s inFlight=%d pending=%lu timers=%lu windows=%u alerts=%u presents=%u shows=%u lastWindow=%d hidden=%d root=%d scene=%d lastAlert=%d\n",
-            phase,int(sSDKModalInFlight.load()),(unsigned long)pendingCount(),(unsigned long)timers.count,
-            windowCreations,alertCreations,presentationAttempts,showTransitions,int(window!=nil),int(window.hidden),
-            int(window.rootViewController!=nil),int(window.windowScene!=nil),int(alert!=nil));
-        fflush(stderr);
-    }
-    assert(ok);
+static void waitPending(){requireEventually([]{return pendingCount()==1;},"pending");}
+static std::thread startPending(){
+    assert([NSThread isMainThread]);dispatch_block_t block=nil;
+    @synchronized(pending){assert(pending.count==1);block=(dispatch_block_t)pending[0];[pending removeObjectAtIndex:0];}
+    return std::thread([block]{@autoreleasepool{block();}});
 }
-struct PresentationCounts{
-    unsigned windows,alerts,presents,shows;
-    NSUInteger timers;
-    bool operator==(const PresentationCounts &other)const{return windows==other.windows&&alerts==other.alerts&&
-        presents==other.presents&&shows==other.shows&&timers==other.timers;}
-};
-static PresentationCounts counts(){return {windowCreations,alertCreations,presentationAttempts,showTransitions,timers.count};}
-static UIWindow *activeWindow(const char *phase){
-    UIWindow *window=lastWindow;UIAlertController *alert=lastAlert;
-    requirePhase(window&&!window.hidden&&window.rootViewController&&alert&&
-        window.rootViewController.presentedViewController==alert&&sSDKModalInFlight.load(),phase);
-    return window;
+static void waitActive(){
+    requireEventually([]{std::lock_guard<std::mutex> lock(service.lock);return service.active!=nullptr;},"service active");
 }
-static void requireClosed(UIWindow *window,const char *phase){requirePhase(detached(window)&&!sSDKModalInFlight.load(),phase);}
-static void choose(NSUInteger index){@autoreleasepool{
-    (void)activeWindow("choose-active-owner");UIAlertAction *a=lastAlert.actions[index];a.handler(a);
-}}
-int main(){@autoreleasepool{
-    namespace ModalSDK=TLinkJSSDK::Modal;
-    pending=[NSMutableArray array];timers=[NSMutableArray array];activeScene=[UIWindowScene new];activeScene.coordinateSpace=[ModalCoordinateSpace new];activeScene.coordinateSpace.bounds=[UIScreen mainScreen].bounds;
-    const ModalSDK::Owner owner{"root-modal-fixture",1};ModalSDK::Plan alert;alert.kind=ModalSDK::Kind::Alert;alert.text="native fixture";
-    ModalSDK::Plan dialog;dialog.kind=ModalSDK::Kind::Dialog;dialog.text="choose";dialog.choices={"First","Second","Third"};
-    const ModalSDK::Stop allowed=[]{return ModalSDK::Code::OK;};ModalSDK::Response result;
-    assert(TLinkPresentSDKRootModal(owner,alert,allowed).code==ModalSDK::Code::Busy&&!pendingCount());
-    std::thread a([&]{@autoreleasepool{result=TLinkPresentSDKRootModal(owner,alert,allowed);}});
-    waitPending();ModalSDK::Response concurrent;std::thread busy([&]{@autoreleasepool{concurrent=TLinkPresentSDKRootModal(ModalSDK::Owner{"other",1},dialog,allowed);}});busy.join();
-    assert(concurrent.code==ModalSDK::Code::Busy&&!concurrent.accepted&&!concurrent.closed);
-    @autoreleasepool{
-        drain();UIWindow *window=activeWindow("alert-presented");
-        assert(lastAlert&&[lastAlert.title isEqual:@"PTIOS Script"]&&[lastAlert.message isEqual:@"native fixture"]);
-        assert(lastAlert.actions.count==2&&[lastAlert.actions[0].title isEqual:@"OK"]&&[lastAlert.actions[1].title isEqual:@"Cancel"]);
-        choose(0);a.join();assert(result.code==ModalSDK::Code::OK&&result.accepted&&result.closed&&result.decision==ModalSDK::Decision::Confirmed);
-        requireClosed(window,"alert-confirmed-detached");
+static void respond(CFOptionFlags flags){
+    std::lock_guard<std::mutex> lock(service.lock);
+    assert(service.active&&!service.ready&&!service.terminal);
+    service.ready=true;service.flags=flags;service.changed.notify_all();
+}
+struct Counts{unsigned creates,receives,cancels,releases;};
+static Counts counts(){
+    std::lock_guard<std::mutex> lock(service.lock);
+    return {service.creates,service.receives,service.cancels,service.releases};
+}
+static void requireClosed(){
+    assert(!sSDKModalInFlight.load());
+    std::lock_guard<std::mutex> lock(service.lock);assert(!service.active);
+}
+static void requireButtons(NSArray<NSString *> *buttons,NSString *message){
+    std::lock_guard<std::mutex> lock(service.lock);
+    assert(lastDictionary.count==buttons.count+2);
+    assert([lastDictionary[(__bridge NSString *)kCFUserNotificationAlertHeaderKey] isEqual:@"PTIOS Script"]);
+    assert([lastDictionary[(__bridge NSString *)kCFUserNotificationAlertMessageKey] isEqual:message]);
+    NSArray *keys=@[(__bridge NSString *)kCFUserNotificationDefaultButtonTitleKey,
+        (__bridge NSString *)kCFUserNotificationAlternateButtonTitleKey,(__bridge NSString *)kCFUserNotificationOtherButtonTitleKey];
+    for(NSUInteger i=0;i<keys.count;++i){
+        if(i<buttons.count)assert([lastDictionary[keys[i]] isEqual:buttons[i]]);
+        else assert(!lastDictionary[keys[i]]);
     }
-    @autoreleasepool{
-        std::thread b([&]{@autoreleasepool{result=TLinkPresentSDKRootModal(owner,dialog,allowed);}});waitPending();drain();
-        UIWindow *window=activeWindow("dialog-presented");
-        assert(lastAlert.actions.count==4&&[lastAlert.actions[0].title isEqual:@"1. First"]&&[lastAlert.actions[2].title isEqual:@"3. Third"]&&lastAlert.actions[3].style==UIAlertActionStyleCancel);
-        fire(0);requirePhase(activeWindow("old-expiry-preserves-dialog")==window,"old-expiry-exact-window");choose(2);b.join();
-        assert(result.code==ModalSDK::Code::OK&&result.closed&&result.decision==ModalSDK::Decision::Selected&&result.choiceIndex==2);
-        requireClosed(window,"dialog-selected-detached");
+}
+static const M::Owner owner{"root-modal-fixture",1};
+static const M::Stop allowed=[]{return M::Code::OK;};
+static M::Plan alertPlan(){M::Plan plan;plan.text="native fixture";return plan;}
+static M::Plan dialogPlan(size_t n){M::Plan plan;plan.kind=M::Kind::Dialog;plan.text="choose";plan.choices={"First"};if(n==2)plan.choices.push_back("Second");return plan;}
+static std::thread call(M::Response &result,const M::Plan &plan,const M::Stop &stop=allowed){
+    return std::thread([&,plan,stop]{@autoreleasepool{result=TLinkPresentSDKRootModal(owner,plan,stop);}});
+}
+static void buttonCase(const M::Plan &plan,NSArray<NSString *> *labels,NSString *message,CFOptionFlags flags,M::Decision expected,uint32_t index){
+    const Counts before=counts();M::Response result;
+    auto caller=call(result,plan);waitPending();auto transport=startPending();waitActive();
+    requireButtons(labels,message);
+    M::Response concurrent;std::thread busy([&]{@autoreleasepool{concurrent=TLinkPresentSDKRootModal(M::Owner{"other",1},plan,allowed);}});busy.join();
+    assert(concurrent.code==M::Code::Busy&&!concurrent.accepted&&!pendingCount());
+    respond(flags);caller.join();transport.join();requireClosed();
+    assert(result.code==M::Code::OK&&result.accepted&&result.closed&&result.decision==expected&&result.choiceIndex==index);
+    const auto after=counts();assert(after.creates==before.creates+1&&after.releases==before.releases+1&&after.cancels==before.cancels);
+}
+int main(int argc,char **argv){@autoreleasepool{
+    pending=[NSMutableArray array];
+    service.legacy=CFDictionaryCreateMutable(nullptr,0,&kCFTypeDictionaryKeyCallBacks,&kCFTypeDictionaryValueCallBacks);
+    const auto alert=alertPlan(),one=dialogPlan(1),dialog=dialogPlan(2);
+    M::Response result;
+    // Separate process cases prove fail-closed admission is not reset by a new owner.
+    if(argc==2&&std::string(argv[1])=="--cancel-unack"){
+        service.acknowledgeCancel=false;
+        std::atomic<bool> stopped{false};const M::Stop stop=[&]{return stopped.load()?M::Code::Cancelled:M::Code::OK;};
+        auto caller=call(result,alert,stop);waitPending();auto transport=startPending();waitActive();stopped.store(true);
+        caller.join();transport.join();
+        assert(result.code==M::Code::OutcomeUncertain&&result.accepted&&!result.closed&&sSDKModalInFlight.load());
+        const auto old=counts();assert(old.creates==1&&old.cancels==1&&old.releases==1);
+        auto refused=call(result,dialog);refused.join();
+        assert(result.code==M::Code::Busy&&!result.accepted&&counts().creates==1&&!pendingCount());
+        CFRelease(service.legacy);puts("Missing terminal receipt after cancel: fail-closed owner slot, no replacement.");return 0;
     }
-    std::atomic<bool> stopped{false};const ModalSDK::Stop cancel=[&]{return stopped.load()?ModalSDK::Code::Cancelled:ModalSDK::Code::OK;};
-    @autoreleasepool{
-        std::thread c([&]{@autoreleasepool{result=TLinkPresentSDKRootModal(owner,dialog,allowed);}});waitPending();drain();
-        UIWindow *previous=activeWindow("previous-dialog-presented");
-        // Keep old UIKit objects alive on purpose. A weak pointer may remain
-        // nonnil even after this exact window is hidden and detached.
-        UIAlertController *retainedAlert=lastAlert;UIAlertAction *staleAction=retainedAlert.actions[0];
-        choose(3);c.join();assert(result.code==ModalSDK::Code::OK&&result.closed&&result.decision==ModalSDK::Decision::Cancelled);
-        requireClosed(previous,"user-cancel-detached");
-        const PresentationCounts beforeAbort=counts();
-        std::thread d([&]{@autoreleasepool{result=TLinkPresentSDKRootModal(owner,alert,cancel);}});waitPending();stopped.store(true);d.join();
-        requirePhase(result.code==ModalSDK::Code::Cancelled&&!result.accepted&&!result.closed&&pendingCount()==1&&sSDKModalInFlight.load(),"precommit-abort-reservation");
-        drain();
-        // Stronger than the old !lastAlert assertion: main retired the owned
-        // queued admission, allocated/presented nothing, and left the previous
-        // exact (intentionally retained) detached window untouched.
-        requirePhase(!sSDKModalInFlight.load()&&pendingCount()==0,"precommit-abort-slot-retired");
-        requirePhase(counts()==beforeAbort,"precommit-abort-no-presentation");
-        requirePhase(lastWindow==previous&&lastAlert==retainedAlert&&detached(previous),"precommit-abort-previous-owner-intact");
-        stopped.store(false);
-        std::thread e([&]{@autoreleasepool{result=TLinkPresentSDKRootModal(owner,alert,cancel);}});waitPending();drain();
-        UIWindow *replacement=activeWindow("postabort-new-owner-presented");
-        requirePhase(replacement!=previous,"postabort-new-window");
-        const auto beforeStale=counts();
-        staleAction.handler(staleAction);
-        requirePhase(activeWindow("stale-action-preserves-new-owner")==replacement&&counts()==beforeStale&&detached(previous),"stale-action-no-effect");
-        stopped.store(true);waitPending();drain();e.join();
-        assert(result.code==ModalSDK::Code::Cancelled&&result.accepted&&result.closed&&result.decision==ModalSDK::Decision::None);
-        requireClosed(replacement,"postcommit-stop-detached");
-        requirePhase(detached(previous),"postcommit-stop-previous-owner-intact");
+    if(argc==2&&std::string(argv[1])=="--create-null"){
+        service.makeNull=true;service.createError=true;
+        auto caller=call(result,alert);waitPending();auto transport=startPending();caller.join();transport.join();
+        assert(result.code==M::Code::OutcomeUncertain&&result.accepted&&!result.closed&&sSDKModalInFlight.load());
+        auto refused=call(result,dialog);refused.join();
+        assert(result.code==M::Code::Busy&&!result.accepted&&counts().creates==1&&counts().cancels==0&&!pendingCount());
+        CFRelease(service.legacy);puts("Null create after effect commit: fail-closed no-handle uncertainty.");return 0;
     }
-    @autoreleasepool{
-        std::thread f([&]{@autoreleasepool{result=TLinkPresentSDKRootModal(owner,alert,allowed);}});waitPending();drain();
-        UIWindow *window=activeWindow("timeout-presented");fire(timers.count-1);f.join();
-        assert(result.code==ModalSDK::Code::Timeout&&result.accepted&&result.closed&&result.decision==ModalSDK::Decision::None);
-        requireClosed(window,"timeout-detached");
+    assert(argc==1);
+    assert(TLinkPresentSDKRootModal(owner,alert,allowed).code==M::Code::Busy&&!pendingCount());
+    auto tooMany=dialog;tooMany.choices.push_back("Third");
+    auto invalid=call(result,tooMany);invalid.join();
+    assert(result.code==M::Code::InvalidArgument&&!result.accepted&&!pendingCount()&&counts().creates==0);
+    buttonCase(alert,@[@"OK",@"Cancel"],@"native fixture",kCFUserNotificationDefaultResponse,M::Decision::Confirmed,0);
+    buttonCase(alert,@[@"OK",@"Cancel"],@"native fixture",kCFUserNotificationAlternateResponse,M::Decision::Cancelled,0);
+    buttonCase(one,@[@"1. First",@"Cancel"],@"choose",kCFUserNotificationDefaultResponse,M::Decision::Selected,0);
+    buttonCase(one,@[@"1. First",@"Cancel"],@"choose",kCFUserNotificationAlternateResponse,M::Decision::Cancelled,0);
+    buttonCase(dialog,@[@"1. First",@"2. Second",@"Cancel"],@"choose",kCFUserNotificationDefaultResponse,M::Decision::Selected,0);
+    buttonCase(dialog,@[@"1. First",@"2. Second",@"Cancel"],@"choose",kCFUserNotificationAlternateResponse,M::Decision::Selected,1);
+    buttonCase(dialog,@[@"1. First",@"2. Second",@"Cancel"],@"choose",kCFUserNotificationOtherResponse,M::Decision::Cancelled,0);
+    // OS cancellation/scene withdrawal or malformed flags are never a user
+    // Cancel button. Exact terminal receipt still retires this reference.
+    for(CFOptionFlags flags:{CFOptionFlags(kCFUserNotificationCancelResponse),CFOptionFlags(256),CFOptionFlags(kCFUserNotificationOtherResponse)}){
+        const Counts before=counts();
+        auto caller=call(result,alert);waitPending();auto transport=startPending();waitActive();respond(flags);
+        caller.join();transport.join();requireClosed();
+        assert(result.code==M::Code::OutcomeUncertain&&result.accepted&&result.closed&&result.decision==M::Decision::None);
+        assert(counts().creates==before.creates+1&&counts().cancels==before.cancels);
     }
-    const CGRect savedBounds=activeScene.coordinateSpace.bounds;activeScene.coordinateSpace.bounds=CGRectZero;
-    const auto beforeMalformed=counts();
-    std::thread malformed([&]{@autoreleasepool{result=TLinkPresentSDKRootModal(owner,alert,allowed);}});waitPending();drain();malformed.join();
-    requirePhase(result.code==ModalSDK::Code::BackendUnavailable&&!result.accepted&&!sSDKModalInFlight.load()&&counts()==beforeMalformed,"invalid-bounds-no-presentation");
-    activeScene.coordinateSpace.bounds=savedBounds;
-    UIWindowScene *savedScene=activeScene;simulateSceneDrift=true;inspectNextWindow=true;
-    const auto beforeDrift=counts();
-    std::thread drift([&]{@autoreleasepool{result=TLinkPresentSDKRootModal(owner,alert,allowed);}});waitPending();drain();drift.join();
-    simulateSceneDrift=false;activeScene=savedScene;
-    requirePhase(result.code==ModalSDK::Code::ContextChanged&&!result.accepted&&!inspectNextWindow&&
-        windowCreations==beforeDrift.windows+1&&alertCreations==beforeDrift.alerts+1&&
-        presentationAttempts==beforeDrift.presents&&showTransitions==beforeDrift.shows&&timers.count==beforeDrift.timers,"scene-drift-no-commit");
-    requireClosed(inspectWindow,"scene-drift-detached");inspectWindow=nil;
-    failPresentation=true;inspectNextWindow=true;
-    std::thread g([&]{@autoreleasepool{result=TLinkPresentSDKRootModal(owner,alert,allowed);}});waitPending();drain();g.join();failPresentation=false;
-    requirePhase(result.code==ModalSDK::Code::OutcomeUncertain&&result.accepted&&result.closed&&!inspectNextWindow&&!pendingCount(),"presentation-fault-uncertain");
-    requireClosed(inspectWindow,"presentation-fault-detached");inspectWindow=nil;
-    @autoreleasepool{
-        failHide=true;std::thread h([&]{@autoreleasepool{result=TLinkPresentSDKRootModal(owner,alert,allowed);}});waitPending();drain();
-        UIWindow *window=activeWindow("cleanup-fault-presented");choose(0);h.join();failHide=false;
-        requirePhase(result.code==ModalSDK::Code::OutcomeUncertain&&result.accepted&&!result.closed&&sSDKModalInFlight.load()&&
-            !window.hidden&&window.rootViewController==nil&&window.windowScene==nil,"cleanup-fault-fail-closed");
-        const auto beforeBlocked=counts();ModalSDK::Response blocked;
-        std::thread next([&]{@autoreleasepool{blocked=TLinkPresentSDKRootModal(owner,alert,allowed);}});next.join();
-        requirePhase(blocked.code==ModalSDK::Code::Busy&&!blocked.accepted&&counts()==beforeBlocked&&!pendingCount(),"cleanup-fault-no-replacement");
+    std::atomic<bool> stopped{false};
+    const M::Stop stop=[&]{return stopped.load()?M::Code::Cancelled:M::Code::OK;};
+    {
+        const Counts before=counts();
+        auto caller=call(result,alert,stop);waitPending();stopped.store(true);caller.join();
+        assert(result.code==M::Code::Cancelled&&!result.accepted&&!result.closed&&sSDKModalInFlight.load());
+        auto transport=startPending();transport.join();requireClosed();
+        assert(counts().creates==before.creates&&counts().releases==before.releases);stopped.store(false);
     }
-    [timers removeAllObjects];
-    puts("Controlled Apple Root modal presenter: actual source, main refusal, queue ownership/backpressure, fixed labels and numbered choices, exact decision/cleanup, stale expiry, pre/post cancellation, uncertain presentation/cleanup faults.");
+    {
+        const Counts before=counts();
+        auto caller=call(result,dialog,stop);waitPending();auto transport=startPending();waitActive();stopped.store(true);
+        caller.join();transport.join();requireClosed();stopped.store(false);
+        assert(result.code==M::Code::Cancelled&&result.accepted&&result.closed&&result.decision==M::Decision::None);
+        assert(counts().cancels==before.cancels+1);
+    }
+    {
+        // A late button racing stop must not be published as a decision.
+        {std::lock_guard<std::mutex> lock(service.lock);service.holdReceive=true;}
+        const auto before=counts();
+        auto caller=call(result,dialog,stop);waitPending();auto transport=startPending();waitActive();
+        requireEventually([&]{return counts().receives>before.receives;},"late button receive entered");
+        stopped.store(true);respond(kCFUserNotificationAlternateResponse);
+        {std::lock_guard<std::mutex> lock(service.lock);service.holdReceive=false;service.changed.notify_all();}
+        caller.join();transport.join();requireClosed();stopped.store(false);
+        assert(result.code==M::Code::Cancelled&&result.accepted&&result.closed&&result.decision==M::Decision::None);
+        assert(counts().creates==before.creates+1);
+    }
+    {
+        // A stuck service create cannot keep the script caller or main blocked.
+        {std::lock_guard<std::mutex> lock(service.lock);service.holdCreate=true;}
+        const auto before=counts();
+        auto caller=call(result,alert,stop);waitPending();auto transport=startPending();
+        requireEventually([&]{return counts().creates==before.creates+1;},"blocked create committed");
+        stopped.store(true);caller.join();
+        assert(result.code==M::Code::OutcomeUncertain&&result.accepted&&!result.closed&&sSDKModalInFlight.load());
+        M::Response other;auto refused=call(other,dialog);refused.join();
+        assert(other.code==M::Code::Busy&&!other.accepted&&counts().creates==before.creates+1);
+        {std::lock_guard<std::mutex> lock(service.lock);service.holdCreate=false;service.changed.notify_all();}
+        transport.join();requireClosed();stopped.store(false);
+        assert(counts().cancels==before.cancels+1);
+    }
+    {
+        // Parent deadline is included in the service TTL and both bounded waits.
+        auto shortPlan=alert;shortPlan.timeoutMs=3000;
+        const auto before=counts();
+        std::thread caller([&]{@autoreleasepool{
+            auto budget=std::make_shared<TLinkNativeBudget>(nullptr,TLinkNativeDeadline(1.5),512);
+            TLinkNativeBudgetScope scope(budget);result=TLinkPresentSDKRootModal(owner,shortPlan,allowed);
+        }});
+        waitPending();auto transport=startPending();waitActive();
+        {std::lock_guard<std::mutex> lock(service.lock);assert(service.ttl<=1.5&&service.ttl>0);}
+        caller.join();transport.join();requireClosed();
+        assert(result.code==M::Code::Timeout&&result.accepted&&result.closed&&result.decision==M::Decision::None);
+        assert(counts().cancels==before.cancels+1);
+    }
+    {
+        // A transport returning after the caller deadline/grace still owns
+        // cleanup, never a new decision. Terminal receipt can retire it.
+        {std::lock_guard<std::mutex> lock(service.lock);service.holdCreate=true;}
+        auto shortPlan=alert;shortPlan.timeoutMs=1000;
+        const auto before=counts();auto caller=call(result,shortPlan);waitPending();auto transport=startPending();
+        requireEventually([&]{return counts().creates==before.creates+1;},"deadline-stalled create committed");
+        caller.join();
+        assert(result.code==M::Code::OutcomeUncertain&&result.accepted&&!result.closed&&sSDKModalInFlight.load());
+        {std::lock_guard<std::mutex> lock(service.lock);service.holdCreate=false;service.changed.notify_all();}
+        transport.join();requireClosed();assert(counts().cancels==before.cancels+1);
+    }
+    for(bool createFault:{false,true}){
+        {std::lock_guard<std::mutex> lock(service.lock);service.createError=createFault;service.receiveError=!createFault;}
+        const auto before=counts();auto caller=call(result,alert);waitPending();auto transport=startPending();
+        caller.join();transport.join();requireClosed();
+        assert(result.code==M::Code::OutcomeUncertain&&result.accepted&&result.closed&&result.decision==M::Decision::None);
+        assert(counts().creates==before.creates+1&&counts().releases==before.releases+1&&counts().cancels==before.cancels+1);
+        {std::lock_guard<std::mutex> lock(service.lock);service.createError=false;service.receiveError=false;}
+    }
+    {
+        // A nominal receive success with unchanged output flags is not a
+        // button-zero response. Exact cancel/drain remains necessary.
+        {std::lock_guard<std::mutex> lock(service.lock);service.noFlagsOnce=true;}
+        const auto before=counts();auto caller=call(result,alert);waitPending();auto transport=startPending();
+        caller.join();transport.join();requireClosed();
+        assert(result.code==M::Code::OutcomeUncertain&&result.accepted&&result.closed&&result.decision==M::Decision::None);
+        assert(counts().creates==before.creates+1&&counts().cancels==before.cancels+1);
+    }
+    // Later requests can never cancel or receive on an earlier or unrelated handle.
+    assert(counts().creates==counts().releases&&!pendingCount());
+    CFRelease(service.legacy);
+    puts("Controlled Apple Root modal service: fixed plain notifications, exact button/owner, worker/ref cleanup, system cancellation, bounds, deadline, no replay/key takeover and no device qualification.");
 }return 0;}

@@ -9,13 +9,15 @@ namespace TLinkAppQueryProfile {
 // Diagnostic only: these types cannot hold bundle IDs, PIDs, paths or plist
 // values. Spans are inclusive and can nest; their times must not be summed.
 enum class Stage : size_t {Control,Availability,Registry,RegistryLookup,RegistrationRead,PlistIO,PlistParse,Index,
-    PIDEnumeration,ProcessBefore,PathJoin,RegistrationRecheck,ProcessAfter,Normalize,Serialize,Count};
+    PIDEnumeration,ProcessBefore,PathJoin,RegistrationRecheck,ProcessAfter,Normalize,Serialize,
+    SupportDiscovery,FullAuthority,CachedAuthority,LiveAuthority,Count};
 enum class Counter : size_t {RegistryCandidates,RegistryAccepted,RegistryRows,CatalogRows,PlistBytes,PIDRows,PIDUnique,
     PathMatches,RegistrationRechecks,ProcessBefore,ProcessAfter,AcceptedRows,RejectedRows,Count};
 constexpr size_t StageCount=static_cast<size_t>(Stage::Count),CounterCount=static_cast<size_t>(Counter::Count);
 inline const char *name(Stage value){
     constexpr const char *names[]={"control","availability","registry","registry_lookup","registration_read","plist_io","plist_parse","index",
-        "pid_enumeration","process_before","path_join","registration_recheck","process_after","normalize","serialize"};
+        "pid_enumeration","process_before","path_join","registration_recheck","process_after","normalize","serialize",
+        "support_discovery","full_authority","cached_authority","live_authority"};
     static_assert(sizeof(names)/sizeof(names[0])==StageCount,"profile stage count");
     const size_t i=static_cast<size_t>(value);return i<StageCount?names[i]:"unknown";
 }

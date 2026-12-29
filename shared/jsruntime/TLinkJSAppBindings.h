@@ -16,6 +16,10 @@ inline Code availability(const ProviderPtr &provider,Operation operation=Operati
     @try{try{return provider?provider->availability(operation):Code::Unsupported;}catch(...){return Code::BackendUnavailable;}}
     @catch(__unused NSException *exception){return Code::BackendUnavailable;}
 }
+inline Code observationAvailability(const ProviderPtr &provider,Operation operation){
+    @try{try{return provider?provider->observationAvailability(operation):Code::Unsupported;}catch(...){return Code::BackendUnavailable;}}
+    @catch(__unused NSException *exception){return Code::BackendUnavailable;}
+}
 template<class Query,class Box>inline NSDictionary *invokePrepared(Operation operation,const ProviderPtr &provider,const Stop &stop,Query query,Box box,size_t maxReplyBytes=32768,uint64_t absoluteCeilingNs=0,size_t preflightReplyBytes=0){
     @try{try{
         if(!stop)return failure(Code::Cancelled);
@@ -44,13 +48,13 @@ template<class Query,class Box>inline NSDictionary *invokePrepared(Operation ope
             reply=@{@"ok":@YES,@"code":@"ok",@"value":box(result)};
         }
         code=check();if(code!=Code::OK)return failure(code);
-        code=availability(provider,operation);if(code!=Code::OK)return failure(code);
+        code=observationAvailability(provider,operation);if(code!=Code::OK)return failure(code);
         NSData *encoded=nil;{
             TLinkAppQueryProfile::Span profile(TLinkAppQueryProfile::Stage::Serialize);
             encoded=[NSJSONSerialization dataWithJSONObject:reply options:0 error:nil];
         }
         if(!encoded||encoded.length>maxReplyBytes||!budget->outputAllowed(encoded.length))return failure(Code::OutputLimit);
-        code=availability(provider,operation);if(code!=Code::OK)return failure(code);
+        code=observationAvailability(provider,operation);if(code!=Code::OK)return failure(code);
         code=check();return code==Code::OK?reply:failure(code);
     }catch(...){return failure(Code::BackendUnavailable);}}
     @catch(__unused NSException *exception){return failure(Code::BackendUnavailable);}

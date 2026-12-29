@@ -6,6 +6,7 @@
 #include "../shared/TLinkAppQueriesDarwin.h"
 #include "../shared/TLinkRootfullLicensePolicy.h"
 #include "../shared/TLinkLicenseVerifier.h"
+#include "../shared/jsruntime/TLinkJSAppCachedAuthority.h"
 #include "../shared/jsruntime/TLinkJSSDKBootstrap.h"
 #include <cassert>
 #include <cstdio>
@@ -13,6 +14,7 @@
 namespace A=TLinkJSSDK::App;
 namespace Q=TLinkAppQueries;
 static unsigned queries=0,infoQueries=0,stateQueries=0,listQueries=0,licenseCalls=0,supportChecks=0,mode=0;
+static unsigned cachedCalls=0,livePolls=0,guardCreations=0,workloadChecks=0,supportFailAt=0,cachedFailAt=0;
 static bool licensed=true;
 static bool infoLicensed=true;
 static bool stateLicensed=true;
@@ -25,6 +27,22 @@ static void observeBudget(){const auto budget=TLinkCurrentNativeBudget();assert(
 BOOL TLinkRootfullLicenseTaskAllowed(NSInteger task,NSString **error){assert(task==25||task==33||task==32||task==53||task==34);(void)error;++licenseCalls;
     return licensed&&(task!=33||infoLicensed)&&(task!=32||stateLicensed)&&(task!=53||listLicensed)&&(task!=34||foregroundLicensed);}
 BOOL TLinkLicenseFeatureAllowed(NSString *feature,NSString **error){assert([feature isEqual:@"automation"]);(void)error;++licenseCalls;return licensed;}
+BOOL TLinkLicenseCachedAutomationAllowed(void){++cachedCalls;return licensed&&cachedCalls!=cachedFailAt?YES:NO;}
+BOOL TLinkRootfullLicenseCachedAutomationTaskAllowed(NSInteger task){
+    assert(task==25||task==33||task==32||task==53);++cachedCalls;
+    return licensed&&cachedCalls!=cachedFailAt&&(task!=33||infoLicensed)&&(task!=32||stateLicensed)&&(task!=53||listLicensed)?YES:NO;
+}
+TLinkLicenseAutomationAuthorization TLinkLicenseAutomationAuthorizationForOwner(NSString *owner){
+    assert(owner.length);++guardCreations;NSString *bound=[owner copy];
+    return [^BOOL(NSString *candidate){++livePolls;return [bound isEqual:candidate]&&licensed?YES:NO;} copy];
+}
+static void probeNative(const std::function<bool()> &stop){
+    for(unsigned i=0;i<workloadChecks;++i)assert(!stop());
+    // Deliberately keep building an observation after the operation saw revocation:
+    // restoring the authority must not unlatch it or publish partial evidence.
+    if(mode==6){licensed=false;assert(stop());licensed=true;assert(stop());}
+    if(mode==7)nativeSupport=false;
+}
 static void collect(void *,Q::RunningObservation &out,const std::function<bool()> &stop){
     ++queries;observeBudget();assert(!stop());
     if(mode==1)return;
@@ -32,6 +50,7 @@ static void collect(void *,Q::RunningObservation &out,const std::function<bool()
     if(mode==3)throw std::runtime_error("fixture");
     if(mode==4){callerStop=A::Code::Cancelled;return;}
     if(mode==5){licensed=false;return;}
+    probeNative(stop);
     for(int i=0;i<2;++i){
         Q::Running r;r.kind=Q::Kind::Application;r.before={i?"test.second":"test.fixture",12+i,100};r.after=r.before;
         r.executableName="Runner";r.registeredBefore=r.registeredAfter=r.observedBefore=r.observedAfter="/private/Fixture.app/Runner";
@@ -40,13 +59,14 @@ static void collect(void *,Q::RunningObservation &out,const std::function<bool()
 }
 TLinkAppQueryProvider TLinkDarwinAppQueryProvider(){TLinkAppQueryProvider provider;provider.runningSupport=Q::Support::Reported;provider.running=collect;return provider;}
 namespace TLinkJSSDK { namespace App { namespace Darwin {
-Code support(Operation){++supportChecks;return nativeSupport?Code::OK:Code::Unsupported;}
+Code support(Operation){++supportChecks;return nativeSupport&&supportChecks!=supportFailAt?Code::OK:Code::Unsupported;}
 Code readInfo(const std::string &bundleId,Info &out,const std::function<bool()> &stop){
     ++infoQueries;observeBudget();if(stop())return Code::Cancelled;
     if(mode==2)@throw [NSException exceptionWithName:@"fixture" reason:@"metadata" userInfo:nil];
     if(mode==3)throw std::runtime_error("fixture");
     if(mode==4){callerStop=Code::Cancelled;return Code::OK;}
     if(mode==5){licensed=false;return Code::OK;}
+    probeNative(stop);
     out.bundleId=bundleId;out.name={true,"Fixture"};out.shortVersion={true,"1.2"};return Code::OK;
 }
 Code readState(const std::string &bundleId,State &out,const std::function<bool()> &stop){
@@ -55,6 +75,7 @@ Code readState(const std::string &bundleId,State &out,const std::function<bool()
     if(mode==3)throw std::runtime_error("fixture");
     if(mode==4){callerStop=Code::Cancelled;return Code::OK;}
     if(mode==5){licensed=false;return Code::OK;}
+    probeNative(stop);
     out.bundleId=bundleId;out.runningObserved=mode!=1;out.pid=out.runningObserved?12:0;return Code::OK;
 }
 Code readList(size_t limit,Catalog &out,const std::function<bool()> &stop){
@@ -63,6 +84,7 @@ Code readList(size_t limit,Catalog &out,const std::function<bool()> &stop){
     if(mode==3)throw std::runtime_error("fixture");
     if(mode==4){callerStop=Code::Cancelled;return Code::OK;}
     if(mode==5){licensed=false;return Code::OK;}
+    probeNative(stop);
     out={};if(mode!=1)out.bundles={"test.fixture"};return Code::OK;
 }
 }}}
@@ -73,9 +95,9 @@ static NSDictionary *query(const A::ProviderPtr &provider,id options=@{@"limit":
     return A::invoke(options,provider,[]{return callerStop;});
 }
 int main(){@autoreleasepool{
-    assert(!queries&&!infoQueries&&!stateQueries&&!listQueries&&!licenseCalls&&!supportChecks); // Registration never probes apps.
+    assert(!queries&&!infoQueries&&!stateQueries&&!listQueries&&!licenseCalls&&!supportChecks&&!cachedCalls&&!livePolls&&!guardCreations); // Registration never probes apps.
     TLinkRegisterSDKAppRunningRoot();
-    auto provider=A::nativeProvider("rootfull","native");assert(provider);
+    auto provider=A::nativeProvider("rootfull","native","fixture-direct");assert(provider);
     auto installed=A::endpointSnapshot();assert(installed->authorizeFrontmost&&installed->frontmostSupport&&installed->frontmost);
     foregroundLicensed=false;assert(installed->authorizeFrontmost()==A::Code::LicenseRequired);foregroundLicensed=true;
     assert(installed->authorizeFrontmost()==A::Code::OK);
@@ -224,7 +246,7 @@ int main(){@autoreleasepool{
     }@finally{[[NSFileManager defaultManager] removeItemAtPath:root error:nil];}
     assert(!Q::pending()&&!Q::bindingPending()&&!TLinkCurrentNativeBudget());
     // Inspect real native child budget creation without wall-clock sleeps.
-    TLinkRegisterSDKAppRunningRoot();const auto deadlineProvider=A::nativeProvider("rootfull","native");
+    TLinkRegisterSDKAppRunningRoot();const auto deadlineProvider=A::nativeProvider("rootfull","native","fixture-deadline");
     licensed=true;callerStop=A::Code::OK;mode=0;
     auto verifyDeadline=[&](auto call,uint64_t ceilingNs){
         const uint64_t started=TLinkNativeNowNs();observedBudgetDeadline=0;
@@ -241,5 +263,58 @@ int main(){@autoreleasepool{
         assert([bulkRunning()[@"ok"] boolValue]&&observedBudgetDeadline==parent->deadline()&&TLinkCurrentNativeBudget()==parent);
         assert([bulkList()[@"ok"] boolValue]&&observedBudgetDeadline==parent->deadline()&&TLinkCurrentNativeBudget()==parent);}
     assert(!TLinkCurrentNativeBudget()&&!Q::pending()&&!Q::bindingPending());
-    puts("SDK v2 app Foundation/JSCore and current Root/Troll registration fixtures PASS; helper unsupported, device unqualified.");
+    // Real registration/adapters on both platforms: per-operation full support
+    // and cached policy activation are bounded independent of callback count.
+    const std::string platforms[]{"rootfull","trollstore"};
+    for(const auto &platform:platforms){
+        if(platform=="rootfull")TLinkRegisterSDKAppRunningRoot();else TLinkRegisterSDKAppRunningTroll();
+        const auto p=A::nativeProvider(platform,"native",platform=="rootfull"?"fixture-workload":"42:1");assert(p);
+        const A::Stop allowed=[]{return callerStop;};
+        const std::function<NSDictionary *()> calls[]{
+            [&]{return query(p,@{@"limit":@1});},
+            [&]{return A::invokeList(@{@"limit":@1},p,allowed);},
+            [&]{return A::invokeInfo(@"test.fixture",p,allowed);},
+            [&]{return A::invokeState(@"test.fixture",p,allowed);}
+        };
+        NSArray *schemas=@[@"app_running_v2",@"app_list_v2",@"app_info_v2",@"app_state_v2"];
+        for(NSUInteger i=0;i<schemas.count;++i){
+            mode=0;nativeSupport=true;licensed=true;workloadChecks=0;
+            NSDictionary *baseline=calls[i]();assert([baseline[@"ok"] boolValue]);
+            const unsigned full=licenseCalls,cached=cachedCalls,support=supportChecks,live=livePolls;
+            workloadChecks=i<2?4096:512;
+            NSDictionary *heavy=calls[i]();
+            assert([heavy[@"ok"] boolValue]&&[heavy[@"value"][@"schema"] isEqual:schemas[i]]);
+            assert(supportChecks==support+4&&cachedCalls==cached+4&&licenseCalls==full);
+            assert(livePolls>=live+workloadChecks+4);
+            NSMutableDictionary *a=[baseline[@"value"] mutableCopy],*b=[heavy[@"value"] mutableCopy];
+            [a removeObjectsForKeys:@[@"startedMonoMs",@"completedMonoMs"]];
+            [b removeObjectsForKeys:@[@"startedMonoMs",@"completedMonoMs"]];
+            assert([a isEqualToDictionary:b]);
+            workloadChecks=0;
+            // Transient revocation observed by an inner callback must remain
+            // latched even when the provider recovers before returning data.
+            mode=6;NSDictionary *revoked=calls[i]();
+            assert(![revoked[@"ok"] boolValue]&&[revoked[@"code"] isEqual:@"license_required"]&&!revoked[@"value"]&&licensed);
+            // A support change during observation must prevent publication.
+            mode=7;NSDictionary *unsupported=calls[i]();
+            assert(![unsupported[@"ok"] boolValue]&&[unsupported[@"code"] isEqual:@"unsupported"]&&!unsupported[@"value"]);
+            mode=0;nativeSupport=true;
+            // Independently fail the pre- and post-serialization support
+            // rejoin; a boxed result must never escape these boundaries.
+            for(unsigned offset:{3u,4u}){
+                supportFailAt=supportChecks+offset;
+                NSDictionary *failed=calls[i]();
+                assert(![failed[@"ok"] boolValue]&&[failed[@"code"] isEqual:@"unsupported"]&&!failed[@"value"]);
+                assert(supportChecks==supportFailAt);supportFailAt=0;
+            }
+            for(unsigned offset:{3u,4u}){
+                cachedFailAt=cachedCalls+offset;
+                NSDictionary *failed=calls[i]();
+                assert(![failed[@"ok"] boolValue]&&[failed[@"code"] isEqual:@"license_required"]&&!failed[@"value"]);
+                assert(cachedCalls==cachedFailAt);cachedFailAt=0;
+            }
+            assert(!TLinkCurrentNativeBudget()&&!Q::pending()&&!Q::bindingPending());
+        }
+    }
+    puts("SDK v2 app Foundation/JSCore and current Root/Troll registration fixtures PASS; bounded workload support/cached authority, live revocation and exact publication rejoin; helper unsupported, device unqualified.");
 }return 0;}

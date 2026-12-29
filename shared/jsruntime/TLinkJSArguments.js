@@ -493,8 +493,8 @@
             var raw = frameField(input, 'choices'), choices = [];
             if (!jsonArray(raw) || (jsonSymbols && jsonSymbols(raw).length)) return reject('Expected dense dialog choices');
             var length = jsonDescriptor(raw, 'length');
-            if (!length || !jsonOwn(length, 'value') || !scanInteger(length.value, 1, 3) ||
-                jsonNames(raw).length !== length.value + 1) return reject('Expected 1..3 dense dialog choices');
+            if (!length || !jsonOwn(length, 'value') || !scanInteger(length.value, 1, 2) ||
+                jsonNames(raw).length !== length.value + 1) return reject('Expected 1..2 dense dialog choices');
             for (var i = 0; i < length.value; ++i) {
                 var field = jsonDescriptor(raw, jsonIndexString(i));
                 if (!field || !jsonOwn(field, 'value') || !field.enumerable || !modalText(field.value, 32, 128) ||

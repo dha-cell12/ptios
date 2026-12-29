@@ -98,7 +98,7 @@ or device checks, nor a claim of shared provider availability. The remaining
 | touch.zoom | Legacy experimental native support is not v2 device-qualified or typed equivalence. |
 | storage.remove | Existing v2 storage is read-only or create-exclusive, never overwrite/delete; removal requires separately approved managed transaction semantics. |
 | feedback.toast | P5a Root native typed queued acceptance; optional scenario ships disabled; helper/TrollStore remain unsupported. See [P5a](js-sdk-v2-p5a-feedback-toast.md). |
-| feedback.alert / feedback.dialog | P5b Root native owned modal response; optional disabled scenarios require an operator. Helper/TrollStore unsupported. Independent display/dismissal and actual matching response are required for device qualification. |
+| feedback.alert / feedback.dialog | P5b3 Root native owned system notification response (Alert OK/Cancel; Dialog 1–2 choices plus Cancel); optional disabled scenarios require an operator. Helper/TrollStore unsupported. Independent display/dismissal and actual matching response are required for device qualification. |
 | clipboard.metadata | Existing C1b trusted foreground metadata provider gate remains closed; no clipboard content read or permission expansion. |
 
 Root helper continues its existing restricted typed subset; no AX, app,

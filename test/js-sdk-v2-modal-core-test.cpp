@@ -6,7 +6,7 @@ namespace M=TLinkJSSDK::Modal;
 using namespace M;
 extern bool otherModalEndpointIs(Kind,const EndpointPtr &);
 static Plan alert(){Plan p;p.text="PTIOS fixed header";return p;}
-static Plan dialog(){auto p=alert();p.kind=Kind::Dialog;p.choices={"One","Two","Three"};return p;}
+static Plan dialog(){auto p=alert();p.kind=Kind::Dialog;p.choices={"One","Two"};return p;}
 static void validation(){
     auto a=alert(),d=dialog();assert(M::valid(a)&&M::valid(d)&&a.timeoutMs==10000);
     for(uint32_t n:{0u,999u,30001u,UINT32_MAX}){auto p=a;p.timeoutMs=n;assert(!M::valid(p));}
@@ -14,7 +14,7 @@ static void validation(){
     auto p=a;p.choices={"Extra"};assert(!M::valid(p));
     p=d;p.kind=static_cast<Kind>(2);assert(!M::valid(p));
     p=d;p.choices.clear();assert(!M::valid(p));
-    p=d;p.choices.push_back("Four");assert(!M::valid(p));
+    p=d;p.choices.push_back("Three");assert(!M::valid(p));
     p=d;p.choices[1]=p.choices[0];assert(!M::valid(p));
     p=d;p.choices[0]="Cancel";assert(M::valid(p)); // Native adds an ordinal.
     for(const auto &bad:{std::string(""),std::string("a\0b",3),std::string("\n"),std::string("\xc2\x80"),
@@ -25,14 +25,30 @@ static void validation(){
         p=d;p.choices[0]=bad;assert(!M::valid(p));
     }
     p=a;p.text=std::string(128,'a');assert(M::valid(p));p.text+='a';assert(!M::valid(p));
-    p=d;p.choices[2].clear();for(unsigned i=0;i<32;++i)p.choices[2]+="\xf0\x9f\x8c\x9f";
-    assert(p.choices[2].size()==128&&M::valid(p));p.choices[2]+='a';assert(!M::valid(p));
+    p=d;p.choices[1].clear();for(unsigned i=0;i<32;++i)p.choices[1]+="\xf0\x9f\x8c\x9f";
+    assert(p.choices[1].size()==128&&M::valid(p));p.choices[1]+='a';assert(!M::valid(p));
     assert(validDecision(a,{Code::OK,true,Decision::Confirmed,0,true}));
     assert(!validDecision(d,{Code::OK,true,Decision::Confirmed,0,true}));
     assert(!validDecision(a,{Code::OK,true,Decision::Selected,0,true}));
-    assert(validDecision(d,{Code::OK,true,Decision::Selected,2,true}));
-    assert(!validDecision(d,{Code::OK,true,Decision::Selected,3,true}));
+    assert(validDecision(d,{Code::OK,true,Decision::Selected,1,true}));
+    assert(!validDecision(d,{Code::OK,true,Decision::Selected,2,true}));
     assert(!validDecision(d,{Code::OK,true,Decision::Cancelled,2,true}));
+    static_assert(MaxChoices==2&&PresentationContractVersion==2,"CF ordinary-button contract");
+    for(Kind kind:{Kind::Alert,Kind::Dialog,static_cast<Kind>(99)}){
+        for(size_t n=0;n<=4;++n){
+            for(uint64_t flags:{uint64_t(0),uint64_t(1),uint64_t(2),uint64_t(3),uint64_t(4),uint64_t(256),uint64_t(UINT64_MAX)}){
+                Decision decision=Decision::None;uint32_t index=99;
+                const bool validAlert=kind==Kind::Alert&&n==0&&flags<=1;
+                const bool validDialog=kind==Kind::Dialog&&n>=1&&n<=2&&flags<=n;
+                const bool ok=decodeServiceButton(kind,n,flags,decision,index);
+                assert(ok==(validAlert||validDialog));
+                if(!ok){assert(decision==Decision::None&&index==99);continue;}
+                if(validAlert)assert(decision==(flags==0?Decision::Confirmed:Decision::Cancelled)&&index==0);
+                else if(flags==n)assert(decision==Decision::Cancelled&&index==0);
+                else assert(decision==Decision::Selected&&index==flags);
+            }
+        }
+    }
 }
 struct Fixture {
     uint64_t now=1000;Code caller=Code::OK,alertAuth=Code::OK,dialogAuth=Code::OK;

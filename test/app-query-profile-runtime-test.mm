@@ -31,6 +31,16 @@ int main(){@autoreleasepool{
     assert([report[@"stageTimes"] isEqual:@"inclusive"]&&[report[@"stages"] count]==Profile::StageCount&&
         [report[@"counters"] count]==Profile::CounterCount&&[report[@"counters"][@"process_before"] unsignedLongLongValue]==13);
     assert([report[@"stages"][@"process_before"][@"calls"] unsignedLongLongValue]==1);
+    // P2b adds only fixed aggregate stage names; even saturated numeric
+    // counts fit the existing bounded report without identity data.
+    Profile::Snapshot maximum;maximum.totalNs=Profile::MaxExact;
+    for(auto &stage:maximum.stages){stage.ns=Profile::MaxExact;stage.calls=Profile::MaxExact;}
+    maximum.counters.fill(Profile::MaxExact);
+    NSString *bounded=profileLine(Operation::AppList,maximum,original);
+    assert(bounded.length&&[bounded containsString:@"support_discovery"]&&[bounded containsString:@"cached_authority"]&&
+        [bounded containsString:@"live_authority"]&&[bounded containsString:@"full_authority"]&&
+        [[bounded substringFromIndex:prefix.length] lengthOfBytesUsingEncoding:NSUTF8StringEncoding]<=3072&&
+        ![bounded containsString:@"PRIVATE_CANARY"]);
     const unsigned before=emitted;
     allowLog=NO;
     result=profiledBulk(Operation::AppList,quota,mayLog,log,[&]{assert(!Profile::active());++called;return original;});

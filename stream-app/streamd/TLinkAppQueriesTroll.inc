@@ -1,5 +1,9 @@
 // A2b2: pinned caller/run/generation, independent of globally active sessions.
 #include "../../shared/jsruntime/TLinkJSAppDarwin.h"
+#include "../../shared/jsruntime/TLinkJSAppCachedAuthority.h"
+#if TARGET_OS_IPHONE
+#include "../../shared/jsruntime/TLinkJSAppCachedAuthority.inc"
+#endif
 #include "../../shared/jsruntime/TLinkJSDeviceDarwin.h"
 // BEGIN SDK v2 TrollStore app observation registration.
 // S2f callback registration is process-local and has no discovery side effects.
@@ -15,6 +19,9 @@ __attribute__((constructor)) static void TLinkRegisterSDKAppRunningTroll(){
         NSString *error=nil;return TLinkLicenseFeatureAllowed(@"automation",&error)?Code::OK:Code::LicenseRequired;
     },[]{
         NSString *error=nil;return TLinkLicenseFeatureAllowed(@"automation",&error)?Code::OK:Code::LicenseRequired;
+    },[](TLinkJSSDK::Operation operation){
+        if(!liveObservation(operation))return Code::Unsupported;
+        return TLinkLicenseCachedAutomationAllowed()?Code::OK:Code::LicenseRequired;
     });
     TLinkJSSDK::Device::registerDarwinEndpoint(Platform::TrollStore,[]{
         NSString *error=nil;return TLinkLicenseFeatureAllowed(@"automation",&error)?Code::OK:Code::LicenseRequired;

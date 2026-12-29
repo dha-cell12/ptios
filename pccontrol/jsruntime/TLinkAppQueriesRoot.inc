@@ -1,5 +1,10 @@
 // A2b2 typed local-script entry. This does not register a raw task route.
 #include "../../shared/jsruntime/TLinkJSAppDarwin.h"
+#include "../../shared/jsruntime/TLinkJSAppCachedAuthority.h"
+#if TARGET_OS_IPHONE
+#include "../../shared/jsruntime/TLinkJSAppCachedAuthority.inc"
+#include "../../shared/jsruntime/TLinkJSAppRootCachedAuthority.inc"
+#endif
 #include "../../shared/jsruntime/TLinkJSDeviceDarwin.h"
 // BEGIN SDK v2 Root app observation registration.
 // S2f registers callbacks only; construction performs no app/provider query.
@@ -15,6 +20,13 @@ __attribute__((constructor)) static void TLinkRegisterSDKAppRunningRoot(){
         NSString *denial=nil;return TLinkRootfullLicenseTaskAllowed(53,&denial)?Code::OK:Code::LicenseRequired;
     },[]{
         NSString *denial=nil;return TLinkRootfullLicenseTaskAllowed(34,&denial)?Code::OK:Code::LicenseRequired;
+    },[](TLinkJSSDK::Operation operation){
+        using Op=TLinkJSSDK::Operation;
+        // Exact current task policy at every boundary; no generic privilege
+        // or cold wait inside a 500/2000ms direct observation.
+        const NSInteger task=operation==Op::AppRunning?25:operation==Op::AppInfo?33:
+            operation==Op::AppState?32:operation==Op::AppList?53:0;
+        return task&&TLinkRootfullLicenseCachedAutomationTaskAllowed(task)?Code::OK:Code::LicenseRequired;
     });
     TLinkJSSDK::Device::registerDarwinEndpoint(Platform::Rootfull,[]{
         NSString *denial=nil;return TLinkRootfullLicenseTaskAllowed(25,&denial)?Code::OK:Code::LicenseRequired;

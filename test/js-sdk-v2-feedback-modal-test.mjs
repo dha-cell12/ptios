@@ -32,12 +32,12 @@ function accept(kind,input,expected){
     assert.deepEqual(b.stats().calls.at(-1),{kind,plan:expected});
 }
 accept('alert',{text:'Ready'},{text:'Ready',timeoutMs:10000});
-accept('dialog',{text:'Choose',choices:['Yes','No','Cancel']},{text:'Choose',choices:['Yes','No','Cancel'],timeoutMs:10000});
+accept('dialog',{text:'Choose',choices:['Yes','No']},{text:'Choose',choices:['Yes','No'],timeoutMs:10000});
 for(const text of ['a'.repeat(128),'\u{1f600}'.repeat(128),'\u0800'.repeat(128),' ','\u00a0','\u2028','e\u0301','\udbff\udfff','a;;b']){
     accept('alert',{text,timeoutMs:1000},{text,timeoutMs:1000});
     accept('dialog',{text,choices:['a'],timeoutMs:30000},{text,choices:['a'],timeoutMs:30000});
 }
-for(const choices of [['a'],['a','A'],['\u00e9','e\u0301','Cancel'],['\u{1f600}'.repeat(32),'\u0800'.repeat(32),' ']])
+for(const choices of [['a'],['a','A'],['\u00e9','e\u0301'],['\u{1f600}'.repeat(32),'\u0800'.repeat(32)],[' ']])
     accept('dialog',{text:'Ready',choices},{text:'Ready',choices,timeoutMs:10000});
 const proto=Object.create({timeoutMs:1000});proto.text='Own';accept('alert',proto,{text:'Own',timeoutMs:10000});
 const nullProto=Object.create(null);nullProto.text='Own';nullProto.choices=['a'];
@@ -58,7 +58,7 @@ for(const value of invalidOptions)denied(d.feedback.alert(value),'invalid_argume
 for(const value of invalidOptions)denied(d.feedback.dialog(value),'invalid_argument');
 denied(d.feedback.alert({text:'ok',choices:['a']}),'invalid_argument');
 const inheritedArray=Array(1);Object.setPrototypeOf(inheritedArray,{0:'inherited'});
-const badChoices=[undefined,null,{},'yes',[],['a','b','c','d'],['a','a'],[''],['a'.repeat(33)],['\u{1f600}'.repeat(33)],
+const badChoices=[undefined,null,{},'yes',[],['a','b','c'],['a','b','c','d'],['a','a'],[''],['a'.repeat(33)],['\u{1f600}'.repeat(33)],
     ['\ud800'],['\udfff'],['x\u0000'],['a',null],['a',true],[123],[hostile],[new String('a')],Array(1),['a',,'b'],inheritedArray,
     Object.defineProperty([],'0',{value:'a',enumerable:false}),Object.assign(['a'],{extra:'b'}),Object.assign(['a'],{[Symbol('x')]:'b'}),
     Object.defineProperty(['a'],'0',{get(){getters++;return 'a';}}),new Proxy(['a'],{ownKeys(){throw Error('trap');}})];
@@ -74,14 +74,14 @@ denied(d.feedback.alert(),'invalid_argument');denied(d.feedback.alert({text:'ok'
 denied(d.feedback.dialog(),'invalid_argument');denied(d.feedback.dialog({text:'ok',choices:['a']},true),'invalid_argument');
 assert.equal(getters,0);assert.equal(coerces,0);assert.equal(b.stats().calls.length,prior);
 for(const value of [
-    {ok:true,code:'ok',value:{schema:'feedback_dialog_v2',response:'choice',choiceIndex:2}},
+    {ok:true,code:'ok',value:{schema:'feedback_dialog_v2',response:'choice',choiceIndex:1}},
     {ok:true,code:'ok',value:{schema:'feedback_dialog_v2',response:'cancel',choiceIndex:null}},
     {ok:false,code:'timeout',error:'Timed out',retryable:false,effect:'maybe_shown'},
     {ok:false,code:'outcome_uncertain',error:'Uncertain',retryable:false,effect:'maybe_shown'},
     {ok:false,code:'permission_denied',error:'Denied',retryable:false,effect:'none'}
 ]){
     const n=b.stats().calls.length;b.setReply(value);
-    assert.strictEqual(d.feedback.dialog({text:'ok',choices:['a','b','c']}),value);assert.equal(b.stats().calls.length,n+1);
+    assert.strictEqual(d.feedback.dialog({text:'ok',choices:['a','b']}),value);assert.equal(b.stats().calls.length,n+1);
     assert.strictEqual(d.feedback.alert({text:'ok'}),value);assert.equal(b.stats().calls.length,n+2);
 }
 b.stop('cancelled');const n=b.stats().calls.length;

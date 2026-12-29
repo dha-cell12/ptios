@@ -37,7 +37,7 @@ inline WaitAppResult observeWaitAppUnderBinding(Provider &provider,const std::st
             provider.frontmostUnderBinding(stop,clock,binding);
         if(observed.code!=Code::OK)return {observed.code,false};
         Code code=stop();if(code!=Code::OK)return {code,false};
-        code=provider.availability(waitAppOperation(mode));if(code!=Code::OK)return {code,false};
+        code=provider.observationAvailability(waitAppOperation(mode));if(code!=Code::OK)return {code,false};
         code=stop();if(code!=Code::OK)return {code,false};
         if(mode==WaitAppMode::Running){
             if(observed.state.bundleId!=requested)return {Code::ContextChanged,false};

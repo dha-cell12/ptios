@@ -1,6 +1,8 @@
 #include "../shared/jsruntime/TLinkJSAppCore.h"
+#include "../shared/jsruntime/TLinkJSWaitAppProbe.h"
 #include <cassert>
 #include <cstdio>
+#include <array>
 #include <stdexcept>
 using namespace TLinkJSSDK::App;
 namespace Q=TLinkAppQueries;
@@ -23,8 +25,173 @@ struct Rig {
     }
     Result run(size_t limit=64){return provider->running(limit,[this]{return stopped;},[this]{return time;});}
 };
+// Direct endpoint workload oracle: the same observations and safe points as
+// the legacy full-check fixture, but no repeated provider discovery or
+// blocking authorization in its inner read loop.
+struct LiveRig {
+    using Operation=TLinkJSSDK::Operation;
+    Code authority=Code::OK,cached=Code::OK,support=Code::OK,caller=Code::OK;
+    uint64_t time=10;
+    unsigned fullCalls=0,cachedCalls=0,liveCalls=0,supportCalls=0,bindCalls=0,callerCalls=0,reads=0,callbacks=0;
+    unsigned workload=4096;
+    std::string bound;
+    ProviderPtr provider;
+    std::function<bool(unsigned,const std::function<bool()> &)> action;
+    std::function<void()> afterRead;
+    bool walk(const std::function<bool()> &stop){
+        ++reads;
+        for(unsigned i=0;i<workload;++i){
+            ++callbacks;
+            if(action&&action(i,stop))return false;
+            if(stop())return false;
+        }
+        if(afterRead)afterRead();
+        return true;
+    }
+    void install(Platform platform,bool fast,const std::string &run="native-owner",bool partial=false){
+        Endpoint endpoint;endpoint.platform=platform;
+        const Stop full=[this]{++fullCalls;return authority;};
+        endpoint.authorize=full;endpoint.authorizeInfo=full;endpoint.authorizeState=full;endpoint.authorizeList=full;
+        endpoint.support=[this](Operation op){assert(liveObservation(op));++supportCalls;return support;};
+        endpoint.running=[this](Q::RunningObservation &out,const std::function<bool()> &stop){
+            if(walk(stop)){assert(out.rows.add(row("test.a")));assert(out.rows.add(row("test.b",13)));}
+        };
+        endpoint.info=[this](const std::string &bid,Info &out,const std::function<bool()> &stop){
+            if(!walk(stop))return Code::Cancelled;
+            out.bundleId=bid;out.name={true,"Fixture"};return Code::OK;
+        };
+        endpoint.state=[this](const std::string &bid,State &out,const std::function<bool()> &stop){
+            if(!walk(stop))return Code::Cancelled;
+            out={bid,true,12};return Code::OK;
+        };
+        endpoint.list=[this](size_t,Catalog &out,const std::function<bool()> &stop){
+            if(!walk(stop))return Code::Cancelled;
+            out.bundles={"test.a","test.b"};return Code::OK;
+        };
+        if(fast){
+            endpoint.activateLiveAuthorization=[this](Operation op){
+                assert(liveObservation(op));++cachedCalls;
+                return cached!=Code::OK?cached:authority;
+            };
+            if(!partial)endpoint.bindLiveAuthorization=[this](const std::string &owner)->Stop{
+                ++bindCalls;bound=owner;
+                return [this,owner]{++liveCalls;return owner==bound?authority:Code::OwnerMismatch;};
+            };
+        }
+        installEndpoint(std::move(endpoint));
+        provider=nativeProvider(platform==Platform::Rootfull?"rootfull":"trollstore","native",run);assert(provider);
+    }
+    Result run(Operation op){
+        const Stop stop=[this]{++callerCalls;return caller;};
+        const Clock clock=[this]{return time;};
+        switch(op){
+            case Operation::AppRunning:return provider->running(64,stop,clock);
+            case Operation::AppList:return provider->list(64,stop,clock);
+            case Operation::AppInfo:return provider->info("test.fixture",stop,clock);
+            case Operation::AppState:return provider->state("test.fixture",stop,clock);
+            default:assert(false);return {};
+        }
+    }
+};
+static void liveAuthorizationCases(){
+    namespace P=TLinkAppQueryProfile;
+    using Op=TLinkJSSDK::Operation;
+    const std::array<Op,4> operations{{Op::AppRunning,Op::AppList,Op::AppInfo,Op::AppState}};
+    assert(validObservationOwner("8C73311B-1234-4567-89AB-0123456789AB")&&validObservationOwner("42:1"));
+    for(const auto &invalid:{std::string(""),std::string(":1"),std::string("1:"),std::string("1:2:3"),
+        std::string("a:1"),std::string("owner/path"),std::string("1\0:2",4),std::string(129,'x')})
+        assert(!validObservationOwner(invalid));
+    for(Platform platform:{Platform::Rootfull,Platform::TrollStore}){
+        for(Op operation:operations){
+            LiveRig legacy;legacy.workload=(operation==Op::AppRunning||operation==Op::AppList)?4096:512;
+            legacy.install(platform,false);const auto expected=legacy.run(operation);
+            assert(expected.code==Code::OK&&legacy.reads==1&&legacy.callbacks==legacy.workload);
+            assert(legacy.fullCalls==legacy.workload+2&&legacy.supportCalls==legacy.workload+2&&legacy.liveCalls==0&&legacy.cachedCalls==0);
+            const std::string actualOwner=platform==Platform::Rootfull?"native-owner":"42:1";
+            LiveRig direct;direct.workload=legacy.workload;direct.install(platform,true,actualOwner);
+            assert(direct.bindCalls==1&&direct.bound==actualOwner);
+            P::Scope profile;const auto received=direct.run(operation);const auto snapshot=profile.finish();
+            assert(received.code==Code::OK&&received.startedMs==expected.startedMs&&received.completedMs==expected.completedMs);
+            assert(direct.reads==legacy.reads&&direct.callbacks==legacy.callbacks&&direct.callerCalls==legacy.callerCalls);
+            assert(direct.supportCalls==2&&direct.cachedCalls==2&&direct.fullCalls==0&&direct.liveCalls==direct.workload+2);
+            assert(snapshot.stages[size_t(P::Stage::SupportDiscovery)].calls==2&&
+                snapshot.stages[size_t(P::Stage::CachedAuthority)].calls==2&&
+                snapshot.stages[size_t(P::Stage::LiveAuthority)].calls==direct.workload+2&&
+                snapshot.stages[size_t(P::Stage::FullAuthority)].calls==0);
+            if(operation==Op::AppRunning){
+                assert(received.inventory.apps.size()==expected.inventory.apps.size());
+                for(size_t i=0;i<received.inventory.apps.size();++i){
+                    assert(received.inventory.apps[i].bundleId==expected.inventory.apps[i].bundleId&&
+                        received.inventory.apps[i].pid==expected.inventory.apps[i].pid);
+                }
+                assert(received.inventory.rejected==expected.inventory.rejected&&
+                    received.inventory.ambiguous==expected.inventory.ambiguous&&received.inventory.truncated==expected.inventory.truncated);
+            }else if(operation==Op::AppList){
+                assert(received.catalog.bundles==expected.catalog.bundles&&received.catalog.rejected==expected.catalog.rejected&&
+                    received.catalog.ambiguous==expected.catalog.ambiguous&&received.catalog.truncated==expected.catalog.truncated);
+            }else if(operation==Op::AppInfo){
+                assert(received.info.bundleId==expected.info.bundleId&&received.info.name.known==expected.info.name.known&&
+                    received.info.name.value==expected.info.name.value&&received.info.shortVersion.known==expected.info.shortVersion.known);
+            }else{
+                assert(received.state.bundleId==expected.state.bundleId&&received.state.runningObserved==expected.state.runningObserved&&
+                    received.state.pid==expected.state.pid);
+            }
+            // Cache expiry/revocation, caller stop, endpoint replacement and
+            // deadlines are still latched at the same original safe points.
+            for(Code fault:{Code::LicenseRequired,Code::Cancelled,Code::ContextChanged,Code::Timeout}){
+                LiveRig failed;failed.install(platform,true);failed.workload=8;
+                failed.action=[&](unsigned i,const std::function<bool()> &stop){
+                    if(i!=3)return false;
+                    if(fault==Code::LicenseRequired)failed.authority=fault;
+                    else if(fault==Code::Cancelled)failed.caller=fault;
+                    else if(fault==Code::ContextChanged){
+                        Endpoint other;other.platform=platform;installEndpoint(std::move(other));
+                    }else failed.time+=observationCeilingMs(operation);
+                    assert(stop());
+                    failed.authority=Code::OK;failed.caller=Code::OK;failed.time=10;
+                    assert(stop()); // Restoration cannot revive a failed operation.
+                    return true;
+                };
+                assert(failed.run(operation).code==fault&&failed.reads==1&&failed.callbacks==4);
+            }
+            LiveRig denied;denied.install(platform,true);denied.cached=Code::LicenseRequired;
+            assert(denied.run(operation).code==Code::LicenseRequired&&denied.reads==0&&denied.liveCalls==0);
+            LiveRig supportLost;supportLost.install(platform,true);supportLost.workload=4;
+            supportLost.afterRead=[&]{supportLost.support=Code::Unsupported;};
+            assert(supportLost.run(operation).code==Code::Unsupported&&supportLost.supportCalls==2);
+            LiveRig ownerLost;ownerLost.install(platform,true);ownerLost.bound="other-run";
+            assert(ownerLost.run(operation).code==Code::OwnerMismatch&&ownerLost.reads==0);
+            LiveRig missing;missing.install(platform,true,"");
+            assert(missing.provider->availability(operation)==Code::OK); // Backend capability only, no read.
+            assert(missing.run(operation).code==Code::OwnerMismatch&&missing.reads==0&&missing.bindCalls==0);
+            LiveRig partial;partial.install(platform,true,"native-owner",true);
+            assert(partial.run(operation).code==Code::BackendUnavailable&&partial.reads==0);
+        }
+        // device.wait.app running mode must use the same targeted engine;
+        // its extra boolean-probe publication rejoin is also bounded/live.
+        for(bool revoked:{false,true}){
+            LiveRig wait;wait.workload=512;wait.install(platform,true,platform==Platform::Rootfull?"wait-owner":"43:2");
+            if(revoked)wait.action=[&](unsigned i,const std::function<bool()> &stopped){
+                if(i!=20)return false;
+                wait.authority=Code::LicenseRequired;assert(stopped());wait.authority=Code::OK;
+                assert(stopped());return true;
+            };
+            Q::BindingAdmission binding;
+            const auto result=observeWaitAppUnderBinding(*wait.provider,"test.fixture",WaitAppMode::Running,
+                [&]{++wait.callerCalls;return wait.caller;},binding,[&]{return wait.time;});
+            if(revoked)assert(result.code==Code::LicenseRequired&&!result.matched);
+            else{
+                assert(result.code==Code::OK&&result.matched&&wait.callbacks==512);
+                assert(wait.supportCalls==3&&wait.cachedCalls==3&&wait.fullCalls==0&&wait.liveCalls==515);
+            }
+        }
+    }
+    assert(!Q::pending()&&!Q::bindingPending());
+    puts("P2b workload oracle: 4096 bulk / 512 targeted per Root and Troll, exact equivalent results and stop counts; full discovery/authority reduced 4098/514 to two boundary checks, live guard on every safe point.");
+}
 int main(){
     assert(!nativeProvider("rootfull","native"));
+    liveAuthorizationCases();
     assert(observationCeilingMs(TLinkJSSDK::Operation::AppRunning)==2000);
     assert(observationCeilingMs(TLinkJSSDK::Operation::AppList)==2000);
     for(const auto operation:{TLinkJSSDK::Operation::AppInfo,TLinkJSSDK::Operation::AppState,TLinkJSSDK::Operation::AppFrontmost,TLinkJSSDK::Operation::WaitApp})

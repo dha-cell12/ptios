@@ -38,6 +38,28 @@ inline uint32_t observationCeilingMs(Operation operation){
 }
 using Stop=std::function<Code()>;
 using Clock=std::function<uint64_t()>;
+inline bool liveObservation(Operation operation){
+    return operation==Operation::AppRunning||operation==Operation::AppList||
+        operation==Operation::AppInfo||operation==Operation::AppState;
+}
+inline bool validObservationOwner(const std::string &run){
+    if(run.empty()||run.size()>128)return false;
+    const auto separator=run.find(':');
+    if(separator!=std::string::npos){
+        // TrollStore's actual native runner binds decimal sessionId:run.
+        // Preserve both identities exactly, including the separator.
+        if(separator==0||separator+1==run.size())return false;
+        for(size_t i=0;i<run.size();++i){
+            if(i==separator)continue;
+            if(run[i]<'0'||run[i]>'9')return false;
+        }
+        return true;
+    }
+    for(unsigned char c:run){
+        if(!((c>='A'&&c<='Z')||(c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='.'||c=='_'||c=='-'))return false;
+    }
+    return true;
+}
 inline uint64_t nowMs(){return uint64_t(std::chrono::duration_cast<std::chrono::milliseconds>(
     std::chrono::steady_clock::now().time_since_epoch()).count());}
 enum class FrontmostSource {Unknown,RootSpringBoard,TrollSBSCopy,TrollSBSMainDisplay};
@@ -73,6 +95,12 @@ struct Endpoint {
     std::function<Code(size_t,Catalog &,const std::function<bool()> &)> list;
     Stop authorizeFrontmost,frontmostSupport;
     FrontmostReader frontmost;
+    // Both callbacks are required for an explicitly opted-in direct native
+    // reader. Activation rechecks the exact operation policy using a current
+    // nonblocking snapshot; the bound stop reads live authorization on each
+    // original inner safe point, never caches an allow verdict.
+    std::function<Code(Operation)> activateLiveAuthorization;
+    std::function<Stop(const std::string &)> bindLiveAuthorization;
 };
 using EndpointPtr=std::shared_ptr<const Endpoint>;
 inline std::mutex &endpointMutex(){static std::mutex mutex;return mutex;}
@@ -93,11 +121,13 @@ struct Result {
 };
 class Provider {
     EndpointPtr endpoint_;
+    Stop liveAuthorization_;
     std::atomic<bool> closed_{false};
-public:
-    explicit Provider(EndpointPtr endpoint):endpoint_(std::move(endpoint)){}
-    void close(){closed_.store(true,std::memory_order_release);}
-    Code availability(Operation operation=Operation::AppRunning)const{
+    bool optedIn(Operation operation)const{
+        return endpoint_&&liveObservation(operation)&&
+            (endpoint_->activateLiveAuthorization||endpoint_->bindLiveAuthorization);
+    }
+    Code availabilityImpl(Operation operation,bool observation,bool full)const{
         TLinkAppQueryProfile::Span profile(TLinkAppQueryProfile::Stage::Availability);
         if(closed_.load(std::memory_order_acquire))return Code::Cancelled;
         if(!endpoint_)return Code::Unsupported;
@@ -109,11 +139,48 @@ public:
         else if(operation==Operation::AppList&&endpoint_->list)authorize=&endpoint_->authorizeList;
         if(!authorize||!*authorize)return Code::Unsupported;
         if(endpointSnapshot()!=endpoint_)return Code::ContextChanged;
-        if(operation==Operation::AppFrontmost){const Code support=endpoint_->frontmostSupport();if(support!=Code::OK)return support;}
-        else if(endpoint_->support){const Code support=endpoint_->support(operation);if(support!=Code::OK)return support;}
-        const Code code=(*authorize)();
+        const bool live=observation&&optedIn(operation);
+        if(live&&(!endpoint_->activateLiveAuthorization||!endpoint_->bindLiveAuthorization))return Code::BackendUnavailable;
+        if(live&&!liveAuthorization_)return Code::OwnerMismatch;
+        // Provider discovery is a boundary operation for the real Darwin
+        // direct readers only. Their individual selector/identity/FD reads
+        // still validate their own call preconditions and receive all stops.
+        if(!live||full){
+            TLinkAppQueryProfile::Span supportProfile(TLinkAppQueryProfile::Stage::SupportDiscovery);
+            if(operation==Operation::AppFrontmost){const Code support=endpoint_->frontmostSupport();if(support!=Code::OK)return support;}
+            else if(endpoint_->support){const Code support=endpoint_->support(operation);if(support!=Code::OK)return support;}
+        }
+        Code code=Code::OK;
+        if(live){
+            if(full){
+                TLinkAppQueryProfile::Span activateProfile(TLinkAppQueryProfile::Stage::CachedAuthority);
+                code=endpoint_->activateLiveAuthorization(operation);
+            }
+            if(code==Code::OK){
+                TLinkAppQueryProfile::Span liveProfile(TLinkAppQueryProfile::Stage::LiveAuthority);
+                code=liveAuthorization_();
+            }
+        }else{
+            TLinkAppQueryProfile::Span authorityProfile(TLinkAppQueryProfile::Stage::FullAuthority);
+            code=(*authorize)();
+        }
         if(closed_.load(std::memory_order_acquire))return Code::Cancelled;
         return endpointSnapshot()==endpoint_?code:Code::ContextChanged;
+    }
+public:
+    explicit Provider(EndpointPtr endpoint,const std::string &run={}):endpoint_(std::move(endpoint)){
+        if(endpoint_&&endpoint_->activateLiveAuthorization&&endpoint_->bindLiveAuthorization&&validObservationOwner(run))
+            liveAuthorization_=endpoint_->bindLiveAuthorization(run);
+    }
+    void close(){closed_.store(true,std::memory_order_release);}
+    // Capability/preflight (no run yet) retains the existing full policy.
+    Code availability(Operation operation=Operation::AppRunning)const{
+        return availabilityImpl(operation,false,true);
+    }
+    // Actual run-bound entry/final/serialization rejoin. For a generic
+    // endpoint or foreground read, it is exactly the former full check.
+    Code observationAvailability(Operation operation)const{
+        return availabilityImpl(operation,true,true);
     }
     Result frontmost(const Stop &stop,const Clock &clock=nowMs){
         TLinkAppQueries::BindingAdmission binding;return frontmostUnderBinding(stop,clock,binding);
@@ -202,14 +269,14 @@ private:
             if(started>maxExact)return result;
             const uint32_t ceiling=observationCeilingMs(operation);
             Code latched=Code::OK;
-            const auto check=[&]()->Code{
+            const auto check=[&](bool full)->Code{
                 TLinkAppQueryProfile::Span profile(TLinkAppQueryProfile::Stage::Control);
                 if(latched!=Code::OK)return latched;
                 latched=stop();if(latched!=Code::OK)return latched;
                 const uint64_t now=clock();
                 if(now<previous||now>maxExact)return latched=Code::BackendUnavailable;
                 previous=now;if(now-started>=ceiling)return latched=Code::Timeout;
-                latched=availability(operation);
+                latched=availabilityImpl(operation,true,full);
                 if(latched==Code::OK)latched=stop();
                 if(latched==Code::OK){
                     const uint64_t after=clock();
@@ -221,9 +288,9 @@ private:
             result.code=stop();if(result.code!=Code::OK)return result;
             if(!binding){result.code=Code::Busy;return result;}
             TLinkAppQueries::Admission admission;if(!admission){result.code=Code::Busy;return result;}
-            result.code=check();if(result.code!=Code::OK)return result;
-            const Code observed=read(result,[&]{return check()!=Code::OK;});
-            result.code=check();
+            result.code=check(true);if(result.code!=Code::OK)return result;
+            const Code observed=read(result,[&]{return check(false)!=Code::OK;});
+            result.code=check(true);
             if(result.code!=Code::OK){
                 // An explicit foreground identity/permission error must not
                 // become a later optional child timeout/output fault. A plain
@@ -240,11 +307,11 @@ private:
     }
 };
 using ProviderPtr=std::shared_ptr<Provider>;
-inline ProviderPtr nativeProvider(const std::string &platform,const std::string &execution){
+inline ProviderPtr nativeProvider(const std::string &platform,const std::string &execution,const std::string &run={}){
     if(execution!="native")return {}; // Helper has no app-query RPC/provider.
     const auto endpoint=endpointSnapshot();if(!endpoint)return {};
     if(!((platform=="rootfull"&&endpoint->platform==Platform::Rootfull)||
         (platform=="trollstore"&&endpoint->platform==Platform::TrollStore)))return {};
-    return std::make_shared<Provider>(endpoint);
+    return std::make_shared<Provider>(endpoint,run);
 }
 }}

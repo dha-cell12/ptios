@@ -9,10 +9,26 @@ using Platform=Feedback::Platform;
 using Owner=Feedback::Owner;
 using Stop=Feedback::Stop;
 using Clock=Feedback::Clock;
-constexpr size_t MaxChoiceScalars=32,MaxChoiceBytes=128,MaxChoices=3;
+constexpr size_t MaxChoiceScalars=32,MaxChoiceBytes=128,MaxChoices=2;
+// P5b3: physical service supports at most three ordinary buttons. A separate
+// explicit Cancel is mandatory; a third choice is refused before any effect.
+constexpr uint32_t PresentationContractVersion=2;
 constexpr uint32_t MinTimeoutMs=1000,MaxTimeoutMs=30000,DefaultTimeoutMs=10000,MaxAttempts=Feedback::MaxAttempts;
 enum class Kind {Alert,Dialog};
 enum class Decision {None,Confirmed,Cancelled,Selected};
+// CFUserNotification ordinary response flags are 0 (default), 1 (alternate),
+// 2 (other), 3 (system cancellation/expiry). No text/checkbox/other flags are
+// admitted. Only explicitly installed buttons count as operator decisions.
+inline bool decodeServiceButton(Kind kind,size_t choices,uint64_t flags,Decision &decision,uint32_t &index){
+    if(kind==Kind::Alert&&choices==0){
+        if(flags==0){decision=Decision::Confirmed;index=0;return true;}
+        if(flags==1){decision=Decision::Cancelled;index=0;return true;}
+    }else if(kind==Kind::Dialog&&choices>=1&&choices<=MaxChoices){
+        if(flags<choices){decision=Decision::Selected;index=static_cast<uint32_t>(flags);return true;}
+        if(flags==choices){decision=Decision::Cancelled;index=0;return true;}
+    }
+    return false;
+}
 struct Plan {
     Kind kind=Kind::Alert;
     std::string text;

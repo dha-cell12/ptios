@@ -5,11 +5,28 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const [verifier, authority, policy] = await Promise.all(['shared/TLinkLicenseVerifier.mm','license-authority/main.mm','shared/TLinkRootfullLicensePolicy.mm'].map(async p => (await readFile(join(root,p),'utf8')).replaceAll('\r\n','\n')));
+const [verifier, authority, policy, sdkAuthority, sdkRootAuthority, rootRegistration, trollRegistration] = await Promise.all(['shared/TLinkLicenseVerifier.mm','license-authority/main.mm','shared/TLinkRootfullLicensePolicy.mm','shared/jsruntime/TLinkJSAppCachedAuthority.inc','shared/jsruntime/TLinkJSAppRootCachedAuthority.inc','pccontrol/jsruntime/TLinkAppQueriesRoot.inc','stream-app/streamd/TLinkAppQueriesTroll.inc'].map(async p => (await readFile(join(root,p),'utf8')).replaceAll('\r\n','\n')));
 function between(source, a, b) { const x = source.indexOf(a), y = source.indexOf(b, x + a.length); assert.ok(x >= 0 && y > x, a); return source.slice(x, y); }
 const adapter = between(verifier, '// BEGIN license hot-cache adapter.', '// END license hot-cache adapter.');
 assert.doesNotMatch(adapter, /dispatch_sync/);
 assert.match(policy, /TLinkLicenseCachedStatusDictionary/);
+assert.match(adapter, /NSDictionary \*TLinkLicenseCachedStatusDictionary\(void\) \{ return TLinkLicenseReadSnapshot\(NO, NULL\); \}/);
+const cachedAutomation = between(sdkAuthority, 'BOOL TLinkLicenseCachedAutomationAllowed(void)', '\n}\n');
+assert.match(cachedAutomation, /TLinkLicenseCachedStatusDictionary\(\)/);
+assert.doesNotMatch(cachedAutomation, /TLinkLicenseReadSnapshot\(/);
+assert.doesNotMatch(cachedAutomation, /TLinkLicenseFeatureAllowed\(|wait_for\(|TLinkLicenseStatusDictionary\(/);
+assert.match(cachedAutomation, /if \(!\[status\[@"enforcement_enabled"\] boolValue\]\) return YES;/);
+assert.match(cachedAutomation, /if \(!\[status\[@"licensed"\] boolValue\]\) return NO;/);
+assert.match(cachedAutomation, /containsObject:@"all"\] \|\| \[features containsObject:@"automation"\]/);
+const cachedTask = between(sdkRootAuthority, 'BOOL TLinkRootfullLicenseCachedAutomationTaskAllowed(', '\n}\n');
+assert.match(cachedTask, /if \(TLinkRootfullLicenseTaskIsExempt\(taskType\)\) return NO;/);
+assert.match(cachedTask, /TLinkRootfullLicenseFeatureForTask\(taskType\) isEqualToString:@"automation"\]\) return NO;/);
+assert.match(cachedTask, /return TLinkLicenseCachedAutomationAllowed\(\);/);
+assert.doesNotMatch(cachedTask, /TLinkRootfullLicenseTaskAllowed\(|TLinkLicenseFeatureAllowed\(/);
+assert.doesNotMatch(sdkAuthority, /TLinkRootfullLicense/);
+assert.match(rootRegistration, /#if TARGET_OS_IPHONE\n#include "\.\.\/\.\.\/shared\/jsruntime\/TLinkJSAppCachedAuthority\.inc"\n#include "\.\.\/\.\.\/shared\/jsruntime\/TLinkJSAppRootCachedAuthority\.inc"\n#endif/);
+assert.match(trollRegistration, /#if TARGET_OS_IPHONE\n#include "\.\.\/\.\.\/shared\/jsruntime\/TLinkJSAppCachedAuthority\.inc"\n#endif/);
+assert.doesNotMatch(trollRegistration, /TLinkJSAppRootCachedAuthority\.inc/);
 assert.ok(authority.indexOf('sAuthorityAdmission.acquire()') < authority.indexOf('dispatch_async(', authority.indexOf('sAuthorityAdmission.acquire()')));
 assert.match(authority, /@finally \{ close\(client\); sAuthorityAdmission.release\(\); \}/);
 const metrics = between(verifier, 'static const char *kTLinkLicenseDarwinNotification', 'NSString *TLinkLicenseDirectoryPath');
@@ -50,7 +67,7 @@ try {
  if(process.platform === 'darwin') {
   const runtime=join(temp,'license-hot-runtime');
   run(compiler,['-std=c++11','-Wall','-Wextra','-Werror','-Wno-unused-parameter','-fobjc-arc','-fsanitize=address,undefined','-fno-omit-frame-pointer',
-   '-framework','Foundation','-framework','CoreFoundation','-I',temp,join(root,'test/license-hot-runtime-test.mm'),'-o',runtime]);
+   '-framework','Foundation','-framework','CoreFoundation','-I',temp,join(root,'test/license-hot-runtime-test.mm'),join(root,'shared/TLinkRootfullLicensePolicy.mm'),'-o',runtime]);
   run(runtime,[]);
   const artifactRuntime = join(temp,'license-artifact-runtime');
   run(compiler,['-std=c++11','-Wall','-Wextra','-Werror','-Wno-unused-parameter','-fobjc-arc','-fsanitize=address,undefined','-fno-omit-frame-pointer',

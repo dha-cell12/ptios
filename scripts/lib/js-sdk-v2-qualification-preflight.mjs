@@ -33,7 +33,30 @@ export const modalProviderInputs=Object.freeze([
   'pccontrol/ModalPresentation.inc',
   'pccontrol/jsruntime/TLinkSDKModalRoot.inc',
   'pccontrol/Toast.xm',
-  'scripts/lib/js-sdk-v2-contract.mjs'
+  'scripts/lib/js-sdk-v2-contract.mjs',
+  'pccontrol/headers/CFUserNotification.h'
+]);
+// P2b binds the direct native read/authorization chain; Root registration
+// and the shared bootstrap are already pinned above.
+export const appObservationInputs=Object.freeze([
+  'shared/jsruntime/TLinkJSAppCore.h',
+  'shared/jsruntime/TLinkJSAppDarwin.h',
+  'shared/jsruntime/TLinkJSAppBindings.h',
+  'shared/jsruntime/TLinkJSWaitAppProbe.h',
+  'shared/TLinkAppQueriesProfile.h',
+  'shared/TLinkAppQueriesDarwin.h',
+  'shared/TLinkAppQueriesDarwin.mm',
+  'shared/TLinkLicenseVerifier.h',
+  'shared/TLinkLicenseVerifier.mm',
+  'shared/TLinkLicenseHotState.h',
+  'shared/TLinkRootfullLicensePolicy.h',
+  'shared/TLinkRootfullLicensePolicy.mm',
+  'stream-app/streamd/TLinkAppQueriesTroll.inc',
+  'shared/jsruntime/TLinkJSAppCachedAuthority.h',
+  'shared/jsruntime/TLinkJSAppCachedAuthority.inc',
+  'shared/jsruntime/TLinkJSAppRootCachedAuthority.inc',
+  'pccontrol/Makefile',
+  'stream-app/streamd/Makefile'
 ]);
 const packageTargets=new Set(['rootfull','rootless','roothide','trollstore']);
 const hex=(v,len)=>typeof v==='string'&&v.length===len&&!/[^0-9a-f]/.test(v);
@@ -216,7 +239,7 @@ async function sourceSnapshots(){
   add(bound,'shared/jsruntime/TLinkJSHelperV2Qualification.h',helperHeader);
   add(bound,'shared/jsruntime/TLinkJSContract.def',registry);
   add(bound,'tlinkauto-jsd/TLinkJSHelperV2QualificationNative.h',helperNative);
-  for(const path of [...toastProviderInputs,...modalProviderInputs])add(bound,path,normalizeText(await readBounded(join(root,path),256*1024)));
+  for(const path of [...toastProviderInputs,...modalProviderInputs,...appObservationInputs])add(bound,path,normalizeText(await readBounded(join(root,path),256*1024)));
   return {canonical,lab,bound,helper:{cases:[...helperCases],fileCount:subsetEntries.length,
     sha256:sha256(Buffer.from(JSON.stringify(subsetEntries),'utf8')),canonicalInventorySHA256:canonical.evidence.sha256}};
 }

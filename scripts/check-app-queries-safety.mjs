@@ -48,6 +48,29 @@ try{
  assert.match(await read('pccontrol/jsruntime/TLinkAppQueriesRoot.inc'),/TLinkRootfullLicenseTaskAllowed\(25/);
  assert.match(await read('stream-app/streamd/TLinkAppQueriesTroll.inc'),/owner.run!=boundRun\|\|owner.generation!=boundGeneration/);
  assert.match(await read('stream-app/streamd/TLinkAppQueriesTroll.inc'),/TLinkLicenseFeatureAllowed\(@"automation"/);
+ // P2b: only the admitted direct native observation route uses the live
+ // numeric guard. Legacy A2 and foreground keep the former full policy.
+ const core=await read('shared/jsruntime/TLinkJSAppCore.h');
+ const direct=await read('shared/jsruntime/TLinkJSAppDarwin.h');
+ const appBindings=await read('shared/jsruntime/TLinkJSAppBindings.h');
+ const waitProbe=await read('shared/jsruntime/TLinkJSWaitAppProbe.h');
+ const rootApp=await read('pccontrol/jsruntime/TLinkAppQueriesRoot.inc');
+ const trollApp=await read('stream-app/streamd/TLinkAppQueriesTroll.inc');
+ assert.match(core,/return operation==Operation::AppRunning\|\|operation==Operation::AppList\|\|[\s\S]*operation==Operation::AppInfo\|\|operation==Operation::AppState/);
+ assert.match(core,/if\(endpointSnapshot\(\)!=endpoint_\)return Code::ContextChanged/);
+ assert.match(core,/if\(!live\|\|full\)[\s\S]*endpoint_->support\(operation\)[\s\S]*if\(live\)[\s\S]*if\(full\)[\s\S]*activateLiveAuthorization\(operation\)[\s\S]*liveAuthorization_\(\)/);
+ assert.match(core,/result.code=check\(true\);[\s\S]*read\(result,\[&\]\{return check\(false\)!=Code::OK;\}\);[\s\S]*result.code=check\(true\)/);
+ assert.match(core,/validObservationOwner\(run\)[\s\S]*bindLiveAuthorization\(run\)/);
+ assert.match(direct,/TLinkLicenseAutomationAuthorizationForOwner\(owner\)[\s\S]*guard\(owner\)/);
+ assert.match(rootApp,/operation==Op::AppRunning\?25:operation==Op::AppInfo\?33:[\s\S]*operation==Op::AppState\?32:operation==Op::AppList\?53:0;[\s\S]*TLinkRootfullLicenseCachedAutomationTaskAllowed\(task\)/);
+ assert.match(trollApp,/if\(!liveObservation\(operation\)\)return Code::Unsupported;[\s\S]*TLinkLicenseCachedAutomationAllowed\(\)/);
+ assert.doesNotMatch(rootApp.slice(rootApp.indexOf('// END SDK v2 Root app observation registration.')),/CachedAutomation|bindAutomationReadGuard/);
+ assert.doesNotMatch(trollApp.slice(trollApp.indexOf('// END SDK v2 TrollStore app observation registration.')),/CachedAutomation|bindAutomationReadGuard/);
+ assert.match(rootApp,/#if TARGET_OS_IPHONE\n#include "\.\.\/\.\.\/shared\/jsruntime\/TLinkJSAppCachedAuthority\.inc"\n#include "\.\.\/\.\.\/shared\/jsruntime\/TLinkJSAppRootCachedAuthority\.inc"\n#endif/);
+ assert.match(trollApp,/#if TARGET_OS_IPHONE\n#include "\.\.\/\.\.\/shared\/jsruntime\/TLinkJSAppCachedAuthority\.inc"\n#endif/);
+ assert.doesNotMatch(trollApp,/TLinkJSAppRootCachedAuthority\.inc/);
+ assert.equal([...appBindings.matchAll(/code=observationAvailability\(provider,operation\)/g)].length,2);
+ assert.match(waitProbe,/provider.stateUnderBinding\(requested,stop,clock,binding\)[\s\S]*provider.observationAvailability\(waitAppOperation\(mode\)\)/);
  const section=(text,a,b)=>{const start=text.indexOf(a),end=text.indexOf(b,start+a.length);assert.ok(start>=0&&end>start,a);return text.slice(start,end);};
  await writeFile(join(temp,'AppQueryRootDispatchUnderTest.inc'),section(bridge,'    if([method isEqual:TLinkJSNativeMethodAppQuery])','    NSDictionary *touchProfile=nil;'));
  await writeFile(join(temp,'AppQueryRootJSUnderTest.inc'),section(runtime,'// BEGIN A2b2 public local app-query methods.','// END A2b2 public local app-query methods.'));

@@ -11,34 +11,51 @@ const runtimeFixture=await read('test/modal-presentation-runtime-test.mm');
 for(const target of [presenter,adapter,runtimeFixture])
     assert.doesNotMatch(target,/using\s+namespace\s+TLinkJSSDK::Modal\b/,'Native Apple TUs must qualify SDK modal types');
 
-assert.match(presenter,/alertControllerWithTitle:@"PTIOS Script"/);
-assert.match(presenter,/actionWithTitle:@"Cancel"/);
-assert.match(presenter,/stringWithFormat:@"%lu\. %@"/);
+assert.match(presenter,/kCFUserNotificationAlertHeaderKey:@"PTIOS Script"/);
+assert.match(presenter,/kCFUserNotificationDefaultButtonTitleKey\]=@"OK"/);
+assert.match(presenter,/kCFUserNotificationOtherButtonTitleKey\]=@"Cancel"/);
+assert.match(presenter,/stringWithFormat:@"1\. %@"/);
+assert.match(presenter,/stringWithFormat:@"2\. %@"/);
+assert.deepEqual([...new Set(presenter.match(/kCFUserNotification\w+Key/g))].sort(),[
+    'kCFUserNotificationAlertHeaderKey','kCFUserNotificationAlertMessageKey',
+    'kCFUserNotificationAlternateButtonTitleKey','kCFUserNotificationDefaultButtonTitleKey',
+    'kCFUserNotificationOtherButtonTitleKey']);
 assert.match(presenter,/\[NSThread isMainThread\][\s\S]*Code::Busy/);
 assert.match(presenter,/sSDKModalInFlight\.compare_exchange_strong/);
 assert.match(presenter,/SDKModalRequest::Aborted/);
-assert.match(presenter,/window\.hidden=YES/);
-assert.match(presenter,/window\.rootViewController=nil/);
-assert.match(presenter,/windowLevel=UIWindowLevelNormal\+1/);
+assert.match(presenter,/deadlineNs=std::min\(deadlineNs,budget->deadline\(\)\)/);
 assert.match(presenter,/if\(!request->signal\)/);
-assert.match(presenter,/scene\.coordinateSpace\.bounds/);
-assert.match(presenter,/current!=scene\|\|scene\.activationState!=UISceneActivationStateForegroundActive/);
+assert.match(presenter,/dispatch_async\(dispatch_get_global_queue\(QOS_CLASS_UTILITY,0\),work\)/);
+assert.match(presenter,/CFUserNotificationCreate\(nullptr,remaining,kCFUserNotificationPlainAlertLevel,/);
+assert.equal([...presenter.matchAll(/CFUserNotificationCreate\(/g)].length,1,'exactly one presentation effect site');
+assert.match(presenter,/status==0&&flags!=SDKModalNoFlags/);
+assert.match(presenter,/status==MACH_RCV_TIMED_OUT\)continue/);
+assert.match(presenter,/CFUserNotificationCancel\(notification\)/);
+assert.match(presenter,/sdkModalCancelAndDrain\(notification,[\s\S]*?CFRelease\(notification\)/);
+assert.match(presenter,/sdkModalFinish\(request,result,!attempted\|\|terminal\)/);
+assert.match(presenter,/decodeServiceButton\(kind,choiceCount,uint64_t\(flags\),decision,choice\)/);
+assert.match(presenter,/SDKModalReceiveLimit=602,SDKModalCleanupReceiveLimit=5/);
 assert.match(presenter,/50\*NSEC_PER_MSEC/);
-assert.doesNotMatch(presenter,/CFUserNotification|addTextField|makeKeyAndVisible|clearDialog|showAlertBox/);
+assert.match(presenter,/250\*NSEC_PER_MSEC/);
+assert.doesNotMatch(presenter,/UIWindow|UIAlertController|makeKeyAndVisible|CFUserNotificationDisplayAlert|CFUserNotificationGetResponse|clearDialog|showAlertBox|SecureTextField|dispatch_get_main_queue/);
 assert.match(adapter,/TLinkRootfullLicenseTaskAllowed\(19,&denial\)&&TLinkRootfullLicenseTaskAllowed\(task,&denial\)/);
 assert.match(adapter,/kind==ModalSDK::Kind::Alert\?12:42/);
 assert.match(await read('pccontrol/Toast.xm'),/#if TARGET_OS_IPHONE\n#include "ModalPresentation.inc"\n#endif/);
 assert.match(await read('pccontrol/jsruntime/TLinkAppQueriesRoot.inc'),/#include "TLinkSDKModalRoot.inc"/);
 // Check the actual publication statements on every host, not a rewritten
-// model. Finishing after a known detach must make the admission slot reusable
-// before the waiting worker can observe completion. Unknown detach retains it.
+// model. Finishing after an exact terminal receipt must make the admission slot reusable
+// before the waiting caller can observe completion. Unknown closure retains it.
 const sourcePublication=[...presenter.matchAll(/^    r->result=result;[\s\S]*?    dispatch_semaphore_signal\(r->signal\);$/gm)];
 assert.equal(sourcePublication.length,1,'Missing or ambiguous modal completion publication');
-assert.match(runtimeFixture,/precommit-abort-slot-retired/);
-assert.match(runtimeFixture,/precommit-abort-no-presentation/);
-assert.match(runtimeFixture,/precommit-abort-previous-owner-intact/);
-assert.match(runtimeFixture,/stale-action-no-effect/);
-assert.match(runtimeFixture,/cleanup-fault-no-replacement/);
+assert.match(runtimeFixture,/--cancel-unack/);
+assert.match(runtimeFixture,/--create-null/);
+assert.match(runtimeFixture,/blocked create committed/);
+assert.match(runtimeFixture,/late button racing stop/i);
+assert.match(runtimeFixture,/late button receive entered/);
+assert.match(runtimeFixture,/nominal receive success with unchanged output flags/);
+assert.match(runtimeFixture,/Parent deadline is included in the service TTL/);
+assert.match(runtimeFixture,/reference!=service.legacy/);
+assert.match(runtimeFixture,/kCFUserNotificationOtherResponse,M::Decision::Cancelled/);
 const tempRoot=resolve(tmpdir()),temp=await mkdtemp(join(tempRoot,'tlink-modal-ui-'));
 try{
     const windows=process.platform==='win32',compiler=process.env.CXX||(windows?'cl':'clang++'),msvc=/^(cl|cl\.exe)$/i.test(basename(compiler));
@@ -70,14 +87,14 @@ try{
         'count=0;sSDKModalInFlight.value.store(true);Request unclear;publish(&unclear,result,false);',
         'assert(count==3&&events[0]==Result&&events[1]==Finished&&events[2]==Signal);',
         'assert(unclear.finished.value.load(std::memory_order_acquire)&&unclear.result.value==9&&sSDKModalInFlight.value.load());',
-        'puts("Actual modal publication ordering passed: reusable slot before finished on known detach, fail-closed reservation on unknown detach.");}'
+        'puts("Actual modal publication ordering passed: reusable slot before finished on terminal receipt, fail-closed reservation on unknown closure.");}'
     ].join('\n')+'\n','utf8');
     run(compiler,msvc?['/nologo','/std:c++14','/W4','/WX','/EHsc',publicationFile,`/Fe${publicationBinary}`,`/Fo${join(temp,'publication.obj')}`]:
         ['-std=c++14','-Wall','-Wextra','-Werror','-Wmisleading-indentation','-fsanitize=address,undefined',publicationFile,'-o',publicationBinary]);
     run(publicationBinary,[]);
     if(process.platform==='darwin'){
         const binary=join(temp,'modal-ui-runtime');
-        run(compiler,['-std=c++14','-Wall','-Wextra','-Werror','-fobjc-arc','-fsanitize=address,undefined','-framework','Foundation','-framework','CoreGraphics',join(root,'test/modal-presentation-runtime-test.mm'),'-o',binary]);
-        run(binary,[]);
+        run(compiler,['-std=c++14','-Wall','-Wextra','-Werror','-fobjc-arc','-fobjc-arc-exceptions','-fsanitize=address,undefined','-framework','Foundation','-framework','CoreFoundation',join(root,'test/modal-presentation-runtime-test.mm'),'-o',binary]);
+        run(binary,[]);run(binary,['--cancel-unack']);run(binary,['--create-null']);
     }else console.log('Root modal source and publication invariants passed; Apple controlled native presenter fixture not run on this host.');
 }finally{assert.equal(dirname(temp),tempRoot);assert.ok(basename(temp).startsWith('tlink-modal-ui-'));await rm(temp,{recursive:true,force:true});}

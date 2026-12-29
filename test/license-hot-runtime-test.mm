@@ -14,6 +14,8 @@
 #include "../shared/TLinkLicenseHotState.h"
 #include "../shared/TLinkLicenseVerifier.h"
 #include "../shared/TLinkRootfullLicenseBuild.h"
+#include "../shared/TLinkRootfullLicensePolicy.h"
+#include "../shared/jsruntime/TLinkJSAppCachedAuthority.h"
 static std::atomic<uint64_t> clockOffset{0}, fixtureGeneration{1}, frozenNow{0};
 static std::atomic<unsigned> statusCalls{0}, statusActive{0}, statusMaximum{0};
 static std::atomic<bool> blockNext{false};
@@ -49,6 +51,10 @@ NSDictionary *TLinkLicenseStatusDictionary(void) {
 static void TLinkLicenseInvalidateArtifacts(void) {}
 static NSDictionary *TLinkLicenseArtifactPerformance(void) { return @{}; }
 #include "LicenseHotUnderTest.inc"
+// Execute the exact same SDK-only implementations as the native registration
+// units. The protected verifier and policy remain their original source.
+#include "../shared/jsruntime/TLinkJSAppCachedAuthority.inc"
+#include "../shared/jsruntime/TLinkJSAppRootCachedAuthority.inc"
 static void freezeClock() {
     // Publications sample FixtureNow under this lock. Do not freeze behind a
     // concurrently published probe, which would simulate clock rollback.
@@ -83,6 +89,14 @@ static void startBlock() {
     entered = dispatch_semaphore_create(0); releaseWorker = dispatch_semaphore_create(0); blockNext.store(true);
 }
 static void awaitBlock() { assert(dispatch_semaphore_wait(entered, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC)) == 0); }
+static void assertCachedAutomation(BOOL allowed) {
+    assert(TLinkLicenseCachedAutomationAllowed() == allowed);
+    for (NSInteger task : {25, 33, 32, 53, 34})
+        assert(TLinkRootfullLicenseCachedAutomationTaskAllowed(task) == allowed);
+    // Exempt, unknown, script, shell, admin and stream tasks never enter this narrow lane.
+    for (NSInteger task : {60, 75, 76, 96, 97, 99, 0, -1, 999, 19, 13, 31, 94})
+        assert(!TLinkRootfullLicenseCachedAutomationTaskAllowed(task));
+}
 int main() {
     @autoreleasepool {
         fixtureMainThread = std::this_thread::get_id();
@@ -91,6 +105,8 @@ int main() {
         assert(TLinkLicenseFeatureAllowed(@"script", NULL)); assert(statusCalls.load() == 1);
         auto automation = TLinkLicenseAutomationAuthorizationForOwner(@"raw-1");
         assert(automation(@"raw-1") && !automation(@"raw-2"));
+        assertCachedAutomation(YES);
+        assert(statusCalls.load() == 1);
         for (unsigned n = 0; n < 20000; ++n) assert(automation(@"raw-1"));
         frozenNow.store(0);
         unsigned freshDiagnostics = statusCalls.load();
@@ -106,18 +122,28 @@ int main() {
         assert(statusCalls.load() == calls && statusMaximum.load() == 1); frozenNow.store(0);
         clockOffset.fetch_add(1100000000ULL);
         assert(![TLinkLicenseCachedStatusDictionary()[@"licensed"] boolValue]);
+        assertCachedAutomation(NO);
         assert(!automation(@"raw-1"));
         fputs("License runtime: notification/generation discard a late old result\n", stderr);
         fixtureGeneration.store(2); setStatus(lease(@[@"automation"]));
         dispatch_sync(notificationQueue, ^{ notification(42); });
         assert(![TLinkLicenseCachedStatusDictionary()[@"licensed"] boolValue]);
+        assertCachedAutomation(NO);
         assert(!automation(@"raw-1"));
         dispatch_semaphore_signal(releaseWorker);
         waitFor([] { return [TLinkLicenseCachedStatusDictionary()[@"features"] isEqual:@[@"automation"]]; });
         assert(!TLinkLicenseFeatureAllowed(@"script", NULL)); assert(TLinkLicenseFeatureAllowed(@"automation", NULL));
         assert(automation(@"raw-1"));
-        fputs("License runtime: cold waiter admission and single-flight recovery\n", stderr);
+        assertCachedAutomation(YES);
+        fputs("License runtime: narrow cached automation never waits on a cold refresh and preserves task policy\n", stderr);
         setStatus(lease(@[@"all"])); startBlock(); TLinkLicenseInvalidateCache(); awaitBlock();
+        const uint64_t cachedStarted = TLinkLicenseHotNowNs();
+        assertCachedAutomation(NO);
+        // The worker is still blocked. The old full check would wait three seconds for a cold view.
+        assert(TLinkLicenseHotNowNs() - cachedStarted < 2000000000ULL);
+        assert(statusActive.load() == 1);
+        { std::lock_guard<std::mutex> lock(sTLinkLicenseSnapshotLock); assert(sTLinkLicenseColdWaiters == 0); }
+        fputs("License runtime: cold waiter admission and single-flight recovery\n", stderr);
         std::atomic<unsigned> arrived{0}, finished{0}, allowed{0}, denied{0};
         std::vector<std::thread> clients;
         for (unsigned n = 0; n < 20; ++n) clients.emplace_back([&] { @autoreleasepool {
@@ -130,19 +156,34 @@ int main() {
         assert(statusMaximum.load() == 1); dispatch_semaphore_signal(releaseWorker);
         for (auto &client : clients) client.join();
         assert(allowed.load() == 16 && denied.load() == 4);
+        assertCachedAutomation(YES);
+        setStatus(lease(@[@"script"])); TLinkLicenseInvalidateCache();
+        waitFor([] { return [TLinkLicenseCachedStatusDictionary()[@"features"] isEqual:@[@"script"]]; });
+        assert(TLinkLicenseFeatureAllowed(@"script", NULL));
+        assertCachedAutomation(NO);
+        assert(!automation(@"raw-1"));
+        NSMutableDictionary *revoked = [lease(@[@"all"]) mutableCopy];
+        revoked[@"licensed"] = @NO; revoked[@"state"] = @"revoked";
+        setStatus(revoked); TLinkLicenseInvalidateCache();
+        waitFor([] { return [TLinkLicenseCachedStatusDictionary()[@"state"] isEqual:@"revoked"]; });
+        assertCachedAutomation(NO);
+        assert(!automation(@"raw-1"));
         fputs("License runtime: signed status generation must match the observed generation\n", stderr);
         NSMutableDictionary *mismatched = [lease(@[@"all"]) mutableCopy]; mismatched[@"license_generation"] = @99;
         setStatus(mismatched); uint64_t completed = sTLinkLicenseFeatureCacheMissCount.load(); TLinkLicenseInvalidateCache();
         waitFor([&] { return sTLinkLicenseFeatureCacheMissCount.load() > completed; });
         assert(![TLinkLicenseCachedStatusDictionary()[@"licensed"] boolValue]);
+        assertCachedAutomation(NO);
         assert(!automation(@"raw-1"));
         fputs("License runtime: expiry, observe policy, idle disarm and resume\n", stderr);
         setStatus(lease(@[@"all"], YES, YES)); TLinkLicenseInvalidateCache();
         waitFor([] { return [TLinkLicenseCachedStatusDictionary()[@"state"] isEqual:@"expired"]; });
         assert(!TLinkLicenseFeatureAllowed(@"script", NULL));
+        assertCachedAutomation(NO);
         setStatus(lease(@[], NO)); TLinkLicenseInvalidateCache();
         waitFor([] { return ![TLinkLicenseCachedStatusDictionary()[@"enforcement_enabled"] boolValue]; });
         assert(TLinkLicenseFeatureAllowed(@"script", NULL));
+        assertCachedAutomation(YES);
         clockOffset.fetch_add(11000000000ULL);
         waitFor([] { std::lock_guard<std::mutex> lock(sTLinkLicenseSnapshotLock); return !sTLinkLicenseProbeArmed; });
         uint64_t polls = sTLinkLicenseGenerationPollCount.load(); std::this_thread::sleep_for(std::chrono::milliseconds(350));
