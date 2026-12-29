@@ -5,6 +5,33 @@ import {readSource} from '../scripts/lib/js-sdk-v2-contract.mjs';
 const [args,bootstrap,loader,wait]=await Promise.all([
     'shared/jsruntime/TLinkJSArguments.js','shared/jsruntime/TLinkJSSDKBootstrap.js',
     'shared/jsruntime/TLinkJSModuleLoader.js','shared/jsruntime/TLinkJSWait.js'].map(readSource));
+const nativeBootstrap=await readSource('shared/jsruntime/TLinkJSSDKBootstrap.mm');
+// Windows cannot compile this Objective-C++ host. Verify the shared stop
+// closure is in lexical scope before every use, including future host blocks.
+function nativeStopOrder(source){
+    const declarations=[...source.matchAll(/NSString\s*\*\s*\(\^pollStop\)\(void\)\s*=\s*\^NSString\s*\*\s*\{/g)];
+    assert.equal(declarations.length,1,'exactly one native stop closure');
+    const declaration=declarations[0],index=declaration.index;
+    const references=[...source.matchAll(/\bpollStop\b/g)];
+    assert.equal(references[0].index,index+declaration[0].indexOf('pollStop'),'native stop closure must be declared before every use');
+    const end=source.indexOf('\n    };',index);
+    const active=source.indexOf('} activeScope{'),zoom=source.indexOf('host[@"touchZoom"]=');
+    assert(active>=0&&active<index&&end>index&&end<zoom,'shared stop closure must follow active owner and precede zoom');
+    const body=source.slice(index,end);
+    assert.match(body,/active->load\(std::memory_order_acquire\)/);
+    assert.match(body,/NSString \*code=stop\(\)/);
+    assert.match(body,/TLinkCurrentNativeBudget\(\)/);
+    for(const [native,typed] of [['Cancelled','cancelled'],['Deadline','timeout'],['OutputLimit','output_limit']])
+        assert(body.includes('case TLinkNativeStop::'+native+':return @"'+typed+'"'),'preserve native stop/budget reason');
+    const zoomEnd=source.indexOf('\n    };',zoom);
+    assert(zoomEnd>zoom);
+    assert.match(source.slice(zoom,zoomEnd),/if\(NSString \*code=pollStop\(\)\)return TLinkJSSDK::Zoom::failure\(TLinkJSSDK::Zoom::stopped\(code\)\)/);
+    return source.slice(index,end+'\n    };'.length);
+}
+const stopBody=nativeStopOrder(nativeBootstrap);
+// Reproduce the actual old Apple compiler failure as a portable mutation.
+const badOrder=nativeBootstrap.replace(stopBody,'').replace('host[@"stopCode"]=pollStop;',stopBody+'\n    host[@"stopCode"]=pollStop;');
+assert.throws(()=>nativeStopOrder(badOrder),/native stop closure must be declared before every use/);
 const caps=['touch.zoom','storage.stat','storage.open','file.stat'];
 const zoomResult={ok:true,code:'ok',value:{completedCommands:1,injectedFrames:27,effect:'injected',cleanupComplete:true,physicalCompletionVerified:false}};
 const statResult={ok:true,code:'ok',value:{schema:'storage_stat_v2',kind:'file',sizeBytes:'11',atomic:false,deviceQualified:false}};

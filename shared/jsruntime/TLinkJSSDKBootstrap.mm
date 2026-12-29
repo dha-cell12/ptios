@@ -760,6 +760,15 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
         std::shared_ptr<TLinkJSSDK::Image::Run> images;TLinkJSSDK::Feedback::ProviderPtr feedback;M::ProviderPtr modal;Launch::ProviderPtr appOpen;
         ~ActiveScope(){value->store(false,std::memory_order_release);files->closeAll();frames->closeAll();images->closeAll();if(feedback)feedback->close();if(modal)modal->close();if(appOpen)appOpen->close();if(device)device->close();if(app)app->close();if(driver){try{TLinkJSSDK::Touch::SafeDriver safe(*driver);safe.close();}catch(...){}}}
     } activeScope{active,driver,appProvider,deviceProvider,files,frames,images,feedbackProvider,modalProvider,appOpenProvider};
+    NSString *(^pollStop)(void)=^NSString *{
+        if(!active->load(std::memory_order_acquire))return @"cancelled";
+        NSString *code=stop();if(code)return code;
+        const auto budget=TLinkCurrentNativeBudget();
+        switch(budget?budget->reason():TLinkNativeStop::None){
+            case TLinkNativeStop::Cancelled:return @"cancelled";case TLinkNativeStop::Deadline:return @"timeout";
+            case TLinkNativeStop::OutputLimit:return @"output_limit";case TLinkNativeStop::None:return nil;
+        }return @"cancelled";
+    };
     host[@"appOpen"]=^NSDictionary *(JSValue *options){
         if(!active->load(std::memory_order_acquire))return Launch::failure(Launch::Code::Cancelled);
         if(!appOpenDeclared)return Launch::failure(Launch::Code::PermissionDenied);
@@ -887,15 +896,6 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
         },log,[options,appProvider,active,stop]{return TLinkJSSDK::App::invokeList([options toObject],appProvider,[active,stop]{
             return active->load(std::memory_order_acquire)?TLinkJSSDK::App::stopped(stop()):TLinkJSSDK::App::Code::Cancelled;
         });});
-    };
-    NSString *(^pollStop)(void)=^NSString *{
-        if(!active->load(std::memory_order_acquire))return @"cancelled";
-        NSString *code=stop();if(code)return code;
-        const auto budget=TLinkCurrentNativeBudget();
-        switch(budget?budget->reason():TLinkNativeStop::None){
-            case TLinkNativeStop::Cancelled:return @"cancelled";case TLinkNativeStop::Deadline:return @"timeout";
-            case TLinkNativeStop::OutputLimit:return @"output_limit";case TLinkNativeStop::None:return nil;
-        }return @"cancelled";
     };
     host[@"stopCode"]=pollStop;
     host[@"waitAppProbe"]=^NSDictionary *(JSValue *bundleId,JSValue *mode,JSValue *deadline){

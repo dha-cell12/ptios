@@ -3,6 +3,7 @@
 #include "../shared/jsruntime/TLinkJSZoomBindings.h"
 #include "../shared/jsruntime/TLinkJSTouchNative.h"
 #include "../shared/jsruntime/TLinkJSSDKBootstrap.h"
+#include "../shared/TLinkNativeBudget.h"
 #include "js-sdk-v2-touch-driver.h"
 #include <array>
 #include <cassert>
@@ -197,6 +198,25 @@ static void jscCases(NSString *root){
             JSValue *late=[context[@"device"][@"touch"] invokeMethod:@"zoom" withArguments:@[pixel()]];
             failure([late toDictionary],@"cancelled");checkNativeFrames();
             nativePairs.clear();
+            // The JS capability check succeeds at the first armed poll. At
+            // the second (native Zoom host) poll, cancel only the parent
+            // budget, not the caller stop code; no pair may be dispatched.
+            {
+                NSString *source=[@"console.log('arm zoom budget stop');" stringByAppendingString:one];
+                TLinkJSManifest *stoppedBundle=project(root,@"native",required,@[],source);
+                auto cancellation=std::make_shared<TLinkNativeCancellation>();
+                auto parent=std::make_shared<TLinkNativeBudget>(cancellation,TLinkNativeDeadline(30),1024*1024);
+                TLinkNativeBudgetScope scope(parent);
+                __block BOOL armed=NO;__block unsigned polls=0;
+                JSContext *stopped=[JSContext new];
+                const BOOL ran=TLinkJSSDKRun(stopped,stoppedBundle,platform,@"native",@"zoom-budget-stop",^NSString *{
+                    if(armed&&++polls==2)cancellation->cancel();
+                    return nil;
+                },^(NSString *level,NSString *message){(void)level;(void)message;armed=YES;},^BOOL{return YES;});
+                assert(!ran&&!stopped.exception&&armed&&polls>=2&&cancellation->cancelled());
+                noProgress([stopped[@"first"] toDictionary],@"cancelled");
+                assert(nativePairs.empty()&&nativeSingles==0);
+            }
             JSContext *denied=[JSContext new];assert(run(denied,undeclared,platform,@"native",@"zoom-undeclared")&&!denied.exception);
             failure([denied[@"first"] toDictionary],@"permission_denied");assert(nativePairs.empty()&&nativeSingles==0);
             revokeAfterDown=true;JSContext *revoked=[JSContext new];
