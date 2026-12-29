@@ -8,6 +8,18 @@ import {spawnSync} from 'node:child_process';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const read=async p=>(await readFile(join(root,p),'utf8')).replaceAll('\r\n','\n');
 const [task,image,vendor,policy,troll]=await Promise.all(['pccontrol/TesseractOCRTask.mm','pccontrol/Image.xm','third_party/TesseractOCR/TesseractOCR/G8Tesseract.mm','shared/TLinkOCRPolicy.h','stream-app/streamd/POCSocketServer.mm'].map(read));
+// Source guard for the Apple-only managed-model fixture. The old combined
+// status/Foundation-path assertion hid which condition failed on macOS.
+const managedFixture=await read('test/managed-tessdata-runtime-test.mm');
+assert.match(managedFixture,/actual=T::verify\(anchor,language,&out,stop\)[\s\S]*assert\(actual==expected\)/);
+assert.match(managedFixture,/realpath\(data\.fileSystemRepresentation,canonical\)[\s\S]*std::strcmp\(actualPath,canonical\)==0/);
+assert.match(managedFixture,/expectedStamp\.st_dev==actualStamp\.st_dev&&expectedStamp\.st_ino==actualStamp\.st_ino/);
+assert.match(managedFixture,/copied_single_link[\s\S]*copied_mode_0644[\s\S]*copied_size[\s\S]*CC_SHA256\([\s\S]*copied_sha256/);
+assert.doesNotMatch(managedFixture,/stringByResolvingSymlinksInPath/);
+for(const required of ['ready_trusted_anchor_alias','model_symlink','model_hardlink','model_group_write','model_other_write',
+  'package_directory_group_write_anchor','package_directory_group_write_parent','package_directory_group_write_data','eng_same_size_tamper','composite_same_size_tamper','tesseract_child_symlink','tessdata_child_symlink',
+  'cancelled','refusal_clears_output'])assert.ok(managedFixture.includes('"'+required+'"'),'Missing managed-model fixture case: '+required);
+
 function between(s,a,b){const start=s.indexOf(a),end=s.indexOf(b,start+a.length);assert.ok(start>=0&&end>start,a);return s.slice(start,end);}
 assert.match(task,/TLinkOCRLRU<std::string, G8Tesseract \*>/);
 assert.match(task,/TLinkManagedTessdata::verify\(TLinkJailbreakPath\(@"\/usr\/share\/tlinkauto"\)/);

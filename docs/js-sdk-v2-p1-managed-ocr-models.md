@@ -100,3 +100,25 @@ Run the official portable suite and actual Apple Q1/Q2 before installing a
 candidate. Q3 still requires an approved real device test, including FrameOCR
 and WaitText on Calculator/TestHost, language composite, cold/warm latency,
 timeout and safe frame retirement. Do not report physical OCR PASS until that run.
+
+## Apple Build #455 fixture follow-up
+
+For commit 5639ba3a, Build #455 passed the package byte/inventory checks but
+aborted in the Apple managed-tessdata fixture's combined assertion of
+Status::Ready and equality to Foundation's symlink-resolved path. That assertion
+did not reveal whether verification failed or just the string spelling. On macOS
+a POSIX realpath can include a /private/var alias that Foundation normalizes
+differently. This is the strongest candidate explanation; the old log did not
+prove status Ready.
+
+The fixture now separately checks Status, clearing of the output on rejection,
+exact canonical bytes from POSIX realpath, and directory device/inode identity.
+It independently checks copied regular single-link file mode, size and one-shot
+SHA-256 against the same pinned inventory before native verification. It tests a
+trusted outer anchor alias while preserving rejection of symlink children,
+hardlinks, writable directory/file modes, same-size byte tampering, and
+cancellation. On unexpected status it emits a fixed case/status and individual
+file verifier status, never model contents or path details. The production
+resolver and Root/TrollStore package/native OCR contracts remain unchanged.
+Re-run strict Apple OCR fixtures before claiming the corrected candidate passes
+macOS; actual packaged iPhone OCR remains separate.
