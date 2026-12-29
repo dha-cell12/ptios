@@ -172,48 +172,48 @@ int main(){@autoreleasepool{
     assert(!sTLinkToastWindow&&!pending.count);[timers removeAllObjects];[UIApplication sharedApplication].connectedScenes=[NSSet set];
 
     // SDK typed presenter: real implementation, controlled UIKit and synchronized main queue.
-    using namespace TLinkJSSDK::Feedback;
-    const Owner owner{"fixture-root",1};Plan plan;plan.text="SDK toast";plan.durationMs=750;plan.fontSize=22;
-    const Stop allowed=[]{return Code::OK;};
-    assert(TLinkPresentSDKRootToast(owner,plan,allowed).code==Code::OK);
+    namespace ToastSDK=TLinkJSSDK::Feedback;
+    const ToastSDK::Owner owner{"fixture-root",1};ToastSDK::Plan plan;plan.text="SDK toast";plan.durationMs=750;plan.fontSize=22;
+    const ToastSDK::Stop allowed=[]{return ToastSDK::Code::OK;};
+    assert(TLinkPresentSDKRootToast(owner,plan,allowed).code==ToastSDK::Code::OK);
     assert(sTLinkToastWindow&&!sTLinkToastWindow.hidden&&timers.count==1);
     UIWindow *sdk=sTLinkToastWindow;
-    auto result=TLinkPresentSDKRootToast(Owner{"different-run",1},plan,allowed);
-    assert(result.code==Code::Busy&&!result.accepted&&sTLinkToastWindow==sdk&&timers.count==1);
+    auto result=TLinkPresentSDKRootToast(ToastSDK::Owner{"different-run",1},plan,allowed);
+    assert(result.code==ToastSDK::Code::Busy&&!result.accepted&&sTLinkToastWindow==sdk&&timers.count==1);
     [Toast showToastWithContent:@"legacy replacement" type:3 duration:2 position:1 fontSize:0];drain();
     assert(sTLinkToastWindow!=sdk&&timers.count==2);fire(0);assert(sTLinkToastWindow);
     sdk=nil;UIWindow *legacyWindow=sTLinkToastWindow;
     result=TLinkPresentSDKRootToast(owner,plan,allowed);
-    assert(result.code==Code::Busy&&!result.accepted&&sTLinkToastWindow==legacyWindow);
+    assert(result.code==ToastSDK::Code::Busy&&!result.accepted&&sTLinkToastWindow==legacyWindow);
     fire(1);assert(!sTLinkToastWindow);legacyWindow=nil;
     [timers removeAllObjects];[delays removeAllObjects];
     // Exact own timer expires without requiring run close or a subsequent request.
     result=TLinkPresentSDKRootToast(owner,plan,allowed);
-    assert(result.code==Code::OK&&result.accepted&&sTLinkToastWindow&&timers.count==1);
+    assert(result.code==ToastSDK::Code::OK&&result.accepted&&sTLinkToastWindow&&timers.count==1);
     assert([delays[0] unsignedLongLongValue]==750000000ULL);fire(0);assert(!sTLinkToastWindow);
     [timers removeAllObjects];[delays removeAllObjects];
     unsigned polls=0;
-    result=TLinkPresentSDKRootToast(owner,plan,[&]{return ++polls>=3?Code::Cancelled:Code::OK;});
-    assert(result.code==Code::Cancelled&&!result.accepted&&!sTLinkToastWindow&&!timers.count);
+    result=TLinkPresentSDKRootToast(owner,plan,[&]{return ++polls>=3?ToastSDK::Code::Cancelled:ToastSDK::Code::OK;});
+    assert(result.code==ToastSDK::Code::Cancelled&&!result.accepted&&!sTLinkToastWindow&&!timers.count);
     throwOnAttach=true;result=TLinkPresentSDKRootToast(owner,plan,allowed);throwOnAttach=false;
-    assert(result.code==Code::BackendUnavailable&&!result.accepted&&!sTLinkToastWindow&&!timers.count);
+    assert(result.code==ToastSDK::Code::BackendUnavailable&&!result.accepted&&!sTLinkToastWindow&&!timers.count);
     throwOnLayout=true;result=TLinkPresentSDKRootToast(owner,plan,allowed);throwOnLayout=false;
-    assert(result.code==Code::OutcomeUncertain&&result.accepted&&!sTLinkToastWindow&&timers.count==1);
+    assert(result.code==ToastSDK::Code::OutcomeUncertain&&result.accepted&&!sTLinkToastWindow&&timers.count==1);
     fire(0);assert(!sTLinkToastWindow);[timers removeAllObjects];[delays removeAllObjects];
     // Worker dispatch uses actual semaphore wait but a manually drained, synchronized UI queue.
-    std::atomic<bool> stopWorker{false};DispatchResult workerResult;
+    std::atomic<bool> stopWorker{false};ToastSDK::DispatchResult workerResult;
     std::thread worker([&]{@autoreleasepool{workerResult=TLinkPresentSDKRootToast(owner,plan,[&]{
-        return stopWorker.load()?Code::Cancelled:Code::OK;
+        return stopWorker.load()?ToastSDK::Code::Cancelled:ToastSDK::Code::OK;
     });}});
     waitPending();stopWorker.store(true);worker.join();
-    assert(workerResult.code==Code::Cancelled&&!workerResult.accepted);
+    assert(workerResult.code==ToastSDK::Code::Cancelled&&!workerResult.accepted);
     assert(pendingCount()==1&&!sTLinkToastWindow);
     result=TLinkPresentSDKRootToast(owner,plan,allowed);
-    assert(result.code==Code::Busy&&!result.accepted);
+    assert(result.code==ToastSDK::Code::Busy&&!result.accepted);
     drain();assert(!sTLinkToastWindow&&!timers.count&&!sSDKToastQueued.load());
     std::thread worker2([&]{@autoreleasepool{workerResult=TLinkPresentSDKRootToast(owner,plan,allowed);}});
     waitPending();drain();worker2.join();
-    assert(workerResult.code==Code::OK&&workerResult.accepted&&sTLinkToastWindow&&timers.count==1);
+    assert(workerResult.code==ToastSDK::Code::OK&&workerResult.accepted&&sTLinkToastWindow&&timers.count==1);
     fire(0);assert(!sTLinkToastWindow&&!pendingCount());[timers removeAllObjects];[delays removeAllObjects];
     puts("SDK Root typed toast presenter passed: owned non-displacing admission, generation expiry, precommit stop/exceptions, uncertain commit cleanup, worker cancellation and bounded queue.");
 

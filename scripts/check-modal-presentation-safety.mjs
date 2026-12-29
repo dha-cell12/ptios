@@ -7,6 +7,10 @@ import {spawnSync} from 'node:child_process';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const read=async path=>(await readFile(join(root,path),'utf8')).replaceAll('\r\n','\n');
 const presenter=await read('pccontrol/ModalPresentation.inc'),adapter=await read('pccontrol/jsruntime/TLinkSDKModalRoot.inc');
+const runtimeFixture=await read('test/modal-presentation-runtime-test.mm');
+for(const target of [presenter,adapter,runtimeFixture])
+    assert.doesNotMatch(target,/using\s+namespace\s+TLinkJSSDK::Modal\b/,'Native Apple TUs must qualify SDK modal types');
+
 assert.match(presenter,/alertControllerWithTitle:@"PTIOS Script"/);
 assert.match(presenter,/actionWithTitle:@"Cancel"/);
 assert.match(presenter,/stringWithFormat:@"%lu\. %@"/);
@@ -22,7 +26,7 @@ assert.match(presenter,/current!=scene\|\|scene\.activationState!=UISceneActivat
 assert.match(presenter,/50\*NSEC_PER_MSEC/);
 assert.doesNotMatch(presenter,/CFUserNotification|addTextField|makeKeyAndVisible|clearDialog|showAlertBox/);
 assert.match(adapter,/TLinkRootfullLicenseTaskAllowed\(19,&denial\)&&TLinkRootfullLicenseTaskAllowed\(task,&denial\)/);
-assert.match(adapter,/kind==Kind::Alert\?12:42/);
+assert.match(adapter,/kind==ModalSDK::Kind::Alert\?12:42/);
 assert.match(await read('pccontrol/Toast.xm'),/#if TARGET_OS_IPHONE\n#include "ModalPresentation.inc"\n#endif/);
 assert.match(await read('pccontrol/jsruntime/TLinkAppQueriesRoot.inc'),/#include "TLinkSDKModalRoot.inc"/);
 if(process.platform==='darwin'){

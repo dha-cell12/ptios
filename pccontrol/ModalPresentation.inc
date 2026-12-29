@@ -53,36 +53,36 @@ static ModalCode sdkModalStop(const TLinkJSSDK::Modal::Stop &stop,
 TLinkJSSDK::Modal::Response TLinkPresentSDKRootModal(
     const TLinkJSSDK::Modal::Owner &owner,const TLinkJSSDK::Modal::Plan &plan,
     const TLinkJSSDK::Modal::Stop &stop){
-    using namespace TLinkJSSDK::Modal;
+    namespace ModalSDK=TLinkJSSDK::Modal;
     // A synchronous user response must never block SpringBoard's main queue.
-    if([NSThread isMainThread])return {Code::Busy,false,Decision::None,0,false};
-    if(!owner.valid()||!valid(plan)||!stop)return {Code::InvalidArgument,false,Decision::None,0,false};
+    if([NSThread isMainThread])return {ModalSDK::Code::Busy,false,ModalSDK::Decision::None,0,false};
+    if(!owner.valid()||!ModalSDK::valid(plan)||!stop)return {ModalSDK::Code::InvalidArgument,false,ModalSDK::Decision::None,0,false};
     const auto deadline=std::chrono::steady_clock::now()+std::chrono::milliseconds(plan.timeoutMs);
-    const Code initial=sdkModalStop(stop,deadline);if(initial!=Code::OK)return {initial,false,Decision::None,0,false};
-    NSString *text=sdkModalString(plan.text);if(!text)return {Code::InvalidArgument,false,Decision::None,0,false};
+    const ModalSDK::Code initial=sdkModalStop(stop,deadline);if(initial!=ModalSDK::Code::OK)return {initial,false,ModalSDK::Decision::None,0,false};
+    NSString *text=sdkModalString(plan.text);if(!text)return {ModalSDK::Code::InvalidArgument,false,ModalSDK::Decision::None,0,false};
     NSMutableArray<NSString *> *labels=[NSMutableArray arrayWithCapacity:plan.choices.size()];
-    for(const auto &choice:plan.choices){NSString *label=sdkModalString(choice);if(!label)return {Code::InvalidArgument,false,Decision::None,0,false};[labels addObject:label];}
+    for(const auto &choice:plan.choices){NSString *label=sdkModalString(choice);if(!label)return {ModalSDK::Code::InvalidArgument,false,ModalSDK::Decision::None,0,false};[labels addObject:label];}
     NSArray<NSString *> *choices=[labels copy];
-    const Kind kind=plan.kind;
+    const ModalSDK::Kind kind=plan.kind;
     auto request=std::make_shared<SDKModalRequest>();
-    if(!request->signal)return {Code::BackendUnavailable,false,Decision::None,0,false};
+    if(!request->signal)return {ModalSDK::Code::BackendUnavailable,false,ModalSDK::Decision::None,0,false};
     bool free=false;
-    if(!sSDKModalInFlight.compare_exchange_strong(free,true,std::memory_order_acq_rel))return {Code::Busy,false,Decision::None,0,false};
+    if(!sSDKModalInFlight.compare_exchange_strong(free,true,std::memory_order_acq_rel))return {ModalSDK::Code::Busy,false,ModalSDK::Decision::None,0,false};
     SDKModalReservation reservation;
     const auto poll=stop;
     void (^work)(void)=^{
         @try{try{
-            const auto before=[&]()->Code{
-                if(request->phase.load(std::memory_order_acquire)!=SDKModalRequest::Pending)return Code::Cancelled;
+            const auto before=[&]()->ModalSDK::Code{
+                if(request->phase.load(std::memory_order_acquire)!=SDKModalRequest::Pending)return ModalSDK::Code::Cancelled;
                 return sdkModalStop(poll,deadline);
             };
-            Code code=before();if(code!=Code::OK){sdkModalFinish(request,{code,false,Decision::None,0,false});return;}
+            ModalSDK::Code code=before();if(code!=ModalSDK::Code::OK){sdkModalFinish(request,{code,false,ModalSDK::Decision::None,0,false});return;}
             // Select the same active main-display scene as the bounded toast presenter.
             UIWindow *host=nil;UIWindowScene *scene=nil;
             if(@available(iOS 13.0,*)){
                 scene=zx_toastScene(&host);
                 if(!scene||scene.activationState!=UISceneActivationStateForegroundActive){
-                    sdkModalFinish(request,{Code::ContextChanged,false,Decision::None,0,false});return;
+                    sdkModalFinish(request,{ModalSDK::Code::ContextChanged,false,ModalSDK::Decision::None,0,false});return;
                 }
             }
             CGRect bounds=[UIScreen mainScreen].bounds;
@@ -90,75 +90,75 @@ TLinkJSSDK::Modal::Response TLinkPresentSDKRootModal(
             if(!std::isfinite(bounds.origin.x)||!std::isfinite(bounds.origin.y)||
                 !std::isfinite(bounds.size.width)||!std::isfinite(bounds.size.height)||
                 bounds.size.width<=0||bounds.size.height<=0||bounds.size.width>16384||bounds.size.height>16384){
-                sdkModalFinish(request,{Code::BackendUnavailable,false,Decision::None,0,false});return;
+                sdkModalFinish(request,{ModalSDK::Code::BackendUnavailable,false,ModalSDK::Decision::None,0,false});return;
             }
             UIViewController *root=[UIViewController new];
             UIWindow *window=nil;
             if(@available(iOS 13.0,*)){if(scene)window=[[UIWindow alloc] initWithWindowScene:scene];}
             if(!window)window=[[UIWindow alloc] initWithFrame:bounds];
             request->window=window;
-            if(!window||!root){sdkModalFinish(request,{Code::BackendUnavailable,false,Decision::None,0,false});return;}
+            if(!window||!root){sdkModalFinish(request,{ModalSDK::Code::BackendUnavailable,false,ModalSDK::Decision::None,0,false});return;}
             window.hidden=YES;window.frame=bounds;window.userInteractionEnabled=YES;
             // Stay below system/legacy alerts. Do not make key or displace another window.
             window.windowLevel=UIWindowLevelNormal+1;window.backgroundColor=[UIColor clearColor];
             window.rootViewController=root;
             UIAlertController *alert=[UIAlertController alertControllerWithTitle:@"PTIOS Script" message:text preferredStyle:UIAlertControllerStyleAlert];
             request->alert=alert;
-            if(!alert){sdkModalFinish(request,{Code::BackendUnavailable,false,Decision::None,0,false});return;}
-            const auto complete=[request,poll,deadline](Decision decision,uint32_t index){
+            if(!alert){sdkModalFinish(request,{ModalSDK::Code::BackendUnavailable,false,ModalSDK::Decision::None,0,false});return;}
+            const auto complete=[request,poll,deadline](ModalSDK::Decision decision,uint32_t index){
                 if(request->finished.load(std::memory_order_acquire)||request->phase.load(std::memory_order_acquire)!=SDKModalRequest::Committed)return;
-                const Code status=sdkModalStop(poll,deadline);
-                sdkModalFinish(request,{status,true,status==Code::OK?decision:Decision::None,status==Code::OK?index:0,false});
+                const ModalSDK::Code status=sdkModalStop(poll,deadline);
+                sdkModalFinish(request,{status,true,status==ModalSDK::Code::OK?decision:ModalSDK::Decision::None,status==ModalSDK::Code::OK?index:0,false});
             };
-            if(kind==Kind::Alert){
-                [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action){complete(Decision::Confirmed,0);}]];
+            if(kind==ModalSDK::Kind::Alert){
+                [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action){complete(ModalSDK::Decision::Confirmed,0);}]];
             }else{
                 for(NSUInteger i=0;i<choices.count;++i){
                     NSString *label=[NSString stringWithFormat:@"%lu. %@",(unsigned long)i+1,choices[i]];
                     const uint32_t index=static_cast<uint32_t>(i);
-                    [alert addAction:[UIAlertAction actionWithTitle:label style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action){complete(Decision::Selected,index);}]];
+                    [alert addAction:[UIAlertAction actionWithTitle:label style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action){complete(ModalSDK::Decision::Selected,index);}]];
                 }
             }
-            [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:^(__unused UIAlertAction *action){complete(Decision::Cancelled,0);}]];
+            [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:^(__unused UIAlertAction *action){complete(ModalSDK::Decision::Cancelled,0);}]];
             code=before();
-            if(code==Code::OK){
+            if(code==ModalSDK::Code::OK){
                 if(@available(iOS 13.0,*)){
                     UIWindow *currentHost=nil;UIWindowScene *current=zx_toastScene(&currentHost);
-                    if(current!=scene||scene.activationState!=UISceneActivationStateForegroundActive)code=Code::ContextChanged;
+                    if(current!=scene||scene.activationState!=UISceneActivationStateForegroundActive)code=ModalSDK::Code::ContextChanged;
                 }
-                if(code==Code::OK)code=before();
+                if(code==ModalSDK::Code::OK)code=before();
             }
             int expected=SDKModalRequest::Pending;
-            if(code!=Code::OK||!request->phase.compare_exchange_strong(expected,SDKModalRequest::Committed,std::memory_order_acq_rel)){
-                sdkModalFinish(request,{code==Code::OK?Code::Cancelled:code,false,Decision::None,0,false});return;
+            if(code!=ModalSDK::Code::OK||!request->phase.compare_exchange_strong(expected,SDKModalRequest::Committed,std::memory_order_acq_rel)){
+                sdkModalFinish(request,{code==ModalSDK::Code::OK?ModalSDK::Code::Cancelled:code,false,ModalSDK::Decision::None,0,false});return;
             }
             const auto remaining=std::chrono::duration_cast<std::chrono::nanoseconds>(deadline-std::chrono::steady_clock::now()).count();
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW,std::max<int64_t>(0,remaining)),dispatch_get_main_queue(),^{
-                sdkModalFinish(request,{Code::Timeout,true,Decision::None,0,false});
+                sdkModalFinish(request,{ModalSDK::Code::Timeout,true,ModalSDK::Decision::None,0,false});
             });
             window.hidden=NO;
             [root presentViewController:alert animated:NO completion:nil];
-            if(root.presentedViewController!=alert)sdkModalFinish(request,{Code::OutcomeUncertain,true,Decision::None,0,false});
+            if(root.presentedViewController!=alert)sdkModalFinish(request,{ModalSDK::Code::OutcomeUncertain,true,ModalSDK::Decision::None,0,false});
         }catch(...){const bool committed=request->phase.load()==SDKModalRequest::Committed;
-            sdkModalFinish(request,{committed?Code::OutcomeUncertain:Code::BackendUnavailable,committed,Decision::None,0,false});}}
+            sdkModalFinish(request,{committed?ModalSDK::Code::OutcomeUncertain:ModalSDK::Code::BackendUnavailable,committed,ModalSDK::Decision::None,0,false});}}
         @catch(__unused NSException *e){const bool committed=request->phase.load()==SDKModalRequest::Committed;
-            sdkModalFinish(request,{committed?Code::OutcomeUncertain:Code::BackendUnavailable,committed,Decision::None,0,false});}
+            sdkModalFinish(request,{committed?ModalSDK::Code::OutcomeUncertain:ModalSDK::Code::BackendUnavailable,committed,ModalSDK::Decision::None,0,false});}
     };
     reservation.handedOff=true;dispatch_async(dispatch_get_main_queue(),work);
     for(;;){
         if(request->finished.load(std::memory_order_acquire))return request->result;
-        const Code status=sdkModalStop(poll,deadline);
-        if(status!=Code::OK){
+        const ModalSDK::Code status=sdkModalStop(poll,deadline);
+        if(status!=ModalSDK::Code::OK){
             int expected=SDKModalRequest::Pending;
             if(request->phase.compare_exchange_strong(expected,SDKModalRequest::Aborted,std::memory_order_acq_rel))
-                return {status,false,Decision::None,0,false};
+                return {status,false,ModalSDK::Decision::None,0,false};
             if(request->finished.load(std::memory_order_acquire))return request->result;
             if(!request->cleanupQueued.exchange(true,std::memory_order_acq_rel))
-                dispatch_async(dispatch_get_main_queue(),^{sdkModalFinish(request,{status,true,Decision::None,0,false});});
+                dispatch_async(dispatch_get_main_queue(),^{sdkModalFinish(request,{status,true,ModalSDK::Decision::None,0,false});});
             // A stopped owner cannot block indefinitely while main is unavailable.
             (void)dispatch_semaphore_wait(request->signal,dispatch_time(DISPATCH_TIME_NOW,250*NSEC_PER_MSEC));
             if(request->finished.load(std::memory_order_acquire))return request->result;
-            return {Code::OutcomeUncertain,true,Decision::None,0,false};
+            return {ModalSDK::Code::OutcomeUncertain,true,ModalSDK::Decision::None,0,false};
         }
         // Cooperative caller polling; main has its independent hard expiry timer.
         (void)dispatch_semaphore_wait(request->signal,dispatch_time(DISPATCH_TIME_NOW,50*NSEC_PER_MSEC));

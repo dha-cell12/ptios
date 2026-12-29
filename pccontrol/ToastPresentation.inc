@@ -171,36 +171,36 @@ struct SDKToastQueueReservation {
 TLinkJSSDK::Feedback::DispatchResult TLinkPresentSDKRootToast(
     const TLinkJSSDK::Feedback::Owner &owner,const TLinkJSSDK::Feedback::Plan &plan,
     const TLinkJSSDK::Feedback::Stop &stop){
-    using namespace TLinkJSSDK::Feedback;
-    if(!owner.valid()||!valid(plan)||!stop)return {Code::InvalidArgument,false};
+    namespace ToastSDK=TLinkJSSDK::Feedback;
+    if(!owner.valid()||!ToastSDK::valid(plan)||!stop)return {ToastSDK::Code::InvalidArgument,false};
     const auto start=std::chrono::steady_clock::now();
     const auto deadline=start+std::chrono::milliseconds(5000);
-    Code initial=stop();if(initial!=Code::OK)return {initial,false};
+    ToastSDK::Code initial=stop();if(initial!=ToastSDK::Code::OK)return {initial,false};
     NSString *message=[[NSString alloc] initWithBytes:plan.text.data() length:plan.text.size() encoding:NSUTF8StringEncoding];
-    if(!message)return {Code::InvalidArgument,false};
+    if(!message)return {ToastSDK::Code::InvalidArgument,false};
     auto request=std::make_shared<SDKToastRequest>();
-    if(!request->signal)return {Code::BackendUnavailable,false};
+    if(!request->signal)return {ToastSDK::Code::BackendUnavailable,false};
     bool free=false;
-    if(!sSDKToastQueued.compare_exchange_strong(free,true,std::memory_order_acq_rel))return {Code::Busy,false};
+    if(!sSDKToastQueued.compare_exchange_strong(free,true,std::memory_order_acq_rel))return {ToastSDK::Code::Busy,false};
     SDKToastQueueReservation reservation;
     const auto poll=stop;
-    const int type=plan.style==Style::Success?4:plan.style==Style::Error?1:plan.style==Style::Warning?2:3;
-    const int position=plan.placement==Placement::Bottom?1:0;
+    const int type=plan.style==TLinkJSSDK::Feedback::Style::Success?4:plan.style==TLinkJSSDK::Feedback::Style::Error?1:plan.style==TLinkJSSDK::Feedback::Style::Warning?2:3;
+    const int position=plan.placement==TLinkJSSDK::Feedback::Placement::Bottom?1:0;
     const uint32_t fontSize=plan.fontSize,durationMs=plan.durationMs;
     void (^work)(void)=^{
-        SDKToastResult result{Code::BackendUnavailable,false};
+        SDKToastResult result{ToastSDK::Code::BackendUnavailable,false};
         TLinkRootToastWindow *candidate=nil;
-        const auto check=[&]()->Code{
-            if(request->phase.load(std::memory_order_acquire)!=SDKToastRequest::Pending)return Code::Cancelled;
-            if(std::chrono::steady_clock::now()>=deadline)return Code::Timeout;
-            const Code status=poll();
-            return std::chrono::steady_clock::now()>=deadline?Code::Timeout:status;
+        const auto check=[&]()->ToastSDK::Code{
+            if(request->phase.load(std::memory_order_acquire)!=SDKToastRequest::Pending)return ToastSDK::Code::Cancelled;
+            if(std::chrono::steady_clock::now()>=deadline)return ToastSDK::Code::Timeout;
+            const ToastSDK::Code status=poll();
+            return std::chrono::steady_clock::now()>=deadline?ToastSDK::Code::Timeout:status;
         };
         @try {try {
             result.code=check();
-            if(result.code==Code::OK){
+            if(result.code==ToastSDK::Code::OK){
                 // Never replace a legacy or another owned toast, even if a request arrived earlier.
-                if(sTLinkToastWindow)result.code=Code::Busy;
+                if(sTLinkToastWindow)result.code=ToastSDK::Code::Busy;
                 else {
                     UIWindow *host=nil;UIWindowScene *scene=nil;
                     if(@available(iOS 13.0,*))scene=zx_toastScene(&host);
@@ -229,9 +229,9 @@ TLinkJSSDK::Feedback::DispatchResult TLinkPresentSDKRootToast(
                             window.rootViewController=controller;
                             result.code=check();
                             int expected=SDKToastRequest::Pending;
-                            if(result.code==Code::OK&&request->phase.compare_exchange_strong(expected,SDKToastRequest::Committed,std::memory_order_acq_rel)){
+                            if(result.code==ToastSDK::Code::OK&&request->phase.compare_exchange_strong(expected,SDKToastRequest::Committed,std::memory_order_acq_rel)){
                                 // Commit is generation scoped; any later legacy replacement invalidates expiry.
-                                result={Code::OutcomeUncertain,true};
+                                result={ToastSDK::Code::OutcomeUncertain,true};
                                 const uint64_t generation=sTLinkToastGeneration.advance();
                                 sTLinkToastWindow=window;
                                 dispatch_after(dispatch_time(DISPATCH_TIME_NOW,int64_t(durationMs)*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
@@ -239,20 +239,20 @@ TLinkJSSDK::Feedback::DispatchResult TLinkPresentSDKRootToast(
                                 });
                                 window.hidden=NO;
                                 [window layoutIfNeeded];[controller.view setNeedsLayout];[controller.view layoutIfNeeded];
-                                const Code after=poll();
-                                if(after==Code::OK&&std::chrono::steady_clock::now()<deadline)result={Code::OK,true};
-                            }else if(result.code==Code::OK)result.code=Code::Cancelled;
-                        }else result.code=Code::BackendUnavailable;
-                    }else result.code=Code::BackendUnavailable;
+                                const ToastSDK::Code after=poll();
+                                if(after==ToastSDK::Code::OK&&std::chrono::steady_clock::now()<deadline)result={ToastSDK::Code::OK,true};
+                            }else if(result.code==ToastSDK::Code::OK)result.code=ToastSDK::Code::Cancelled;
+                        }else result.code=ToastSDK::Code::BackendUnavailable;
+                    }else result.code=ToastSDK::Code::BackendUnavailable;
                 }
             }
         }catch(...){result=request->phase.load(std::memory_order_acquire)==SDKToastRequest::Committed?
-            SDKToastResult{Code::OutcomeUncertain,true}:SDKToastResult{Code::BackendUnavailable,false};}}
+            SDKToastResult{ToastSDK::Code::OutcomeUncertain,true}:SDKToastResult{ToastSDK::Code::BackendUnavailable,false};}}
         @catch(__unused NSException *exception){result=request->phase.load(std::memory_order_acquire)==SDKToastRequest::Committed?
-            SDKToastResult{Code::OutcomeUncertain,true}:SDKToastResult{Code::BackendUnavailable,false};}
+            SDKToastResult{ToastSDK::Code::OutcomeUncertain,true}:SDKToastResult{ToastSDK::Code::BackendUnavailable,false};}
         // A hidden candidate is never published on precommit refusal. On an uncertain
         // committed failure detach only our exact window (a replacement must survive).
-        if(candidate&&result.code!=Code::OK){
+        if(candidate&&result.code!=ToastSDK::Code::OK){
             if(sTLinkToastWindow==candidate){
                 @try{zx_toastHideOnMain();}@catch(__unused NSException *exception){}
             }else{
@@ -272,14 +272,14 @@ TLinkJSSDK::Feedback::DispatchResult TLinkPresentSDKRootToast(
     if([NSThread isMainThread])work();else dispatch_async(dispatch_get_main_queue(),work);
     for(;;){
         if(request->completed.load(std::memory_order_acquire))return request->result;
-        Code status=Code::BackendUnavailable;try{status=poll();}catch(...){}
-        if(std::chrono::steady_clock::now()>=deadline)status=Code::Timeout;
-        if(status!=Code::OK){
+        ToastSDK::Code status=ToastSDK::Code::BackendUnavailable;try{status=poll();}catch(...){}
+        if(std::chrono::steady_clock::now()>=deadline)status=ToastSDK::Code::Timeout;
+        if(status!=ToastSDK::Code::OK){
             int expected=SDKToastRequest::Pending;
             if(request->phase.compare_exchange_strong(expected,SDKToastRequest::Cancelled,std::memory_order_acq_rel))
                 return {status,false};
             if(request->completed.load(std::memory_order_acquire))return request->result;
-            return {Code::OutcomeUncertain,true};
+            return {ToastSDK::Code::OutcomeUncertain,true};
         }
         (void)dispatch_semaphore_wait(request->signal,dispatch_time(DISPATCH_TIME_NOW,10*NSEC_PER_MSEC));
     }
