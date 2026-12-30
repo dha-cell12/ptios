@@ -1,6 +1,7 @@
 #pragma once
 #include "TLinkJSStorageBindings.h"
 #include "TLinkJSStorageStatDarwin.h"
+#include "TLinkJSFileReadAtCore.h"
 #import "../TLinkJSFileHandle.h"
 #include <thread>
 #include <sys/stat.h>
@@ -110,19 +111,60 @@ public:
             if(slot==HandleSlots::Invalid)return failure(slots_.issued(token)?@"expired":@"owner_mismatch");
             const bool text=[method isEqual:@"readText"],base64=[method isEqual:@"readBase64"],line=[method isEqual:@"readLine"];
             const bool seek=[method isEqual:@"seek"],tell=[method isEqual:@"tell"],stat=[method isEqual:@"stat"];
-            double offset=0;
+            const bool positional=[method isEqual:@"readAtBase64"];
+            double offset=0,positionalCount=0;
             if(text||base64){if(count!=1||!integerNumber(arguments[0],0,MaxTransferBytes,offset))return failure(@"invalid_argument");}
+            else if(positional){
+                if(count!=2||!integerNumber(arguments[0],0,double(FileReadAt::MaxOffset),offset)||
+                    !integerNumber(arguments[1],0,double(FileReadAt::MaxCount),positionalCount)||
+                    !FileReadAt::valid(uint64_t(offset),size_t(positionalCount)))return failure(@"invalid_argument");
+            }
             else if(seek){if(count!=2||![@[@"set",@"cur",@"end"] containsObject:arguments[0]]||
                 !integerNumber(arguments[1],-double(MaxHandleToken),double(MaxHandleToken),offset))return failure(@"invalid_argument");}
             else if((!line&&!tell&&!stat)||count)return failure(@"invalid_argument");
             if(stat&&(![bundle_.manifest[@"requiredCapabilities"] containsObject:@"file.stat"]&&
                 ![bundle_.manifest[@"optionalCapabilities"] containsObject:@"file.stat"]))return failure(@"permission_denied");
+            if(positional){
+                NSArray *required=bundle_.manifest[@"requiredCapabilities"],*optional=bundle_.manifest[@"optionalCapabilities"];
+                if((![required containsObject:@"storage.open"]&&![optional containsObject:@"storage.open"])||
+                    (![required containsObject:@"file.readAtBase64"]&&![optional containsObject:@"file.readAtBase64"]))return failure(@"permission_denied");
+            }
             auto budget=fileBudget();TLinkNativeBudgetScope scope(budget);
             NSString *(^check)(void)=^NSString *{return fileStop(stop,budget);};
             if(NSString *code=check()){retire(slot);return failure(code);}
             Admission admission;if(!admission)return failure(@"busy");
             // Any observed identity drift retires the handle; no content is published.
             auto &entry=entries_[slot];if(!eligible(entry,check)){retire(slot);return failure(check()?:@"context_changed");}
+            if(positional){
+                struct stat first{},last{};NSError *error=nil;
+                if(![entry.handle sdkReadOnlyDescriptorStat:&first]||
+                    ![bundle_ storageReadOnlyPath:entry.path matchesStat:&first stop:check error:&error]||
+                    ![entry.handle sdkReadOnlyDescriptorStat:&last]||!sameFileStat(first,last)){
+                    retire(slot);return failure(check()?:@"context_changed");
+                }
+                const uint64_t at=uint64_t(offset),size=uint64_t(first.st_size);
+                const NSUInteger requested=NSUInteger(positionalCount);
+                NSString *status=nil;
+                NSData *data=[entry.handle sdkReadOnlyDescriptorReadAt:at count:requested expected:&first stop:check status:&status];
+                if(!data){retire(slot);return failure(check()?:status?:@"backend_unavailable");}
+                const uint64_t expected=at>=size?0:std::min<uint64_t>(requested,size-at);
+                if(data.length!=expected){retire(slot);return failure(@"context_changed");}
+                const uint64_t next=at+data.length;
+                NSString *encoded=[data base64EncodedStringWithOptions:0];
+                if(!encoded||encoded.length!=((data.length+2)/3)*4){retire(slot);return failure(@"backend_unavailable");}
+                NSDictionary *reply=ok(@{@"schema":@"file_read_at_base64_v2",@"base64":encoded,@"bytes":@(data.length),
+                    @"offset":[@(at) stringValue],@"nextOffset":[@(next) stringValue],@"eof":@(next>=size)});
+                if(!fileOutput(reply,budget))return failure(@"output_limit");
+                if(NSString *code=check()){retire(slot);return failure(code);}
+                // Post-boxing exact descriptor and named-file rejoin. No data
+                // escapes after a same-inode content or ancestor change.
+                if(![bundle_ storageReadOnlyPath:entry.path matchesStat:&first stop:check error:&error]||
+                    ![entry.handle sdkReadOnlyDescriptorStat:&last]||!sameFileStat(first,last)){
+                    retire(slot);return failure(check()?:@"context_changed");
+                }
+                if(NSString *code=check()){retire(slot);return failure(code);}
+                return reply;
+            }
             if(stat){
                 struct stat first{},last{};
                 NSError *error=nil;

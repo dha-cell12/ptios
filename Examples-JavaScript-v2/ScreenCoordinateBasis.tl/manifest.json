@@ -1,0 +1,14 @@
+{
+  "name": "SDK v2 Observed UIKit Coordinate Basis",
+  "runtime": "javascriptcore",
+  "apiVersion": 2,
+  "entry": "main.js",
+  "coordinateSpace": "native-pixels",
+  "execution": "native",
+  "profile": "rich",
+  "requiredCapabilities": [
+    "runtime.info",
+    "screen.coordinateBasis"
+  ],
+  "optionalCapabilities": []
+}

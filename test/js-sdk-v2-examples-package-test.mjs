@@ -8,14 +8,14 @@ import {root, readSource} from '../scripts/lib/js-sdk-v2-contract.mjs';
 import {bundleNames, canonicalSource, expectedFiles, sourceInventory, stageSuite, suiteName, verifySuite} from '../scripts/lib/js-sdk-v2-examples.mjs';
 
 const canonical = await sourceInventory();
-assert.equal(bundleNames.length,39);
-assert.equal(expectedFiles.length,105);
+assert.equal(bundleNames.length,45);
+assert.equal(expectedFiles.length,121);
 const auto=[];
 for(const bundle of bundleNames) {
   const m=JSON.parse(canonical.files.get(bundle+'/manifest.json'));
   if(m.execution==='auto') auto.push(bundle);
 }
-assert.deepEqual(auto,['Runtime.tl','StorageCreate.tl','StorageHandle.tl','StorageRead.tl','StorageStat.tl','SystemInfo.tl','Wait.tl']);
+assert.deepEqual(auto,['FileReadAt.tl','Runtime.tl','StorageCreate.tl','StorageDigest.tl','StorageHandle.tl','StorageList.tl','StorageRead.tl','StorageStat.tl','SystemInfo.tl','Wait.tl']);
 const zoomManifest=JSON.parse(canonical.files.get('Zoom.tl/manifest.json'));
 const zoomScenario=JSON.parse(canonical.files.get('Zoom.tl/scenario.json'));
 const zoomCode=canonical.files.get('Zoom.tl/main.js').toString('utf8');
@@ -114,7 +114,7 @@ for(const name of ['Alert','Dialog']){
   }
 }
 const native=bundleNames.filter(b=>!auto.includes(b));
-assert.equal(native.length,32);
+assert.equal(native.length,35);
 for(const name of ['Alert','AppOpen','Dialog','Toast','Touch','FrameOCR','ScreenDescribe','ScreenDescribeContext','Screenshot','WaitColor','WaitImage','WaitText','Zoom']){
   assert.equal(JSON.parse(canonical.files.get(name+'.tl/scenario.json')).enabled,false,name);
 }
@@ -227,9 +227,9 @@ try {
   await symlink(source,join(linkedApp,suiteName),process.platform==='win32'?'junction':'dir');
   await assert.rejects(stageSuite(linkedApp,'troll-app'),/Unsafe directory/);
   assert.deepEqual((await sourceInventory(source)).evidence,canonical.evidence);
-  console.log('SDK v2 common examples package staging/verification PASS: 39 bundles, 105 files; '+
+  console.log('SDK v2 common examples package staging/verification PASS: 45 bundles, 121 files; '+
     'Root/TrollStore byte parity, rootless layout, no overwrite, strict source allowlist and link/tamper faults. '+
-    '7 auto / 32 native-only examples; no runtime/device qualification.');
+    '10 auto / 35 native-only examples; no runtime/device qualification.');
 }finally{
   const rel=relative(resolve(tmpdir()),resolve(temp));
   assert.ok(rel.startsWith('ptios-sdk-examples-')&&!rel.includes(sep)&&!(await lstat(temp)).isSymbolicLink());

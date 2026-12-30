@@ -1,0 +1,16 @@
+{
+  "name": "SDK v2 Owned Positional File Read",
+  "runtime": "javascriptcore",
+  "apiVersion": 2,
+  "entry": "main.js",
+  "coordinateSpace": "native-pixels",
+  "execution": "auto",
+  "profile": "core",
+  "requiredCapabilities": [
+    "runtime.info",
+    "storage.open",
+    "file.readAtBase64",
+    "file.close"
+  ],
+  "optionalCapabilities": []
+}

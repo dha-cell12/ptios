@@ -344,6 +344,30 @@
     // The host captures this object privately; it is not an SDK global.
     var api = {touch: touch, batch: batch, milliseconds: milliseconds, wait: wait, frameCapture: frameCapture, framePick: framePick, frameFind: frameFind, frameIsColors: frameIsColors, appRunning: appRunning, appList: appList, bundleId: bundleId, storagePath: storagePath, storageText: storageText, storageJSON: storageJSON};
     api.frameMulti = frameMulti;
+    api.appCanHandleURL = function (reference) {
+        // Scheme reference only: no payload, URL launch, custom scheme probing or coercion.
+        if(typeof reference!=='string'||reference.length<2||reference.length>33||
+            !ocrTest(/^[A-Za-z][A-Za-z0-9+.-]{0,31}:$/,reference)||ocrCode(reference,reference.length-1)!==58)
+            return invalid('Expected one scheme-only reference ending in colon');
+        if(jsonIndex(['http:','https:','mailto:','tel:','sms:'],reference)<0)
+            return {ok:false,code:'unsupported',error:'Only fixed standard scheme references are supported',retryable:false};
+        return {ok:true,code:'ok',value:{reference:reference}};
+    };
+    api.storageList = function(options) {
+        var input;
+        try { input=frameData(options,['path','limit']); } catch (_) { return invalid('Invalid directory options record'); }
+        if(!input||!jsonOwn(input,'path')||!jsonOwn(input,'limit')||typeof input.path!=='string'||!scanInteger(input.limit,1,128))
+            return invalid('Expected directory path and integer limit 1..128');
+        // Empty string denotes only the admitted storage root, not a generic path alias.
+        var path=input.path===''?{ok:true,value:''}:storagePath(input.path);
+        if(!path.ok)return path;
+        return {ok:true,code:'ok',value:{path:path.value,limit:input.limit}};
+    };
+    api.fileReadAtBase64 = function(offset,count) {
+        if(!scanInteger(offset,0,9007199254740991)||!scanInteger(count,0,524288)||offset>9007199254740991-count)
+            return invalid('Expected safe nonnegative offset and count 0..524288');
+        return {ok:true,code:'ok',value:[offset,count]};
+    };
     api.waitApp = function (options) {
         var input=frameData(options===undefined?{}:options,['state','timeoutMs','intervalMs']);
         if (!input) return invalid('Expected data-only app wait options');

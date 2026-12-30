@@ -5,8 +5,8 @@ not S4g AX implementation, a clean-break retirement, or device qualification.
 
 ## One canonical package source
 
-The 39 project bundles in Examples-JavaScript-v2/ are the only v2 example
-source. All bundle files (105 including the suite README) are packed as
+The 45 project bundles in Examples-JavaScript-v2/ are the only v2 example
+source. All bundle files (121 including the suite README) are packed as
 the exact bytes from the checkout; there are no generated duplicate source
 trees, v1 aliases or format conversions. The manifest is the actual v2 entry
 truth; info.plist is optional in current native v2 admission.
@@ -69,33 +69,34 @@ build-flavor identity for qualified cross-runtime comparison.
 
 | Example group | Bundles | Execution / limitation |
 |---|---|---|
-| Common runtime/read-only data | Runtime, StorageRead, StorageHandle, StorageStat, SystemInfo, Wait | auto; Root native, Root helper when selected by existing policy, TrollStore native; optional runtime capture remains gated |
+| Common runtime/read-only data | Runtime, StorageRead, StorageHandle, StorageStat, StorageDigest, StorageList, FileReadAt, SystemInfo, Wait | auto; Root native, Root helper when selected by existing policy, TrollStore native; optional runtime capture remains gated |
 | Common managed create-only | StorageCreate | auto; supported only when Darwin exclusive create and owner/root policy admit; explicit run creates two small files in own storage; no auto run |
 | Native application metadata | AppInfo, AppList, AppState, RunningApps, FrontmostApp, WaitApp, WaitForegroundApp | native only, partial/endpoint-unverified as individually documented; no launch; helper unsupported |
-| Native device metadata | Battery, ScreenSize, ScreenGeometry, SettingsRead, SystemStatus | native only; unknown fields/geometry remain explicit; no setting mutation |
-| Native owned visual | FrameCapture, FrameColors, FrameSearch, FrameMultiColor, FrameCrop, FrameMatch, ImageOpen | native only, owned capture/image scope; no UI action; helper unsupported |
+| Native device metadata | Battery, ScreenSize, ScreenGeometry, ScreenCoordinateBasis, SettingsRead, SystemStatus | native only; unknown fields/geometry remain explicit; no setting mutation |
+| Native owned visual | FrameCapture, FrameColors, FrameSearch, FrameMultiColor, FrameCrop, FrameMatch, FrameGeometry, ImageOpen | native only, owned capture/image scope; no UI action; helper unsupported |
 | Native preview-first visual | FrameOCR, ScreenDescribe, ScreenDescribeContext, Screenshot, WaitColor, WaitImage, WaitText | native only; scenario ships disabled, configure intended scope before explicit run; screenshot enabled creates one exclusive file |
+| Native bounded URL scheme | AppURLSupport | Root native only; optional capability, explicit script start, one fixed standard scheme query; true/null, no app/URL launch or handler identity. Helper/TrollStore unsupported. |
 | Native explicit launch | AppOpen | Root native only; optional capability and disabled scenario; accepted launch only, no foreground claim or retry; helper/TrollStore unsupported. |
 | Native feedback | Toast, Alert, Dialog | Root native only; disabled scenarios; independent operator and visual evidence required. |
 | Native touch | Touch, Zoom | native only even though S2d has a separately gated helper touch provider; scenario ships disabled; exact explicit batch, not a physical touch claim |
 
-7 auto, 32 native-only. auto does not grant helper execution or override
+10 auto, 35 native-only. auto does not grant helper execution or override
 existing policy; manifests and runtime capabilities still determine admission.
 
 ## Remaining capability gates
 
 The [S5i negative qualification](js-sdk-v2-s5-negative-capability-qualification.md) originally pinned 14 registry-only capabilities without adding a provider. P5a now wires feedback.toast on Root native and preserves explicit unsupported results on helper/TrollStore. The shared bootstrap and Apple preflight gates remain independently tested; hard-stop is still separate unqualified metadata.
 
-54 of the 63 stable operation entries have a source-wired implementation
+60 of the 68 stable operation entries have a source-wired implementation
 (including run-scoped cleanup); this is not a count of passed actual runner
 or device checks, nor a claim of shared provider availability. The remaining
-9 registry-only operations, and platform-specific effect boundaries, are explicit:
+8 registry-only operations, and platform-specific effect boundaries, are explicit:
 
 | Operation(s) | Reason / safe next condition |
 |---|---|
 | ui.snapshot / ui.find / ui.at / wait.element / wait.elementGone | No proven ready, already-authorized, foreground-only typed AX provider. The legacy TLinkAXPrepare initializes by calling _AXSApplicationAccessibilitySetEnabled, _AXSSetAutomationEnabled and requesting-client override symbols; legacy snapshot serializes free-form label/value/identifier without a dependable secure/private marker. Existing Root/TS fallback context paths can scan processes and TS fingerprint capture. Calling legacy AX and filtering afterwards is not a safe read-only contract. Require an independently proven no-activation/read-only provider, strict foreground/PID identity and lock readiness, field allowlist/redaction before access, bounded native/time/output and physical TestHost evidence. Do not populate AX in screen.describe or use UI results for an action meanwhile. |
 | ui.tap | No complete trusted selector/coordinate/context mapping or approved action qualification; no inferred foreground pixel ownership. Cannot derive from a partial AX snapshot. |
-| app.canHandleURL | Current A2 production provider has no exact typed handler answer; explicitly unsupported, no launch, network access, URL guessing or installed-scheme enumeration as a probe. |
+| app.canHandleURL | Root native only, fixed standard scheme references; observed true or unknown null, no handler identity or launch. Root helper/TrollStore unsupported; physical device evidence pending. |
 | app.open | P5c Root native one-attempt typed launch, explicit manifest, no uncertain retry or foreground claim; helper/TrollStore unsupported; actual effect qualification pending. |
 | touch.zoom | P5d native Root/TrollStore atomic pair only; preview default, explicit touch-raster coordinate and independent device evidence; helper unavailable, no retry. |
 | storage.remove | Existing v2 storage is read-only or create-exclusive, never overwrite/delete; removal requires separately approved managed transaction semantics. |

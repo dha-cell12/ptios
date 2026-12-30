@@ -1,0 +1,14 @@
+{
+  "name": "SDK v2 Managed Storage SHA-256",
+  "runtime": "javascriptcore",
+  "apiVersion": 2,
+  "entry": "main.js",
+  "coordinateSpace": "native-pixels",
+  "execution": "auto",
+  "profile": "core",
+  "requiredCapabilities": [
+    "runtime.info",
+    "storage.sha256"
+  ],
+  "optionalCapabilities": []
+}

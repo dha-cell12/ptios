@@ -4,13 +4,13 @@ import {bundleNames,sourceInventory} from './js-sdk-v2-examples.mjs';
 import {helperCases} from './js-sdk-v2-qualification-preflight.mjs';
 
 const groups={
-  baseline:['Runtime','SystemInfo','StorageRead','StorageHandle','StorageStat','Wait'],
+  baseline:['Runtime','SystemInfo','StorageRead','StorageHandle','StorageStat','StorageDigest','StorageList','FileReadAt','Wait'],
   storage:['StorageCreate'],
   apps:['AppInfo','AppList','AppState','RunningApps','FrontmostApp','WaitApp','WaitForegroundApp'],
-  device:['Battery','ScreenSize','ScreenGeometry','SettingsRead','SystemStatus'],
-  pixels:['FrameCapture','FrameColors','FrameSearch','FrameMultiColor','FrameCrop','FrameMatch','ImageOpen'],
+  device:['Battery','ScreenSize','ScreenGeometry','ScreenCoordinateBasis','SettingsRead','SystemStatus'],
+  pixels:['FrameCapture','FrameColors','FrameSearch','FrameMultiColor','FrameCrop','FrameMatch','FrameGeometry','ImageOpen'],
   visual:['FrameOCR','ScreenDescribe','ScreenDescribeContext','Screenshot','WaitColor','WaitImage','WaitText'],
-  input:['Touch','Zoom'], launch:['AppOpen'], feedback:['Alert','Dialog','Toast']
+  input:['Touch','Zoom'], launch:['AppOpen'], scheme:['AppURLSupport'], feedback:['Alert','Dialog','Toast']
 };
 const faultChecks={
   requiredCapability:['refusedBeforeEntry','noBackendEffects'],
@@ -41,7 +41,7 @@ const keys=(value,wanted)=>value&&typeof value==='object'&&!Array.isArray(value)
 export async function createPlan(candidate){
   assert.ok(/^[a-f0-9]{40}$/.test(candidate.head)&&typeof candidate.dirty==='boolean','Invalid candidate identity');
   const source=await sourceInventory();
-  assert.equal(bundleNames.length,39);assert.equal(Object.values(groups).flat().length,39);
+  assert.equal(bundleNames.length,45);assert.equal(Object.values(groups).flat().length,45);
   const artifacts=['rootfull','roothide','rootless','trollstore'].flatMap(platform=>['observe','enforced'].map(mode=>({id:platform+'/'+mode,platform,licenseMode:mode})));
   const cases=[];
   for(const lane of lanes)for(const mode of ['observe','enforced'])for(const bundle of bundleNames){
@@ -50,7 +50,8 @@ export async function createPlan(candidate){
     const denied=lane.execution==='helper'&&manifest.execution==='native';
     const feedbackUnsupported=group==='feedback'&&lane.platform==='trollstore';
     const launchUnsupported=group==='launch'&&lane.platform==='trollstore';
-    const providerUnsupported=feedbackUnsupported||launchUnsupported;
+    const schemeUnsupported=group==='scheme'&&lane.platform==='trollstore';
+    const providerUnsupported=feedbackUnsupported||launchUnsupported||schemeUnsupported;
     const scenario=source.files.has(bundle+'/scenario.json');
     const checks=denied?['preflightUnsupported','entryNotExecuted','noBackendEffects']:
       ['runtimeIdentity','requiredCapabilities','expectedResult','normalTerminal','cleanupComplete'];
@@ -65,6 +66,12 @@ export async function createPlan(candidate){
     if(!denied&&['pixels','visual','input'].includes(group))checks.push('controlledTestHost','exactEffectCount','stopCleanup');
     if(name==='Zoom'&&!denied)checks.push('atomicPairFrames','independentPinchEffect','noAutomaticRetry');
     if(name==='StorageStat')checks.push('metadataOnly','exactSizeDecimal','pathHandleParity','ownedHandleClosed');
+    if(name==='StorageDigest')checks.push('exactKnownSHA256','exactSizeDecimal','noContentsReturned');
+    if(name==='StorageList')checks.push('exactManagedListing','sortedLimitAndTruncation','noRecursionOrContents');
+    if(name==='FileReadAt')checks.push('exactPositionalBytes','cursorPreserved','ownedHandleClosed','eofContract');
+    if(group==='scheme'&&!denied&&!schemeUnsupported)checks.push('fixedSchemeOnly','positiveOrUnknown','noURLOrAppLaunch','noHandlerIdentityOutput');
+    if(name==='ScreenCoordinateBasis'&&!denied)checks.push('observedUIFixedBasis','noFrameOrTouchMappingClaim');
+    if(name==='FrameGeometry'&&!denied)checks.push('exactOwnedCaptureGeometry','noImplicitRecapture','noFrameOrTouchMappingClaim');
     if(group==='storage'&&!denied)checks.push('exclusiveCreate','existingDestinationRefused');
     cases.push({id:lane.id+'/'+mode+'/'+name,lane:lane.id,sdkRuntime:lane.sdkRuntime,artifact:lane.platform+'/'+mode,bundle,group,
       execution:lane.execution,expected:denied||providerUnsupported?'unsupported':'observation',
@@ -76,7 +83,7 @@ export async function createPlan(candidate){
     id:l.id+'/'+mode+'/fault/'+fault,lane:l.id,artifact:l.platform+'/'+mode,fault,
     checks:fault==='licenseRevoke'&&mode==='observe'?['observePolicyReported','noUnexpectedPrivilegeChange','cleanupComplete']:checks}))));
   const body={schema:'sdk_v2_qualification_plan_v1',candidate:{head:candidate.head,dirty:candidate.dirty,indexHiddenFlags:!!candidate.indexHiddenFlags},
-    canonicalInventory:source.evidence.sha256,exampleCount:39,artifacts,lanes,cases,lifecycle,
+    canonicalInventory:source.evidence.sha256,exampleCount:45,artifacts,lanes,cases,lifecycle,
     gates:['PC_COMPONENTS','APPLE_COMPONENTS','PACKAGE_BUILD','REAL_RUNNER_SMOKE','DEVICE_GROUND_TRUTH','STOP_AND_SOAK'],
     soakIterations:20,deviceQualified:false,
     limits:['RootHide/Rootless UI import and helper smoke remain unsupported.',
@@ -92,9 +99,9 @@ export function verifyPlan(plan){
   assert.ok(plan&&typeof plan==='object','Invalid plan');
   const {planSHA256,...body}=plan;
   assert.ok(hash(planSHA256)&&digest(body)===planSHA256,'Plan digest mismatch');
-  assert.ok(plan.schema==='sdk_v2_qualification_plan_v1'&&plan.exampleCount===39&&plan.deviceQualified===false,'Invalid plan schema');
+  assert.ok(plan.schema==='sdk_v2_qualification_plan_v1'&&plan.exampleCount===45&&plan.deviceQualified===false,'Invalid plan schema');
   assert.ok(/^[a-f0-9]{40}$/.test(plan.candidate?.head)&&typeof plan.candidate.dirty==='boolean'&&typeof plan.candidate.indexHiddenFlags==='boolean'&&hash(plan.canonicalInventory),'Invalid plan candidate');
-  assert.ok(plan.artifacts.length===8&&plan.cases.length===390&&new Set(plan.cases.map(c=>c.id)).size===390,'Invalid plan matrix');
+  assert.ok(plan.artifacts.length===8&&plan.cases.length===450&&new Set(plan.cases.map(c=>c.id)).size===450,'Invalid plan matrix');
   assert.ok(plan.lifecycle.length===100&&new Set(plan.lifecycle.map(c=>c.id)).size===100,'Invalid lifecycle matrix');
   return plan;
 }
@@ -112,7 +119,7 @@ export function reviewResults(plan,data){
   assert.ok(keys(data,['schema','planSHA256','candidateSHA','canonicalInventory','deviceQualified','artifacts','cases','lifecycle']),'Unknown/missing report fields');
   assert.ok(data.schema==='sdk_v2_manual_results_v1'&&data.deviceQualified===false,'Invalid report schema/qualification claim');
   assert.ok(data.planSHA256===plan.planSHA256&&data.candidateSHA===plan.candidate.head&&data.canonicalInventory===plan.canonicalInventory,'Report candidate/inventory mismatch');
-  assert.ok(Array.isArray(data.artifacts)&&data.artifacts.length===8&&Array.isArray(data.cases)&&data.cases.length===390,'Incomplete report matrix');
+  assert.ok(Array.isArray(data.artifacts)&&data.artifacts.length===8&&Array.isArray(data.cases)&&data.cases.length===450,'Incomplete report matrix');
   assert.ok(Array.isArray(data.lifecycle)&&data.lifecycle.length===100,'Incomplete lifecycle report');
   const artifactMap=new Map(),seen=new Set();
   let artifactFailures=0,artifactPending=0;
@@ -155,7 +162,7 @@ export function reviewResults(plan,data){
 }
 export function renderChecklist(plan){
   const lines=['# SDK v2 qualification checklist',`Candidate: ${plan.candidate.head}; dirty: ${plan.candidate.dirty}`,
-    `39 examples; 8 package variants; ${plan.cases.length} example/runtime/license and ${plan.lifecycle.length} lifecycle cases.`,
+    `45 examples; 8 package variants; ${plan.cases.length} example/runtime/license and ${plan.lifecycle.length} lifecycle cases.`,
     'All device cases start NOT_RUN. Complete both preview and configured enabled ground truth where required.',
     'PC/Apple component success does not complete package/device gates. Keep real log references and independent artifact/installed identity evidence.',
     '',...plan.limits.map(x=>'- '+x),'',

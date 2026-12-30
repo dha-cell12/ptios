@@ -38,6 +38,7 @@ __attribute__((constructor)) static void TLinkRegisterSDKAppRunningRoot(){
 #include "TLinkSDKToastRoot.inc"
 #include "TLinkSDKModalRoot.inc"
 #include "TLinkSDKAppOpenRoot.inc"
+#include "TLinkSDKAppURLRoot.inc"
 #endif
 static NSDictionary *TLinkRootAppQuery(id<TLinkAppQueryActor> actor,NSString *boundRun,TLinkTaskExecutionContext *context,NSDictionary *request){
     @try{try{

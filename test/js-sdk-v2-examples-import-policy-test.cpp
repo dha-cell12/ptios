@@ -7,7 +7,7 @@ using namespace TLinkJSSDK::ExamplesImport;
 int main(){
     assert(validInventory());
     size_t count=0;const auto *table=rows(count);
-    assert(count==FileCount&&FileCount==105&&BundleCount==39&&AutoBundleCount==7);
+    assert(count==FileCount&&FileCount==121&&BundleCount==45&&AutoBundleCount==10);
     assert(validDigest(InventorySHA256));
     assert(std::strcmp(DestinationName,"SDK v2 Examples")==0);
     size_t total=0;
@@ -20,6 +20,10 @@ int main(){
         "A.TL/main.js","A.tl/a b","A.tl/\n","A.tl/%2e","x.txt/main.js","README.md/anything"}){
         assert(!validRelative(path));
     }
+    // The read-only StorageList example uses flat managed fixtures; do not
+    // relax the canonical import depth to package an arbitrary nested tree.
+    assert(validRelative("StorageList.tl/storage/beta.txt"));
+    assert(!validRelative("StorageList.tl/storage/nested/beta.txt"));
     assert(!validRelative(nullptr));assert(!validDigest(nullptr));assert(!validDigest("short"));
     assert(!validRelative(("A.tl/"+std::string(65,'a')).c_str()));
     assert(validRelative(("A.tl/"+std::string(64,'a')).c_str()));

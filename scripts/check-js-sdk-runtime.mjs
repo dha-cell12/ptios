@@ -26,6 +26,8 @@ run(process.execPath, ['test/js-sdk-v2-feedback-toast-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-feedback-modal-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-app-open-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-zoom-stat-test.mjs']);
+run(process.execPath, ['test/js-sdk-v2-p3b-test.mjs']);
+run(process.execPath, ['test/js-sdk-v2-expanded-batch-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-adoption-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-examples-package-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-examples-import-source-test.mjs']);
@@ -101,6 +103,10 @@ try {
     compileCore('test/js-sdk-v2-zoom-native-test.cpp',zoomNative,false);run(zoomNative,[]);
     const storageStat=join(temp,windows?'storage-stat-core.exe':'storage-stat-core');
     compileCore('test/js-sdk-v2-storage-stat-core-test.cpp',storageStat,false);run(storageStat,[]);
+    for(const name of ['coordinate-basis','frame-geometry','storage-digest','storage-list','file-read-at','app-url']){
+      const binary=join(temp,windows?name+'-core.exe':name+'-core');
+      compileCore('test/js-sdk-v2-'+name+'-core-test.cpp',binary,false);run(binary,[]);
+    }
     const app=join(temp,windows?'app.exe':'app');
     compileCore('test/js-sdk-v2-app-test.cpp',app,false);run(app,[]);
     const appInfo=join(temp,windows?'app-info.exe':'app-info');
@@ -237,6 +243,32 @@ try {
       resolve(root,'shared/jsruntime/TLinkJSManifest.mm'),resolve(root,'shared/jsruntime/TLinkJSSDKBootstrap.mm'),resolve(root,'shared/TLinkJSFileHandle.mm'),
       resolve(root,'test/js-sdk-v2-storage-runtime-test.mm'),'-o',storageRuntime]);
     run(storageRuntime,[]);
+    for(const name of ['storage-list','app-url']){
+      const executable=join(temp,name+'-runtime');
+      run('xcrun',['clang++','-std=c++14','-fobjc-arc','-fobjc-arc-exceptions','-Wall','-Wextra','-Werror',
+        '-Wno-nullability-completeness','-fsanitize=address,undefined','-fno-omit-frame-pointer',
+        '-framework','Foundation','-framework','CoreFoundation','-framework','JavaScriptCore',
+        resolve(root,'shared/jsruntime/TLinkJSManifest.mm'),resolve(root,'shared/jsruntime/TLinkJSSDKBootstrap.mm'),resolve(root,'shared/TLinkJSFileHandle.mm'),
+        resolve(root,'test/js-sdk-v2-'+name+'-runtime-test.mm'),'-o',executable]);
+      run(executable,[]);
+    }
+    const coordinateBasisRuntime=join(temp,'coordinate-basis-runtime');
+    run('xcrun',['clang++','-std=c++14','-fobjc-arc','-fobjc-arc-exceptions','-Wall','-Wextra','-Werror','-Wno-nullability-completeness',
+      '-fsanitize=address,undefined','-fno-omit-frame-pointer','-framework','Foundation','-framework','CoreFoundation','-framework','CoreGraphics','-framework','JavaScriptCore',
+      resolve(root,'shared/jsruntime/TLinkJSManifest.mm'),resolve(root,'shared/jsruntime/TLinkJSSDKBootstrap.mm'),resolve(root,'shared/TLinkJSFileHandle.mm'),
+      resolve(root,'test/js-sdk-v2-coordinate-basis-runtime-test.mm'),'-o',coordinateBasisRuntime]);
+    run(coordinateBasisRuntime,[]);
+    const digestRuntime=join(temp,'storage-digest-runtime');
+    run('xcrun',['clang++','-std=c++14','-fobjc-arc','-fobjc-arc-exceptions','-Wall','-Wextra','-Werror','-Wno-nullability-completeness',
+      '-fsanitize=address,undefined','-fno-omit-frame-pointer','-framework','Foundation',
+      resolve(root,'test/js-sdk-v2-storage-digest-runtime-test.mm'),'-o',digestRuntime]);
+    run(digestRuntime,[]);
+    const frameGeometryRuntime=join(temp,'frame-geometry-runtime');
+    run('xcrun',['clang++','-std=c++14','-fobjc-arc','-fobjc-arc-exceptions','-Wall','-Wextra','-Werror','-Wno-nullability-completeness',
+      '-fsanitize=address,undefined','-fno-omit-frame-pointer','-framework','Foundation','-framework','CoreFoundation','-framework','CoreGraphics','-framework','JavaScriptCore',
+      resolve(root,'shared/jsruntime/TLinkJSManifest.mm'),resolve(root,'shared/jsruntime/TLinkJSSDKBootstrap.mm'),resolve(root,'shared/TLinkJSFileHandle.mm'),
+      resolve(root,'test/js-sdk-v2-frame-geometry-runtime-test.mm'),'-o',frameGeometryRuntime]);
+    run(frameGeometryRuntime,[]);
     const fileRuntime=join(temp,'file-runtime');
     run('xcrun',['clang++','-std=c++14','-fobjc-arc','-fobjc-arc-exceptions','-Wall','-Wextra','-Werror',
       '-Wno-nullability-completeness','-fsanitize=address,undefined','-fno-omit-frame-pointer',

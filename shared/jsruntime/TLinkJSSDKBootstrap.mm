@@ -11,15 +11,19 @@
 #include "TLinkJSStatusBindings.h"
 #include "TLinkJSSettingsBindings.h"
 #include "TLinkJSScreenBindings.h"
+#include "TLinkJSCoordinateBasisDarwin.h"
 #include "TLinkJSStorageBindings.h"
+#include "TLinkJSStorageListBindings.h"
 #include "TLinkJSStorageFileBindings.h"
 #include "TLinkJSStorageWriteBindings.h"
 #include "TLinkJSStorageCreatePOSIX.h"
 #include "TLinkJSFrameBindings.h"
+#include "TLinkJSFrameGeometryBindings.h"
 #include "TLinkJSScreenshotBindings.h"
 #include "TLinkJSDescribeBindings.h"
 #include "TLinkJSZoomBindings.h"
 #include "TLinkJSAppOpenBindings.h"
+#include "TLinkJSAppURLBindings.h"
 #include "TLinkJSFeedbackBindings.h"
 #include "TLinkJSModalBindings.h"
 #include "TLinkJSImageBindings.h"
@@ -105,9 +109,13 @@ NSDictionary *TLinkJSSDKCapabilitiesWithTouch(NSString *platform,NSString *execu
     const auto ocrAuth=TLinkJSSDK::Frame::availability(platform.UTF8String?:"",execution.UTF8String?:"",TLinkJSSDK::Operation::FrameOCR);
     const auto screenshotAuth=TLinkJSStorageCreatePOSIX::supported()?TLinkJSSDK::Frame::availability(platform.UTF8String?:"",execution.UTF8String?:"",TLinkJSSDK::Operation::ScreenScreenshot):TLinkJSSDK::Frame::Code::Unsupported;
     const auto describeAuth=TLinkJSSDK::Frame::availability(platform.UTF8String?:"",execution.UTF8String?:"",TLinkJSSDK::Operation::ScreenDescribe);
+    const auto frameGeometryAuth=TLinkJSSDK::Frame::availability(platform.UTF8String?:"",execution.UTF8String?:"",TLinkJSSDK::Operation::FrameGeometry);
+    const auto basisAuth=TLinkJSSDK::CoordinateBasis::coordinateBasisSupported()?
+        TLinkJSSDK::Device::availability(deviceProvider,TLinkJSSDK::Operation::ScreenGeometry):TLinkJSSDK::App::Code::Unsupported;
     const BOOL zoomRuntime=[execution isEqual:@"native"]&&([platform isEqual:@"rootfull"]||[platform isEqual:@"trollstore"]);
     const auto zoomAuth=zoomRuntime?TLinkJSSDK::Zoom::nativeAvailability(driver):TLinkJSSDK::Touch::Code::Unsupported;
     const auto appOpenAuth=TLinkJSSDK::AppOpen::availability(platform,execution);
+    const auto appURLAuth=TLinkJSSDK::AppURL::availability(platform.UTF8String?:"",execution.UTF8String?:"");
     const auto toastAuth=TLinkJSSDK::Feedback::availability(platform,execution);
     const auto alertAuth=TLinkJSSDK::Modal::availability(TLinkJSSDK::Modal::Kind::Alert,platform,execution);
     const auto dialogAuth=TLinkJSSDK::Modal::availability(TLinkJSSDK::Modal::Kind::Dialog,platform,execution);
@@ -144,6 +152,7 @@ NSDictionary *TLinkJSSDKCapabilitiesWithTouch(NSString *platform,NSString *execu
             if(matchAuth!=FrameCode::Unsupported&&matchAuth!=FrameCode::BackendUnavailable)methods=[methods arrayByAddingObject:@"matchImage"];
             if(cropAuth!=FrameCode::Unsupported&&cropAuth!=FrameCode::BackendUnavailable)methods=[methods arrayByAddingObject:@"crop"];
             if(ocrAuth!=FrameCode::Unsupported&&ocrAuth!=FrameCode::BackendUnavailable)methods=[methods arrayByAddingObject:@"ocr"];
+            if(frameGeometryAuth!=FrameCode::Unsupported&&frameGeometryAuth!=FrameCode::BackendUnavailable)methods=[methods arrayByAddingObject:@"geometry"];
             features[name]=@{@"apiAvailable":@(available),@"backendAvailable":@(available),@"authorized":@(available&&(cleanup||status==FrameCode::OK)),
                 @"authorizationCode":code,@"qualification":@"not_run",@"reason":available?@"owned_native_frame":code,
                 @"formats":@[@"native"],@"maxFramesPerRun":@(TLinkJSSDK::Frame::MaxFrames),@"defaultTTLms":@(TLinkJSSDK::Frame::DefaultTTL),
@@ -153,6 +162,15 @@ NSDictionary *TLinkJSSDKCapabilitiesWithTouch(NSString *platform,NSString *execu
                 @"maxFindStep":@(contracts[i].operation==TLinkJSSDK::Operation::FrameFindColor||contracts[i].operation==TLinkJSSDK::Operation::FrameFindMultiColor?TLinkJSSDK::Frame::MaxFindStep:0),@"maxTolerance":@(scan?255:0),
                 @"maxPatternPoints":@(contracts[i].operation==TLinkJSSDK::Operation::FrameFindMultiColor?TLinkJSSDK::Frame::MaxPickPoints:0),
                 @"maxPatternComparisons":@(contracts[i].operation==TLinkJSSDK::Operation::FrameFindMultiColor?TLinkJSSDK::Frame::MaxFindSamples:0)};
+        }
+        if(contracts[i].operation==TLinkJSSDK::Operation::FrameGeometry){
+            using FrameCode=TLinkJSSDK::Frame::Code;
+            const BOOL available=frameGeometryAuth!=FrameCode::Unsupported&&frameGeometryAuth!=FrameCode::BackendUnavailable;
+            NSString *code=[NSString stringWithUTF8String:TLinkJSSDK::App::name(frameGeometryAuth)];
+            features[name]=@{@"apiAvailable":@YES,@"backendAvailable":@(available),@"authorized":@(frameGeometryAuth==FrameCode::OK),
+                @"authorizationCode":code,@"qualification":@"not_run",@"reason":available?@"owned_immutable_capture_geometry":code,
+                @"requiresManifestDeclaration":@YES,@"requiresCapabilities":@[@"screen.capture"],@"coordinateSpace":@"frame-pixels",
+                @"captureMappingVerified":@NO,@"touchMappingVerified":@NO,@"deviceQualified":@NO,@"recapture":@NO};
         }
         if(contracts[i].operation==TLinkJSSDK::Operation::ScreenDescribe){
             using FrameCode=TLinkJSSDK::Frame::Code;
@@ -253,12 +271,27 @@ NSDictionary *TLinkJSSDKCapabilitiesWithTouch(NSString *platform,NSString *execu
         if(contracts[i].operation==TLinkJSSDK::Operation::StorageOpen)
             features[name]=@{@"apiAvailable":@YES,@"backendAvailable":@YES,@"authorized":@YES,@"qualification":@"not_run",
                 @"reason":@"owned_pinned_bundle_read_only_file",@"supportedModes":@[@"r",@"rb"],@"writable":@NO,
-                @"handleMethods":@[@"readText",@"readBase64",@"readLine",@"seek",@"tell",@"stat",@"close"]};
+                @"handleMethods":@[@"readText",@"readBase64",@"readAtBase64",@"readLine",@"seek",@"tell",@"stat",@"close"]};
         if(contracts[i].operation==TLinkJSSDK::Operation::StorageStat||contracts[i].operation==TLinkJSSDK::Operation::FileStat){
             const BOOL handle=contracts[i].operation==TLinkJSSDK::Operation::FileStat;
             features[name]=@{@"apiAvailable":@YES,@"backendAvailable":@YES,@"authorized":@YES,@"qualification":@"not_run",
                 @"reason":handle?@"owned_read_only_descriptor_metadata":@"pinned_bundle_storage_metadata",
                 @"requiresManifestDeclaration":@YES,@"sizeEncoding":@"decimal_string",@"atomic":@NO,@"deviceQualified":@NO};
+        }
+        if(contracts[i].operation==TLinkJSSDK::Operation::StorageSha256){
+            features[name]=@{@"apiAvailable":@YES,@"backendAvailable":@YES,@"authorized":@YES,@"qualification":@"not_run",
+                @"reason":@"pinned_bundle_storage_sha256",@"requiresManifestDeclaration":@YES,@"maxFileBytes":@(TLinkJSSDK::MaxTransferBytes),
+                @"algorithm":@"sha256",@"sizeEncoding":@"decimal_string",@"contentsReturned":@NO,@"atomic":@NO,@"deviceQualified":@NO};
+        }
+        if(contracts[i].operation==TLinkJSSDK::Operation::StorageList){
+            features[name]=@{@"apiAvailable":@YES,@"backendAvailable":@YES,@"authorized":@YES,@"qualification":@"not_run",
+                @"reason":@"pinned_managed_storage_directory_listing",@"requiresManifestDeclaration":@YES,
+                @"maxEntries":@128,@"maxScannedEntries":@512,@"recursive":@NO,@"contentsReturned":@NO,@"atomic":@NO,@"deviceQualified":@NO};
+        }
+        if(contracts[i].operation==TLinkJSSDK::Operation::FileReadAtBase64){
+            features[name]=@{@"apiAvailable":@YES,@"backendAvailable":@YES,@"authorized":@YES,@"qualification":@"not_run",
+                @"reason":@"owned_read_only_descriptor_positional_read",@"requiresManifestDeclaration":@YES,@"requiresCapabilities":@[@"storage.open"],
+                @"maxBytes":@(TLinkJSSDK::MaxTransferBytes),@"offsetEncoding":@"decimal_string",@"cursorPreserved":@YES,@"deviceQualified":@NO};
         }
         if(contracts[i].operation==TLinkJSSDK::Operation::FileClose)
             features[name]=@{@"apiAvailable":@YES,@"backendAvailable":@YES,@"authorized":@YES,
@@ -298,6 +331,15 @@ NSDictionary *TLinkJSSDKCapabilitiesWithTouch(NSString *platform,NSString *execu
                 feature[@"frameQueries"]=@NO;feature[@"conversion"]=@NO;feature[@"requiresCapture"]=@NO;features[name]=feature;
             }
         }
+        if(contracts[i].operation==TLinkJSSDK::Operation::ScreenCoordinateBasis){
+            using DeviceCode=TLinkJSSDK::Device::Code;
+            const BOOL available=deviceProvider&&basisAuth!=DeviceCode::Unsupported&&basisAuth!=DeviceCode::BackendUnavailable;
+            NSString *code=[NSString stringWithUTF8String:TLinkJSSDK::App::name(basisAuth)];
+            features[name]=@{@"apiAvailable":@YES,@"backendAvailable":@(available),@"authorized":@(basisAuth==DeviceCode::OK),
+                @"authorizationCode":code,@"qualification":@"not_run",@"reason":available?@"public_uikit_coordinate_space_observation":code,
+                @"requiresManifestDeclaration":@YES,@"spaces":@[@"ui-points",@"fixed-points"],@"requiresCapture":@NO,
+                @"touchMappingVerified":@NO,@"captureMappingVerified":@NO,@"deviceQualified":@NO};
+        }
         if(contracts[i].operation==TLinkJSSDK::Operation::WaitApp){
             features[name]=SDKWaitAppFeature(features[@"app.state"],features[@"app.frontmost"],YES);
         }
@@ -326,6 +368,20 @@ NSDictionary *TLinkJSSDKCapabilitiesWithTouch(NSString *platform,NSString *execu
                 @"authorizationCode":code,@"qualification":@"not_run",@"reason":reason,
                 @"foregroundVerified":@NO,@"deviceQualified":@NO,@"requiresManifestDeclaration":@YES,
                 @"maxAttemptsPerRun":@(Launch::MaxAttempts),@"deadlineMs":@(Launch::DispatchCeilingMs),@"bundleOnly":@YES};
+        }
+        if(contracts[i].operation==TLinkJSSDK::Operation::AppCanHandleURL){
+            namespace URL=TLinkJSSDK::AppURL;
+            const BOOL backend=appURLAuth!=URL::Code::Unsupported&&appURLAuth!=URL::Code::BackendUnavailable&&
+                appURLAuth!=URL::Code::ContextChanged&&appURLAuth!=URL::Code::OwnerMismatch;
+            NSString *code=[NSString stringWithUTF8String:TLinkJSSDK::App::name(appURLAuth)];
+            NSString *reason=appURLAuth==URL::Code::OK?@"native_standard_scheme_observation":code;
+            if(appURLAuth==URL::Code::Unsupported)
+                reason=[execution isEqual:@"helper"]?@"native_app_owner_unavailable":
+                    [platform isEqual:@"trollstore"]?@"owner_bound_scheme_observer_unavailable":@"native_scheme_observer_unavailable";
+            features[name]=@{@"apiAvailable":@YES,@"backendAvailable":@(backend),@"authorized":@(appURLAuth==URL::Code::OK),
+                @"authorizationCode":code,@"qualification":@"not_run",@"reason":reason,@"requiresManifestDeclaration":@YES,
+                @"schemeOnly":@YES,@"allowedReferences":@[@"http:",@"https:",@"mailto:",@"tel:",@"sms:"],
+                @"negativeIsUnknown":@YES,@"launches":@NO,@"deviceQualified":@NO};
         }
         if(contracts[i].operation==TLinkJSSDK::Operation::FeedbackToast){
             using FeedbackCode=TLinkJSSDK::Feedback::Code;
@@ -374,8 +430,10 @@ static NSDictionary *SDKCapabilitiesForManifest(NSString *platform,NSString *exe
     NSMutableDictionary *snapshot=[TLinkJSSDKCapabilitiesWithTouch(platform,execution,driver) mutableCopy];
     NSMutableDictionary *features=[snapshot[@"features"] mutableCopy];
     const BOOL captureDeclared=[manifest[@"requiredCapabilities"] containsObject:@"screen.capture"]||[manifest[@"optionalCapabilities"] containsObject:@"screen.capture"];
-    for(NSString *name in @[@"touch.zoom",@"storage.stat",@"file.stat"]){
-        const BOOL declared=[manifest[@"requiredCapabilities"] containsObject:name]||[manifest[@"optionalCapabilities"] containsObject:name];
+    const BOOL storageOpenDeclared=[manifest[@"requiredCapabilities"] containsObject:@"storage.open"]||[manifest[@"optionalCapabilities"] containsObject:@"storage.open"];
+    for(NSString *name in @[@"touch.zoom",@"storage.stat",@"file.stat",@"storage.sha256",@"screen.coordinateBasis",@"storage.list",@"file.readAtBase64",@"app.canHandleURL"]){
+        const BOOL declared=([manifest[@"requiredCapabilities"] containsObject:name]||[manifest[@"optionalCapabilities"] containsObject:name])&&
+            (![name isEqual:@"file.readAtBase64"]||storageOpenDeclared);
         if(!declared&&[features[name][@"backendAvailable"] boolValue]){
             NSMutableDictionary *feature=[features[name] mutableCopy];feature[@"authorized"]=@NO;
             feature[@"authorizationCode"]=@"permission_denied";feature[@"reason"]=@"manifest_declaration_required";
@@ -404,7 +462,7 @@ static NSDictionary *SDKCapabilitiesForManifest(NSString *platform,NSString *exe
     }
     const BOOL imageDeclared=[manifest[@"requiredCapabilities"] containsObject:@"image.open"]||[manifest[@"optionalCapabilities"] containsObject:@"image.open"];
     const BOOL cropDeclared=[manifest[@"requiredCapabilities"] containsObject:@"frame.crop"]||[manifest[@"optionalCapabilities"] containsObject:@"frame.crop"];
-    for(NSString *name in @[@"storage.writeText",@"storage.writeJSON",@"screen.capture",@"frame.pickColor",@"frame.pickColors",@"frame.findColor",@"frame.isColors",@"frame.findMultiColor",@"image.open",@"frame.crop",@"frame.matchImage"]){
+    for(NSString *name in @[@"storage.writeText",@"storage.writeJSON",@"screen.capture",@"frame.pickColor",@"frame.pickColors",@"frame.findColor",@"frame.isColors",@"frame.findMultiColor",@"image.open",@"frame.crop",@"frame.matchImage",@"frame.geometry"]){
         const BOOL pick=[name hasPrefix:@"frame."];
         if((!pick||captureDeclared)&&(![name isEqual:@"frame.matchImage"]||imageDeclared||cropDeclared)&&
             ([manifest[@"requiredCapabilities"] containsObject:name]||[manifest[@"optionalCapabilities"] containsObject:name]))continue;
@@ -555,6 +613,9 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
     if(!hasDescribe&&[bundle.manifest[@"requiredCapabilities"] containsObject:@"screen.describe"]){
         context.exception=[JSValue valueWithNewErrorFromMessage:@"owner_mismatch: Native screen description run is missing" inContext:context];return NO;
     }
+    if(!hasDescribe&&[bundle.manifest[@"requiredCapabilities"] containsObject:@"frame.geometry"]){
+        context.exception=[JSValue valueWithNewErrorFromMessage:@"owner_mismatch: Native frame geometry run is missing" inContext:context];return NO;
+    }
     if(hasDescribe){
         auto bound=std::make_shared<TLinkJSSDK::Frame::Driver>(*frameDriver);
         const auto rawDescribeAuthority=frameDriver->authorizeDescribe;
@@ -617,6 +678,7 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
     if(!hasOCR)[unbound addObjectsFromArray:@[@"ocr.tesseract",@"wait.text"]];
     if(!hasScreenshot)[unbound addObject:@"screen.screenshot"];
     if(!hasDescribe)[unbound addObject:@"screen.describe"];
+    if(!hasDescribe)[unbound addObject:@"frame.geometry"];
     if(unbound.count){
         NSMutableDictionary *adjusted=[snapshot mutableCopy],*features=[snapshot[@"features"] mutableCopy];
         for(NSString *name in unbound){
@@ -650,6 +712,27 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
                 if(actual==Launch::Code::Unsupported||actual==Launch::Code::BackendUnavailable||
                     actual==Launch::Code::OwnerMismatch||actual==Launch::Code::ContextChanged)feature[@"backendAvailable"]=@NO;
                 feature[@"authorizationCode"]=code;feature[@"reason"]=code;features[@"app.open"]=[feature copy];
+                adjusted[@"features"]=[features copy];snapshot=[adjusted copy];
+            }
+        }
+    }
+    namespace URL=TLinkJSSDK::AppURL;
+    auto appURLProvider=URL::nativeProvider(platform.UTF8String?:"",execution.UTF8String?:"",appRun);
+    const BOOL appURLDeclared=[bundle.manifest[@"requiredCapabilities"] containsObject:@"app.canHandleURL"]||
+        [bundle.manifest[@"optionalCapabilities"] containsObject:@"app.canHandleURL"];
+    if(appURLDeclared){
+        const auto actual=URL::availability(appURLProvider);
+        if(actual!=URL::Code::OK){
+            NSString *code=[NSString stringWithUTF8String:TLinkJSSDK::App::name(actual)];
+            if([bundle.manifest[@"requiredCapabilities"] containsObject:@"app.canHandleURL"]){
+                context.exception=[JSValue valueWithNewErrorFromMessage:[code stringByAppendingString:@": Native scheme observation unavailable"] inContext:context];return NO;
+            }
+            if([snapshot[@"features"][@"app.canHandleURL"][@"backendAvailable"] boolValue]){
+                NSMutableDictionary *adjusted=[snapshot mutableCopy],*features=[snapshot[@"features"] mutableCopy];
+                NSMutableDictionary *feature=[features[@"app.canHandleURL"] mutableCopy];feature[@"authorized"]=@NO;
+                if(actual==URL::Code::Unsupported||actual==URL::Code::BackendUnavailable||actual==URL::Code::OwnerMismatch||
+                    actual==URL::Code::ContextChanged)feature[@"backendAvailable"]=@NO;
+                feature[@"authorizationCode"]=code;feature[@"reason"]=code;features[@"app.canHandleURL"]=[feature copy];
                 adjusted[@"features"]=[features copy];snapshot=[adjusted copy];
             }
         }
@@ -746,10 +829,25 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
     }
     {NSMutableDictionary *adjusted=[snapshot mutableCopy],*features=[snapshot[@"features"] mutableCopy];
         SDKRefreshDescribeForeground(features);adjusted[@"features"]=[features copy];snapshot=[adjusted copy];}
+    auto deviceProvider=TLinkJSSDK::Device::nativeProvider(platform.UTF8String?:"",execution.UTF8String?:"");
+    if([snapshot[@"features"][@"screen.coordinateBasis"][@"authorized"] boolValue]){
+        using DeviceCode=TLinkJSSDK::Device::Code;
+        const auto actual=TLinkJSSDK::CoordinateBasis::coordinateBasisSupported()?
+            TLinkJSSDK::Device::availability(deviceProvider,TLinkJSSDK::Operation::ScreenGeometry):DeviceCode::Unsupported;
+        if(actual!=DeviceCode::OK){
+            NSString *code=[NSString stringWithUTF8String:TLinkJSSDK::App::name(actual)];
+            if([bundle.manifest[@"requiredCapabilities"] containsObject:@"screen.coordinateBasis"]){
+                context.exception=[JSValue valueWithNewErrorFromMessage:[code stringByAppendingString:@": Native coordinate basis unavailable"] inContext:context];return NO;
+            }
+            NSMutableDictionary *adjusted=[snapshot mutableCopy],*features=[snapshot[@"features"] mutableCopy];
+            NSMutableDictionary *feature=[features[@"screen.coordinateBasis"] mutableCopy];feature[@"authorized"]=@NO;
+            feature[@"backendAvailable"]=@NO;feature[@"authorizationCode"]=code;feature[@"reason"]=code;
+            features[@"screen.coordinateBasis"]=[feature copy];adjusted[@"features"]=[features copy];snapshot=[adjusted copy];
+        }
+    }
     host[@"capabilities"]=snapshot;
     auto active=std::make_shared<std::atomic<bool>>(true);
     auto appProfileQuota=std::make_shared<TLinkAppQueryProfile::LogQuota>();
-    auto deviceProvider=TLinkJSSDK::Device::nativeProvider(platform.UTF8String?:"",execution.UTF8String?:"");
     auto files=std::make_shared<TLinkJSSDK::Storage::FileRun>(bundle);
     auto createQuota=std::make_shared<TLinkJSSDK::Storage::CreateRunQuota>();
     auto images=std::make_shared<TLinkJSSDK::Image::Run>(imageDriver);
@@ -757,9 +855,9 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
     struct ActiveScope {
         std::shared_ptr<std::atomic<bool>> value;TLinkJSSDK::Touch::DriverPtr driver;TLinkJSSDK::App::ProviderPtr app;TLinkJSSDK::Device::ProviderPtr device;
         std::shared_ptr<TLinkJSSDK::Storage::FileRun> files;std::shared_ptr<TLinkJSSDK::Frame::Run> frames;
-        std::shared_ptr<TLinkJSSDK::Image::Run> images;TLinkJSSDK::Feedback::ProviderPtr feedback;M::ProviderPtr modal;Launch::ProviderPtr appOpen;
-        ~ActiveScope(){value->store(false,std::memory_order_release);files->closeAll();frames->closeAll();images->closeAll();if(feedback)feedback->close();if(modal)modal->close();if(appOpen)appOpen->close();if(device)device->close();if(app)app->close();if(driver){try{TLinkJSSDK::Touch::SafeDriver safe(*driver);safe.close();}catch(...){}}}
-    } activeScope{active,driver,appProvider,deviceProvider,files,frames,images,feedbackProvider,modalProvider,appOpenProvider};
+        std::shared_ptr<TLinkJSSDK::Image::Run> images;TLinkJSSDK::Feedback::ProviderPtr feedback;M::ProviderPtr modal;Launch::ProviderPtr appOpen;URL::ProviderPtr appURL;
+        ~ActiveScope(){value->store(false,std::memory_order_release);files->closeAll();frames->closeAll();images->closeAll();if(feedback)feedback->close();if(modal)modal->close();if(appOpen)appOpen->close();if(appURL)appURL->close();if(device)device->close();if(app)app->close();if(driver){try{TLinkJSSDK::Touch::SafeDriver safe(*driver);safe.close();}catch(...){}}}
+    } activeScope{active,driver,appProvider,deviceProvider,files,frames,images,feedbackProvider,modalProvider,appOpenProvider,appURLProvider};
     NSString *(^pollStop)(void)=^NSString *{
         if(!active->load(std::memory_order_acquire))return @"cancelled";
         NSString *code=stop();if(code)return code;
@@ -775,6 +873,12 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
         return Launch::invoke([options toObject],appOpenProvider,[active,stop]{
             return active->load(std::memory_order_acquire)?Launch::stopped(stop()):Launch::Code::Cancelled;
         });
+    };
+    host[@"appCanHandleURL"]=^NSDictionary *(JSValue *options){
+        if(NSString *code=pollStop())return SDKFailure(code);
+        if(!appURLDeclared)return URL::failure(URL::Code::PermissionDenied);
+        if(![options isObject])return URL::failure(URL::Code::InvalidArgument);
+        return URL::invoke([options toObject],appURLProvider,[pollStop]{return TLinkJSSDK::App::stopped(pollStop());});
     };
     host[@"feedbackToast"]=^NSDictionary *(JSValue *options){
         using FeedbackCode=TLinkJSSDK::Feedback::Code;
@@ -840,6 +944,20 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
         if(!active->load(std::memory_order_acquire))return SDKFailure(@"cancelled");
         return TLinkJSSDK::Device::invokeGeometry([arguments toObject],deviceProvider,[active,stop]{
             return active->load(std::memory_order_acquire)?TLinkJSSDK::App::stopped(stop()):TLinkJSSDK::Device::Code::Cancelled;
+        });
+    };
+    host[@"screenCoordinateBasis"]=^NSDictionary *(JSValue *arguments){
+        if(NSString *code=pollStop())return SDKFailure(code);
+        if(![arguments isArray])return TLinkJSSDK::Device::failure(TLinkJSSDK::Device::Code::InvalidArgument);
+        if(![bundle.manifest[@"requiredCapabilities"] containsObject:@"screen.coordinateBasis"]&&
+            ![bundle.manifest[@"optionalCapabilities"] containsObject:@"screen.coordinateBasis"])return TLinkJSSDK::Device::failure(TLinkJSSDK::Device::Code::PermissionDenied);
+        if(![execution isEqual:@"native"]||(![platform isEqual:@"rootfull"]&&![platform isEqual:@"trollstore"]))
+            return TLinkJSSDK::Device::failure(TLinkJSSDK::Device::Code::Unsupported);
+        return TLinkJSSDK::CoordinateBasis::invokeCoordinateBasis([arguments toObject],[deviceProvider,pollStop]()->NSString *{
+            if(NSString *code=pollStop())return code;
+            const auto code=TLinkJSSDK::Device::availability(deviceProvider,TLinkJSSDK::Operation::ScreenGeometry);
+            if(code!=TLinkJSSDK::Device::Code::OK)return [NSString stringWithUTF8String:TLinkJSSDK::App::name(code)];
+            return pollStop();
         });
     };
     host[@"systemBattery"]=^NSDictionary *(JSValue *arguments){
@@ -953,6 +1071,14 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
         if(value==35)return TLinkJSSDK::Frame::invokeMulti(frames,[token toObject],[options toObject],[pollStop]{return TLinkJSSDK::App::stopped(pollStop());});
         return TLinkJSSDK::Frame::invokeScan(frames,op,[token toObject],[options toObject],[pollStop]{return TLinkJSSDK::App::stopped(pollStop());});
     };
+    host[@"frameGeometry"]=^NSDictionary *(JSValue *token){
+        if(NSString *code=pollStop())return SDKFailure(code);
+        if(![token isNumber])return TLinkJSSDK::Frame::failure(TLinkJSSDK::Frame::Code::InvalidArgument);
+        for(NSString *name in @[@"screen.capture",@"frame.geometry"])
+            if(![bundle.manifest[@"requiredCapabilities"] containsObject:name]&&![bundle.manifest[@"optionalCapabilities"] containsObject:name])
+                return TLinkJSSDK::Frame::failure(TLinkJSSDK::Frame::Code::PermissionDenied);
+        return TLinkJSSDK::Frame::invokeFrameGeometry(frames,[token toObject],[pollStop]{return TLinkJSSDK::App::stopped(pollStop());});
+    };
     host[@"frameClose"]=^NSDictionary *(JSValue *token){
         if(![token isNumber])return TLinkJSSDK::Frame::failure(TLinkJSSDK::Frame::Code::InvalidArgument);
         return TLinkJSSDK::Frame::invokeClose(frames,[token toObject]);
@@ -1029,7 +1155,16 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
         const auto op=static_cast<TLinkJSSDK::Operation>(static_cast<uint16_t>(value));
         if(op==TLinkJSSDK::Operation::StorageStat&&![bundle.manifest[@"requiredCapabilities"] containsObject:@"storage.stat"]&&
             ![bundle.manifest[@"optionalCapabilities"] containsObject:@"storage.stat"])return TLinkJSSDK::Storage::failure(@"permission_denied");
+        if(op==TLinkJSSDK::Operation::StorageSha256&&![bundle.manifest[@"requiredCapabilities"] containsObject:@"storage.sha256"]&&
+            ![bundle.manifest[@"optionalCapabilities"] containsObject:@"storage.sha256"])return TLinkJSSDK::Storage::failure(@"permission_denied");
         return TLinkJSSDK::Storage::invoke(op,[path toObject],bundle,[pollStop]{return pollStop();});
+    };
+    host[@"storageList"]=^NSDictionary *(JSValue *options){
+        if(NSString *code=pollStop())return SDKFailure(code);
+        if(![options isObject])return TLinkJSSDK::Storage::failure(@"invalid_argument");
+        if(![bundle.manifest[@"requiredCapabilities"] containsObject:@"storage.list"]&&
+            ![bundle.manifest[@"optionalCapabilities"] containsObject:@"storage.list"])return TLinkJSSDK::Storage::failure(@"permission_denied");
+        return TLinkJSSDK::Storage::invokeList([options toObject],bundle,[pollStop]{return pollStop();});
     };
     host[@"storageCreate"]=^NSDictionary *(JSValue *operation,JSValue *path,JSValue *text){
         if(NSString *code=pollStop())return SDKFailure(code);
@@ -1048,6 +1183,11 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
         if(![token isNumber]||![method isString]||![arguments isArray])return TLinkJSSDK::Storage::failure(@"invalid_argument");
         if([[method toString] isEqual:@"stat"]&&![bundle.manifest[@"requiredCapabilities"] containsObject:@"file.stat"]&&
             ![bundle.manifest[@"optionalCapabilities"] containsObject:@"file.stat"])return TLinkJSSDK::Storage::failure(@"permission_denied");
+        if([[method toString] isEqual:@"readAtBase64"]){
+            for(NSString *name in @[@"storage.open",@"file.readAtBase64"])
+                if(![bundle.manifest[@"requiredCapabilities"] containsObject:name]&&![bundle.manifest[@"optionalCapabilities"] containsObject:name])
+                    return TLinkJSSDK::Storage::failure(@"permission_denied");
+        }
         return files->call([token toObject],[method toObject],[arguments toObject],[pollStop]{return pollStop();});
     };
     host[@"waitClock"]=^NSDictionary *{

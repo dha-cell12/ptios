@@ -3,6 +3,29 @@ import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 const specs=JSON.parse(readFileSync(new URL('./sdk-v2-file-adoption-specs.json',import.meta.url),'utf8'));
 const hash=s=>createHash('sha256').update(s).digest('hex');
+const readAtAdditions=Object.freeze({
+    header:Object.freeze({hash:'7d08a35e99b3d3763da81116fbce01692289ae53095aad1063bdb5dca24837b7'}),
+    implementation:Object.freeze({hash:'5d50f23ef2b274371bb1f3b2b001108aaedee3af8017e2eea4a806fc00d8d1cd',
+        include:'#include "jsruntime/TLinkJSFileReadAtCore.h"\n#include "jsruntime/TLinkJSStorageStatDarwin.h"\n'})
+});
+// Remove only the exact audited owned positional-read seam. The P5d stat,
+// S3c adoption and all earlier frozen implementation checks still apply.
+export function restoreSDKV2FileReadAt(source,kind){
+    const marker='// BEGIN SDK v2 positional read.\n',endMarker='// END SDK v2 positional read.\n\n';
+    if(!source.includes(marker)&&!source.includes('sdkReadOnlyDescriptorReadAt:'))return source;
+    const spec=readAtAdditions[kind],message='complete SDK v2 descriptor positional read '+kind;
+    const start=source.indexOf(marker),end=source.indexOf(endMarker,start+1);
+    assert.ok(start>=0&&end>start&&source.indexOf(marker,start+1)<0,message);
+    const block=source.slice(start,end+endMarker.length);
+    assert.equal(hash(block),spec.hash,message);
+    assert.equal(source.split(block).length,2,message);
+    source=source.replace(block,'');
+    if(spec.include){
+        assert.equal(source.split(spec.include).length,2,message+' include');
+        source=source.replace(spec.include,'');
+    }
+    return source;
+}
 const statAdditions=Object.freeze({
     header:Object.freeze({begin:'// Exact current owned descriptor metadata; never reopens by path or seeks.',
         hash:'b855e5430878add777df8ecd5530c05e16dba19e4676b07ee344f43a0f0207ae',include:'#include <sys/stat.h>\n'}),
@@ -30,6 +53,7 @@ export function restoreSDKV2FileStat(source,kind){
 export function restoreSDKV2FileAdoption(source,kind){
     const spec=specs[kind];
     if(!source.includes('// BEGIN SDK v2 adopted read-only descriptor.'))return source;
+    source=restoreSDKV2FileReadAt(source,kind);
     source=restoreSDKV2FileStat(source,kind);
     assert.equal(hash(source),spec.currentHash,'complete SDK v2 descriptor adoption '+kind);
     assert.equal(source.split(spec.insertion).length,2);

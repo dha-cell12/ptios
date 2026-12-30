@@ -302,7 +302,7 @@ inline Code availability(const std::string &platform,const std::string &executio
             if(status==Code::OK)status=endpoint->authorizeCrop();
             return endpointSnapshot()==endpoint?status:Code::ContextChanged;
         }
-        if(op==Operation::ScreenDescribe){
+        if(op==Operation::ScreenDescribe||op==Operation::FrameGeometry){
             if(!endpoint->authorizeDescribe)return Code::Unsupported;
             Code status=endpoint->authorize();if(status==Code::OK)status=endpoint->authorizeDescribe();
             return endpointSnapshot()==endpoint?status:Code::ContextChanged;
@@ -355,6 +355,35 @@ struct MultiResult {Code code=Code::BackendUnavailable;MultiMatch value;};
 struct ImageResult {Code code=Code::BackendUnavailable;ImageMatch value;};
 struct OCRResult {Code code=Code::BackendUnavailable;OCRValue value;};
 struct ScreenshotResult {Code code=Code::BackendUnavailable;ScreenshotValue value;};
+constexpr size_t MaxFrameGeometryReplyBytes=2048;
+struct GeometryResult {
+    Code code=Code::BackendUnavailable;
+    NativeValue frame;
+    TLinkScreenGeometry::Snapshot snapshot;
+};
+// Unlike a general display observation, this is the exact immutable G1
+// snapshot already carried by an owned frame. No pixel/orientation proof.
+inline bool validFrameGeometry(const NativeValue &frame,const TLinkScreenGeometry::Snapshot &value,uint64_t now){
+    namespace G=TLinkScreenGeometry;
+    if(!valid(frame)||!value.captured||!G::validPixels(value.pixels)||
+        value.pixels.width!=frame.width||value.pixels.height!=frame.height||
+        value.generation<1||value.generation>MaxToken||now>MaxToken||value.observedMs>now||
+        value.uiMappingVerified||value.captureOrientation!=G::Orientation::Unknown||
+        value.sample.interfaceOrientation!=G::Orientation::Unknown||
+        (value.contextStable&&!value.sample.valid))return false;
+    const auto &sample=value.sample;
+    if(!sample.valid)return G::equal(sample,G::Sample{}); // absent, not malformed partial values
+    return G::validPixels(sample.nativePixels)&&G::validSize(sample.ui)&&G::validSize(sample.fixed)&&
+        G::validScale(sample.scale)&&G::validScale(sample.nativeScale);
+}
+inline bool sameFrameGeometry(const GeometryResult &a,const GeometryResult &b){
+    namespace G=TLinkScreenGeometry;
+    const auto &x=a.snapshot,&y=b.snapshot;
+    return a.frame.id==b.frame.id&&a.frame.width==b.frame.width&&a.frame.height==b.frame.height&&a.frame.format==b.frame.format&&
+        x.captured==y.captured&&G::equal(x.pixels,y.pixels)&&x.generation==y.generation&&x.observedMs==y.observedMs&&
+        x.contextStable==y.contextStable&&x.uiMappingVerified==y.uiMappingVerified&&x.captureOrientation==y.captureOrientation&&
+        G::equal(x.sample,y.sample);
+}
 class Run {
     struct Entry {uint64_t token=0,created=0,expires=0;NativeValue value;};
     std::array<Entry,MaxFrames> items_{};
@@ -566,6 +595,30 @@ public:
             code=driver->describeGeometry(frame,pending,local);if(code!=Code::OK)return code;
             code=localPick(token,clock);if(code==Code::OK)out=pending;return code;
         }catch(...){return Code::BackendUnavailable;}
+    }
+    GeometryResult geometry(uint64_t token,const Stop &stop,const Clock &clock=App::nowMs){
+        GeometryResult result;if(!owned()){result.code=Code::OwnerMismatch;return result;}
+        try{
+            TLinkScreenGeometry::Snapshot pending;
+            Code code=storedGeometry(token,pending,stop,clock);
+            if(code!=Code::OK){result.code=code;return result;}
+            // storedGeometry already rejoined the native owner/store. Only
+            // local immutable metadata and the pure monotonic TTL remain.
+            NativeValue frame;const uint64_t now=clock();
+            code=localPick(token,[now]{return now;},&frame);
+            if(code!=Code::OK){result.code=code;return result;}
+            if(!validFrameGeometry(frame,pending,now))return result;
+            result.code=Code::OK;result.frame=frame;result.snapshot=pending;
+        }catch(...){result.code=Code::BackendUnavailable;}
+        return result;
+    }
+    Code admitGeometryPublication(uint64_t token,const GeometryResult &value,const Stop &stop,const Clock &clock=App::nowMs){
+        if(!owned())return Code::OwnerMismatch;
+        if(value.code!=Code::OK)return Code::InvalidArgument;
+        // Fresh exact store join after boxing/serialization, never recapture.
+        const auto current=geometry(token,stop,clock);
+        if(current.code!=Code::OK)return current.code;
+        return sameFrameGeometry(value,current)?Code::OK:Code::ContextChanged;
     }
     Code admitScreenshotProbe(const ScreenshotPlan &plan,const Stop &stop){
         if(!owned())return Code::OwnerMismatch;

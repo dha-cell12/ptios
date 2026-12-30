@@ -38,6 +38,20 @@ for(const id of [88,89]){
     assert.throws(()=>validateMapping(baseline,changed,baseline.nativeMethods),/P5d metadata operation changed/);
   }
 }
+for(const id of [25,41,94]){
+  const index=operations.findIndex(row=>row.id===id);assert(index>=0);
+  for(const patch of [{permission:'bundle-write'},{owner:operations[index].owner==='run'?'handle':'run'},{value:'raw'},{deadlineMs:5001}]){
+    const changed=copy(operations);Object.assign(changed[index],patch);
+    assert.throws(()=>validateMapping(baseline,changed,baseline.nativeMethods),/P3b operation extension changed/);
+  }
+}
+for(const id of [95,96]){
+  const index=operations.findIndex(row=>row.id===id);assert(index>=0);
+  for(const patch of [{permission:'bundle-write'},{owner:operations[index].owner==='run'?'handle':'run'},{value:'raw'},{deadlineMs:5001}]){
+    const changed=copy(operations);Object.assign(changed[index],patch);
+    assert.throws(()=>validateMapping(baseline,changed,baseline.nativeMethods),/Managed storage operation extension changed/);
+  }
+}
 const missingStat=operations.filter(row=>row.id!==88);
 assert.throws(()=>validateMapping(baseline,missingStat,baseline.nativeMethods),/registry expansion/);
 for (const patch of [{id: 65500}, {capability: 'admin.raw'}, {profile: 'extension'}, {deadlineMs: 2}]) {

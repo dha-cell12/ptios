@@ -7,7 +7,7 @@ The 82 historical files (42 JS) exist only under `test/fixtures/legacy-js-v1/`
 with original Git blob hashes, for independent native/protocol regression.
 No v1 JS example is shipped or seeded. The package verifier refuses JS under
 the retired Root examples path and all TrollStore CompatibilityExamples.
-Rootfull/RootHide/Rootless package installation now copies the verified 39-bundle
+Rootfull/RootHide/Rootless package installation now copies the verified 42-bundle
 suite into `scripts/SDK v2 Examples` before removing unchanged historical JS v1
 bundles from `scripts/examples`. The installer compares all filenames, lengths,
 SHA-256 hashes and descriptor identities against the 21 archived bundles.
@@ -65,7 +65,7 @@ registers it on the default branch; the CLI works directly from the checkout.
 ## Actual device matrix
 
 The checklist contains eight package variants: Rootfull, RootHide, Rootless and
-TrollStore, each observe/enforced. It contains 390 example cases: all 39 bundles
+TrollStore, each observe/enforced. It contains 450 example cases: all 45 bundles
 across those four native lanes plus Rootfull helper, each license mode.
 RootHide/Rootless are package variants, not new SDK runtime names: their
 `device.runtime.info()` identity remains rootfull/native. Check package flavor
@@ -74,7 +74,7 @@ authority; enforced-mode faults require authorization refusal and cleanup.
 
 Five baseline helper examples use the existing explicit helper smoke CLI:
 Runtime, StorageRead, StorageHandle, SystemInfo and Wait. StorageCreate remains
-a separately chosen write test. The 32 native-only bundles must refuse helper
+a separately chosen write test. The 35 native-only bundles must refuse helper
 preflight before user entry; that records an expected UNSUPPORTED result, never
 a claim that the provider ran. RootHide/Rootless require independently verified
 installed managed-path verification; their UI import/helper CLI remains
@@ -148,3 +148,20 @@ complete operator evidence, as identified by `summary.json`. Exit 1 means a
 failed/refused check; exit 2 means environment blocked or evidence incomplete.
 NOT_RUN is retained for all unexecuted package/device gates. Production release
 qualification requires separate human review of the real artifact/device evidence.
+
+P3b separately observes the UIKit UI/fixed coordinate basis and an owned
+frame's stored capture geometry (both require native mode; no touch/HID mapping
+is granted). Verify these observations against controlled expected geometry,
+not mere matching extents. StorageDigest is shared auto/Core; compare to an
+independently known SHA-256 and exact byte size. Neither new observation
+permits frame-to-touch conversion or claims physical qualification.
+
+Expanded batch: AppURLSupport is Root-native-only, optional capability. An
+explicit run checks `https:`; a true observation or null/unknown is valid,
+never infer false or app launchability. Verify zero launches and no handler
+identity output. Root helper/TrollStore must refuse without provider calls.
+StorageList and FileReadAt are shared Core: compare the exact managed known
+fixtures, full and limited root result and truncation (nested paths are covered
+by the independent native fixture); verify positional bytes/EOF and
+unchanged file cursor before close. The formal helper five-case acceptance
+remains unchanged; these are additional ordinary managed examples.

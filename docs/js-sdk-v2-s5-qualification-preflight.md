@@ -244,3 +244,21 @@ P5b3/P2b retains the same 36 canonical bundles, 96 files and canonical inventory
 P5c adds the optional disabled AppOpen.tl example and its direct Root-only provider chain. Canonical inventory is 37 bundles, 99 files, 57,952 bytes, SHA-256 5b51c5e22d541f3e9095a3aeb85e38aba54e499de25b3dac53e8013972b15502. Offline preflight pins 161 candidate Git blobs (previous 155 plus three example files and three AppOpen provider inputs). Example preview/import/structural preflight never launches an app; helper/TrollStore remain unsupported. Apple/device qualification is not implied.
 
 P5d adds optional disabled Zoom.tl (Root/TrollStore native atomic pair; helper unsupported) and StorageStat.tl (shared auto, managed metadata only). Canonical inventory is 39 bundles, 105 files, 61,586 bytes, SHA-256 cd7cfd001482838220ecc5913a5d20b22ab7af1daf780b2dae97c3bf62b40599. Offline preflight pins 182 candidate Git blobs (previous 161 plus six example files and fifteen Zoom/storage metadata provider inputs). Offline structural preflight hashes committed fixture bytes only; runtime preflight executes no example entry, device input, metadata lookup or app launch. The formal five-case helper smoke remains unchanged; actual native/device qualification is separate.
+
+P3b adds ScreenCoordinateBasis.tl, FrameGeometry.tl (both native-only) and
+StorageDigest.tl (shared auto, managed read-only). Canonical inventory: 42 bundles, 112 files, 65,303 bytes, SHA-256 d1d02ff96205ebe110276cc23cce6d9a6a17882afb5ece3949a25f30eff62e7e.
+The exact offline candidate
+input count is now 197 Git blobs: previous 182 plus seven example files and
+eight bound provider-source inputs. The upper bound remains explicit (224).
+Neither the package inventory nor structural input digest constitutes an actual
+runtime, Apple, or physical qualification.
+
+The expanded batch combines P3b with AppURLSupport, StorageList and FileReadAt.
+Canonical suite: 45 bundles, 121 files, 70,010 bytes, SHA-256
+`42a93e486e3a5effb577ba7bf27266e38bb9a1f29eaed1dc5c323740f082867f`.
+Preflight now pins 214 Git input blobs: 197 P3b inputs plus nine example files
+and eight new URL/managed directory/positional-read source inputs. The explicit
+224-input cap is unchanged. Controlled preflight does not execute any examples,
+observe installed applications, read user storage, launch an app, change a
+permission or qualify an installed device. The six TestHost and five formal
+helper cases remain unchanged.

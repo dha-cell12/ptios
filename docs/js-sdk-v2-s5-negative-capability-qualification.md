@@ -196,3 +196,12 @@ gates are unchanged.
 ## Final local evidence
 
 Historical final local S5i (before P5a) Windows/VS 2019 MSVC x64 immutable implementation regression: 110 official independent manifest checkers + one diagnostic-runner unit = 111/111 PASS, exit 0, 498 seconds in one pass. Strict SDK (`node scripts/check-js-sdk-runtime.mjs --require-native`) PASS in 98.9s; TestHost Q0 PASS in 11.9s. Focused AX snapshot/admission 100k+ lifecycles and 160k concurrent attempts, C1 metadata 100k lifecycles/80k concurrency, unchanged SmartWait v1 and C1 legacy TestHost companions, 25 runner/20 evidence Python tests, six staged S5f/g/h bundles and new S5i controlled Node 51 refusals/6 probes/90 unsupported waits PASS. Actual Apple Foundation/JavaScriptCore preflight/entry fixture source reviewed and wired, NOT RUN here; iOS/TestHost package Q2 and real device/independent qualification Q3 NOT RUN. No native/legacy/production/transport or gate behavior changed, and only narrow S5i fixture paths were added to existing StreamControl workflow path filters. Six lab source bundles/24 files inventory unchanged (SHA-256 d980f579b66d523e48fc63ffb8e9daf40552c3a043ed53c569bb82616eb319e0).
+
+The subsequent expanded batch wires ID56 `app.canHandleURL` on Root native
+with the public `UIApplication.canOpenURL:` selector for exactly five fixed
+scheme references, true or unknown (never false), no launch and no handler
+identity. Helper and TrollStore remain explicit wired-unavailable cases.
+The historical registry-only table above describes S5i, not current provider
+availability; the current negative fixtures pin eight registry-only and six
+wired-unavailable operations for unavailable profiles. See the expanded batch
+contract for the new independent managed directory and positional read grants.

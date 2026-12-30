@@ -30,7 +30,7 @@ export function validateRegistry(operations) {
     'bundle-storage', 'cleanup', 'app-launch', 'accessibility', 'feedback', 'clipboard']);
   for (const op of operations) {
     requireInvariant(Number.isSafeInteger(op.id) && op.id > 0 && op.id <= 65535, `Invalid operation ID: ${op.id}`);
-    requireInvariant(/^[a-z][a-zA-Z]*(?:\.[a-z][a-zA-Z]*)*$/.test(op.name), `Invalid name: ${op.name}`);
+    requireInvariant(/^[a-z][a-zA-Z0-9]*(?:\.[a-z][a-zA-Z0-9]*)*$/.test(op.name), `Invalid name: ${op.name}`);
     requireInvariant(/^[a-z][a-zA-Z0-9]*(?:\.[a-z][a-zA-Z0-9]*)*$/.test(op.capability), `Invalid capability: ${op.name}`);
     requireInvariant(['core', 'rich', 'extension'].includes(op.profile), `Invalid profile: ${op.name}`);
     requireInvariant(permissions.has(op.permission), `Invalid permission: ${op.name}`);
@@ -166,16 +166,21 @@ export function validateMapping(baseline, operations, bindings) {
       Object.entries(expected).every(([key, value]) => current[key] === value),
       `Frozen operation changed: ${frozen.name}`);
   }
-  // Explicit P5d additions; the original S0 descriptors remain frozen.
+  // Explicit P5d, P3b and managed listing/positional read additions; the original S0 descriptors remain frozen.
   const extensions=[
     {id:88,symbol:'StorageStat',name:'storage.stat',capability:'storage.stat',profile:'core',permission:'bundle-read',owner:'run',deadlineMs:5000,arguments:'storage-path',value:'storage-stat'},
-    {id:89,symbol:'FileStat',name:'file.stat',capability:'file.stat',profile:'core',permission:'bundle-read',owner:'handle',deadlineMs:5000,arguments:'none',value:'storage-stat'}
+    {id:89,symbol:'FileStat',name:'file.stat',capability:'file.stat',profile:'core',permission:'bundle-read',owner:'handle',deadlineMs:5000,arguments:'none',value:'storage-stat'},
+    {id:25,symbol:'ScreenCoordinateBasis',name:'screen.coordinateBasis',capability:'screen.coordinateBasis',profile:'rich',permission:'read-only',owner:'run',deadlineMs:2000,arguments:'none',value:'coordinate-basis'},
+    {id:41,symbol:'FrameGeometry',name:'frame.geometry',capability:'frame.geometry',profile:'rich',permission:'capture',owner:'handle',deadlineMs:2000,arguments:'none',value:'frame-geometry'},
+    {id:94,symbol:'StorageSha256',name:'storage.sha256',capability:'storage.sha256',profile:'core',permission:'bundle-read',owner:'run',deadlineMs:5000,arguments:'storage-path',value:'storage-digest'},
+    {id:95,symbol:'StorageList',name:'storage.list',capability:'storage.list',profile:'core',permission:'bundle-read',owner:'run',deadlineMs:5000,arguments:'storage-directory-options',value:'storage-list'},
+    {id:96,symbol:'FileReadAtBase64',name:'file.readAtBase64',capability:'file.readAtBase64',profile:'core',permission:'bundle-read',owner:'handle',deadlineMs:5000,arguments:'offset-count',value:'file-read-at-base64'}
   ];
   requireInvariant(operations.length===baseline.contractOperations.length+extensions.length,'Unreviewed operation registry expansion');
   for(const extension of extensions){
     const current=operations.find(op=>op.id===extension.id);
     requireInvariant(current&&Object.keys(current).length===Object.keys(extension).length&&
-      Object.entries(extension).every(([key,value])=>current[key]===value),'P5d metadata operation changed: '+extension.name);
+      Object.entries(extension).every(([key,value])=>current[key]===value),(extension.id===88||extension.id===89?'P5d metadata operation changed: ':extension.id===95||extension.id===96?'Managed storage operation extension changed: ':'P3b operation extension changed: ')+extension.name);
   }
   return baseline;
 }

@@ -6,6 +6,8 @@
 #include <memory>
 #include "TLinkJSFileOpen.h"
 #include "TLinkUTF8Data.h"
+#include "jsruntime/TLinkJSFileReadAtCore.h"
+#include "jsruntime/TLinkJSStorageStatDarwin.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -350,6 +352,45 @@ static NSMutableDictionary *TLinkJSFileLineDataResult(NSData *data, BOOL eof, BO
     }
 }
 // END SDK v2 adopted read-only descriptor.
+
+// BEGIN SDK v2 positional read.
+- (NSData *)sdkReadOnlyDescriptorReadAt:(uint64_t)offset count:(NSUInteger)count
+                               expected:(const struct stat *)expected stop:(NSString *(^)(void))stop status:(NSString **)status
+{
+    namespace R=TLinkJSSDK::FileReadAt;
+    namespace S=TLinkJSSDK::Storage;
+    if(status)*status=nil;
+    const auto fail=[&](NSString *code)->NSData *{
+        if(status)*status=code;
+        return nil;
+    };
+    if(!expected||!stop||!R::valid(offset,count)||!S::statStamp(*expected).valid())return fail(@"invalid_argument");
+    @synchronized(self){
+        if(self.closed||_fd<0||!_readable||_writable||self.path.length||count>_maxTransferBytes)return fail(@"context_changed");
+        const auto matches=[&]{
+            struct stat now{};
+            const int flags=fcntl(_fd,F_GETFL);
+            return flags>=0&&(flags&O_ACCMODE)==O_RDONLY&&fstat(_fd,&now)==0&&S::sameFileStat(*expected,now);
+        };
+        if(NSString *code=stop())return fail(code);
+        if(!matches())return fail(@"context_changed");
+        NSString *stopped=nil;
+        const auto result=R::read(offset,count,uint64_t(expected->st_size),
+            [&](uint8_t *bytes,size_t amount,uint64_t at)->int64_t{
+                const ssize_t got=::pread(_fd,bytes,amount,static_cast<off_t>(at));
+                return got<0&&errno==EINTR?R::Interrupted:int64_t(got);
+            },[&]{if(!stopped)stopped=stop();return stopped!=nil;});
+        if(stopped)return fail(stopped);
+        if(result.status==R::Status::ContextChanged||!matches())return fail(@"context_changed");
+        if(result.status!=R::Status::OK)return fail(@"backend_unavailable");
+        NSData *data=result.bytes.empty()?[NSData data]:[NSData dataWithBytes:result.bytes.data() length:result.bytes.size()];
+        if(!data||data.length!=result.bytes.size())return fail(@"backend_unavailable");
+        if(NSString *code=stop())return fail(code);
+        if(!matches())return fail(@"context_changed");
+        return data;
+    }
+}
+// END SDK v2 positional read.
 
 - (void)dealloc
 {

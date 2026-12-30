@@ -17,6 +17,9 @@
 // Read-only storage paths are relative to bundle/storage/. No directory creation.
 // operation: readText, readJSON, exists, stat. The synchronous stop callback is required.
 - (NSDictionary *)storageAtRelativePath:(NSString *)relativePath operation:(NSString *)operation stop:(NSString *(^)(void))stop;
+// Read-only, nonrecursive managed storage directory metadata. Empty path is
+// the storage-root sentinel; no directory is created or content opened.
+- (NSDictionary *)listStorageAtRelativePath:(NSString *)relativePath limit:(NSUInteger)limit stop:(NSString *(^)(void))stop;
 // Native-only bounded pinned bundle/assets snapshot; never returns a path.
 - (NSData *)imageAssetAtRelativePath:(NSString *)relativePath stop:(NSString *(^)(void))stop error:(NSError **)error;
 // Native-only: caller owns a successfully returned read-only descriptor.

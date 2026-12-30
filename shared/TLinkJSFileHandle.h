@@ -40,6 +40,15 @@ NS_ASSUME_NONNULL_BEGIN
 - (BOOL)sdkReadOnlyDescriptorStat:(struct stat *)snapshot;
 // END SDK v2 adopted read-only descriptor.
 
+// BEGIN SDK v2 positional read.
+// The expected exact descriptor stamp belongs to this adopted handle. Never seeks.
+- (nullable NSData *)sdkReadOnlyDescriptorReadAt:(uint64_t)offset
+                                          count:(NSUInteger)count
+                                       expected:(const struct stat *)expected
+                                           stop:(NSString * _Nullable (^)(void))stop
+                                         status:(NSString * _Nullable * _Nullable)status;
+// END SDK v2 positional read.
+
 - (NSDictionary *)readRequest:(nullable id)request;
 // Explicit representations retain the read(request) byte/line/limit semantics.
 - (NSDictionary *)readTextRequest:(nullable id)request;

@@ -223,3 +223,20 @@ node scripts/check-js-sdk-runtime.mjs
 On macOS use `node scripts/check-js-sdk-runtime.mjs --require-apple` to require
 the real Foundation/JavaScriptCore component matrix. Both macOS validate jobs
 use that flag. Actual iOS runner/build/Q3 gates remain separate.
+
+P3b introduces three explicit read-only examples. ScreenCoordinateBasis.tl
+observes a public UIKit UI/fixed-space quarter-turn basis (native only);
+FrameGeometry.tl observes the exact already-owned capture geometry, not a
+current live display or a pixel-to-touch transform (native only).
+StorageDigest.tl is shared auto/Core and checks a known three-byte fixture
+against SHA-256 without returning its contents. The five formal helper
+qualification examples remain unchanged. No example runs on package install.
+
+The expanded batch adds AppURLSupport.tl, StorageList.tl and FileReadAt.tl.
+AppURLSupport explicitly observes one fixed standard scheme (`https:`) only
+on Root native with declared automation capability; true means an observed
+handler, null means unknown. It neither launches a URL/app nor returns any
+handler identity. Helper and TrollStore are unsupported and never probe.
+StorageList and FileReadAt are shared auto/Core, read-only, managed fixtures:
+listing is nonrecursive and bounded; positional `readAtBase64` keeps its
+owned file cursor unchanged. All three execute only on explicit script start.

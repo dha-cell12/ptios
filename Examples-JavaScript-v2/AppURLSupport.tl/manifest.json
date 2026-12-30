@@ -1,0 +1,15 @@
+{
+  "name": "SDK v2 Standard Scheme Support Observation",
+  "runtime": "javascriptcore",
+  "apiVersion": 2,
+  "entry": "main.js",
+  "coordinateSpace": "native-pixels",
+  "execution": "native",
+  "profile": "rich",
+  "requiredCapabilities": [
+    "runtime.info"
+  ],
+  "optionalCapabilities": [
+    "app.canHandleURL"
+  ]
+}

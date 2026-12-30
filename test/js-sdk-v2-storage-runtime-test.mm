@@ -17,7 +17,7 @@ static void save(NSString *root,NSString *path,NSData *data){
 static void text(NSString *root,NSString *path,NSString *value){save(root,path,[value dataUsingEncoding:NSUTF8StringEncoding]);}
 static NSDictionary *manifest(){return @{@"name":@"Storage fixture",@"runtime":@"javascriptcore",@"apiVersion":@2,@"entry":@"main.js",
     @"coordinateSpace":@"native-pixels",@"execution":@"auto",@"profile":@"core",
-    @"requiredCapabilities":@[@"storage.readText",@"storage.readJSON",@"storage.exists"],@"optionalCapabilities":@[@"storage.stat"]};}
+    @"requiredCapabilities":@[@"storage.readText",@"storage.readJSON",@"storage.exists"],@"optionalCapabilities":@[@"storage.stat",@"storage.sha256"]};}
 static NSDictionary *query(TLinkJSManifest *bundle,Operation operation,id path){return S::invoke(operation,path,bundle,[]{return (NSString *)nil;});}
 static bool code(NSDictionary *reply,NSString *expected){return [reply[@"code"] isEqual:expected];}
 int main(){@autoreleasepool{
@@ -25,7 +25,7 @@ int main(){@autoreleasepool{
     @try{
         NSString *project=[root stringByAppendingPathComponent:@"Fixture.tl"];
         save(project,@"manifest.json",[NSJSONSerialization dataWithJSONObject:manifest() options:0 error:nil]);
-        text(project,@"main.js",@"this.entered=true;this.text=device.storage.readText('hello.txt');this.json=device.storage.readJSON('config.json');this.exists=device.storage.exists('hello.txt');this.absent=device.storage.exists('absent.txt');this.invalid=device.storage.readText('../manifest.json');this.stat=device.storage.stat('empty.txt');");
+        text(project,@"main.js",@"this.entered=true;this.text=device.storage.readText('hello.txt');this.json=device.storage.readJSON('config.json');this.exists=device.storage.exists('hello.txt');this.absent=device.storage.exists('absent.txt');this.invalid=device.storage.readText('../manifest.json');this.stat=device.storage.stat('empty.txt');this.digest=device.storage.sha256('empty.txt');");
         text(project,@"storage/hello.txt",@"Tiếng Việt 👩🏽‍💻");text(project,@"storage/config.json",@"{\"name\":\"fixture\",\"null\":null}");
         text(project,@"storage/empty.txt",@"");text(project,@"storage/bom.txt",@"\ufefftext");
         NSError *error=nil;TLinkJSManifest *bundle=[TLinkJSManifest openBundle:project error:&error];assert(bundle);
@@ -33,6 +33,12 @@ int main(){@autoreleasepool{
         assert([query(bundle,Operation::StorageReadText,@"empty.txt")[@"value"] isEqual:@""]);
         const NSDictionary *emptyStat=@{@"schema":@"storage_stat_v2",@"kind":@"file",@"sizeBytes":@"0",@"atomic":@NO,@"deviceQualified":@NO};
         assert([query(bundle,Operation::StorageStat,@"empty.txt")[@"value"] isEqual:emptyStat]);
+        const NSDictionary *emptyDigest=@{@"schema":@"storage_sha256_v2",@"algorithm":@"sha256",
+            @"sha256":@"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",@"sizeBytes":@"0",
+            @"atomic":@NO,@"deviceQualified":@NO};
+        assert([query(bundle,Operation::StorageSha256,@"empty.txt")[@"value"] isEqual:emptyDigest]);
+        assert(code(query(bundle,Operation::StorageSha256,@"absent.txt"),@"not_found"));
+        assert(code(query(bundle,Operation::StorageSha256,@"../manifest.json"),@"invalid_argument"));
         assert(code(query(bundle,Operation::StorageStat,@"absent.txt"),@"not_found")&&!query(bundle,Operation::StorageStat,@"absent.txt")[@"value"]);
         assert(code(query(bundle,Operation::StorageStat,@"../manifest.json"),@"invalid_argument"));
         NSString *deniedProject=[root stringByAppendingPathComponent:@"Denied.tl"];
@@ -42,6 +48,8 @@ int main(){@autoreleasepool{
         TLinkJSManifest *deniedBundle=[TLinkJSManifest openBundle:deniedProject error:&error];assert(deniedBundle);
         assert(code(query(deniedBundle,Operation::StorageStat,@"data"),@"permission_denied"));
         assert(code(query(deniedBundle,Operation::StorageStat,@"missing"),@"permission_denied"));
+        assert(code(query(deniedBundle,Operation::StorageSha256,@"data"),@"permission_denied"));
+        assert(code(query(deniedBundle,Operation::StorageSha256,@"missing"),@"permission_denied"));
         assert([query(bundle,Operation::StorageReadText,@"bom.txt")[@"value"] isEqual:@"\ufefftext"]);
         assert([query(bundle,Operation::StorageReadJSON,@"config.json")[@"value"][@"name"] isEqual:@"fixture"]);
         assert([query(bundle,Operation::StorageExists,@"hello.txt")[@"value"] boolValue]);
@@ -81,6 +89,7 @@ int main(){@autoreleasepool{
         assert([query(bundle,Operation::StorageReadText,@"large.txt")[@"value"] length]==TLinkJSSDK::MaxTransferBytes);
         save(project,@"storage/oversized",[NSMutableData dataWithLength:TLinkJSSDK::MaxTransferBytes+1]);
         assert(code(query(bundle,Operation::StorageReadText,@"oversized"),@"output_limit"));
+        assert(code(query(bundle,Operation::StorageSha256,@"oversized"),@"output_limit"));
         assert([query(bundle,Operation::StorageExists,@"oversized")[@"value"] boolValue]);
         NSDictionary *largeStat=query(bundle,Operation::StorageStat,@"oversized")[@"value"];
         assert([largeStat[@"sizeBytes"] isEqual:[@(TLinkJSSDK::MaxTransferBytes+1) stringValue]]&&largeStat.count==5);
@@ -97,13 +106,14 @@ int main(){@autoreleasepool{
             assert(code(query(bundle,Operation::StorageReadText,path),@"invalid_argument"));
             assert(code(query(bundle,Operation::StorageExists,path),@"invalid_argument"));
             assert(code(query(bundle,Operation::StorageStat,path),@"invalid_argument"));
+            assert(code(query(bundle,Operation::StorageSha256,path),@"invalid_argument"));
         }
-        for(Operation operation:{Operation::StorageReadText,Operation::StorageExists,Operation::StorageStat})assert(code(query(bundle,operation,@"hardlink"),@"permission_denied"));
-        {S::Admission a,b,c,d;assert(a&&b&&c&&d);assert(code(query(bundle,Operation::StorageReadText,@"hello.txt"),@"busy"));assert(code(query(bundle,Operation::StorageStat,@"hello.txt"),@"busy"));}
+        for(Operation operation:{Operation::StorageReadText,Operation::StorageExists,Operation::StorageStat,Operation::StorageSha256})assert(code(query(bundle,operation,@"hardlink"),@"permission_denied"));
+        {S::Admission a,b,c,d;assert(a&&b&&c&&d);assert(code(query(bundle,Operation::StorageReadText,@"hello.txt"),@"busy"));assert(code(query(bundle,Operation::StorageStat,@"hello.txt"),@"busy"));assert(code(query(bundle,Operation::StorageSha256,@"hello.txt"),@"busy"));}
         {auto parent=std::make_shared<TLinkNativeBudget>(nullptr,1,2048);TLinkNativeBudgetScope scope(parent);
             assert(code(query(bundle,Operation::StorageReadText,@"hello.txt"),@"timeout"));assert(TLinkCurrentNativeBudget()==parent);}
         {auto parent=std::make_shared<TLinkNativeBudget>(nullptr,TLinkNativeDeadline(5),16);TLinkNativeBudgetScope scope(parent);
-            assert(code(query(bundle,Operation::StorageReadText,@"hello.txt"),@"output_limit"));assert(code(query(bundle,Operation::StorageStat,@"hello.txt"),@"output_limit"));assert(TLinkCurrentNativeBudget()==parent);}
+            assert(code(query(bundle,Operation::StorageReadText,@"hello.txt"),@"output_limit"));assert(code(query(bundle,Operation::StorageStat,@"hello.txt"),@"output_limit"));assert(code(query(bundle,Operation::StorageSha256,@"hello.txt"),@"output_limit"));assert(TLinkCurrentNativeBudget()==parent);}
         assert(code(S::invoke(Operation::StorageReadText,@"hello.txt",bundle,S::Stop{}),@"cancelled"));
         text(project,@"storage/chunks",[@"a" stringByPaddingToLength:24576 withString:@"a" startingAtIndex:0]);
         __block unsigned checks=0;
@@ -139,6 +149,7 @@ int main(){@autoreleasepool{
             assert([[context[@"json"][@"value"][@"name"] toString] isEqual:@"fixture"]&&[context[@"exists"][@"value"] toBool]);
             assert(![context[@"absent"][@"value"] toBool]&&[[context[@"invalid"][@"code"] toString] isEqual:@"invalid_argument"]);
             assert([[context[@"stat"][@"value"] toObject] isEqual:emptyStat]);
+            assert([[context[@"digest"][@"value"] toObject] isEqual:emptyDigest]);
             JSValue *late=[context[@"device"][@"storage"] invokeMethod:@"readText" withArguments:@[@"hello.txt"]];
             assert([[late[@"code"] toString] isEqual:@"cancelled"]);
         }

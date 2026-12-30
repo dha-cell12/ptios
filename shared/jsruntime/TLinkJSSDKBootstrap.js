@@ -98,6 +98,17 @@
             return admission.ok ? host.screenGeometry([]) : admission;
         };
     }
+    if (typeof host.screenCoordinateBasis === 'function') {
+        device.screen = device.screen || {};
+        device.screen.coordinateBasis = function () {
+            if (arguments.length) return fail('invalid_argument', 'screen.coordinateBasis takes no arguments');
+            var admission = requireCapabilities(['screen.coordinateBasis']);
+            if (!admission.ok) return admission;
+            if(info.manifest.requiredCapabilities.indexOf('screen.coordinateBasis')<0&&info.manifest.optionalCapabilities.indexOf('screen.coordinateBasis')<0)
+                return fail('permission_denied','Coordinate basis capability must be declared');
+            return host.screenCoordinateBasis([]);
+        };
+    }
     if (typeof host.screenCapture === 'function' && typeof host.frameClose === 'function') {
         device.screen = device.screen || {};
         var freezeFrame = Object.freeze;
@@ -129,6 +140,15 @@
             }
             return ok(freezeFrame({width: data.width, height: data.height, pixelFormat: data.pixelFormat,
                 coordinateSpace: data.coordinateSpace, ttlMs: data.ttlMs, deviceQualified: data.deviceQualified,
+                geometry: function () {
+                    if (arguments.length) return fail('invalid_argument', 'frame.geometry takes no arguments');
+                    var admission = requireCapabilities(['screen.capture','frame.geometry']);
+                    if (!admission.ok) return admission;
+                    if(info.manifest.requiredCapabilities.indexOf('frame.geometry')<0&&info.manifest.optionalCapabilities.indexOf('frame.geometry')<0)
+                        return fail('permission_denied','Owned frame geometry capability must be declared');
+                    if(typeof host.frameGeometry !== 'function')return fail('unsupported','Owned frame geometry provider unavailable');
+                    return host.frameGeometry(token);
+                },
                 pickColor: function (point) { return pick(point, false, arguments.length); },
                 pickColors: function (points) { return pick(points, true, arguments.length); },
                 findColor: function (options) {
@@ -270,6 +290,19 @@
             return host.appOpen(plan.value);
         };
     }
+    if (typeof host.appCanHandleURL === 'function') {
+        device.app = device.app || {};
+        device.app.canHandleURL = function (reference) {
+            if(arguments.length!==1)return fail('invalid_argument','app.canHandleURL requires one scheme-only reference');
+            var plan=prepare.appCanHandleURL(reference);
+            if(!plan.ok)return plan;
+            var admission=requireCapabilities(['app.canHandleURL']);
+            if(!admission.ok)return admission;
+            if(info.manifest.requiredCapabilities.indexOf('app.canHandleURL')<0&&info.manifest.optionalCapabilities.indexOf('app.canHandleURL')<0)
+                return fail('permission_denied','Scheme observation capability must be declared');
+            return host.appCanHandleURL(plan.value);
+        };
+    }
     if (typeof host.appFrontmost === 'function') {
         device.app = device.app || {};
         device.app.frontmost = function () {
@@ -310,7 +343,7 @@
     }
     if (typeof host.storageRead === 'function') {
         device.storage = {};
-        [{name: 'readText', id: 80}, {name: 'readJSON', id: 82}, {name: 'exists', id: 85}, {name: 'stat', id: 88}].forEach(function (operation) {
+        [{name: 'readText', id: 80}, {name: 'readJSON', id: 82}, {name: 'exists', id: 85}, {name: 'stat', id: 88}, {name: 'sha256', id: 94}].forEach(function (operation) {
             device.storage[operation.name] = function (path) {
                 if (arguments.length !== 1) return fail('invalid_argument', 'storage requires exactly one relative path');
                 var prepared = prepare.storagePath(path);
@@ -319,9 +352,24 @@
                 if(!admission.ok)return admission;
                 if(operation.name==='stat'&&info.manifest.requiredCapabilities.indexOf('storage.stat')<0&&info.manifest.optionalCapabilities.indexOf('storage.stat')<0)
                     return fail('permission_denied','Storage metadata capability must be declared');
+                if(operation.name==='sha256'&&info.manifest.requiredCapabilities.indexOf('storage.sha256')<0&&info.manifest.optionalCapabilities.indexOf('storage.sha256')<0)
+                    return fail('permission_denied','Storage digest capability must be declared');
                 return host.storageRead(operation.id,prepared.value);
             };
         });
+    }
+    if (typeof host.storageList === 'function') {
+        device.storage = device.storage || {};
+        device.storage.list = function(options) {
+            if(arguments.length!==1)return fail('invalid_argument','storage.list requires one directory options record');
+            var prepared=prepare.storageList(options);
+            if(!prepared.ok)return prepared;
+            var admission=requireCapabilities(['storage.list']);
+            if(!admission.ok)return admission;
+            if(info.manifest.requiredCapabilities.indexOf('storage.list')<0&&info.manifest.optionalCapabilities.indexOf('storage.list')<0)
+                return fail('permission_denied','Storage listing capability must be declared');
+            return host.storageList(prepared.value);
+        };
     }
     if (typeof host.storageCreate === 'function') {
         device.storage = device.storage || {};
@@ -369,6 +417,17 @@
                 },
                 readBase64: function (bytes) {
                     return arguments.length <= 1 ? read('readBase64', bytes, arguments.length) : fail('invalid_argument', 'Too many arguments');
+                },
+                readAtBase64: function(offset,count) {
+                    if(arguments.length!==2)return fail('invalid_argument','readAtBase64 requires offset and count');
+                    var prepared=prepare.fileReadAtBase64(offset,count);
+                    if(!prepared.ok)return prepared;
+                    var admission=requireCapabilities(['storage.open','file.readAtBase64']);
+                    if(!admission.ok)return admission;
+                    for(var i=0,names=['storage.open','file.readAtBase64'];i<names.length;++i)
+                        if(info.manifest.requiredCapabilities.indexOf(names[i])<0&&info.manifest.optionalCapabilities.indexOf(names[i])<0)
+                            return fail('permission_denied','Positional read and storage.open capabilities must be declared');
+                    return host.storageFileCall(token,'readAtBase64',prepared.value);
                 },
                 readLine: function () {
                     return arguments.length ? fail('invalid_argument', 'readLine takes no arguments') : invoke('readLine', [], false);

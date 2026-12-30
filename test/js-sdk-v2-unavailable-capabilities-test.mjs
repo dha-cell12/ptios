@@ -11,10 +11,10 @@ const [fixtureJSON,main,bootstrapSource,argumentSource,moduleSource,waitSource,n
   'shared/jsruntime/TLinkJSModuleLoader.js','shared/jsruntime/TLinkJSWait.js','shared/jsruntime/TLinkJSSDKBootstrap.mm',
   'shared/jsruntime/TLinkJSContract.def'].map(readSource));
 const fixture=JSON.parse(fixtureJSON),names=fixture.blocked.map(x=>x.capability),wired=fixture.wiredUnavailable,wiredNames=wired.map(x=>x.capability),requested=[...names,...wiredNames,fixture.hardStop];
-assert.equal(names.length,9);assert.equal(new Set(names).size,9);
-assert.deepEqual(wiredNames,['feedback.toast','feedback.alert','feedback.dialog','app.open','touch.zoom']);assert.equal(new Set(requested).size,15);
+assert.equal(names.length,8);assert.equal(new Set(names).size,8);
+assert.deepEqual(wiredNames,['feedback.toast','feedback.alert','feedback.dialog','app.open','touch.zoom','app.canHandleURL']);assert.equal(new Set(requested).size,15);
 const registry=parseRegistry(registrySource);
-assert.equal(registry.length,63);assert.equal(registry.length-names.length,54);
+assert.equal(registry.length,68);assert.equal(registry.length-names.length,60);
 for(const row of wired)assert.deepEqual(registry.filter(op=>op.id===row.id).map(op=>[op.symbol,op.name,op.capability]),[[row.symbol,row.capability,row.capability]]);
 for(const row of fixture.blocked){
   const op=registry.find(x=>x.id===row.id);

@@ -2,7 +2,9 @@
 #include "TLinkJSContract.h"
 #include "TLinkJSStorageCreatePOSIX.h"
 #include "TLinkJSStorageCore.h"
+#include "TLinkJSStorageListDarwin.h"
 #include "TLinkJSStorageStatDarwin.h"
+#include "TLinkJSStorageDigestDarwin.h"
 #include "TLinkJSImageCore.h"
 #include <cstring>
 #include <fcntl.h>
@@ -580,7 +582,7 @@ static bool TLinkJSScreenshotSignature(NSData *data,NSString *format){
 }
 - (NSDictionary *)storageAtRelativePath:(NSString *)relativePath operation:(NSString *)operation stop:(NSString *(^)(void))stop {
     const auto failed=[](NSString *code){return @{@"ok":@NO,@"code":code,@"error":@"Storage observation unavailable",@"retryable":@NO};};
-    if(!TLinkJSStoragePath(relativePath)||![@[@"readText",@"readJSON",@"exists",@"stat"] containsObject:operation])return failed(@"invalid_argument");
+    if(!TLinkJSStoragePath(relativePath)||![@[@"readText",@"readJSON",@"exists",@"stat",@"sha256"] containsObject:operation])return failed(@"invalid_argument");
     if(!stop)return failed(@"cancelled");
     if(NSString *code=stop())return failed(code);
     NSError *error=nil;const BOOL exists=[operation isEqual:@"exists"];
@@ -602,6 +604,22 @@ static bool TLinkJSScreenshotSignature(NSData *data,NSString *format){
         if(NSString *code=stop())return failed(code);
         return reply;
     }
+    if([operation isEqual:@"sha256"]){
+        if(![_manifest[@"requiredCapabilities"] containsObject:@"storage.sha256"]&&
+            ![_manifest[@"optionalCapabilities"] containsObject:@"storage.sha256"])return failed(@"permission_denied");
+        TLinkJSStorageWalk walk;
+        if(!walk.open(_rootFD,relativePath,stop,&error))return failed(error.userInfo[@"code"]?:@"backend_unavailable");
+        struct stat snapshot{};
+        if(!walk.statSnapshot(snapshot,stop,&error))return failed(error.userInfo[@"code"]?:@"backend_unavailable");
+        // The digest provider uses this exact descriptor and held ancestor chain.
+        // Publication never relies on a fresh reopen or script-controlled proof.
+        return TLinkJSSDK::Storage::digestReadOnlyDescriptor(walk.fd(),snapshot,[stop]{return stop();},[&]()->NSString *{
+            struct stat current{};NSError *checkError=nil;
+            if(!walk.statSnapshot(current,stop,&checkError))return checkError.userInfo[@"code"]?:@"backend_unavailable";
+            if(!TLinkJSSDK::Storage::sameFileStat(snapshot,current))return @"context_changed";
+            return nil;
+        });
+    }
     NSData *data=[self readRelative:[@"storage/" stringByAppendingString:relativePath] limit:TLinkJSSDK::MaxTransferBytes
         stop:stop metadataOnly:exists storageOnly:YES error:&error];
     if(NSString *code=stop())return failed(code);
@@ -615,6 +633,23 @@ static bool TLinkJSScreenshotSignature(NSData *data,NSString *format){
     else {value=TLinkJSExactUTF8(data);if(!value)return failed(@"invalid_argument");}
     if(NSString *code=stop())return failed(code);
     return @{@"ok":@YES,@"code":@"ok",@"value":value};
+}
+- (NSDictionary *)listStorageAtRelativePath:(NSString *)relativePath limit:(NSUInteger)limit stop:(NSString *(^)(void))stop {
+    namespace L=TLinkJSSDK::Storage::Listing;
+    if(![relativePath isKindOfClass:NSString.class]||limit<1||limit>L::MaxLimit||
+        (relativePath.length&&!TLinkJSStoragePath(relativePath)))return L::failure(@"invalid_argument");
+    if(!stop)return L::failure(@"cancelled");
+    if(NSString *code=stop())return L::failure(code);
+    if(![_manifest[@"requiredCapabilities"] containsObject:@"storage.list"]&&
+        ![_manifest[@"optionalCapabilities"] containsObject:@"storage.list"])return L::failure(@"permission_denied");
+    NSString *path=[relativePath copy];
+    if(!path||(path.length&&!TLinkJSStoragePath(path)))return L::failure(@"invalid_argument");
+    NSArray<NSString *> *parts=path.length?[[@"storage/" stringByAppendingString:path] componentsSeparatedByString:@"/"]:@[@"storage"];
+    return L::listDirectory(_rootFD,parts,limit,[stop]{return stop();},[path](NSString *name){
+        if(!name.length||[name rangeOfString:@"/"].location!=NSNotFound)return false;
+        NSString *relative=path.length?[path stringByAppendingFormat:@"/%@",name]:name;
+        return TLinkJSStoragePath(relative)!=NO;
+    });
 }
 - (NSData *)imageAssetAtRelativePath:(NSString *)relativePath stop:(NSString *(^)(void))stop error:(NSError **)error {
     if(!TLinkJSStoragePath(relativePath)){TLinkJSReject(error,@"invalid_argument",@"Invalid asset-relative path");return nil;}
