@@ -1,6 +1,7 @@
 #import <Foundation/Foundation.h>
 #import <JavaScriptCore/JavaScriptCore.h>
 #include "../shared/jsruntime/TLinkJSUIReadinessBindings.h"
+#include "../shared/jsruntime/TLinkJSUISelectorCompatBindings.h"
 #include <cassert>
 #include <cstdio>
 namespace U=TLinkJSSDK::UIReady;
@@ -30,6 +31,27 @@ int main(){@autoreleasepool{
     const U::EndpointPtr endpoint=provider;
     const auto captured=U::capture(expected,endpoint,stop,clock);
     assert(captured.code==U::Code::OK&&captured.snapshot&&classified==3&&metadata==1&&!captured.snapshot->complete());
+    // The V1 selector matcher is used on an explicitly approved public descriptor,
+    // never on the excluded native candidates or on live raw AX attributes.
+    namespace C=TLinkJSSDK::UISelectorCompat;
+    C::Descriptor descriptor;
+    descriptor.context=expected;
+    descriptor.proof={U::Classification::Public,998877,expected.observationGeneration,expected.authorityEpoch,expected.privacyEpoch};
+    descriptor.visible=U::Proof::Verified;descriptor.clickable=U::Proof::Verified;
+    descriptor.label={true,u8"\u0110\u1ed3ng \u00fd"};descriptor.value={true,""};descriptor.identifier={true,"public.confirm"};
+    const auto named=C::findNative(@{@"text":@"\u0110\u1ed2NG",@"match":@"prefix",@"role":@"button"},captured.snapshot,expected,endpoint,{descriptor},stop,clock);
+    assert(named.code==U::Code::OK&&named.state==C::State::Present&&named.selectedRow==U::MaxRows);
+    NSDictionary *selectorReply=C::box(named,expected,endpoint,stop,clock);
+    assert([selectorReply[@"ok"] isEqual:@YES]&&[selectorReply[@"value"][@"state"] isEqual:@"present"]&&
+        !selectorReply[@"value"][@"candidate"]&&!selectorReply[@"value"][@"matchCount"]);
+    NSData *selectorBytes=[NSJSONSerialization dataWithJSONObject:selectorReply options:0 error:nil];
+    NSString *selectorJSON=[[NSString alloc] initWithData:selectorBytes encoding:NSUTF8StringEncoding];
+    assert([selectorJSON rangeOfString:@"public.confirm"].location==NSNotFound);
+    const auto absent=C::findNative(@{@"identifier":@"missing",@"match":@"exact"},captured.snapshot,expected,endpoint,{descriptor},stop,clock);
+    assert(absent.state==C::State::Unknown&&!C::wait(absent,true).satisfied);
+    for(NSDictionary *bad in @[@{},@{@"role":@"button",@"index":@YES},@{@"text":@"a",@"index":@1.5},
+            @{@"text":@"a",@"caseSensitive":@1},@{@"text":@"a",@"extra":@YES},@{@"role":@"button",@"match":@"bad"}])
+        assert(C::findNative(bad,captured.snapshot,expected,endpoint,{descriptor},stop,clock).code==U::Code::InvalidArgument);
     NSDictionary *reply=U::boxSnapshot(captured,expected,endpoint,stop,clock);
     assert([reply[@"ok"] boolValue]);
     NSDictionary *value=reply[@"value"];

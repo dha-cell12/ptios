@@ -1,3 +1,4 @@
+#include "../shared/TLinkAXExistingReadLane.h"
 #include "../shared/TLinkAXSymbolCache.h"
 #include <cassert>
 #include <cstdio>
@@ -161,6 +162,26 @@ static void deferredSecondCases(){
     try{recover.loadSecond([](void *,const char *)->void *{throw std::runtime_error("second");});}catch(const std::runtime_error &){caught=true;}
     assert(caught&&recover.loadSecond([&](void *h,const char *n){return unwind.lookup(h,n);})==&unwind.second&&unwind.opens==1);
 }
-int main(){warmAndRetryCases();concurrentCases();lateFailureCases();reentryAndUnwindCases();borrowedSymbolCases();deferredSecondCases();
+static void existingReadLaneCases(){
+    namespace R=TLinkAXExistingReadLane;
+    int handle=0,tokens[5]={};unsigned calls=0;
+    const char *names[]={"_AXUIElementCreateAppElementWithPid","AXUIElementCopyAttributeValue",
+        "AXUIElementSetMessagingTimeout","AXValueGetValue","AXUIElementCopyElementAtPosition"};
+    auto lookup=[&](void *h,const char *name)->void *{
+        assert(h==&handle&&calls<5&&!std::strcmp(name,names[calls]));
+        return &tokens[calls++];
+    };
+    const auto cold=R::resolve(nullptr,lookup);assert(!cold.snapshotAvailable()&&calls==0);
+    const auto warm=R::resolve(&handle,lookup);assert(warm.snapshotAvailable()&&calls==5);
+    assert(warm.createApp==&tokens[0]&&warm.copyAttribute==&tokens[1]&&warm.setTimeout==&tokens[2]&&
+           warm.valueGet==&tokens[3]&&warm.hitTest==&tokens[4]);
+    calls=0;
+    const auto incomplete=R::resolve(&handle,[&](void *h,const char *name)->void *{
+        void *token=lookup(h,name);return calls==2?nullptr:token;
+    });
+    assert(!incomplete.snapshotAvailable()&&calls==5);
+}
+int main(){
+    existingReadLaneCases();warmAndRetryCases();concurrentCases();lateFailureCases();reentryAndUnwindCases();borrowedSymbolCases();deferredSecondCases();
     std::puts("AX deferred lookup passed: 100k first-only reads without secondary lookup, 100k cached secondary reads, pre-load refusal, missing/recovery, 32 x 8 deferred races, late failed publication and exception recovery with one pinned handle.");
     std::puts("AX symbol cache passed: 100k warm calls, retry/partial discovery, 64 x 8 cold races and 640k warm concurrent calls, one pinned reference/loser closes, stale failure, isolation, reentry and lookup unwind; borrowed symbols add 100k warm reads, 32 x 8 cold races/320k warm concurrent reads, no opens/closes, null/missing/retry, late failure and unwind.");}

@@ -1,4 +1,5 @@
 #include "TLinkAXSelectorPlan.h"
+#include "TLinkAXExistingReadLane.h"
 #include "TLinkAXProcessPolicy.h"
 #include "TLinkAXJSONQuota.h"
 #include "TLinkAXWireOutput.h"
@@ -187,13 +188,57 @@ static BOOL TLinkAXPrepare(void)
         if (requestingClient) requestingClient(2);
         if (overrideClient) overrideClient(2);
 
-        sTLinkAXCreateApp = (TLinkAXCreateAppFn)dlsym(ax, "_AXUIElementCreateAppElementWithPid");
-        sTLinkAXCopyAttribute = (TLinkAXCopyAttributeFn)dlsym(ax, "AXUIElementCopyAttributeValue");
-        sTLinkAXSetTimeout = (TLinkAXSetTimeoutFn)dlsym(ax, "AXUIElementSetMessagingTimeout");
-        sTLinkAXValueGetValue = (TLinkAXValueGetValueFn)dlsym(ax, "AXValueGetValue");
-        sTLinkAXHitTest = (TLinkAXHitTestFn)dlsym(ax, "AXUIElementCopyElementAtPosition");
+        const auto readSymbols = TLinkAXExistingReadLane::resolve(ax, [](void *handle, const char *name) {
+            return dlsym(handle, name);
+        });
+        sTLinkAXCreateApp = (TLinkAXCreateAppFn)readSymbols.createApp;
+        sTLinkAXCopyAttribute = (TLinkAXCopyAttributeFn)readSymbols.copyAttribute;
+        sTLinkAXSetTimeout = (TLinkAXSetTimeoutFn)readSymbols.setTimeout;
+        sTLinkAXValueGetValue = (TLinkAXValueGetValueFn)readSymbols.valueGet;
+        sTLinkAXHitTest = (TLinkAXHitTestFn)readSymbols.hitTest;
     });
     return sTLinkAXCreateApp && sTLinkAXCopyAttribute && sTLinkAXValueGetValue;
+}
+
+// This probe never initializes AX or changes the current process/requesting
+// client. NOLOAD deliberately reports an unloaded backend as unknown. It does
+// not inspect an app, read AX metadata, or infer actual authorization.
+NSDictionary *TLinkAXInspectExistingReadLane(void)
+{
+    if (TLinkNativeStopped()) return @{@"ok": @NO, @"error": @"ui_cancelled_or_timed_out"};
+    void *handle = dlopen("/System/Library/PrivateFrameworks/AXRuntime.framework/AXRuntime",
+                         RTLD_NOLOAD | RTLD_LAZY | RTLD_LOCAL);
+    CFTypeRef selfTask = NULL;
+    @try {
+        const auto symbols = TLinkAXExistingReadLane::resolve(handle, [](void *library, const char *name) {
+            return dlsym(library, name);
+        });
+        if (TLinkNativeStopped()) return @{@"ok": @NO, @"error": @"ui_cancelled_or_timed_out"};
+        // Read only the current process's declared entitlement values. A
+        // missing/non-Boolean value remains unknown, never grant evidence.
+        NSMutableDictionary *signedClaims = [NSMutableDictionary dictionary];
+        for (NSString *name in @[@"com.apple.private.accessibility.inspection",
+                                  @"com.apple.accessibility.api",
+                                  @"com.apple.private.accessibility.look-me-up-setup"]) {
+            id value = TLinkAXEntitlementValue(name, &selfTask);
+            if (TLinkNativeStopped()) return @{@"ok": @NO, @"error": @"ui_cancelled_or_timed_out"};
+            signedClaims[name] = ([value isKindOfClass:NSNumber.class] &&
+                CFGetTypeID((__bridge CFTypeRef)value) == CFBooleanGetTypeID()) ? value : [NSNull null];
+        }
+        return @{
+            @"ok": @YES, @"schema": @"ui_existing_read_lane_v1",
+            @"self_signed_claims": [signedClaims copy],
+            @"framework_already_loaded": @(handle != NULL),
+            @"snapshot_symbols": @(symbols.snapshotAvailable()),
+            @"timeout_symbol": @(symbols.setTimeout != NULL),
+            @"hit_test_symbol": @(symbols.hitTest != NULL),
+            @"activation_performed": @NO, @"metadata_read": @NO,
+            @"authorization_verified": @NO, @"privacy_classifier_verified": @NO,
+        };
+    } @finally {
+        if (selfTask) CFRelease(selfTask);
+        if (handle) dlclose(handle);
+    }
 }
 
 static NSDictionary *TLinkAXError(NSString *code, NSDictionary *extra)

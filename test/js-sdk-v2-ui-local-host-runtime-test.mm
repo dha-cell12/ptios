@@ -16,6 +16,13 @@ static void shippingUIClosed(){
         NSDictionary *gate=D::closedFeature(operation);
         assert(gate&&![gate[@"apiAvailable"] boolValue]&&![gate[@"backendAvailable"] boolValue]&&![gate[@"authorized"] boolValue]&&
             [gate[@"reason"] isEqual:@"provider_not_migrated"]&&![gate[@"readiness"][@"productionGateOpen"] boolValue]);
+        if(operation==O::UISnapshot){
+            NSDictionary *probe=gate[@"readiness"][@"legacyReadLane"];
+            assert([probe[@"schema"] isEqual:@"ui_existing_read_lane_v1"] &&
+                [probe[@"probeAvailable"] isEqual:@NO] && [probe[@"activationPerformed"] isEqual:@NO] &&
+                [probe[@"metadataRead"] isEqual:@NO] && [probe[@"authorizationVerified"] isEqual:@NO] &&
+                [probe[@"privacyClassifierVerified"] isEqual:@NO]);
+        }
     }
 }
 static U::Context context(){

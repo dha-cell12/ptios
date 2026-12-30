@@ -1,4 +1,5 @@
 #include "../shared/jsruntime/TLinkJSUIReadinessCore.h"
+#include "../shared/jsruntime/TLinkJSUISelectorCompatCore.h"
 #include <cassert>
 #include <cstdio>
 
@@ -57,7 +58,50 @@ struct Rig {
 };
 static U::Selector button(){return {U::Role::Button,false,{}};}
 static U::Selector image(){return {U::Role::Image,false,{}};}
+
+static void legacySelectorCases(){
+    namespace C=TLinkJSSDK::UISelectorCompat;
+    Rig r;auto captured=r.capture();assert(captured.code==U::Code::OK);
+    const auto s=captured.snapshot;
+    auto named=[&](size_t i,const std::string &label){
+        C::Descriptor d;d.context=r.expected;
+        d.proof={U::Classification::Public,s->internalToken(i),r.expected.observationGeneration,r.expected.authorityEpoch,r.expected.privacyEpoch};
+        d.visible=U::Proof::Verified;d.clickable=i==0?U::Proof::Verified:U::Proof::Denied;
+        d.label={true,label};d.value={true,""};d.identifier={true,"public.id"};
+        return d;
+    };
+    auto a=named(0,"Run"),b=named(1,"Other");
+    C::Selector q;q.text="Run";q.mode=C::Mode::Exact;
+    auto compare=[&](C::Criterion c,const std::string &v){return v==(c==C::Criterion::Text?q.text:q.identifier);};
+    auto query=[&](const std::vector<C::Descriptor> &d){return C::find(s,r.expected,r.endpoint,q,d,compare,r.stop(),r.clock());};
+    const auto checks=r.currents;auto out=query({a,b});assert(r.currents-checks==2);
+    assert(out.code==U::Code::OK&&out.state==C::State::Present&&out.selectedRow==0&&out.matchCount==1&&out.countComplete);
+    assert(C::wait(out,false).satisfied&&!C::wait(out,true).satisfied);
+    q.text="Never";out=query({a,b});assert(out.state==C::State::AbsentInCompleteScope&&out.countComplete&&C::wait(out,true).satisfied);
+    b.value={};out=query({a,b});assert(out.state==C::State::Unknown&&!out.countComplete&&!C::wait(out,true).satisfied);
+    assert(query({a}).state==C::State::Unknown);
+    q.text="Run";out=query({a,b});assert(out.state==C::State::Present&&!out.countComplete&&out.selectedRow==U::MaxRows);
+    auto wrong=a;wrong.proof.classification=U::Classification::Secure;
+    assert(query({wrong}).code==U::Code::Unverified);wrong=a;wrong.context.owner.generation++;
+    assert(query({wrong}).code==U::Code::Unverified);wrong=a;wrong.proof.token=999;
+    assert(query({wrong}).code==U::Code::Unverified);assert(query({a,a}).code==U::Code::Unverified);
+    wrong=a;wrong.label={true,std::string(513,'x')};assert(query({wrong}).code==U::Code::InvalidArgument);
+    q.text=std::string("a\0b",3);assert(query({a,b}).code==U::Code::InvalidArgument);
+    q.text="Run";q.index=1;b.label={true,"Run"};b.value={true,""};
+    out=query({a,b});assert(out.countComplete&&out.selectedRow==1&&out.matchCount==2);
+    a.label={};a.value={};out=query({a,b});assert(out.state==C::State::Unknown&&!out.countComplete&&out.selectedRow==U::MaxRows);
+    q.index=0;a=named(0,"Run");q.clickableOnly=true;out=query({a,b});assert(out.selectedRow==0&&out.matchCount==1&&out.countComplete);
+    q.clickableOnly=false;
+    unsigned calls=0;
+    out=C::find(s,r.expected,r.endpoint,q,{a,b},[&](C::Criterion,const std::string &){++calls;r.stopped=U::Code::Cancelled;return true;},r.stop(),r.clock());
+    assert(out.code==U::Code::Cancelled&&out.selectedRow==U::MaxRows&&calls==1);
+    r.stopped=U::Code::OK;
+    out=C::find(s,r.expected,r.endpoint,q,{a,b},[&](C::Criterion,const std::string &){r.live.privacyEpoch++;return true;},r.stop(),r.clock());
+    assert(out.code==U::Code::ContextChanged&&out.selectedRow==U::MaxRows&&!out.snapshot);
+}
+
 int main(){
+    legacySelectorCases();
     {
         Rig r;const auto result=r.capture();assert(result.code==U::Code::OK&&result.snapshot&&result.snapshot->complete());
         const auto s=result.snapshot;assert(s->rows().size()==2&&s->scanned()==2&&!s->excluded()&&!s->truncated());

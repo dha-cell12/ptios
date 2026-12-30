@@ -14,6 +14,11 @@ const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const read=async p=>(await readFile(join(root,p),'utf8')).replaceAll('\r\n','\n');
 const source=await read('shared/TLinkAccessibilityTree.mm');restoreAXSymbols(source);
 checkAXSymbolHeader(await read('shared/TLinkAXSymbolCache.h'));
+const readLane=source.slice(source.indexOf('NSDictionary *TLinkAXInspectExistingReadLane(void)'),source.indexOf('static NSDictionary *TLinkAXError('));
+assert.match(readLane,/RTLD_NOLOAD/);
+assert.doesNotMatch(readLane,/TLinkAXPrepare|SetAutomation|SetRequestingClient|OverrideRequestingClient|TLinkAXAttribute|TLinkAXCopySnapshot/);
+assert.match(readLane,/@"authorization_verified": @NO/);
+assert.match(readLane,/@"privacy_classifier_verified": @NO/);
 for(const p of ['.github/workflows/build.yml','.github/workflows/stream-app.yml'])assert.match(await read(p),/node scripts\/check-ax-symbol-cache-safety\.mjs/);
 const adapt=s=>s.replaceAll(/    static TLinkAXSymbols::Cache symbols\(\n        "([^"]+)",\n        "[^"]+", "[^"]+"\);/g,(_,path)=>`    auto &symbols = fixtureCache("${path}");`)
     .replaceAll('dlopen(','fixtureOpen(').replaceAll('dlsym(','fixtureLookup(').replaceAll('dlclose(','fixtureClose(');

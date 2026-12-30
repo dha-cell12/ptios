@@ -8,6 +8,7 @@ const [
   fixture,
   coreHeader,
   core,
+  readSymbols,
   rootServer,
   rootTask,
   rootIPC,
@@ -28,6 +29,7 @@ const [
   read("test/fixtures/ui-tree-v1.json").then(JSON.parse),
   read("shared/TLinkAccessibilityTree.h"),
   read("shared/TLinkAccessibilityTree.mm"),
+  read("shared/TLinkAXExistingReadLane.h"),
   read("tlinkauto-binary/SocketServer.mm"),
   read("pccontrol/Task.xm"),
   read("pccontrol/IPCMessagePort.xm"),
@@ -79,7 +81,9 @@ for (const symbol of [
   "AXUIElementSetMessagingTimeout",
   "AXValueGetValue",
   "AXUIElementCopyElementAtPosition",
-]) assert.ok(core.includes(symbol), `AX symbol missing: ${symbol}`);
+]) assert.ok(readSymbols.includes(symbol), `AX symbol missing: ${symbol}`);
+assert.match(core, /#include "TLinkAXExistingReadLane\.h"/);
+assert.match(core, /TLinkAXExistingReadLane::resolve\(ax,/);
 
 for (const attribute of ["3015", "2003", "2001", "2006", "5019", "2004", "2007"])
   assert.ok(core.includes(attribute), `numeric AX attribute missing: ${attribute}`);

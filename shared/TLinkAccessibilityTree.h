@@ -12,6 +12,10 @@ FOUNDATION_EXPORT NSString *const TLinkAXBackendName;
 // hard_max_json_bytes caps the JSON writer's accepted-byte buffer, not Foundation internals.
 FOUNDATION_EXPORT NSDictionary *TLinkAXCapabilitySnapshot(void);
 
+// Non-activating evidence from an already loaded AX library only. No app
+// data, authorization grant, or production SDK method is returned.
+FOUNDATION_EXPORT NSDictionary *TLinkAXInspectExistingReadLane(void);
+
 // Best-effort foreground application context: bundle_id, pid and source.
 FOUNDATION_EXPORT NSDictionary *TLinkAXCopyFrontmostContext(void);
 
