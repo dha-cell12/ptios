@@ -1,3 +1,4 @@
+import { rootBuildPlan } from "./ci-build-plan.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -44,7 +45,9 @@ assert.match(makefile, /DEB_ARCH = iphoneos-arm64e/);
 assert.match(makefile, /TARGET = iphone:clang:latest:15\.0/);
 assert.match(makefile, /IPHONEOS_DEPLOYMENT_TARGET = 15\.0/);
 assert.match(makefile, /prepare-roothide-stage\.mjs" --rootfs/);
-assert.match(workflow, /package_runtime: \[rootfull, roothide, rootless\]/);
+assert.deepEqual(rootBuildPlan({event:"workflow_dispatch",mode:"release-full"}).root_matrix.include,
+  ["rootfull","roothide","rootless"].map(package_runtime=>({package_runtime,license_modes:"observe enforced"})));
+assert.match(workflow, /matrix: \$\{\{ fromJSON\(needs\.plan\.outputs\.root_matrix\) \}\}/);
 assert.match(workflow, /github\.com\/roothide\/theos\.git/);
 assert.match(workflow, /TLINK_ROOTHIDE_RUNTIME/);
 assert.match(workflow, /EXPECTED_ARCH="iphoneos-arm64e"/);

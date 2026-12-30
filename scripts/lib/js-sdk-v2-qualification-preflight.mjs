@@ -115,6 +115,11 @@ export const deferredReadinessInputs=Object.freeze([
 // and builder as candidate evidence; successful proof is not device evidence.
 export const uiLocalHostInputs=Object.freeze([
   'shared/jsruntime/TLinkJSUILocalHostCore.h',
+  'shared/jsruntime/TLinkJSOwnAppReadSession.h',
+  'shared/jsruntime/TLinkJSOwnAppReadBindings.h',
+  'shared/jsruntime/TLinkJSOwnAppUI.js',
+  'shared/jsruntime/TLinkJSOwnAppUISource.h',
+  'shared/jsruntime/TLinkJSOwnAppUIKit.h',
   'test-host/THUIReadinessPanel.h',
   'test-host/THUIReadinessPanel.mm',
   'test-host/main.mm',
@@ -186,7 +191,7 @@ export async function checkoutSnapshot(repo=root){
   return {head,branch,dirty:status.length!==0,indexHiddenFlags:hidden,statusSHA256:sha256(status),indexFlagsSHA256:sha256(flags)};
 }
 export function candidateInputBlobs(repo,expectedSHA,files){
-  need(hex(expectedSHA,40)&&files instanceof Map&&files.size>0&&files.size<=226&&
+  need(hex(expectedSHA,40)&&files instanceof Map&&files.size>0&&files.size<=231&&
     [...files].every(([p,bytes])=>relativeKey(p)&&Buffer.isBuffer(bytes)),'candidate_input_invalid');
   const rows=git(repo,['ls-tree','-r','-z',expectedSHA,'--',...files.keys()]).toString('utf8').split('\0').filter(Boolean);
   const seen=new Set();let matched=0;

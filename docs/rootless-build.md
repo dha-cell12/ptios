@@ -2,12 +2,14 @@
 
 Ngày cập nhật: 13/11/2026 (Asia/Bangkok).
 
+**CI:** Khi chạy Build thủ công, mặc định DEV FAST chỉ build RootHide Observe. Chọn RELEASE FULL để build cả sáu gói Root và hai TIPA TrollStore. Xem [cách chọn chế độ CI](ci-build-modes.md) để chạy lệnh và retry. Danh sách artifact Root bên dưới áp dụng cho RELEASE FULL và các gate Root tự động hiện có.
+
 Workflow **Build** (`.github/workflows/build.yml`) có thêm runtime `rootless`, với hai artifact:
 
 - `TLinkauto-rootless-deb-observe`
 - `TLinkauto-rootless-deb-enforced`
 
-Tổng cộng workflow tạo sáu bản package: `rootfull`, `roothide`, `rootless`, mỗi loại có `observe` và `enforced`. Các kiểm tra chung chạy một lần trước matrix; mỗi bản vẫn build, kiểm tra license/artifact và upload riêng. Workflow TrollStore riêng giữ nguyên.
+Chế độ RELEASE FULL và các gate Root tự động tạo sáu bản package: `rootfull`, `roothide`, `rootless`, mỗi loại có `observe` và `enforced`. Các kiểm tra chung chạy một lần trước matrix; mỗi bản vẫn build, kiểm tra license/artifact và upload riêng. TrollStore có workflow độc lập và cũng có thể được gọi trong cùng lượt Build thủ công.
 
 ## Cấu hình
 

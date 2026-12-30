@@ -1,3 +1,4 @@
+import { trollstoreBuildPlan } from "./ci-build-plan.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -17,10 +18,15 @@ const [workflow, workerWorkflow, verifier, server, validator, regression, soak, 
   source("docs/license-phase6-release-gate.md"),
 ]);
 
-assert.ok(workflow.includes("license_mode: [observe, enforced]"), "CI does not build both license modes");
-assert.ok(workflow.includes("matrix.license_mode == 'enforced'"), "compile enforcement is not derived from the matrix mode");
+assert.equal(trollstoreBuildPlan({event:"workflow_dispatch"}).license_modes,"observe enforced","CI default full release must build both license modes");
+assert.match(workflow,/TLINK_CI_LICENSE_MODES: \$\{\{ needs\.validate\.outputs\.license_modes \}\}/);
+assert.match(workflow,/observe\) export TLINK_LICENSE_FORCE_ENFORCEMENT=0 TLINK_LICENSE_ENFORCEMENT=false/);
+assert.match(workflow,/enforced\) export TLINK_LICENSE_FORCE_ENFORCEMENT=1 TLINK_LICENSE_ENFORCEMENT=true/);
 assert.ok(workflow.includes("validate-license-artifact.mjs"), "artifact validator is not in the build workflow");
-assert.ok(workflow.includes("StreamControl-tipa-${{ matrix.license_mode }}"), "mode-specific artifacts are missing");
+for (const mode of ["observe","enforced"]) {
+  assert.ok(workflow.includes("name: StreamControl-tipa-"+mode), "mode-specific artifact missing: "+mode);
+  assert.ok(workflow.includes("steps.packages.outputs."+mode+"_ready == 'true'"), "unverified artifact fence missing: "+mode);
+}
 assert.ok(!workflow.includes("LICENSE_SIGNING_PRIVATE_JWK:"), "build workflow must not receive the signing private key");
 assert.ok(!workflow.includes("TLINK_LICENSE_ADMIN_TOKEN:"), "build workflow must not receive the admin token");
 

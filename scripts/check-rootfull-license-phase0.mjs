@@ -1,3 +1,4 @@
+import { rootBuildPlan } from "./ci-build-plan.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
@@ -63,7 +64,10 @@ assert.doesNotMatch(tweakSource, /\bisExpired\b|\bCHECKER\b/);
 
 assert.match(rootMakefile, /TLINK_LICENSE_MODE \?= observe/);
 assert.match(rootMakefile, /TLINK_LICENSE_FORCE_ENFORCEMENT := 1/);
-assert.match(workflow, /license_mode:\s*\[observe,\s*enforced\]/);
+assert.equal(rootBuildPlan({event:"workflow_dispatch",mode:"release-full"}).root_matrix.include
+  .find(entry=>entry.package_runtime==="rootfull").license_modes,"observe enforced");
+assert.match(workflow,/TLINK_CI_LICENSE_MODES: \$\{\{ matrix\.license_modes \}\}/);
+assert.match(workflow,/enforced\) export TLINK_LICENSE_FORCE_ENFORCEMENT=1 TLINK_LICENSE_ENFORCEMENT=true/);
 
 const makefiles = [
   await read("tlinkauto-binary/Makefile"),

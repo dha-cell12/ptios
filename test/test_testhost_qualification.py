@@ -430,6 +430,7 @@ class PackagingAndCLITests(unittest.TestCase):
                 self.assertEqual(len(compiler), 1)
                 self.assertIn(str(ROOT / "test-host/main.mm"), compiler[0])
                 self.assertIn(str(ROOT / "test-host/THUIReadinessPanel.mm"), compiler[0])
+                self.assertIn("JavaScriptCore", compiler[0])
                 self.assertIn("-Werror", compiler[0])
 
     def test_same_sources_in_compile_only_path(self):

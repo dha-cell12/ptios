@@ -2,6 +2,7 @@ name: Build StreamControl TrollStore
 
 on:
   push:
+    branches-ignore: ['codex/consolidate-legacy-implementations']
     paths:
       - 'stream-app/**'
       - 'third_party/tessdata_fast/**'
@@ -210,6 +211,19 @@ on:
       - 'tlinkauto-jsd/**'
       - '.github/workflows/stream-app.yml'
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'RELEASE FULL: both TIPAs; DEV FAST: Observe only'
+        required: false
+        type: choice
+        options: [release-full, dev-fast]
+        default: release-full
+  workflow_call:
+    inputs:
+      mode:
+        description: 'License mode group requested by the same-candidate Root workflow'
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -217,6 +231,8 @@ permissions:
 jobs:
   validate:
     name: Validate TrollStore sources and native safety
+    outputs:
+      license_modes: ${{ steps.select.outputs.license_modes }}
     runs-on: macos-latest
     permissions:
       contents: read
@@ -225,7 +241,19 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Show checked-out commit
-        run: git rev-parse HEAD
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git rev-parse HEAD
+
+      - name: Select exact same-candidate license mode group
+        id: select
+        env:
+          CI_EVENT: ${{ github.event_name }}
+          CI_MODE: ${{ inputs.mode }}
+        run: node scripts/ci-build-plan.mjs trollstore
+
+      - name: Test CI mode, matrix and gating contracts
+        run: node test/ci-build-plan-test.mjs
 
       - name: Prepare SDK v2 qualification matrix
         run: node scripts/run-sdk-v2-qualification.mjs --phase plan --out "${{ runner.temp }}/sdk-v2-plan-troll"
@@ -236,6 +264,7 @@ jobs:
           name: sdk-v2-plan-troll-${{ github.sha }}
           path: ${{ runner.temp }}/sdk-v2-plan-troll/
           if-no-files-found: error
+          overwrite: ${{ github.run_attempt > 1 }}
 
       - name: Validate SDK v2 contract and bundle components
         id: sdk_v2_validation
@@ -1086,36 +1115,30 @@ jobs:
 
   build:
     needs: validate
-    name: Build TrollStore / ${{ matrix.license_mode }}
+    name: Build TrollStore (isolated license modes)
     runs-on: macos-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        license_mode: [observe, enforced]
     env:
-      THEOS: ${{ github.workspace }}/theos
       APP_NAME: StreamControl
       APP_BUNDLE: StreamControl.app
       TIPA_PATH: stream-app/packages/StreamControl.tipa
-      TLINK_LICENSE_MODE: ${{ matrix.license_mode }}
+      TLINK_CI_LICENSE_MODES: ${{ needs.validate.outputs.license_modes }}
       TLINK_LICENSE_ENDPOINT: ${{ vars.TLINK_LICENSE_ENDPOINT != '' && vars.TLINK_LICENSE_ENDPOINT || 'https://tlinkauto-license.tlinkauto.workers.dev' }}
       TLINK_LICENSE_KEY_ID: ${{ vars.TLINK_LICENSE_KEY_ID != '' && vars.TLINK_LICENSE_KEY_ID || 'tlinkauto-test-2026-01' }}
       TLINK_LICENSE_PUBLIC_KEY_X: ${{ vars.TLINK_LICENSE_PUBLIC_KEY_X != '' && vars.TLINK_LICENSE_PUBLIC_KEY_X || 'NxW-xzbPbNT583WwRPQOvkLaLh09hOT0JGNomDjGKtw' }}
       TLINK_LICENSE_PUBLIC_KEY_Y: ${{ vars.TLINK_LICENSE_PUBLIC_KEY_Y != '' && vars.TLINK_LICENSE_PUBLIC_KEY_Y || 'f5JiZrT7FN6WXbmbBmEynMKfirb44i4S6ljQhsvVGGM' }}
-      TLINK_LICENSE_ENFORCEMENT: ${{ matrix.license_mode == 'enforced' && 'true' || 'false' }}
-      TLINK_LICENSE_FORCE_ENFORCEMENT: ${{ matrix.license_mode == 'enforced' && '1' || '0' }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Validate exact checkout
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain)"
+          echo "THEOS=$RUNNER_TEMP/ptios-trollstore-theos" >> "$GITHUB_ENV"
 
       - name: Validate public license build inputs
         run: |
           set -euo pipefail
-          case "$TLINK_LICENSE_MODE" in
-            observe|enforced) ;;
-            *) echo "Unknown license mode: $TLINK_LICENSE_MODE"; exit 1 ;;
-          esac
           case "$TLINK_LICENSE_ENDPOINT" in
             https://*) ;;
             *) echo "License endpoint must use HTTPS"; exit 1 ;;
@@ -1124,34 +1147,6 @@ jobs:
           ! printf '%s' "$TLINK_LICENSE_KEY_ID" | grep -Eqi 'REPLACE_'
           printf '%s' "$TLINK_LICENSE_PUBLIC_KEY_X" | grep -Eq '^[A-Za-z0-9_-]{43}$'
           printf '%s' "$TLINK_LICENSE_PUBLIC_KEY_Y" | grep -Eq '^[A-Za-z0-9_-]{43}$'
-          if [ "$TLINK_LICENSE_ENFORCEMENT" = "true" ]; then
-            test "$TLINK_LICENSE_FORCE_ENFORCEMENT" = "1"
-          else
-            test "$TLINK_LICENSE_FORCE_ENFORCEMENT" = "0"
-          fi
-
-      - name: Configure public license verifier
-        run: |
-          set -euo pipefail
-          PLIST="stream-app/app/LicenseConfig.plist"
-          if [ -n "${TLINK_LICENSE_ENDPOINT:-}" ]; then
-            /usr/libexec/PlistBuddy -c "Set :LicenseEndpoint $TLINK_LICENSE_ENDPOINT" "$PLIST"
-          fi
-          if [ -n "${TLINK_LICENSE_KEY_ID:-}" ]; then
-            /usr/libexec/PlistBuddy -c "Set :LicenseKeyID $TLINK_LICENSE_KEY_ID" "$PLIST"
-          fi
-          if [ -n "${TLINK_LICENSE_PUBLIC_KEY_X:-}" ]; then
-            /usr/libexec/PlistBuddy -c "Set :LicensePublicKeyX $TLINK_LICENSE_PUBLIC_KEY_X" "$PLIST"
-          fi
-          if [ -n "${TLINK_LICENSE_PUBLIC_KEY_Y:-}" ]; then
-            /usr/libexec/PlistBuddy -c "Set :LicensePublicKeyY $TLINK_LICENSE_PUBLIC_KEY_Y" "$PLIST"
-          fi
-          if [ "${TLINK_LICENSE_ENFORCEMENT:-false}" = "true" ]; then
-            /usr/libexec/PlistBuddy -c "Set :LicenseEnforcementEnabled true" "$PLIST"
-          else
-            /usr/libexec/PlistBuddy -c "Set :LicenseEnforcementEnabled false" "$PLIST"
-          fi
-          plutil -lint "$PLIST"
 
       - name: Verify public license key against Worker
         run: |
@@ -1175,17 +1170,65 @@ jobs:
       - name: Download iOS SDKs
         run: bash scripts/setup-theos-sdks.sh
 
-      - name: Build and package TrollStore .tipa
-        working-directory: stream-app
+      - name: Build and verify each isolated license mode
+        id: packages
         run: |
           set -euo pipefail
-          make clean || true
+          case "$TLINK_CI_LICENSE_MODES" in
+            'observe'|'observe enforced') ;;
+            *) echo "Unexpected license mode plan"; exit 1 ;;
+          esac
+          status=0
+          for mode in $TLINK_CI_LICENSE_MODES; do
+            echo "::group::Build and verify $mode"
+            SOURCE="$(mktemp -d "$RUNNER_TEMP/ptios-mode-$mode.XXXXXX")"
+            if ! git worktree add --detach "$SOURCE" "$GITHUB_SHA"; then
+              echo "::error::Cannot create clean $mode source tree"
+              status=1
+              echo "::endgroup::"
+              continue
+            fi
+            # A separate Bash process is critical: wrapping a function or
+            # subshell in a shell conditional disables errexit inside it.
+            set +e
+            TLINK_LICENSE_MODE="$mode" MODE_SOURCE="$SOURCE" bash -euo pipefail -s <<'BUILD_MODE'
+          cd "$MODE_SOURCE"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain)"
+          case "$TLINK_LICENSE_MODE" in
+            observe) export TLINK_LICENSE_FORCE_ENFORCEMENT=0 TLINK_LICENSE_ENFORCEMENT=false ;;
+            enforced) export TLINK_LICENSE_FORCE_ENFORCEMENT=1 TLINK_LICENSE_ENFORCEMENT=true ;;
+            *) exit 1 ;;
+          esac
+
+          set -euo pipefail
+          PLIST="stream-app/app/LicenseConfig.plist"
+          if [ -n "${TLINK_LICENSE_ENDPOINT:-}" ]; then
+            /usr/libexec/PlistBuddy -c "Set :LicenseEndpoint $TLINK_LICENSE_ENDPOINT" "$PLIST"
+          fi
+          if [ -n "${TLINK_LICENSE_KEY_ID:-}" ]; then
+            /usr/libexec/PlistBuddy -c "Set :LicenseKeyID $TLINK_LICENSE_KEY_ID" "$PLIST"
+          fi
+          if [ -n "${TLINK_LICENSE_PUBLIC_KEY_X:-}" ]; then
+            /usr/libexec/PlistBuddy -c "Set :LicensePublicKeyX $TLINK_LICENSE_PUBLIC_KEY_X" "$PLIST"
+          fi
+          if [ -n "${TLINK_LICENSE_PUBLIC_KEY_Y:-}" ]; then
+            /usr/libexec/PlistBuddy -c "Set :LicensePublicKeyY $TLINK_LICENSE_PUBLIC_KEY_Y" "$PLIST"
+          fi
+          if [ "${TLINK_LICENSE_ENFORCEMENT:-false}" = "true" ]; then
+            /usr/libexec/PlistBuddy -c "Set :LicenseEnforcementEnabled true" "$PLIST"
+          else
+            /usr/libexec/PlistBuddy -c "Set :LicenseEnforcementEnabled false" "$PLIST"
+          fi
+          plutil -lint "$PLIST"
+
+          (cd stream-app
+          set -euo pipefail
           make swift-support
           test -x "$THEOS/vendor/swift-support/.theos_build/release/generate-output-file-map"
           make package FINALPACKAGE=1
+          )
 
-      - name: Validate package
-        run: |
           set -euo pipefail
           test -f "$TIPA_PATH"
           unzip -l "$TIPA_PATH" | tee stream-app/packages/StreamControl.tipa.contents.txt
@@ -1256,12 +1299,41 @@ jobs:
             --publicKeyY "$TLINK_LICENSE_PUBLIC_KEY_Y" \
             --output "stream-app/packages/license-build-$TLINK_LICENSE_MODE.json"
 
-      - name: Upload TrollStore package
+          OUT="$RUNNER_TEMP/ptios-troll-artifacts/$TLINK_LICENSE_MODE"
+          mkdir -p "$(dirname "$OUT")"
+          mkdir "$OUT"
+          cp "$TIPA_PATH" stream-app/packages/StreamControl.tipa.contents.txt "stream-app/packages/license-build-$TLINK_LICENSE_MODE.json" "$OUT/"
+          BUILD_MODE
+            mode_result=$?
+            set -e
+            if [ "$mode_result" -eq 0 ]; then
+              echo "${mode}_ready=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "::error::$mode build or artifact validation failed ($mode_result)"
+              status=1
+            fi
+            if ! git worktree remove --force "$SOURCE"; then
+              echo "::error::Could not remove isolated $mode source tree"
+              status=1
+            fi
+            echo "::endgroup::"
+          done
+          exit "$status"
+
+      - name: Upload validated Observe TIPA
+        if: ${{ !cancelled() && steps.packages.outputs.observe_ready == 'true' }}
         uses: actions/upload-artifact@v4
         with:
-          name: StreamControl-tipa-${{ matrix.license_mode }}
-          path: |
-            stream-app/packages/StreamControl.tipa
-            stream-app/packages/StreamControl.tipa.contents.txt
-            stream-app/packages/license-build-${{ matrix.license_mode }}.json
+          name: StreamControl-tipa-observe
+          path: ${{ runner.temp }}/ptios-troll-artifacts/observe/
           if-no-files-found: error
+          overwrite: ${{ github.run_attempt > 1 }}
+
+      - name: Upload validated Enforced TIPA
+        if: ${{ !cancelled() && steps.packages.outputs.enforced_ready == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: StreamControl-tipa-enforced
+          path: ${{ runner.temp }}/ptios-troll-artifacts/enforced/
+          if-no-files-found: error
+          overwrite: ${{ github.run_attempt > 1 }}

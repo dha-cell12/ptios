@@ -8,9 +8,11 @@ Repository tạo ba loại gói độc lập từ cùng mã nguồn:
 
 Ba gói dùng cùng package id `com.tlinkauto.ioscontrol`, vì vậy chỉ cài một loại phù hợp với jailbreak tại một thời điểm.
 
+**CI:** Khi chạy Build thủ công, mặc định DEV FAST chỉ build RootHide Observe. Chọn RELEASE FULL để build cả sáu gói Root và hai TIPA TrollStore. Xem [cách chọn chế độ CI](ci-build-modes.md) để chạy lệnh và retry. Danh sách artifact Root bên dưới áp dụng cho RELEASE FULL và các gate Root tự động hiện có.
+
 ## Build bằng GitHub Actions
 
-Workflow `.github/workflows/build.yml` tự tạo sáu artifact:
+RELEASE FULL và các gate Root tự động trong `.github/workflows/build.yml` tạo sáu artifact Root:
 
 - `TLinkauto-rootfull-deb-observe`
 - `TLinkauto-rootfull-deb-enforced`

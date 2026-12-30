@@ -157,6 +157,11 @@ public:
         }catch(...){return {};}
     }
     Context context()const{return expected_;}
+    // Unlike endpoint(), this check never seals or changes a registration.
+    // Counter/identity equality alone does not authenticate a supplied endpoint.
+    bool ownsSealedEndpoint(const UIReady::EndpointPtr &candidate)const{
+        return onThread()&&!closed_.load(std::memory_order_acquire)&&sealed_&&candidate&&endpoint_==candidate;
+    }
     // May be revoked from another thread without accessing any view state.
     // A fresh registration/endpoint is required after observed drift.
     void close(){closed_.store(true,std::memory_order_release);}

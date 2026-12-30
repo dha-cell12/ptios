@@ -22,6 +22,8 @@ assert.ok(seesSyntaxCall(sdkChecker)&&seesSyntaxCall(sdkChecker.replace(/\r?\n/g
 assert.match(source,/THCreateUIReadinessPanel\s*\(/,'explicit local TestHost panel entry');
 assert.match(localHeader,/THCreateUIReadinessPanel\s*\(/);
 assert.match(localPanel,/TLinkJSUILocalHostCore\.h/,'real panel uses shared local admission/registered endpoint');
+assert.match(localPanel,/OwnAppUIKit::withPublicControls\(/,'actual participating app consumer, not a synthetic JS flag');
+assert.match(localPanel,/embedded_js_reads=%d/);
 assert.match(source,/button:@"UI readiness \(local lab\)"[\s\S]{0,100}@selector\(openUIReadiness\)/);
 assert.match(localPanel,/@"Run local UI checks" action:@selector\(runChecks\)/);
 assert.equal([...localPanel.matchAll(/\[self performChecks:/g)].length,1,'one explicitly invoked local self-test route');

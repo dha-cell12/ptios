@@ -1,3 +1,4 @@
+import { rootBuildPlan } from "./ci-build-plan.mjs";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, writeFile, mkdir, copyFile, rm, lstat, symlink, chmod } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -16,8 +17,9 @@ assert.ok(branch, "missing rootless make branch");
 for (const value of ["THEOS_PACKAGE_SCHEME = rootless", "DEB_ARCH = iphoneos-arm64", "ARCHS = arm64",
   "TARGET = iphone:clang:latest:15.0", "IPHONEOS_DEPLOYMENT_TARGET = 15.0", "TLINK_ROOTHIDE_RUNTIME := 0", "TLINK_ROOTLESS_RUNTIME := 1"]) assert.ok(branch.includes(value), value);
 assert.match(makefile, /prepare-rootless-stage\.mjs" --rootfs "\$\(THEOS_STAGING_DIR\)"/);
-assert.match(workflow, /package_runtime: \[rootfull, roothide, rootless\]/);
-assert.match(workflow, /license_mode: \[observe, enforced\]/);
+assert.deepEqual(rootBuildPlan({event:"workflow_dispatch",mode:"release-full"}).root_matrix.include,
+  ["rootfull","roothide","rootless"].map(package_runtime=>({package_runtime,license_modes:"observe enforced"})));
+assert.match(workflow, /matrix: \$\{\{ fromJSON\(needs\.plan\.outputs\.root_matrix\) \}\}/);
 assert.match(workflow, /TLINK_ROOTLESS_RUNTIME:.*matrix\.package_runtime == 'rootless'/);
 assert.match(workflow, /TLINK_ROOTLESS_RUNTIME=\$\{TLINK_ROOTLESS_RUNTIME\}/);
 assert.match(workflow, /EXPECTED_ARCH="iphoneos-arm64"/);

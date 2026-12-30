@@ -7,40 +7,100 @@ on:
     branches: ["main", "newjs"]
   workflow_dispatch:
     inputs:
+      mode:
+        description: 'DEV FAST: RootHide Observe only; RELEASE FULL: all Root and TrollStore variants'
+        required: false
+        type: choice
+        options: [dev-fast, release-full]
+        default: dev-fast
       testhost_artifact:
         description: 'Also build the standalone TestHost IPA and simulator artifact (no install/launch)'
         required: false
         type: boolean
         default: false
+      trollstore_artifact:
+        description: 'DEV FAST: also build TrollStore Observe (RELEASE FULL always includes both TIPAs)'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
 
 jobs:
-  # Same-commit reusable workflow; opt in only on a manual Root build.
-  testhost-artifact:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.testhost_artifact == true }}
-    permissions:
-      contents: read
-    uses: ./.github/workflows/test-host.yml
-    with:
-      settings_candidate: false
-
-  validate:
-    name: Validate root contracts and native safety
-    runs-on: macos-latest
-    permissions:
-      contents: read
+  plan:
+    name: Plan requested artifacts and validate portable contracts
+    runs-on: ubuntu-latest
+    outputs:
+      mode: ${{ steps.select.outputs.mode }}
+      root_matrix: ${{ steps.select.outputs.root_matrix }}
+      testhost: ${{ steps.select.outputs.testhost }}
+      trollstore: ${{ steps.select.outputs.trollstore }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Test CI mode, matrix and gating contracts
+        run: node test/ci-build-plan-test.mjs
+      - name: Select exact same-candidate matrix
+        id: select
+        env:
+          CI_EVENT: ${{ github.event_name }}
+          CI_MODE: ${{ inputs.mode }}
+          CI_TESTHOST: ${{ inputs.testhost_artifact }}
+          CI_TROLLSTORE: ${{ inputs.trollstore_artifact }}
+        run: node scripts/ci-build-plan.mjs root
+      - name: Validate SDK v2 portable/source contract
+        run: node scripts/check-js-sdk-contract.mjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify own-app UI SDK source kit locally (no publishing)
+        run: |
+          python3 scripts/package_own_app_ui_sdk.py --output "$RUNNER_TEMP/PTIOS-OwnAppUI-SDK.zip" --expected-sha "$GITHUB_SHA"
       - name: Prepare SDK v2 qualification matrix
         run: node scripts/run-sdk-v2-qualification.mjs --phase plan --out "${{ runner.temp }}/sdk-v2-plan-root"
-
       - name: Upload SDK v2 qualification matrix
         uses: actions/upload-artifact@v4
         with:
           name: sdk-v2-plan-root-${{ github.sha }}
           path: ${{ runner.temp }}/sdk-v2-plan-root/
           if-no-files-found: error
+          overwrite: ${{ github.run_attempt > 1 }}
+
+  # Optional TestHost portable gates are still real Ubuntu checks. Failure is
+  # visible in the workflow but must not mask the independently required Root
+  # Apple validation or prohibit building Root packages after it succeeds.
+  testhost-portable:
+    needs: plan
+    if: ${{ needs.plan.outputs.testhost == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Test qualification state, runner, Smart Wait and v2 observation fixtures
+        run: |
+          node scripts/check-testhost-qualification.mjs
+          node scripts/check-settings-candidate-safety.mjs
+
+  validate:
+    name: Validate root contracts and native safety
+    needs: [plan, testhost-portable]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    outputs:
+      apple_validated: ${{ steps.apple_gate.outputs.passed }}
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
 
       - name: Validate SDK v2 installation and legacy cleanup
         run: node test/js-sdk-v2-examples-migration-test.mjs
@@ -55,7 +115,6 @@ jobs:
       - name: Validate license and package contracts
         run: |
           set -euo pipefail
-          node scripts/check-js-sdk-contract.mjs
           node scripts/check-js-sdk-runtime.mjs --require-apple
           node scripts/check-rootfull-license-phase0.mjs
           node scripts/check-rootfull-license-phase1.mjs
@@ -156,30 +215,70 @@ jobs:
           node scripts/check-roothide-build.mjs
           node scripts/check-rootless-build.mjs
 
+      # This output is set ONLY after every required Apple validation above
+      # succeeds. A later optional TestHost packaging failure remains a failed
+      # workflow, but does not force a valid Root package build to wait/rerun.
+      - name: Record required Apple validation succeeded
+        id: apple_gate
+        run: echo "passed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Python for standalone TestHost
+        if: ${{ needs.testhost-portable.result == 'success' }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Compile and package standalone TestHost for device and simulator
+        if: ${{ needs.testhost-portable.result == 'success' }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 scripts/build_tlink_testhost.py --sdk iphoneos --output test-host/build/iphoneos
+          python3 scripts/build_tlink_testhost.py --sdk iphonesimulator --output test-host/build/iphonesimulator
+
+      - name: Review standalone package structure and exact candidate provenance (offline)
+        if: ${{ needs.testhost-portable.result == 'success' }}
+        run: |
+          python3 scripts/review_tlink_testhost.py --artifact test-host/build/iphoneos/TLinkTestHost.ipa --manifest test-host/build/iphoneos/TestHostBuildInfo.json --expected-sha "$GITHUB_SHA" --sdk iphoneos
+          python3 scripts/review_tlink_testhost.py --artifact test-host/build/iphonesimulator/TLinkTestHost-simulator.zip --manifest test-host/build/iphonesimulator/TestHostBuildInfo.json --expected-sha "$GITHUB_SHA" --sdk iphonesimulator
+
+      - name: Upload reviewed standalone TestHost artifacts
+        if: ${{ needs.testhost-portable.result == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: TLinkTestHost-${{ github.sha }}
+          if-no-files-found: error
+          overwrite: ${{ github.run_attempt > 1 }}
+          path: |
+            test-host/build/iphoneos/TLinkTestHost.ipa
+            test-host/build/iphoneos/TestHostBuildInfo.json
+            test-host/build/iphonesimulator/TLinkTestHost-simulator.zip
+            test-host/build/iphonesimulator/TestHostBuildInfo.json
+
   build:
-    needs: validate
-    name: Build ${{ matrix.package_runtime }} / ${{ matrix.license_mode }}
+    needs: [plan, validate]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.validate.outputs.apple_validated == 'true' }}
+    name: Build ${{ matrix.package_runtime }} (isolated license modes)
     runs-on: macos-latest
     strategy:
       fail-fast: false
-      matrix:
-        package_runtime: [rootfull, roothide, rootless]
-        license_mode: [observe, enforced]
+      matrix: ${{ fromJSON(needs.plan.outputs.root_matrix) }}
     env:
-      THEOS: ${{ github.workspace }}/theos
       TLINK_PACKAGE_RUNTIME: ${{ matrix.package_runtime }}
       TLINK_ROOTHIDE_RUNTIME: ${{ matrix.package_runtime == 'roothide' && '1' || '0' }}
       TLINK_ROOTLESS_RUNTIME: ${{ matrix.package_runtime == 'rootless' && '1' || '0' }}
-      TLINK_LICENSE_MODE: ${{ matrix.license_mode }}
-      TLINK_LICENSE_FORCE_ENFORCEMENT: ${{ matrix.license_mode == 'enforced' && '1' || '0' }}
+      TLINK_CI_LICENSE_MODES: ${{ matrix.license_modes }}
       TLINK_LICENSE_ENDPOINT: ${{ vars.TLINK_LICENSE_ENDPOINT != '' && vars.TLINK_LICENSE_ENDPOINT || 'https://tlinkauto-license.tlinkauto.workers.dev' }}
       TLINK_LICENSE_KEY_ID: ${{ vars.TLINK_LICENSE_KEY_ID != '' && vars.TLINK_LICENSE_KEY_ID || 'tlinkauto-test-2026-01' }}
       TLINK_LICENSE_PUBLIC_KEY_X: ${{ vars.TLINK_LICENSE_PUBLIC_KEY_X != '' && vars.TLINK_LICENSE_PUBLIC_KEY_X || 'NxW-xzbPbNT583WwRPQOvkLaLh09hOT0JGNomDjGKtw' }}
       TLINK_LICENSE_PUBLIC_KEY_Y: ${{ vars.TLINK_LICENSE_PUBLIC_KEY_Y != '' && vars.TLINK_LICENSE_PUBLIC_KEY_Y || 'f5JiZrT7FN6WXbmbBmEynMKfirb44i4S6ljQhsvVGGM' }}
-      TLINK_LICENSE_ENFORCEMENT: ${{ matrix.license_mode == 'enforced' && 'true' || 'false' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Validate exact checkout
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain)"
+          echo "THEOS=$RUNNER_TEMP/ptios-root-theos" >> "$GITHUB_ENV"
 
       - name: Validate public license build inputs
         run: |
@@ -192,17 +291,6 @@ jobs:
           ! printf '%s' "$TLINK_LICENSE_KEY_ID" | grep -Eqi 'REPLACE_'
           printf '%s' "$TLINK_LICENSE_PUBLIC_KEY_X" | grep -Eq '^[A-Za-z0-9_-]{43}$'
           printf '%s' "$TLINK_LICENSE_PUBLIC_KEY_Y" | grep -Eq '^[A-Za-z0-9_-]{43}$'
-
-      - name: Configure public license verifier
-        run: |
-          set -euo pipefail
-          PLIST="TLinkauto/TLinkauto/LicenseConfig.plist"
-          /usr/libexec/PlistBuddy -c "Set :LicenseEndpoint $TLINK_LICENSE_ENDPOINT" "$PLIST"
-          /usr/libexec/PlistBuddy -c "Set :LicenseKeyID $TLINK_LICENSE_KEY_ID" "$PLIST"
-          /usr/libexec/PlistBuddy -c "Set :LicensePublicKeyX $TLINK_LICENSE_PUBLIC_KEY_X" "$PLIST"
-          /usr/libexec/PlistBuddy -c "Set :LicensePublicKeyY $TLINK_LICENSE_PUBLIC_KEY_Y" "$PLIST"
-          /usr/libexec/PlistBuddy -c "Set :LicenseEnforcementEnabled $TLINK_LICENSE_ENFORCEMENT" "$PLIST"
-          plutil -lint "$PLIST"
 
       - name: Verify public license key against Worker
         run: |
@@ -246,8 +334,46 @@ jobs:
             exit 1
           fi
 
-      - name: Build TLinkauto app bundle
+      - name: Build and verify each isolated license mode
+        id: packages
         run: |
+          set -euo pipefail
+          case "$TLINK_CI_LICENSE_MODES" in
+            'observe'|'observe enforced') ;;
+            *) echo "Unexpected license mode plan"; exit 1 ;;
+          esac
+          status=0
+          for mode in $TLINK_CI_LICENSE_MODES; do
+            echo "::group::Build and verify $mode"
+            SOURCE="$(mktemp -d "$RUNNER_TEMP/ptios-mode-$mode.XXXXXX")"
+            if ! git worktree add --detach "$SOURCE" "$GITHUB_SHA"; then
+              echo "::error::Cannot create clean $mode source tree"
+              status=1
+              echo "::endgroup::"
+              continue
+            fi
+            # A separate Bash process is critical: wrapping a function or
+            # subshell in a shell conditional disables errexit inside it.
+            set +e
+            TLINK_LICENSE_MODE="$mode" MODE_SOURCE="$SOURCE" bash -euo pipefail -s <<'BUILD_MODE'
+          cd "$MODE_SOURCE"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain)"
+          case "$TLINK_LICENSE_MODE" in
+            observe) export TLINK_LICENSE_FORCE_ENFORCEMENT=0 TLINK_LICENSE_ENFORCEMENT=false ;;
+            enforced) export TLINK_LICENSE_FORCE_ENFORCEMENT=1 TLINK_LICENSE_ENFORCEMENT=true ;;
+            *) exit 1 ;;
+          esac
+
+          set -euo pipefail
+          PLIST="TLinkauto/TLinkauto/LicenseConfig.plist"
+          /usr/libexec/PlistBuddy -c "Set :LicenseEndpoint $TLINK_LICENSE_ENDPOINT" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Set :LicenseKeyID $TLINK_LICENSE_KEY_ID" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Set :LicensePublicKeyX $TLINK_LICENSE_PUBLIC_KEY_X" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Set :LicensePublicKeyY $TLINK_LICENSE_PUBLIC_KEY_Y" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Set :LicenseEnforcementEnabled $TLINK_LICENSE_ENFORCEMENT" "$PLIST"
+          plutil -lint "$PLIST"
+
           set -euo pipefail
           # Keep the array non-empty: macOS Bash 3.2 treats expansion of an
           # empty array as an unbound variable when `set -u` is enabled.
@@ -267,6 +393,8 @@ jobs:
             -configuration Release \
             -sdk iphoneos \
             SYMROOT="$PWD/build" \
+            OBJROOT="$PWD/build-obj" \
+            SHARED_PRECOMPS_DIR="$PWD/build-precompiled" \
             GCC_PREPROCESSOR_DEFINITIONS="\$(inherited) TLINK_LICENSE_FORCE_ENFORCEMENT=${TLINK_LICENSE_FORCE_ENFORCEMENT} TLINK_LICENSE_ROOTFULL_RUNTIME=1 TLINK_ROOTHIDE_RUNTIME=${TLINK_ROOTHIDE_RUNTIME} TLINK_ROOTLESS_RUNTIME=${TLINK_ROOTLESS_RUNTIME}" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
@@ -306,19 +434,17 @@ jobs:
 
           codesign -d --entitlements :- layout/Applications/TLinkauto.app | grep platform-application
 
-      - name: Build package
-        run: |
           export PATH="${DPKG_BIN}:$PATH"
           make package FINALPACKAGE=1 \
             TLINK_LICENSE_MODE="${TLINK_LICENSE_MODE}" \
             TLINK_PACKAGE_RUNTIME="${TLINK_PACKAGE_RUNTIME}"
 
-      - name: Validate phase 6 artifact
-        run: |
           set -euo pipefail
           export PATH="${DPKG_BIN}:$PATH"
-          DEB_PATH="$(find packages -type f -name '*.deb' -print -quit)"
-          test -n "$DEB_PATH"
+          DEBS=(packages/*.deb)
+          test "${#DEBS[@]}" = 1
+          DEB_PATH="${DEBS[0]}"
+          test -f "$DEB_PATH"
           EXPECTED_ARCH="iphoneos-arm"
           if [ "$TLINK_PACKAGE_RUNTIME" = "roothide" ]; then
             EXPECTED_ARCH="iphoneos-arm64e"
@@ -326,9 +452,7 @@ jobs:
             EXPECTED_ARCH="iphoneos-arm64"
           fi
           test "$(dpkg-deb -f "$DEB_PATH" Architecture)" = "$EXPECTED_ARCH"
-          ROOTFS="$RUNNER_TEMP/${TLINK_PACKAGE_RUNTIME}-${TLINK_LICENSE_MODE}"
-          rm -rf "$ROOTFS"
-          mkdir -p "$ROOTFS"
+          ROOTFS="$(mktemp -d "$RUNNER_TEMP/ptios-rootfs-${TLINK_PACKAGE_RUNTIME}-${TLINK_LICENSE_MODE}.XXXXXX")"
           dpkg-deb -x "$DEB_PATH" "$ROOTFS"
           node scripts/stage-js-sdk-v2-examples.mjs --verify "$TLINK_PACKAGE_RUNTIME" --root "$ROOTFS"
           node scripts/stage-tesseract-model-package.mjs --verify "$TLINK_PACKAGE_RUNTIME" --root "$ROOTFS"
@@ -348,10 +472,54 @@ jobs:
             --publicKeyY "$TLINK_LICENSE_PUBLIC_KEY_Y" \
             --output "${TLINK_PACKAGE_RUNTIME}-license-phase6-${TLINK_LICENSE_MODE}.json"
 
-      - name: Upload deb package
+          # Publish files only after the complete per-mode package verifier accepted them.
+          OUT="$RUNNER_TEMP/ptios-root-artifacts/$TLINK_PACKAGE_RUNTIME/$TLINK_LICENSE_MODE"
+          mkdir -p "$(dirname "$OUT")"
+          mkdir "$OUT"
+          cp "$DEB_PATH" "${TLINK_PACKAGE_RUNTIME}-license-phase6-${TLINK_LICENSE_MODE}.json" "$OUT/"
+          BUILD_MODE
+            mode_result=$?
+            set -e
+            if [ "$mode_result" -eq 0 ]; then
+              echo "${mode}_ready=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "::error::$mode build or artifact validation failed ($mode_result)"
+              status=1
+            fi
+            if ! git worktree remove --force "$SOURCE"; then
+              echo "::error::Could not remove isolated $mode source tree"
+              status=1
+            fi
+            echo "::endgroup::"
+          done
+          exit "$status"
+
+      - name: Upload validated Observe DEB
+        if: ${{ !cancelled() && steps.packages.outputs.observe_ready == 'true' }}
         uses: actions/upload-artifact@v4
         with:
-          name: TLinkauto-${{ matrix.package_runtime }}-deb-${{ matrix.license_mode }}
-          path: |
-            packages/*.deb
-            ${{ matrix.package_runtime }}-license-phase6-${{ matrix.license_mode }}.json
+          name: TLinkauto-${{ matrix.package_runtime }}-deb-observe
+          path: ${{ runner.temp }}/ptios-root-artifacts/${{ matrix.package_runtime }}/observe/
+          if-no-files-found: error
+          overwrite: ${{ github.run_attempt > 1 }}
+
+      - name: Upload validated Enforced DEB
+        if: ${{ !cancelled() && steps.packages.outputs.enforced_ready == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: TLinkauto-${{ matrix.package_runtime }}-deb-enforced
+          path: ${{ runner.temp }}/ptios-root-artifacts/${{ matrix.package_runtime }}/enforced/
+          if-no-files-found: error
+          overwrite: ${{ github.run_attempt > 1 }}
+
+  # Manual release-full always requests both TIPAs. DEV FAST opts into only
+  # Observe; normal push/pull_request keeps the independent path-filtered
+  # TrollStore gate, avoiding duplicate jobs from the Root workflow.
+  trollstore-artifacts:
+    needs: plan
+    if: ${{ needs.plan.outputs.trollstore == 'true' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/stream-app.yml
+    with:
+      mode: ${{ needs.plan.outputs.mode }}

@@ -1,5 +1,6 @@
 #import "THUIReadinessPanel.h"
 #include "../shared/jsruntime/TLinkJSUILocalHostCore.h"
+#include "../shared/jsruntime/TLinkJSOwnAppUIKit.h"
 #include <array>
 #include <chrono>
 #include <limits>
@@ -82,9 +83,10 @@ struct Run {
 struct Checks {
     bool complete=false,find=false,pointCandidate=false,present=false,tapRefused=false,staleRefused=false,
         hiddenGone=false,reappeared=false,partial=false,partialAbsenceUnknown=false,protectedNeverRead=false,noEffect=false,withinDeadline=false;
+    bool embeddedReads=false;
     size_t mixedRows=0,mixedExcluded=0;
     bool passed()const{return complete&&find&&pointCandidate&&present&&tapRefused&&staleRefused&&hiddenGone&&
-        reappeared&&partial&&partialAbsenceUnknown&&protectedNeverRead&&noEffect&&withinDeadline;}
+        reappeared&&partial&&partialAbsenceUnknown&&protectedNeverRead&&noEffect&&withinDeadline&&embeddedReads;}
 };
 }
 @interface THUIReadinessPanelController:UIViewController {
@@ -294,6 +296,26 @@ struct Checks {
     const auto unknown=U::waitElement(mixedResult.snapshot,mixed->registry->context(),mixed->endpoint,missing,true,stopFor(mixed),clock);
     out.partialAbsenceUnknown=unknown.code==U::Code::OK&&!unknown.satisfied&&unknown.state==U::WaitState::Unknown;
     out.protectedNeverRead=mixed->excludedClassifications==3&&mixed->excludedReads==0&&mixed->publicReads==2;
+    [self revokeRun];
+    // Real app embedder entry point. Only these two locally created public
+    // controls participate. The mixed/secure fixtures above are not inputs.
+    __weak THUIReadinessPanelController *weakPanel=self;
+    out.embeddedReads=TLinkJSSDK::OwnAppUIKit::withPublicControls(@"com.tlinkauto.testhost",self,
+        @[self.fixtureButton,self.fixtureLabel],true,^BOOL{
+            THUIReadinessPanelController *panel=weakPanel;
+            return panel&&panel->_testing&&panel->_appeared&&panel.session.length!=0;
+        },^BOOL(UIView *view){
+            THUIReadinessPanelController *panel=weakPanel;
+            return panel&&(view==panel.fixtureButton||view==panel.fixtureLabel);
+        },deadline,[](JSContext *js,JSValue *api){
+            // Fixed bundled consumer; no script text from input, file, or network.
+            JSValue *probe=[js evaluateScript:@"(function(a){var s=a.ui.snapshot(),f=a.ui.find('button');"
+                "if(!s.ok||s.value.rows.length!==2||!s.value.complete||!f.ok||f.value.state!=='candidate')return false;"
+                "var b=f.value.rows[0].bounds,p=a.ui.at(b.x+b.width/2,b.y+b.height/2),e=a.observe.element('button'),g=a.observe.elementGone('image');"
+                "return p.ok&&p.value.state==='candidate'&&p.value.hitVerified===false&&e.ok&&e.value.satisfied&&g.ok&&g.value.satisfied&&"
+                "g.value.state==='absent_in_complete_registered_scope'&&s.value.deviceQualified===false&&typeof a.ui.tap==='undefined';})"];
+            return !js.exception&&[[probe callWithArguments:@[api]] toBool]&&!js.exception;
+        });
     out.noEffect=_fixtureTaps==taps;out.withinDeadline=nowMs()<deadline;
 }
 - (void)runChecks {
@@ -303,10 +325,10 @@ struct Checks {
     @catch(__unused NSException *exception){}
     @finally{[self revokeRun];self.session=nil;_testing=NO;self.fixtureButton.hidden=NO;[self.view setNeedsLayout];}
     self.resultLabel.text=[NSString stringWithFormat:
-        @"%@ (local only)\ncomplete=%d find=%d point_candidate=%d present=%d\nhide_gone=%d reappear=%d stale_refused=%d\npartial=%d absence_unknown=%d protected_no_read=%d\ntap_refused=%d no_effect=%d within_deadline=%d deviceQualified=false\nLocal active scene + protected data only; no system lock claim.",
+        @"%@ (local only)\ncomplete=%d find=%d point_candidate=%d present=%d\nhide_gone=%d reappear=%d stale_refused=%d\npartial=%d absence_unknown=%d protected_no_read=%d\ntap_refused=%d no_effect=%d within_deadline=%d embedded_js_reads=%d deviceQualified=false\nLocal active scene + protected data only; no system lock claim.",
         result.passed()?@"PASS":@"NOT QUALIFIED",result.complete,result.find,result.pointCandidate,result.present,
         result.hiddenGone,result.reappeared,result.staleRefused,result.partial,result.partialAbsenceUnknown,result.protectedNeverRead,
-        result.tapRefused,result.noEffect,result.withinDeadline];
+        result.tapRefused,result.noEffect,result.withinDeadline,result.embeddedReads];
 }
 @end
 

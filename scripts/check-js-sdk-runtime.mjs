@@ -18,6 +18,8 @@ run(process.execPath, ['scripts/generate-js-sdk-v2-example-inventory.mjs', '--ch
 run(process.execPath, ['test/js-sdk-v2-contract-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-module-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-bootstrap-test.mjs']);
+run(process.execPath, ['test/js-sdk-v2-own-app-read-api-test.mjs']);
+run(process.platform==='win32'?'python':'python3',['-B','test/test_own_app_ui_sdk_package.py']);
 run(process.execPath, ['test/js-sdk-v2-wait-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-wait-color-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-wait-image-test.mjs']);
@@ -103,7 +105,7 @@ try {
     compileCore('test/js-sdk-v2-zoom-native-test.cpp',zoomNative,false);run(zoomNative,[]);
     const storageStat=join(temp,windows?'storage-stat-core.exe':'storage-stat-core');
     compileCore('test/js-sdk-v2-storage-stat-core-test.cpp',storageStat,false);run(storageStat,[]);
-    for(const name of ['coordinate-basis','frame-geometry','storage-digest','storage-list','file-read-at','app-url','deferred-readiness','ui-readiness','clipboard-readiness','storage-removal','ui-local-host']){
+    for(const name of ['coordinate-basis','frame-geometry','storage-digest','storage-list','file-read-at','app-url','deferred-readiness','ui-readiness','clipboard-readiness','storage-removal','ui-local-host','own-app-read']){
       const binary=join(temp,windows?name+'-core.exe':name+'-core');
       compileCore('test/js-sdk-v2-'+name+'-core-test.cpp',binary,false);run(binary,[]);
     }
@@ -215,7 +217,7 @@ try {
     // The closed production gate above is tested through the actual bootstrap.
     // These independent native prerequisites use only controlled fixtures;
     // neither executable can register or activate a shipping provider.
-    for(const [name,frameworks] of [['ui-readiness',['Foundation','JavaScriptCore']],['clipboard-readiness',['Foundation','CoreFoundation']],['ui-local-host',['Foundation','JavaScriptCore']]]){
+    for(const [name,frameworks] of [['ui-readiness',['Foundation','JavaScriptCore']],['clipboard-readiness',['Foundation','CoreFoundation']],['ui-local-host',['Foundation','JavaScriptCore']],['own-app-read',['Foundation','JavaScriptCore']]]){
       const binary=join(temp,name+'-runtime');
       run('xcrun',['clang++','-std=c++14','-fobjc-arc','-fobjc-arc-exceptions','-Wall','-Wextra','-Werror',
         '-Wno-nullability-completeness','-fsanitize=address,undefined','-fno-omit-frame-pointer',

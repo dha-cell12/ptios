@@ -1,0 +1,50 @@
+# Opt-in UI read SDK for an application you build (S4g3)
+
+**What works:** a participating UIKit app may explicitly lend a read-only view of a small set of its own public controls to a trusted, bundled JavaScript consumer, synchronously, inside its process. The ordinary TLinkTestHost integrates this public entry point; it does not have a private copy. The source kit does not need a PTIOS daemon, jailbreak, entitlement, network connection, or global Accessibility activation.
+
+**What does not work:** ordinary PTIOS Native/Helper script bundles still cannot query arbitrary foreground applications. Installing this kit, IPA or DEB does not register an app with SpringBoard, streamd or the JS runner. There is no authenticated cross-process endpoint or implicit fallback. This is not a new available capability in the production `device.ui` / `device.wait` registry. A button can be located as a geometry candidate; no hit test, tap, input synthesis, clipboard or storage mutation is provided.
+
+## Adopt from source
+
+Build the **PTIOS-OwnAppUI-SDK** source ZIP locally (command below) and extract it retaining the directory tree. No source archive is automatically uploaded. See the included repository LICENSE. Add the extracted root to Header Search Paths. In a normal application target, add UIKit, Foundation and JavaScriptCore; compile the consumer as Objective-C++ (.mm) with ARC, Objective-C ARC exception cleanup, C++ exceptions and C++14 or later. The API requires iOS 13+. No library binary or code-signing step is supplied by this source kit.
+
+From a user-initiated action on the main thread, supply the exact foreground owning controller, concrete app-owned views, your fixed bundle ID, an independent native consent source, and a native public-data classifier. Keep real consent and privacy policy in native app code, not JS. A role or a view subclass alone does not make a view public. Never approve arbitrary inputs, all labels, or an entire hierarchy. The list below intentionally allows exactly one previously reviewed public button.
+
+```objc
+#include "shared/jsruntime/TLinkJSOwnAppUIKit.h"
+// In a .mm view-controller method. self.reviewedPublicButton is a UIButton.
+// self.userApprovedThisRead is an app-owned, revocable opt-in for this action.
+using namespace TLinkJSSDK::OwnAppUIKit;
+UIButton *button = self.reviewedPublicButton;
+bool ok = withPublicControls(@"com.example.MyApp", self, @[button], true,
+    ^BOOL{ return self.userApprovedThisRead; },
+    ^BOOL(UIView *view){ return view == button; },
+    monotonicMs() + 1500,
+    [](JSContext *js, JSValue *ownApp) -> bool {
+        JSValue *inspect = [js evaluateScript:
+            @"(function(a){const r=a.ui.find('button'); return r.ok && r.value.state==='candidate';})"];
+        JSValue *result = [inspect callWithArguments:@[ownApp]];
+        return !js.exception && result.toBool;
+    });
+// ok is true only if consumer succeeded and final scope recheck passed.
+```
+
+Use **bundled, trusted and bounded code**. There is no JS source loader, timer pump, network or watchdog for arbitrary application scripts. An infinite loop in an app's own script would block its main thread. This is not an isolation sandbox for hostile code. For a native controller, only access the result after the top-level function returns true. Do not deliver an intermediate result to another caller before then.
+
+## Exact contract
+
+- `ownApp.ui.snapshot()` returns fresh public rows; `ownApp.ui.find('button')` returns candidates by role; `ownApp.ui.at(x,y)` uses finite local **window points**. Overlap can be ambiguous. These are not screenshot/touch pixels or evidence that an element receives input. Results contain role and bounds only, never labels, text, values or native identifiers.
+- `ownApp.observe.element(role)` and `ownApp.observe.elementGone(role)` take **one fresh sample each**. They do **not** poll or implement production `wait.element` or `wait.elementGone`. Empty/partial is unknown, not gone. “Absent” applies only to the explicitly complete registered public scope; it does not mean the role is absent from the app or screen.
+- The facade recognizes role names element, button, link, image, heading, adjustable, search_field and text; this UIKit adapter registers only reviewed UIButton and UILabel objects (button/text). Supply false for `completeRegisteredScope` if completeness even for this exact registered set cannot be asserted.
+- Limit: eight reviewed controls, sixteen attempted reads per scope, 64 KiB per reply and a maximum five-second absolute deadline. Refuses background/key loss, unavailable protected data, undecidable privacy, text-input ancestry, detached, rotated/drifting, transformed or partially clipped layout. Hidden reviewed controls contribute no row. Scope is not a system unlock or occlusion certificate. No view-tree enumeration. Owner/endpoint/identity/authorization/time checks are repeated before publishing the output.
+- No authority survives return, consent revocation or observed foreground/key loss; retained JS closures cannot read again. Normal failure is a nonretryable typed error or false at admission. There is no automatic replay.
+
+## Verify the candidate
+
+`python scripts/package_own_app_ui_sdk.py --output PTIOS-OwnAppUI-SDK.zip --expected-sha FULL_HEAD_SHA` packages exact allowlisted Git blobs, includes a per-file SHA-256 manifest and refuses to overwrite an existing output. For a local **uncommitted preview only**, replace `--expected-sha ...` with `--working-tree`. Neither mode installs the kit. CI validates the JS factory, portable owner/admission fixtures, Apple Foundation/JSCore dispatch fixture and iOS/iOS Simulator SDK syntax of a standalone consumer; observe results for the exact candidate. Apple SDK syntax checks are not device tests.
+
+The manual iPhone retest for a new IPA: use the ordinary TestHost UI readiness panel in portrait and landscape; verify **embedded_js_reads=1** along with all earlier checks in both. The prior 13/13 per orientation observations did not include this new consumer. Do not infer device or cross-app qualification from the package, a simulated runtime, an earlier candidate or an empty screen.
+
+## Boundary before product scripts can query target apps
+
+A separate caller-bound broker must establish an authenticated OS peer, bind real app/process incarnation and active scene to the approved run, support one-time registration and revocation on background/disconnect/cancel/deadline, bound requests and replies, and recheck consent, scene and privacy at both ends before publishing. An external bundle ID/PID, path, self-asserted proof, legacy TCP ACK or screenshot alone is not authorization. Timed waits need a deadline-aware, nonblocking owner-bound observer outside the UIKit main thread. UI tap additionally needs independent live mapping, target/hit validation and the input broker. Until that implementation has independent denial and device evidence, production routes remain closed.

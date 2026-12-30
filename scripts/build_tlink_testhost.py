@@ -20,6 +20,7 @@ def native_compiler_args(compiler, sdk, sdk_path, arch, sources, candidate_flags
     return [compiler, "-std=c++14", "-fobjc-arc", "-fobjc-arc-exceptions", "-Wall", "-Wextra", "-Werror",
             "-Wno-deprecated-declarations", "-arch", arch, "-isysroot", sdk_path, minimum,
             "-framework", "UIKit", "-framework", "Foundation", "-framework", "CoreGraphics",
+            *(["-framework", "JavaScriptCore"] if not candidate_flags else []),
             *candidate_flags, *(str(source) for source in sources)]
 
 
@@ -38,7 +39,9 @@ def syntax_check(sdk):
     # be rejected as unused under -Werror. Keep every compiler/target flag.
     command = native_compiler_args(compiler, sdk, sdk_path, arch, TESTHOST_SOURCES)
     frameworks = command.index("-framework")
-    command = command[:frameworks] + ["-fsyntax-only"] + command[frameworks + 6:]
+    while command[frameworks:frameworks + 1] == ["-framework"]:
+        del command[frameworks:frameworks + 2]
+    command.insert(frameworks, "-fsyntax-only")
     subprocess.run(command, check=True, cwd=ROOT)
     print(f"TestHost {sdk} UIKit sources syntax PASS; no linked package, installation or device test.")
 
