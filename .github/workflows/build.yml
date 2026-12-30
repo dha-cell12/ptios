@@ -58,6 +58,7 @@ jobs:
           python-version: '3.12'
       - name: Verify own-app UI SDK source kit locally (no publishing)
         run: |
+          python3 test/test_own_app_ui_sdk_package.py
           python3 scripts/package_own_app_ui_sdk.py --output "$RUNNER_TEMP/PTIOS-OwnAppUI-SDK.zip" --expected-sha "$GITHUB_SHA"
       - name: Prepare SDK v2 qualification matrix
         run: node scripts/run-sdk-v2-qualification.mjs --phase plan --out "${{ runner.temp }}/sdk-v2-plan-root"

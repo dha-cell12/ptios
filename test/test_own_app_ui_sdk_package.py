@@ -43,8 +43,11 @@ class PackageTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             repo = Path(t)
             def git(*args):
-                return subprocess.check_output(['git','-C',str(repo),*args],stderr=subprocess.PIPE).decode().strip()
+                result = subprocess.run(['git','-C',str(repo),*args],capture_output=True,text=True)
+                self.assertEqual(result.returncode,0,f'git {args}: {result.stderr}')
+                return result.stdout.strip()
             git('init','-q')
+            git('config','core.autocrlf','false')
             for rel in kit.FILES:
                 target=repo/rel
                 target.parent.mkdir(parents=True,exist_ok=True)
@@ -59,14 +62,24 @@ class PackageTests(unittest.TestCase):
             self.assertNotEqual(kit.collect(repo,None),expected)
             with self.assertRaises(ValueError):
                 kit.collect(repo,'0'*40)
+            # End the dirty-content case before testing an independent mode change.
+            git('restore','--source=HEAD','--worktree','--','LICENSE')
+            self.assertEqual(git('status','--porcelain'),'')
+            self.assertEqual((repo/'LICENSE').read_bytes(),expected['LICENSE'])
             git('update-index','--chmod=+x','LICENSE')
             git('-c','user.name=Fixture','-c','user.email=fixture@example.invalid',
                 '-c','commit.gpgSign=false','-c','core.hooksPath=','commit','-qm','wrong SDK file mode')
             replacement=git('rev-parse','HEAD')
+            self.assertTrue(git('ls-tree',replacement,'--','LICENSE').startswith('100755 blob '))
             with self.assertRaises(ValueError):
                 kit.collect(repo,replacement)
+            # update-index changes the index mode, not the actual executable bit.
+            # Synchronize the disposable fixture before checkout on filemode-aware Git.
+            git('restore','--source=HEAD','--worktree','--','LICENSE')
+            self.assertEqual(git('status','--porcelain'),'')
             # A local replace ref must not relabel alternate content as the original SHA.
             git('checkout','-q','--detach',sha)
+            self.assertEqual(git('status','--porcelain'),'')
             git('replace',sha,replacement)
             self.assertEqual(kit.collect(repo,sha),expected)
 
