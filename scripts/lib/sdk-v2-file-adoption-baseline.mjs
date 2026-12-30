@@ -5,7 +5,7 @@ const specs=JSON.parse(readFileSync(new URL('./sdk-v2-file-adoption-specs.json',
 const hash=s=>createHash('sha256').update(s).digest('hex');
 const readAtAdditions=Object.freeze({
     header:Object.freeze({hash:'7d08a35e99b3d3763da81116fbce01692289ae53095aad1063bdb5dca24837b7'}),
-    implementation:Object.freeze({hash:'5d50f23ef2b274371bb1f3b2b001108aaedee3af8017e2eea4a806fc00d8d1cd',
+    implementation:Object.freeze({hash:'e7599baf507763f662dcd62409148d0d39f8a306becb2f5c0981be60680e4983',
         include:'#include "jsruntime/TLinkJSFileReadAtCore.h"\n#include "jsruntime/TLinkJSStorageStatDarwin.h"\n'})
 });
 // Remove only the exact audited owned positional-read seam. The P5d stat,

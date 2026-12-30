@@ -77,15 +77,24 @@ struct Fixture {
 };
 int main(){@autoreleasepool{
     NSString *root=child(NSTemporaryDirectory(),NSUUID.UUID.UUIDString);directory(root);
-    Fixture f;
+    // Each lane owns its authorization/failure state for the full fixture
+    // lifetime. The intentionally denied Root case must not taint TrollStore.
+    Fixture rootLane,trollLane;
     @try{
         for(NSString *platform in @[@"rootfull",@"trollstore"]){
-            f.platform=[platform isEqual:@"rootfull"]?F::Platform::Rootfull:F::Platform::TrollStore;
+            const bool rootPlatform=[platform isEqual:@"rootfull"];
+            Fixture &f=rootPlatform?rootLane:trollLane;
+            assert(f.auth==F::Code::OK&&f.mode==Fixture::Normal&&!f.live&&!f.captures&&!f.reads);
+            f.platform=rootPlatform?F::Platform::Rootfull:F::Platform::TrollStore;
             auto d=f.driver();F::Endpoint endpoint;endpoint.platform=d->platform;
             endpoint.authorize=d->authorize;endpoint.authorizeDescribe=d->authorizeDescribe;
             endpoint.makeRun=[d](const std::string &){return d;};F::installEndpoint(std::move(endpoint));
             NSDictionary *feature=TLinkJSSDKCapabilities(platform,@"native")[@"features"][@"frame.geometry"];
-            assert([feature[@"authorized"] boolValue]&&![feature[@"touchMappingVerified"] boolValue]&&![feature[@"captureMappingVerified"] boolValue]);
+            const BOOL available=[feature[@"authorized"] boolValue]&&feature[@"touchMappingVerified"]&&feature[@"captureMappingVerified"]&&
+                ![feature[@"touchMappingVerified"] boolValue]&&![feature[@"captureMappingVerified"] boolValue];
+            if(!available)std::fprintf(stderr,"FrameGeometry fixture lane=%s authorization=%s authorized=%d\n",
+                platform.UTF8String?:"unknown",[feature[@"authorizationCode"] UTF8String]?:"missing",[feature[@"authorized"] boolValue]);
+            assert(available);
             NSArray *required=@[@"screen.capture",@"frame.close",@"frame.geometry"];
             NSString *source=@"var cap=device.screen.capture({format:'native',ttlMs:5000});this.captured=cap.ok;"
                 @"if(!cap.ok)throw Error(cap.code);var frame=cap.value;this.noToken=typeof frame.token==='undefined';"
@@ -133,6 +142,11 @@ int main(){@autoreleasepool{
             assert([[omitted[@"g"][@"code"] toString] isEqual:@"permission_denied"]&&![omitted[@"g"][@"ok"] toBool]);
             assert(f.reads==before&&f.captures==captured+1&&!f.live);
             f.auth=F::Code::Unsupported;
+            NSDictionary *blocked=TLinkJSSDKCapabilities(platform,@"native")[@"features"][@"frame.geometry"];
+            assert(![blocked[@"authorized"] boolValue]&&![blocked[@"backendAvailable"] boolValue]&&
+                [blocked[@"authorizationCode"] isEqual:@"unsupported"]&&blocked[@"touchMappingVerified"]&&
+                blocked[@"captureMappingVerified"]&&![blocked[@"touchMappingVerified"] boolValue]&&
+                ![blocked[@"captureMappingVerified"] boolValue]);
             JSContext *denied=[JSContext new];
             assert(!execute(denied,project(root,required,source),platform)&&f.reads==before&&f.captures==captured+1);
         }

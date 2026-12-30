@@ -23,7 +23,7 @@ struct Result {
 // or another negative error. Caller independently pins/rechecks metadata.
 // Never publish partial bytes or mutate a sequential cursor on this boundary.
 template<class Reader,class Stop>
-Result read(uint64_t offset,size_t count,uint64_t size,const Reader &reader,const Stop &stop){
+Result readPositional(uint64_t offset,size_t count,uint64_t size,const Reader &reader,const Stop &stop){
     Result result;
     if(!valid(offset,count)){result.status=Status::Invalid;return result;}
     if(stop()){result.status=Status::Cancelled;return result;}

@@ -48,6 +48,11 @@ b=boot('native',caps,{missingFrame:true});fail(b.device.screen.capture().value.g
 assert.match(nativeSource,/host\[@"screenCoordinateBasis"\][\s\S]*?Device::availability\(deviceProvider,TLinkJSSDK::Operation::ScreenGeometry\)/);
 assert.match(nativeSource,/host\[@"frameGeometry"\][\s\S]*?@"screen.capture",@"frame.geometry"[\s\S]*?Frame::invokeFrameGeometry/);
 assert.match(manifestSource,/if\(\[operation isEqual:@"sha256"\]\)[\s\S]*?walk\.open\(_rootFD,relativePath,stop,&error\)[\s\S]*?digestReadOnlyDescriptor\(walk\.fd\(\),snapshot[\s\S]*?sameFileStat\(snapshot,current\)/);
+// Keep the platform-negative state isolated in the actual Apple fixture,
+// including when the Windows checker cannot execute the JSC program.
+const frameFixture=await readSource('test/js-sdk-v2-frame-geometry-runtime-test.mm');
+assert.match(frameFixture,/Fixture rootLane,trollLane;[\s\S]*?Fixture &f=rootPlatform\?rootLane:trollLane;[\s\S]*?assert\(f\.auth==F::Code::OK&&f\.mode==Fixture::Normal[\s\S]*?TLinkJSSDKCapabilities\(platform,@"native"\)/);
+assert.match(frameFixture,/f\.auth=F::Code::Unsupported;[\s\S]*?blocked\[@"authorizationCode"\] isEqual:@"unsupported"[\s\S]*?assert\(!execute\(denied,/);
 console.log('SDK v2 P3b and managed SHA256 JS: explicit capabilities, same owned closure, expired handles, no hidden recapture/cross-space mapping or storage path escape PASS.');
 
 // Actual canonical on-disk examples, separately controlled host results.

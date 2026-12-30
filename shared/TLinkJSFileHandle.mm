@@ -375,7 +375,7 @@ static NSMutableDictionary *TLinkJSFileLineDataResult(NSData *data, BOOL eof, BO
         if(NSString *code=stop())return fail(code);
         if(!matches())return fail(@"context_changed");
         NSString *stopped=nil;
-        const auto result=R::read(offset,count,uint64_t(expected->st_size),
+        const auto result=R::readPositional(offset,count,uint64_t(expected->st_size),
             [&](uint8_t *bytes,size_t amount,uint64_t at)->int64_t{
                 const ssize_t got=::pread(_fd,bytes,amount,static_cast<off_t>(at));
                 return got<0&&errno==EINTR?R::Interrupted:int64_t(got);
