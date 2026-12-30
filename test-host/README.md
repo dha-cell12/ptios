@@ -229,3 +229,19 @@ thực hiện owned-write verification. Helper/raw/remote chưa expose API này.
 Xem [handoff C1b](../docs/icli-c1b-local-clipboard-info-binding.md). Q0 cục bộ
 không thay thế Foundation/JSCore, Apple build hoặc Q3 privacy/foreground/device;
 script chưa được chạy trên thiết bị trong batch này.
+
+
+## S4g2 local own-app UI readiness panel
+
+The Controls page has a separate **UI readiness (local lab)** button after
+the list. Open it and explicitly press **Run local UI checks** on a controlled
+TestHost. The provider is an actual in-process own-app UIKit registry bound to
+the current scene, checking scoped snapshot/find/point candidate, appearance/
+disappearance, secure/private/unknown omission and refused tap. The visible
+PASS is local evidence only, not SDK cross-app support or physical Q3. Closing,
+backgrounding or context/layout loss revokes the local session; no automatic
+execution, transport, clipboard access or input effect. The existing TestHost
+builder includes the panel in the ordinary standalone app (not production or
+settings candidate). Apple compile-only entry: --sdk iphoneos --syntax-only
+or --sdk iphonesimulator --syntax-only. See the
+[local provider and operator checklist](../docs/js-sdk-v2-s4g2-local-ui-testhost.md).

@@ -1,6 +1,7 @@
 #import <UIKit/UIKit.h>
 #import <mach/mach.h>
 #include "TLinkTestHostState.h"
+#import "THUIReadinessPanel.h"
 
 static NSString *const THUnicode=@"Lỗi thử nghiệm tiếng Việt 🚦";
 static NSString *THId(NSString *suffix){return [@"tlink.testhost." stringByAppendingString:suffix];}
@@ -184,7 +185,8 @@ static NSDictionary *THMemory(void){
             [self button:@"Copy fixture" identifier:@"copy" action:@selector(copyFixture)],
             [self button:@"Restore" identifier:@"restore" action:@selector(restoreClipboard)]]],
         [self row:@[[self button:@"Delay 500 ms" identifier:@"delay" action:@selector(beginDelay)],
-            [self button:@"Hide delay" identifier:@"hideDelay" action:@selector(hideDelay)]]],self.delayed,self.list]];
+            [self button:@"Hide delay" identifier:@"hideDelay" action:@selector(hideDelay)]]],self.delayed,self.list,
+        [self button:@"UI readiness (local lab)" identifier:@"ui.readiness" action:@selector(openUIReadiness)]]];
     self.pad=[THTouchPad new];self.pad.state=&_state;self.pad.changed=^{[weakSelf publish];};[self.pad.heightAnchor constraintEqualToConstant:130].active=YES;
     self.dragCanvas=[UIView new];self.dragCanvas.backgroundColor=[UIColor colorWithWhite:0.95 alpha:1];[self.dragCanvas.heightAnchor constraintEqualToConstant:140].active=YES;
     self.draggable=[self label:@"DRAG" identifier:@"drag"];self.draggable.backgroundColor=UIColor.systemBlueColor;self.draggable.userInteractionEnabled=YES;
@@ -229,6 +231,11 @@ static NSDictionary *THMemory(void){
     [self.clipboard restore];_state.reset();self.input.text=@"";
     for(UIGestureRecognizer *gesture in self.draggable.gestureRecognizers){gesture.enabled=NO;gesture.enabled=YES;}
     [self.list setContentOffset:CGPointZero animated:NO];self.pages.selectedSegmentIndex=0;[self selectPage];[self.view setNeedsLayout];[self publish];
+}
+- (void)openUIReadiness {
+    if(_state.activeTouches||self.presentedViewController)return;
+    [self.view endEditing:YES];
+    [self presentViewController:THCreateUIReadinessPanel() animated:YES completion:nil];
 }
 - (void)increment {_state.increment();[self publish];}
 - (void)clearText {self.input.text=@"";_state.changed();[self publish];}

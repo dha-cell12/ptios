@@ -8,6 +8,14 @@ on:
         description: 'Also build the separate manually confirmed brightness lab target (no install/launch)'
         type: boolean
         default: false
+  # Called from the registered Root workflow at the exact same commit.
+  workflow_call:
+    inputs:
+      settings_candidate:
+        description: 'Also build the separate manually confirmed brightness lab target (no install/launch)'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read

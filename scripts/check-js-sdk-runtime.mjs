@@ -103,7 +103,7 @@ try {
     compileCore('test/js-sdk-v2-zoom-native-test.cpp',zoomNative,false);run(zoomNative,[]);
     const storageStat=join(temp,windows?'storage-stat-core.exe':'storage-stat-core');
     compileCore('test/js-sdk-v2-storage-stat-core-test.cpp',storageStat,false);run(storageStat,[]);
-    for(const name of ['coordinate-basis','frame-geometry','storage-digest','storage-list','file-read-at','app-url']){
+    for(const name of ['coordinate-basis','frame-geometry','storage-digest','storage-list','file-read-at','app-url','deferred-readiness','ui-readiness','clipboard-readiness','storage-removal','ui-local-host']){
       const binary=join(temp,windows?name+'-core.exe':name+'-core');
       compileCore('test/js-sdk-v2-'+name+'-core-test.cpp',binary,false);run(binary,[]);
     }
@@ -169,6 +169,11 @@ try {
   if(!apple){
     console.log('SDK v2 JavaScript/source Q0 PASS. Q1 Foundation/JSCore fixtures SKIP: require macOS/Xcode.');
   }else{
+    // Root and TrollStore CI invoke this Apple checker, not the standalone
+    // TestHost package workflow. Syntax-check the same owned UIKit app sources
+    // for both SDKs here; no link, package, signing, launch or device access.
+    for(const sdk of ['iphoneos','iphonesimulator'])
+      run(process.env.PYTHON||'python3',['scripts/build_tlink_testhost.py','--sdk',sdk,'--syntax-only']);
     const importPOSIX=join(temp,'examples-import-posix');
     run('xcrun',['clang++','-std=c++14','-Wall','-Wextra','-Werror','-fsanitize=address,undefined','-fno-omit-frame-pointer',
       resolve(root,'test/js-sdk-v2-examples-import-posix-test.cpp'),'-o',importPOSIX]);
@@ -207,6 +212,16 @@ try {
       resolve(root,'shared/jsruntime/TLinkJSManifest.mm'),resolve(root,'shared/jsruntime/TLinkJSSDKBootstrap.mm'),resolve(root,'shared/TLinkJSFileHandle.mm'),
       resolve(root,'test/js-sdk-v2-unavailable-capabilities-runtime-test.mm'),'-o',blockedRuntime]);
     run(blockedRuntime,[resolve(root,'test/fixtures/js-sdk-v2-unavailable-probe.js'),resolve(root,'test/fixtures/js-sdk-v2-unavailable-capabilities.json')]);
+    // The closed production gate above is tested through the actual bootstrap.
+    // These independent native prerequisites use only controlled fixtures;
+    // neither executable can register or activate a shipping provider.
+    for(const [name,frameworks] of [['ui-readiness',['Foundation','JavaScriptCore']],['clipboard-readiness',['Foundation','CoreFoundation']],['ui-local-host',['Foundation','JavaScriptCore']]]){
+      const binary=join(temp,name+'-runtime');
+      run('xcrun',['clang++','-std=c++14','-fobjc-arc','-fobjc-arc-exceptions','-Wall','-Wextra','-Werror',
+        '-Wno-nullability-completeness','-fsanitize=address,undefined','-fno-omit-frame-pointer',
+        ...frameworks.flatMap(framework=>['-framework',framework]),resolve(root,'test/js-sdk-v2-'+name+'-runtime-test.mm'),'-o',binary]);
+      run(binary,[]);
+    }
     const feedbackRuntime=join(temp,'feedback-toast-runtime');
     run('xcrun',['clang++','-std=c++14','-fobjc-arc','-fobjc-arc-exceptions','-Wall','-Wextra','-Werror','-Wno-nullability-completeness',
       '-fsanitize=address,undefined','-fno-omit-frame-pointer','-framework','Foundation','-framework','CoreFoundation','-framework','JavaScriptCore',

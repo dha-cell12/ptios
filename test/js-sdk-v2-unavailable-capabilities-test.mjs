@@ -27,12 +27,22 @@ assert.equal(fixture.hardStop,'runtime.stop.hard');
 const sourceDir='shared/jsruntime',providerFiles=(await readdir(resolve(root,sourceDir))).filter(n=>/\.(h|mm|js)$/.test(n));
 const providerSources=await Promise.all(providerFiles.map(n=>readSource(sourceDir+'/'+n)));
 const nativeProviders=providerSources.join('\n');
+const gateSource=await readSource('shared/jsruntime/TLinkJSDeferredReadinessCore.h');
+const gateBinding=await readSource('shared/jsruntime/TLinkJSDeferredReadinessBindings.h');
+assert.match(nativeSource,/if\(NSDictionary \*closed=TLinkJSSDK::DeferredReadiness::closedFeature\(contracts\[i\]\.operation\)\)\{\s*features\[name\]=closed;continue;/);
+assert.equal([...gateSource.matchAll(/TLINK_READINESS_GATE\(([A-Z]\w+),"/g)].length,8);
+assert.match(gateBinding,/@"productionGateOpen":@NO[\s\S]*?@"noFallback":@YES/);
+assert.match(gateBinding,/@"apiAvailable":@NO,@"backendAvailable":@NO,@"authorized":@NO/);
+assert.doesNotMatch(gateBinding,/dispatch_|invoke[A-Z]|host\[/);
 const supported=nativeSource.match(/NSSet \*supported=\[NSSet setWithArray:@\[([\s\S]*?)\]\];/);
 assert.ok(supported,'explicit shared capability list remains identifiable');
 assert.match(nativeSource,/BOOL touch=operation\(contracts\[i\]\.operation\);[\s\S]{0,220}BOOL available=touch\|\|\[supported containsObject:name\]/);
 assert.match(nativeSource,/@\"provider_not_migrated\"/);
 assert.match(nativeSource,/features\[@"runtime\.stop\.hard"\]=@\{@"apiAvailable":@NO,@"backendAvailable":@NO,@"authorized":@NO,[\s\S]{0,110}@"actual_runner_watchdog_not_qualified"/);
-for(const {symbol,capability} of fixture.blocked){
+for(const {symbol,capability,readiness} of fixture.blocked){
+  assert.ok(gateSource.includes('TLINK_READINESS_GATE('+symbol+',"'+readiness.contract+'","'+readiness.prerequisite+'",'),symbol+' exact readiness entry');
+  assert.equal(readiness.productionGateOpen,false);assert.equal(readiness.controlledFixtureOnly,true);assert.equal(readiness.noFallback,true);assert.equal(readiness.deviceQualified,false);
+  assert.ok(readiness.requiredProofs.length>=5&&readiness.requiredProofs.every(p=>gateSource.includes('"'+p+'"')));
   assert.ok(!supported[1].includes('@"'+capability+'"'),capability+' must not enter shared capability whitelist');
   assert.doesNotMatch(nativeProviders,new RegExp('Operation::'+symbol+'\\b'),symbol+' must not have SDK native route');
   assert.ok(!nativeSource.includes('@"'+capability+'"'),capability+' must not gain an ad hoc native feature override');
@@ -75,8 +85,8 @@ for(const [platform,path] of Object.entries(bindingSources)){
   else assert.ok(legacy.includes('clipboardInfo')&&legacy.includes('uiFind')&&legacy.includes('tapElement'));
 }
 
-const blockedFeature=()=>({apiAvailable:false,backendAvailable:false,authorized:false,qualification:'not_run',
-  reason:'provider_not_migrated',authorizationCode:'permission_denied'});
+const blockedFeature=row=>({apiAvailable:false,backendAvailable:false,authorized:false,qualification:'not_run',
+  reason:'provider_not_migrated',authorizationCode:'permission_denied',readiness:row.readiness});
 const sharedFeature=()=>({apiAvailable:true,backendAvailable:true,authorized:true,qualification:'not_run',
   reason:'shared_runtime_component',authorizationCode:'permission_denied'});
 const identities=[['rootfull','native'],['rootfull','helper'],['trollstore','native']];
@@ -85,7 +95,7 @@ function boot(platform,execution,required,optional){
   const info={apiVersion:2,engine:'JavaScriptCore',runtime:platform,execution,runId:'blocked-fixture',
     manifest:{name:'Blocked SDK fixture',runtime:'javascriptcore',apiVersion:2,entry:'main.js',coordinateSpace:'native-pixels',
       execution,profile:'rich',requiredCapabilities:required,optionalCapabilities:optional}};
-  const features=Object.fromEntries([...fixture.base.map(n=>[n,sharedFeature()]),...names.map(n=>[n,blockedFeature()])]);
+  const features=Object.fromEntries([...fixture.base.map(n=>[n,sharedFeature()]),...fixture.blocked.map(row=>[row.capability,blockedFeature(row)])]);
   for(const row of wired)features[row.capability]={apiAvailable:true,backendAvailable:false,authorized:false,qualification:'not_run',
     reason:row.reasons[platform+'/'+execution],authorizationCode:'unsupported'};
   features[fixture.hardStop]={apiAvailable:false,backendAvailable:false,authorized:false,qualification:'not_run',reason:'actual_runner_watchdog_not_qualified'};

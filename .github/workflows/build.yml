@@ -6,8 +6,23 @@ on:
   pull_request:
     branches: ["main", "newjs"]
   workflow_dispatch:
+    inputs:
+      testhost_artifact:
+        description: 'Also build the standalone TestHost IPA and simulator artifact (no install/launch)'
+        required: false
+        type: boolean
+        default: false
 
 jobs:
+  # Same-commit reusable workflow; opt in only on a manual Root build.
+  testhost-artifact:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.testhost_artifact == true }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/test-host.yml
+    with:
+      settings_candidate: false
+
   validate:
     name: Validate root contracts and native safety
     runs-on: macos-latest

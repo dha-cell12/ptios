@@ -1,6 +1,7 @@
 #import "TLinkJSSDKBootstrap.h"
 #import "TLinkJSSources.h"
 #include "TLinkJSContract.h"
+#include "TLinkJSDeferredReadinessBindings.h"
 #import "../TLinkJSConsolePrelude.h"
 #include "TLinkJSTouchBindings.h"
 #include "TLinkJSTouchNative.h"
@@ -121,6 +122,9 @@ NSDictionary *TLinkJSSDKCapabilitiesWithTouch(NSString *platform,NSString *execu
     const auto dialogAuth=TLinkJSSDK::Modal::availability(TLinkJSSDK::Modal::Kind::Dialog,platform,execution);
     for(size_t i=0;i<count;++i){
         NSString *name=[NSString stringWithUTF8String:contracts[i].capability];
+        if(NSDictionary *closed=TLinkJSSDK::DeferredReadiness::closedFeature(contracts[i].operation)){
+            features[name]=closed;continue;
+        }
         BOOL touch=operation(contracts[i].operation);
         BOOL available=touch||[supported containsObject:name];
         BOOL backend=touch?(driver&&authorization!=Code::Unsupported&&authorization!=Code::BackendUnavailable):available;

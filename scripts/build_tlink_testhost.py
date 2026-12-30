@@ -12,10 +12,35 @@ import zipfile
 from settings_candidate_source import generate as generate_settings_candidate
 
 ROOT = Path(__file__).resolve().parents[1]
+TESTHOST_SOURCES = (ROOT / "test-host/main.mm", ROOT / "test-host/THUIReadinessPanel.mm")
+
+
+def native_compiler_args(compiler, sdk, sdk_path, arch, sources, candidate_flags=()):
+    minimum = "-mios-simulator-version-min=14.0" if sdk == "iphonesimulator" else "-miphoneos-version-min=14.0"
+    return [compiler, "-std=c++14", "-fobjc-arc", "-fobjc-arc-exceptions", "-Wall", "-Wextra", "-Werror",
+            "-Wno-deprecated-declarations", "-arch", arch, "-isysroot", sdk_path, minimum,
+            "-framework", "UIKit", "-framework", "Foundation", "-framework", "CoreGraphics",
+            *candidate_flags, *(str(source) for source in sources)]
 
 
 def run(*command):
     return subprocess.check_output(command, cwd=ROOT, text=True).strip()
+
+
+def syntax_check(sdk):
+    """Compile the same standalone TestHost sources without linking, packaging or launch."""
+    if platform.system() != "Darwin":
+        raise RuntimeError("Apple syntax check NOT RUN: macOS/Xcode is required")
+    sdk_path = run("xcrun", "--sdk", sdk, "--show-sdk-path")
+    compiler = run("xcrun", "--sdk", sdk, "--find", "clang++")
+    arch = ("arm64" if platform.machine() == "arm64" else "x86_64") if sdk == "iphonesimulator" else "arm64"
+    # Framework linker arguments are not needed in syntax-only mode, and can
+    # be rejected as unused under -Werror. Keep every compiler/target flag.
+    command = native_compiler_args(compiler, sdk, sdk_path, arch, TESTHOST_SOURCES)
+    frameworks = command.index("-framework")
+    command = command[:frameworks] + ["-fsyntax-only"] + command[frameworks + 6:]
+    subprocess.run(command, check=True, cwd=ROOT)
+    print(f"TestHost {sdk} UIKit sources syntax PASS; no linked package, installation or device test.")
 
 
 def build(sdk, output, identity="-", settings_candidate=False):
@@ -66,7 +91,7 @@ def build(sdk, output, identity="-", settings_candidate=False):
                 "sdk": sdk, "sdk_version": run("xcrun", "--sdk", sdk, "--show-sdk-version"),
                 "architecture": arch, "minimum_ios": "14.0", "signing_identity": "ad_hoc" if identity == "-" else "specified_identity",
                 "entitlements": [], "installed": False, "device_verified": False}
-        sources = [str(ROOT / "test-host/main.mm")]
+        sources = list(TESTHOST_SOURCES)
         candidate_flags = []
         if settings_candidate:
             production = ROOT / "shared/TLinkSettingMutationNative.mm"
@@ -82,11 +107,8 @@ def build(sdk, output, identity="-", settings_candidate=False):
                         qualification_scope="foreground_testhost_candidate_only", simulator=sdk == "iphonesimulator")
         with (app / "TestHostBuildInfo.plist").open("wb") as stream:
             plistlib.dump(info, stream)
-        minimum = "-mios-simulator-version-min=14.0" if sdk == "iphonesimulator" else "-miphoneos-version-min=14.0"
-        subprocess.run([compiler, "-std=c++14", "-fobjc-arc", "-fobjc-arc-exceptions", "-Wall", "-Wextra", "-Werror",
-                        "-Wno-deprecated-declarations", "-arch", arch, "-isysroot", sdk_path, minimum,
-                        "-framework", "UIKit", "-framework", "Foundation", "-framework", "CoreGraphics",
-                        *candidate_flags, *sources, "-o", str(app / executable)], check=True, cwd=ROOT)
+        subprocess.run(native_compiler_args(compiler, sdk, sdk_path, arch, sources, candidate_flags) +
+                       ["-o", str(app / executable)], check=True, cwd=ROOT)
         subprocess.run(["codesign", "--force", "--sign", identity, "--timestamp=none", str(app)], check=True)
         subprocess.run(["codesign", "--verify", "--strict", str(app)], check=True)
         # Make packaging explicit; do not run recursive delete/copy over an
@@ -118,7 +140,13 @@ def main():
     parser.add_argument("--output", type=Path)
     parser.add_argument("--sign-identity", default="-", help="Default ad-hoc; no provisioning/entitlement is added")
     parser.add_argument("--settings-candidate", action="store_true", help="Separate manually confirmed brightness lab target; never enables production setters")
+    parser.add_argument("--syntax-only", action="store_true", help="Check UIKit sources on Apple without linking, signing, packaging or running")
     args = parser.parse_args()
+    if args.syntax_only:
+        if args.settings_candidate or args.output is not None or args.sign_identity != "-":
+            parser.error("--syntax-only is standalone; no package output, signing or settings variant")
+        syntax_check(args.sdk)
+        return
     destination = ROOT / "test-host/build"
     if args.settings_candidate:
         destination = destination / "settings-candidate"

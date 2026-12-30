@@ -142,3 +142,10 @@ TestHost runs remain separately required, NOT RUN on this Windows desktop.
 S5a Windows/MSVC evidence: focused package CLI/fixture PASS twice (including the final push/PR dependency path assertion); one complete regression collection **111/111 PASS** in 371s (110 independent workflow checkers plus diagnostics runner unit, zero failures or failed-check retries). Strict SDK gate used --require-native (31 portable C++ suites plus Node/source/common example fixtures and the new package test). The dependency-only TrollStore path-filter addition and its targeted test were finalized before the SDK checker in the collection; final targeted test and final manifest independently verified unchanged 110-check/0-unsupported discovery. No production/native source or earlier checker implementation changed during the collection. Rootless/RootHide build source gates, license gates, AX/D1/G1, RAW/recorder and TrollStore/VPN existing gates all passed locally. Two independent packaging source reviews found no concrete compiler/CI/layout/signing blocker; trusted build-root scope is explicit. Actual Q1 Apple Foundation/JSCore, Q2 build/artifact extraction and Q3 device remain NOT RUN locally.
 
 Final local canonical inventory: 33 bundles, 87 files, 42591 bytes, inventory SHA-256 01b358363abc13393cc74210bd93cb9bf51f6d10d870b5ac3406e45a8ced23cf.
+
+S4g/P6 adds explicit tested readiness contracts for the same eight remaining
+registry-only operations (UI snapshot/find/at/tap and element waits, clipboard
+metadata, and storage removal). Production capability/method counts and
+canonical package inventory are unchanged. See the
+[closed readiness and activation requirements](js-sdk-v2-s4g-managed-provider-readiness.md);
+synthetic provider proofs do not authorize a production backend.

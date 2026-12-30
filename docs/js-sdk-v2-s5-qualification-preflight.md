@@ -262,3 +262,17 @@ and eight new URL/managed directory/positional-read source inputs. The explicit
 observe installed applications, read user storage, launch an app, change a
 permission or qualify an installed device. The six TestHost and five formal
 helper cases remain unchanged.
+
+S4g/P6 retains the same canonical 45 bundles/121 files and 70,010-byte
+inventory SHA `42a93e486e3a5effb577ba7bf27266e38bb9a1f29eaed1dc5c323740f082867f`.
+Preflight now binds 220 candidate Git input blobs (214 previous plus six
+shared closed-gate/UI/clipboard/owned-removal readiness source inputs). The
+224-input cap, six lab observations and five formal helper cases remain
+unchanged. This is structural provenance of a readiness model only, not
+provider or device admission.
+
+
+S4g2 pins six further standalone local-TestHost inputs: local registry, panel
+source/interface, app entry, scene manifest and builder (226 candidate Git blobs
+exactly). These bind provenance, not app launch, package/device verification or
+production UI authorization.

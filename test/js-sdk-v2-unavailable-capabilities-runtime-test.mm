@@ -26,10 +26,10 @@ static BOOL execute(JSContext *ctx,TLinkJSManifest *bundle,NSString *platform,NS
     return TLinkJSSDKRun(ctx,bundle,platform,execution,@"blocked-fixture",^NSString *{return nil;},
         ^(NSString *level,NSString *message){(void)level;[logs addObject:message];},^BOOL{return YES;});
 }
-static void checkFeature(NSDictionary *feature,NSString *name){
+static void checkFeature(NSDictionary *feature,NSString *name,NSDictionary *readiness){
     if(!feature||![feature[@"apiAvailable"] isEqual:@NO]||![feature[@"backendAvailable"] isEqual:@NO]||
         ![feature[@"authorized"] isEqual:@NO]||![feature[@"qualification"] isEqual:@"not_run"]||
-        ![feature[@"reason"] isEqual:@"provider_not_migrated"]||![feature[@"authorizationCode"] isEqual:@"permission_denied"]){
+        ![feature[@"reason"] isEqual:@"provider_not_migrated"]||![feature[@"authorizationCode"] isEqual:@"permission_denied"]||![feature[@"readiness"] isEqual:readiness]){
         fprintf(stderr,"Unexpected native feature state for %s\n",name.UTF8String);assert(false);
     }
 }
@@ -89,8 +89,9 @@ int main(int argc,char **argv){@autoreleasepool{
             NSDictionary *snapshot=TLinkJSSDKCapabilities(platform,execution);assert([snapshot[@"contractVersion"] isEqual:@2]);
             assert([snapshot[@"runtime"] isEqual:platform]&&[snapshot[@"execution"] isEqual:execution]);
             NSDictionary *features=snapshot[@"features"];
-            for(NSString *name in names){
-                checkFeature(features[name],name);
+            for(NSDictionary *row in rows){
+                NSString *name=row[@"capability"];
+                checkFeature(features[name],name,row[@"readiness"]);
                 requiredRefusal(root,platform,execution,[base arrayByAddingObject:name],name,main,spec);++refused;
             }
             NSString *identityKey=[NSString stringWithFormat:@"%@/%@",platform,execution];

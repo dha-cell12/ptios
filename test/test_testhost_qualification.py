@@ -1,7 +1,7 @@
 import base64
 import hashlib
 from copy import deepcopy
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
 import io
 import json
 import plistlib
@@ -426,6 +426,41 @@ class PackagingAndCLITests(unittest.TestCase):
                 self.assertEqual(external["artifact_sha256"], hashlib.sha256(artifact.read_bytes()).hexdigest())
                 self.assertTrue(any(command[0] == "codesign" and "--verify" in command for command in commands))
                 self.assertFalse(any("--entitlements" in command for command in commands))
+                compiler = [command for command in commands if command[0] == "/fixture/clang++"]
+                self.assertEqual(len(compiler), 1)
+                self.assertIn(str(ROOT / "test-host/main.mm"), compiler[0])
+                self.assertIn(str(ROOT / "test-host/THUIReadinessPanel.mm"), compiler[0])
+                self.assertIn("-Werror", compiler[0])
+
+    def test_same_sources_in_compile_only_path(self):
+        for sdk, arch in (("iphoneos", "arm64"), ("iphonesimulator", "x86_64")):
+            def query(*args):
+                return "/fixture/clang++" if "--find" in args else "/fixture/sdk"
+            with mock.patch.object(builder.platform, "system", return_value="Darwin"), \
+                    mock.patch.object(builder.platform, "machine", return_value="x86_64"), \
+                    mock.patch.object(builder, "run", side_effect=query), \
+                    mock.patch.object(builder.subprocess, "run") as compiler:
+                # A stub compiler is not Apple compiler evidence. Suppress
+                # the normal command's success line in this synthetic test.
+                with redirect_stdout(io.StringIO()):
+                    builder.syntax_check(sdk)
+                compiler.assert_called_once()
+                command = compiler.call_args.args[0]
+                self.assertEqual(command[0], "/fixture/clang++")
+                self.assertEqual(command[command.index("-arch") + 1], arch)
+                self.assertEqual(command[command.index("-isysroot") + 1], "/fixture/sdk")
+                self.assertIn("-Werror", command)
+                self.assertIn("-fobjc-arc", command)
+                self.assertIn("-fsyntax-only", command)
+                self.assertNotIn("-framework", command)
+                self.assertNotIn("-o", command)
+                self.assertIn(str(ROOT / "test-host/main.mm"), command)
+                self.assertIn(str(ROOT / "test-host/THUIReadinessPanel.mm"), command)
+        with mock.patch.object(builder.platform, "system", return_value="Windows"), \
+                mock.patch.object(builder.subprocess, "run") as compiler:
+            with self.assertRaisesRegex(RuntimeError, "NOT RUN"):
+                builder.syntax_check("iphoneos")
+            compiler.assert_not_called()
 
     def test_no_network_without_explicit_device_opt_in(self):
         with mock.patch.object(sys, "argv", ["qualify", "--host", "127.0.0.1"]), mock.patch.object(socket, "create_connection") as connect:

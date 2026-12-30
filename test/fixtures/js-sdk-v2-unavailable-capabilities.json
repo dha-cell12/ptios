@@ -3,42 +3,236 @@
     {
       "id": 60,
       "symbol": "UISnapshot",
-      "capability": "ui.snapshot"
+      "capability": "ui.snapshot",
+      "readiness": {
+        "schema": "sdk_v2_provider_readiness_v1",
+        "version": 1,
+        "contract": "ui_owner_sanitized_snapshot_v1",
+        "prerequisite": "trusted_sanitized_foreground_provider",
+        "requiredProofs": [
+          "explicit_target",
+          "exact_run_owner",
+          "foreground_scene_and_process_generation",
+          "read_only_authority_and_privacy_epochs",
+          "secure_class_before_attributes",
+          "bounded_sanitized_geometry"
+        ],
+        "productionGateOpen": false,
+        "controlledFixtureOnly": true,
+        "noFallback": true,
+        "deviceQualified": false,
+        "controlledBounds": {
+          "maxRows": 128,
+          "maxScanned": 512,
+          "snapshotTTLms": 1000,
+          "observationDeadlineMs": 5000
+        }
+      }
     },
     {
       "id": 61,
       "symbol": "UIFind",
-      "capability": "ui.find"
+      "capability": "ui.find",
+      "readiness": {
+        "schema": "sdk_v2_provider_readiness_v1",
+        "version": 1,
+        "contract": "ui_owned_snapshot_query_v1",
+        "prerequisite": "trusted_current_immutable_snapshot",
+        "requiredProofs": [
+          "trusted_sanitized_snapshot",
+          "exact_run_owner",
+          "current_provider_and_geometry_generation",
+          "current_authority_and_privacy_epochs",
+          "bounded_role_selector",
+          "no_unverified_hit"
+        ],
+        "productionGateOpen": false,
+        "controlledFixtureOnly": true,
+        "noFallback": true,
+        "deviceQualified": false,
+        "controlledBounds": {
+          "maxRows": 128,
+          "maxScanned": 512,
+          "snapshotTTLms": 1000,
+          "observationDeadlineMs": 5000
+        }
+      }
     },
     {
       "id": 62,
       "symbol": "UIAt",
-      "capability": "ui.at"
+      "capability": "ui.at",
+      "readiness": {
+        "schema": "sdk_v2_provider_readiness_v1",
+        "version": 1,
+        "contract": "ui_owned_geometry_candidate_v1",
+        "prerequisite": "trusted_current_immutable_snapshot",
+        "requiredProofs": [
+          "trusted_sanitized_snapshot",
+          "exact_run_owner",
+          "current_provider_and_geometry_generation",
+          "current_authority_and_privacy_epochs",
+          "explicit_ui_point_space",
+          "ambiguous_geometry_is_not_hit"
+        ],
+        "productionGateOpen": false,
+        "controlledFixtureOnly": true,
+        "noFallback": true,
+        "deviceQualified": false,
+        "controlledBounds": {
+          "maxRows": 128,
+          "maxScanned": 512,
+          "snapshotTTLms": 1000,
+          "observationDeadlineMs": 5000
+        }
+      }
     },
     {
       "id": 63,
       "symbol": "UITap",
-      "capability": "ui.tap"
+      "capability": "ui.tap",
+      "readiness": {
+        "schema": "sdk_v2_provider_readiness_v1",
+        "version": 1,
+        "contract": "ui_live_effect_admission_v1",
+        "prerequisite": "independent_live_hit_and_input_binding",
+        "requiredProofs": [
+          "exact_run_owner",
+          "independent_live_element_hit",
+          "foreground_scene_and_process_generation",
+          "current_geometry_and_input_binding",
+          "independent_input_space_mapping",
+          "current_authority_and_privacy_epochs",
+          "live_automation_authority",
+          "one_attempt_no_fallback"
+        ],
+        "productionGateOpen": false,
+        "controlledFixtureOnly": true,
+        "noFallback": true,
+        "deviceQualified": false,
+        "controlledBounds": {
+          "maxRows": 128,
+          "maxScanned": 512,
+          "snapshotTTLms": 1000,
+          "observationDeadlineMs": 5000
+        }
+      }
     },
     {
       "id": 75,
       "symbol": "WaitElement",
-      "capability": "wait.element"
+      "capability": "wait.element",
+      "readiness": {
+        "schema": "sdk_v2_provider_readiness_v1",
+        "version": 1,
+        "contract": "ui_element_observation_wait_v1",
+        "prerequisite": "trusted_foreground_selector_observation",
+        "requiredProofs": [
+          "trusted_sanitized_snapshot",
+          "exact_run_owner",
+          "live_foreground_generation",
+          "current_authority_and_privacy_epochs",
+          "bounded_absolute_deadline",
+          "affirmative_match_only",
+          "provider_failure_is_not_miss"
+        ],
+        "productionGateOpen": false,
+        "controlledFixtureOnly": true,
+        "noFallback": true,
+        "deviceQualified": false,
+        "controlledBounds": {
+          "maxRows": 128,
+          "maxScanned": 512,
+          "snapshotTTLms": 1000,
+          "observationDeadlineMs": 5000
+        }
+      }
     },
     {
       "id": 76,
       "symbol": "WaitElementGone",
-      "capability": "wait.elementGone"
+      "capability": "wait.elementGone",
+      "readiness": {
+        "schema": "sdk_v2_provider_readiness_v1",
+        "version": 1,
+        "contract": "ui_element_absence_wait_v1",
+        "prerequisite": "trusted_complete_selector_scope",
+        "requiredProofs": [
+          "trusted_sanitized_snapshot",
+          "exact_run_owner",
+          "live_foreground_generation",
+          "current_authority_and_privacy_epochs",
+          "bounded_absolute_deadline",
+          "complete_selector_coverage",
+          "partial_or_unknown_is_not_absence"
+        ],
+        "productionGateOpen": false,
+        "controlledFixtureOnly": true,
+        "noFallback": true,
+        "deviceQualified": false,
+        "controlledBounds": {
+          "maxRows": 128,
+          "maxScanned": 512,
+          "snapshotTTLms": 1000,
+          "observationDeadlineMs": 5000
+        }
+      }
     },
     {
       "id": 86,
       "symbol": "StorageRemove",
-      "capability": "storage.remove"
+      "capability": "storage.remove",
+      "readiness": {
+        "schema": "sdk_v2_provider_readiness_v1",
+        "version": 1,
+        "contract": "storage_owned_atomic_removal_v1",
+        "prerequisite": "atomic_expected_object_delete_provider",
+        "requiredProofs": [
+          "exact_owned_create_receipt",
+          "pinned_parent_and_object_identity",
+          "live_run_write_authority",
+          "atomic_expected_object_delete",
+          "no_path_unlink_fallback",
+          "uncertain_effect_never_retried"
+        ],
+        "productionGateOpen": false,
+        "controlledFixtureOnly": true,
+        "noFallback": true,
+        "deviceQualified": false,
+        "controlledBounds": {
+          "maxReceipts": 32,
+          "receiptTTLms": 60000,
+          "operationBudgetMs": 5000
+        }
+      }
     },
     {
       "id": 110,
       "symbol": "ClipboardMetadata",
-      "capability": "clipboard.metadata"
+      "capability": "clipboard.metadata",
+      "readiness": {
+        "schema": "sdk_v2_provider_readiness_v1",
+        "version": 1,
+        "contract": "clipboard_owner_metadata_receipt_v1",
+        "prerequisite": "trusted_app_owned_foreground_metadata_provider",
+        "requiredProofs": [
+          "exact_run_owner",
+          "trusted_app_owned_named_context",
+          "foreground_scene_and_permission_epoch",
+          "explicit_metadata_authority",
+          "no_system_board_acquisition",
+          "aggregate_metadata_only"
+        ],
+        "productionGateOpen": false,
+        "controlledFixtureOnly": true,
+        "noFallback": true,
+        "deviceQualified": false,
+        "controlledBounds": {
+          "maxReceiptAgeMs": 250,
+          "maxItems": 1024,
+          "maxTypes": 64
+        }
+      }
     }
   ],
   "base": [

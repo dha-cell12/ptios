@@ -205,3 +205,16 @@ The historical registry-only table above describes S5i, not current provider
 availability; the current negative fixtures pin eight registry-only and six
 wired-unavailable operations for unavailable profiles. See the expanded batch
 contract for the new independent managed directory and positional read grants.
+
+The S4g/P6 readiness tranche now gives each of the exact eight registry-only
+operations an immutable production closed-gate readiness contract, with
+controlled C++ and Apple fixture prerequisites. This does not add a callable
+method or activate a provider. See
+[js-sdk-v2-s4g-managed-provider-readiness.md](js-sdk-v2-s4g-managed-provider-readiness.md)
+for the per-operation evidence and remaining activation blockers.
+
+
+S4g2 adds a consented own-app TestHost provider with shared registered endpoint
+admission. It cannot register a shipping JS capability; the Apple controlled
+Foundation/JSC fixture asserts the same production closed gate before and after
+local provider execution. The existing 8 negative entries stay unchanged.

@@ -27,6 +27,18 @@ var probeGlobal=this;
         check(own.call(caps.value.features,name)&&feature&&feature.apiAvailable===false&&feature.backendAvailable===false&&
             feature.authorized===false&&feature.qualification==='not_run'&&feature.reason==='provider_not_migrated'&&
             feature.authorizationCode==='permission_denied',name+' metadata');
+        var readiness=feature.readiness,expected=row.readiness;
+        check(readiness&&Object.isFrozen(readiness)&&Object.isFrozen(readiness.requiredProofs)&&
+            readiness.schema===expected.schema&&readiness.version===expected.version&&readiness.contract===expected.contract&&
+            readiness.prerequisite===expected.prerequisite&&readiness.productionGateOpen===false&&readiness.controlledFixtureOnly===true&&
+            readiness.noFallback===true&&readiness.deviceQualified===false&&
+            readiness.requiredProofs.join(',')===expected.requiredProofs.join(','),name+' exact closed readiness model');
+        var bounds=readiness.controlledBounds,expectedBounds=expected.controlledBounds;
+        check(bounds&&Object.isFrozen(bounds)&&Object.keys(bounds).length===Object.keys(expectedBounds).length&&
+            Object.keys(expectedBounds).every(function(k){return bounds[k]===expectedBounds[k];}),name+' controlled model bounds only');
+        var readinessMutated=false;
+        try{readiness.productionGateOpen=true;readinessMutated=true;}catch(e){}
+        check(!readinessMutated&&readiness.productionGateOpen===false,name+' readiness cannot grant authority');
         check(Object.isFrozen(feature)&&namedMethod(name)===undefined,name+' has no callable or fallback');
         var mutated=false;
         try{feature.authorized=true;mutated=true;}catch(e){}
