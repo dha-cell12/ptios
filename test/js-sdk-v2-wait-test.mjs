@@ -3,7 +3,7 @@ import vm from 'node:vm';
 import {readSource} from '../scripts/lib/js-sdk-v2-contract.mjs';
 
 const [source,argsSource]=await Promise.all(['shared/jsruntime/TLinkJSWait.js','shared/jsruntime/TLinkJSArguments.js'].map(readSource));
-function rig(){
+function rig(enableUI=false){
   const context=vm.createContext({});
   const prepare=vm.runInContext(`(function(){var module={exports:{}};${argsSource};return module.exports;})()`,context);
   const factory=vm.runInContext(source,context);
@@ -13,8 +13,18 @@ function rig(){
     waitAppProbe:(bundleId,mode,deadline)=>{state.reads++;state.probes.push({bundleId,mode,deadline});
       assert.equal(bundleId,'test.fixture');assert.equal(mode,'running');assert(Number.isSafeInteger(deadline)&&deadline>=0);
       return state.appCode?{ok:false,code:state.appCode}:{ok:true,value:state.observed===true};}};
-  const api=factory(host,prepare,names=>{state.caps.push(Array.from(names));return {ok:true};});
-  return {api,state,context};
+  state.ui=[];state.uiProbes=[];state.admission=null;
+  if(enableUI){
+    const feature=()=>({apiAvailable:true,backendAvailable:true,authorized:true,readiness:{productionGateOpen:true}});
+    host.capabilities={features:{'ui.find':feature(),'wait.element':feature(),'wait.elementGone':feature()}};
+    host.info={manifest:{requiredCapabilities:['ui.find','wait.element','wait.elementGone'],optionalCapabilities:[]}};
+    host.waitElementProbe=(selector,gone,deadline)=>{
+      state.uiProbes.push({selector:JSON.parse(JSON.stringify(selector)),gone,deadline});
+      return state.ui.shift()??{ok:true,value:{state:'unknown',complete:false}};
+    };
+  }
+  const api=factory(host,prepare,names=>{state.caps.push(Array.from(names));return state.admission??{ok:true};});
+  return {api,state,context,host};
 }
 {
   const {api,state}=rig();let calls=0;
@@ -107,5 +117,38 @@ for(const now of [-1,NaN,Infinity,1.1,9007199254740992,'100',true]){
   assert.equal(api.app('test.fixture',{timeoutMs:500}).value.attempts,2);
   state.appCode='license_required';assert.equal(api.app('test.fixture').code,'license_required');
   for(const args of [[],[null],['../x'],['test.fixture',{},1],['test.fixture',{state:'stopped'}]])assert.equal(api.app(...args).code,'invalid_argument');
+}
+{
+  const {api}=rig();assert.equal(typeof api.element,'undefined');assert.equal(typeof api.elementGone,'undefined');
+}
+const observed=(state,complete)=>({ok:true,value:{state,complete}});
+for(const gone of [false,true]){
+  const {api,state,host}=rig(true),wait=gone?api.elementGone:api.element;
+  const selection={role:'button',text:'Tiếng Việt',match:'exact',index:0};
+  state.ui.push(observed('unknown',false),gone?observed('absent_in_complete_scope',true):observed('present',false));
+  const r=wait(selection,{timeoutMs:250,intervalMs:100});
+  assert(r.ok&&r.value.attempts===2);assert.deepEqual(state.uiProbes.map(p=>p.deadline),[350,350]);
+  assert.deepEqual(state.uiProbes[0],{selector:selection,gone,deadline:350});
+  assert.deepEqual(state.caps[0],[gone?'wait.elementGone':'wait.element','ui.find']);
+  const before=state.uiProbes.length;
+  for(const bad of [{},{role:'unknown'},{text:'x',index:128},{text:'x',clickableOnly:1},{text:'x',match:'regex'},{text:'\u0000'}, {get text(){throw Error('must not execute');}}])
+    assert.equal(wait(bad,{timeoutMs:0}).code,'invalid_argument');
+  assert.equal(state.uiProbes.length,before);
+  state.ui.push(observed('absent_in_complete_scope',false));assert.equal(wait(selection,{timeoutMs:0}).code,'backend_unavailable');
+  state.ui.push(observed('unknown',false));assert.equal(wait(selection,{timeoutMs:0}).code,'timeout');
+  assert.equal(state.uiProbes.at(-1).deadline,0);
+  const denied={ok:false,code:'permission_denied'};state.admission=denied;
+  assert.equal(wait(selection,{timeoutMs:0}),denied);
+  state.admission=null;host.info.manifest.requiredCapabilities=['ui.find'];
+  assert.equal(wait(selection,{timeoutMs:0}).code,'permission_denied');
+  host.info.manifest.requiredCapabilities=['ui.find','wait.element','wait.elementGone'];
+  host.capabilities.features['ui.find'].readiness.productionGateOpen=false;
+  assert.equal(wait(selection,{timeoutMs:0}).code,'unsupported');
+}
+{
+  const {api,state}=rig(true);
+  state.ui.push(observed('unknown',false));state.sleepHook=ms=>{state.now+=ms;state.stop='cancelled';};
+  assert.equal(api.element({role:'button'},{timeoutMs:500,intervalMs:100}).code,'cancelled');
+  assert.equal(state.uiProbes.length,1);
 }
 console.log('SDK v2 shared ES5 wait timing, error propagation, nesting, stop/clock and app-observation behavior PASS (Node; Apple/device not claimed).');

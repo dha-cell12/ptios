@@ -86,7 +86,8 @@ inline bool layoutForPublicView(UIView *view,UIView *root,UIWindow *window,Publi
 // never by the JS consumer, a socket, notification payload or a settings file.
 API_AVAILABLE(ios(13.0))
 inline bool withPublicControls(NSString *expectedBundle,UIViewController *owner,NSArray<UIView *> *reviewed,
-    bool completeRegisteredScope,Consent consent,PublicClass klass,uint64_t deadline,const R::Consumer &use){
+    bool completeRegisteredScope,Consent consent,PublicClass klass,uint64_t deadline,const R::Consumer &use,
+    NSArray<NSDictionary *> *publicNames=nil){
     if(!NSThread.isMainThread||!owner||!expectedBundle.length||!reviewed||reviewed.count>MaxControls||!consent||!klass||!use)return false;
     @autoreleasepool{@try{try{
         const uint64_t now=monotonicMs();if(now>=deadline||deadline-now>U::MaxDeadlineMs||!consent())return false;
@@ -96,7 +97,7 @@ inline bool withPublicControls(NSString *expectedBundle,UIViewController *owner,
         UIView *root=owner.viewIfLoaded;UIWindow *window=root.window;UIWindowScene *scene=window.windowScene;
         if(!root||!window||!scene)return false;
         NSArray<UIView *> *views=[reviewed copy];const size_t count=views.count;
-        if(count>MaxControls)return false;
+        if(count>MaxControls||(publicNames&&publicNames.count!=count))return false;
         for(size_t i=0;i<count;++i){
             for(size_t j=0;j<i;++j)if(views[i]==views[j])return false;
         }
@@ -146,6 +147,7 @@ inline bool withPublicControls(NSString *expectedBundle,UIViewController *owner,
         },[]{return NSThread.isMainThread!=NO;});
         if(!registry)return false;
         struct Retire {std::shared_ptr<L::Registry> registry;~Retire(){registry->close();}} retire{registry};
+        std::vector<R::DeclaredFields> declared;
         for(size_t i=0;i<count;++i){
             if(!pinned.views[i].visible)continue;
             if(!active())return false;
@@ -161,8 +163,27 @@ inline bool withPublicControls(NSString *expectedBundle,UIViewController *owner,
                 out={role,live.rect};return U::Code::OK;
             },token);
             if(code!=U::Code::OK||!token)return false;
+            R::DeclaredFields fields;fields.token=token;fields.visible=U::Proof::Verified;
+            // The caller may declare stable, reviewed public constants for
+            // this control. No UILabel.text, accessibilityValue or arbitrary
+            // attribute is accessed here. An omitted field remains unknown.
+            if(publicNames){
+                NSDictionary *names=publicNames[i];
+                if(![names isKindOfClass:NSDictionary.class]||names.count>2)return false;
+                for(id key in names){
+                    if(![key isKindOfClass:NSString.class])return false;
+                    if([key isEqual:@"label"]){
+                        if(!R::S::textValue(names[key],fields.label.value))return false;
+                        fields.label.known=true;fields.value.known=true; // Reviewed static label; no editable value.
+                    }else if([key isEqual:@"identifier"]){
+                        if(!R::S::textValue(names[key],fields.identifier.value))return false;
+                        fields.identifier.known=true;
+                    }else return false;
+                }
+            }
+            declared.push_back(std::move(fields));
         }
-        return R::withReadAPI(registry,approved,registry->endpoint(completeRegisteredScope),stop,monotonicMs,deadline,use);
+        return R::withReadAPI(registry,approved,registry->endpoint(completeRegisteredScope),stop,monotonicMs,deadline,use,declared);
     }catch(...){return false;}}@catch(__unused NSException *e){return false;}}
 }
 }}

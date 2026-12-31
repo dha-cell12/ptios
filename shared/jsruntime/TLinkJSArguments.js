@@ -587,6 +587,31 @@
         }
         return {ok:true,code:'ok',value:{path:path.value,format:format,quality:quality,region:region}};
     };
+    api.uiSelector = function (options) {
+        try {
+            var allowed=['role','text','identifier','match','caseSensitive','visibleOnly','clickableOnly','index'];
+            var input=frameData(options,allowed);
+            if(!input)return invalid('Expected typed selector data');
+            var result={},known=false,roles=['element','button','link','image','heading','adjustable','search_field','text'];
+            for(var i=0;i<allowed.length;++i){
+                var key=allowed[i],field=jsonDescriptor(input,key);if(!field)continue;
+                var value=field.value;
+                if(key==='role'){
+                    if(typeof value!=='string'||jsonIndex(roles,value)<0)return invalid('Invalid selector role');
+                    known=true;
+                }else if(key==='text'||key==='identifier'){
+                    if(!ocrString(value,512,false))return invalid('Invalid bounded selector field');
+                    known=true;
+                }else if(key==='match'){
+                    if(value!=='contains'&&value!=='exact'&&value!=='prefix')return invalid('Invalid selector match');
+                }else if(key==='index'){
+                    if(!scanInteger(value,0,127))return invalid('Invalid selector index');
+                }else if(typeof value!=='boolean')return invalid('Expected selector Boolean');
+                frameDefine(result,key,{value:value,enumerable:true,writable:true,configurable:true});
+            }
+            return known?{ok:true,code:'ok',value:result}:invalid('Selector requires role, text or identifier');
+        }catch(e){return invalid('Expected own-data selector');}
+    };
     api.waitText = function (expected, options) {
         if (!ocrString(expected,512,false)) return invalid('Expected nonempty bounded UTF-8 literal text');
         var input = frameData(options, ['region','language','psm','scaleUp','thresholdMode','whitelist','matchMode','caseMode','minConfidence']);

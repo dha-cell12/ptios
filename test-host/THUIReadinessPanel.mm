@@ -312,10 +312,14 @@ struct Checks {
             JSValue *probe=[js evaluateScript:@"(function(a){var s=a.ui.snapshot(),f=a.ui.find('button');"
                 "if(!s.ok||s.value.rows.length!==2||!s.value.complete||!f.ok||f.value.state!=='candidate')return false;"
                 "var b=f.value.rows[0].bounds,p=a.ui.at(b.x+b.width/2,b.y+b.height/2),e=a.observe.element('button'),g=a.observe.elementGone('image');"
+                "var named=a.ui.find({text:'PUBLIC BUTTON',match:'exact'}),id=a.observe.element({identifier:'public-button',match:'exact'}),"
+                "absent=a.observe.elementGone({text:'not-present',match:'exact'});"
                 "return p.ok&&p.value.state==='candidate'&&p.value.hitVerified===false&&e.ok&&e.value.satisfied&&g.ok&&g.value.satisfied&&"
-                "g.value.state==='absent_in_complete_registered_scope'&&s.value.deviceQualified===false&&typeof a.ui.tap==='undefined';})"];
+                "g.value.state==='absent_in_complete_registered_scope'&&named.ok&&named.value.state==='present'&&named.value.complete&&"
+                "named.value.candidate.role==='button'&&id.ok&&id.value.satisfied&&absent.ok&&absent.value.satisfied&&"
+                "s.value.deviceQualified===false&&typeof a.ui.tap==='undefined';})"];
             return !js.exception&&[[probe callWithArguments:@[api]] toBool]&&!js.exception;
-        });
+        },@[@{@"label":@"Public button",@"identifier":@"public-button"},@{@"label":@"Public label",@"identifier":@"public-label"}]);
     out.noEffect=_fixtureTaps==taps;out.withinDeadline=nowMs()<deadline;
 }
 - (void)runChecks {

@@ -1,8 +1,17 @@
 #pragma once
 #include "TLinkJSUILocalHostCore.h"
+#include "TLinkJSUISelectorCompatCore.h"
 
 namespace TLinkJSSDK { namespace OwnAppRead {
 namespace U=UIReady;
+namespace S=UISelectorCompat;
+// Native app-supplied reviewed constants, not scraped UI attributes. The
+// declaration is used only for a token already classified public by capture.
+struct DeclaredFields {
+    U::Token token=0;
+    S::Field label,value,identifier;
+    U::Proof visible=U::Proof::Unknown;
+};
 enum class Query { Snapshot=1, Find, At, Present, Gone };
 constexpr size_t MaxQueries=16;
 struct Result {
@@ -62,6 +71,52 @@ public:
             busy_=true;Exit exit{busy_};U::Stop check=[this]{return boundary();};
             U::Guard guard(context_,endpoint_,check,clock_);return guard.check()==U::Code::OK;
         }catch(...){close();return false;}
+    }
+    // Same owner/session and quota as read(). Selector inputs are validated
+    // before any capture. Only captured public tokens can join declared fields.
+    U::Code select(const S::Selector &selector,const std::vector<DeclaredFields> &declared,
+        const S::MatchText &compare,const std::function<U::Code(const S::Result &,const U::Context &,
+        const U::EndpointPtr &,const U::Stop &,const U::Clock &)> &publish){
+        try{
+            if(std::this_thread::get_id()!=thread_)return U::Code::OwnerMismatch;
+            if(busy_)return U::Code::BackendUnavailable;
+            busy_=true;Exit exit{busy_};
+            auto code=boundary();if(code!=U::Code::OK)return code;
+            if(!publish||!S::valid(selector)||((!selector.text.empty()||!selector.identifier.empty())&&!compare))
+                return U::Code::InvalidArgument;
+            if(declared.size()>U::MaxRows)return U::Code::OutputLimit;
+            std::set<U::Token> known;
+            for(const auto &d:declared){
+                if(!d.token||!known.insert(d.token).second||!S::validField(d.label)||!S::validField(d.value)||
+                    !S::validField(d.identifier)||(d.visible!=U::Proof::Unknown&&d.visible!=U::Proof::Verified))
+                    return U::Code::InvalidArgument;
+            }
+            if(attempts_>=MaxQueries)return U::Code::OutputLimit;
+            ++attempts_;
+            U::Stop check=[this]{return boundary();};
+            const auto captured=U::capture(context_,endpoint_,check,clock_);if(captured.code!=U::Code::OK)return captured.code;
+            std::vector<S::Descriptor> fields;
+            for(size_t i=0;i<captured.snapshot->rows().size();++i){
+                code=boundary();if(code!=U::Code::OK)return code;
+                const auto token=captured.snapshot->internalToken(i);
+                for(const auto &d:declared){
+                    if(d.token!=token)continue;
+                    S::Descriptor entry;
+                    entry.context=context_;
+                    entry.proof={U::Classification::Public,token,context_.observationGeneration,
+                        context_.authorityEpoch,context_.privacyEpoch};
+                    entry.label=d.label;entry.value=d.value;entry.identifier=d.identifier;
+                    entry.visible=d.visible; // A geometry candidate is never clickability proof.
+                    fields.push_back(std::move(entry));break;
+                }
+            }
+            const auto result=S::find(captured.snapshot,context_,endpoint_,selector,fields,compare,check,clock_);
+            if(result.code!=U::Code::OK)return result.code;
+            U::Guard guard(context_,endpoint_,check,clock_);
+            code=U::rejoin(result.snapshot,context_,endpoint_,guard);if(code!=U::Code::OK)return code;
+            code=publish(result,context_,endpoint_,check,clock_);if(code!=U::Code::OK)return code;
+            return U::rejoin(result.snapshot,context_,endpoint_,guard);
+        }catch(...){close();return U::Code::BackendUnavailable;}
     }
     // publish runs synchronously while busy. It prepares an output copy in
     // native memory; caller discards that copy unless final rejoin succeeds.

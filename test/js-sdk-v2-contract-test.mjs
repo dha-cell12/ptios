@@ -5,7 +5,9 @@ import {parseRegistry, validateRegistry, extractBindings, validateMapping, readS
 // Portable regression for the Apple Objective-C++ ADL collision with UIReady::failure.
 const selectorBinding=await readSource('shared/jsruntime/TLinkJSUISelectorCompatBindings.h');
 const selectorNative=selectorBinding.slice(selectorBinding.indexOf('inline Result findNative('),selectorBinding.indexOf('inline NSDictionary *box('));
-assert.equal([...selectorNative.matchAll(/return ::TLinkJSSDK::UISelectorCompat::selectorFailure\(/g)].length,4);
+assert.equal([...selectorNative.matchAll(/return ::TLinkJSSDK::UISelectorCompat::selectorFailure\(/g)].length,3);
+assert.match(selectorNative,/return find\(snapshot,expected,endpoint,plan,descriptors,nativeMatcher\(plan\),stop,clock\);/);
+assert.match(selectorBinding,/struct NativeMatcher[\s\S]*TLinkAXSelectorPlan::Text text,identifier;/);
 assert.doesNotMatch(selectorNative,/\breturn\s+failure\s*\(/);
 
 // A standalone Apple executable cannot depend on a weak undefined AX symbol.

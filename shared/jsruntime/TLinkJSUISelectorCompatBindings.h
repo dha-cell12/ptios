@@ -61,15 +61,15 @@ inline NSString *modeName(Mode mode){
     switch(mode){case Mode::Contains:return @"contains";case Mode::Exact:return @"exact";case Mode::Prefix:return @"prefix";}
     return nil;
 }
-// Foundation's V1 Unicode matcher is reused, not translated to ASCII or JS.
-inline Result findNative(id input,const U::SnapshotPtr &snapshot,const U::Context &expected,
-    const U::EndpointPtr &endpoint,const std::vector<Descriptor> &descriptors,const U::Stop &stop,const U::Clock &clock){
-    @autoreleasepool{@try{try{
-        Selector plan;if(!parse(input,plan))return ::TLinkJSSDK::UISelectorCompat::selectorFailure(U::Code::InvalidArgument);
-        NSString *text=foundationText(plan.text),*identifier=foundationText(plan.identifier),*mode=modeName(plan.mode);
-        if(!text||!identifier||!mode)return ::TLinkJSSDK::UISelectorCompat::selectorFailure(U::Code::InvalidArgument);
-        TLinkAXSelectorPlan::Mode sharedMode(mode);
-        TLinkAXSelectorPlan::Text textPlan(text,sharedMode,plan.caseSensitive),idPlan(identifier,sharedMode,plan.caseSensitive);
+// Both the provider-independent path and the own-app adapter use this exact
+// V1 Foundation comparator. Its shared plan is per query, never per run.
+struct NativeMatcher {
+    TLinkAXSelectorPlan::Mode mode;
+    TLinkAXSelectorPlan::Text text,identifier;
+    explicit NativeMatcher(const Selector &plan):mode(modeName(plan.mode)),
+        text(foundationText(plan.text),mode,plan.caseSensitive),
+        identifier(foundationText(plan.identifier),mode,plan.caseSensitive){}
+    bool compare(Criterion c,const std::string &value){
         const auto fallback=[](NSString *candidate,NSString *wanted,NSString *kind,BOOL sensitive)->BOOL{
             if(!wanted.length)return YES;
             NSString *left=candidate?:@"",*right=wanted;
@@ -78,10 +78,20 @@ inline Result findNative(id input,const U::SnapshotPtr &snapshot,const U::Contex
             if([kind isEqual:@"prefix"])return [left hasPrefix:right];
             return [left rangeOfString:right].location!=NSNotFound;
         };
-        return find(snapshot,expected,endpoint,plan,descriptors,[&](Criterion c,const std::string &value){
-            NSString *candidate=foundationText(value);if(!candidate)throw U::Code::InvalidArgument;
-            return c==Criterion::Text?textPlan.accepts(candidate,fallback):idPlan.accepts(candidate,fallback);
-        },stop,clock);
+        NSString *candidate=foundationText(value);if(!candidate)throw U::Code::InvalidArgument;
+        return c==Criterion::Text?text.accepts(candidate,fallback):identifier.accepts(candidate,fallback);
+    }
+};
+inline MatchText nativeMatcher(const Selector &plan){
+    auto matcher=std::make_shared<NativeMatcher>(plan);
+    return [matcher](Criterion c,const std::string &value){return matcher->compare(c,value);};
+}
+// Foundation's V1 Unicode matcher is reused, not translated to ASCII or JS.
+inline Result findNative(id input,const U::SnapshotPtr &snapshot,const U::Context &expected,
+    const U::EndpointPtr &endpoint,const std::vector<Descriptor> &descriptors,const U::Stop &stop,const U::Clock &clock){
+    @autoreleasepool{@try{try{
+        Selector plan;if(!parse(input,plan))return ::TLinkJSSDK::UISelectorCompat::selectorFailure(U::Code::InvalidArgument);
+        return find(snapshot,expected,endpoint,plan,descriptors,nativeMatcher(plan),stop,clock);
     }catch(...){return ::TLinkJSSDK::UISelectorCompat::selectorFailure(U::Code::BackendUnavailable);}}@catch(__unused NSException *e){return ::TLinkJSSDK::UISelectorCompat::selectorFailure(U::Code::BackendUnavailable);}}
 }
 inline NSDictionary *box(const Result &result,const U::Context &expected,const U::EndpointPtr &endpoint,

@@ -20,4 +20,17 @@ for(const v of [trap,'toString','__proto__','',2,new String('text'),false,null,u
 for(const xy of [[NaN,0],[0,Infinity],[0,16384],[-1,0],[trap,0],[3],[3,0,0],['0',2]])rejected(api.ui.at(...xy));
 rejected(api.ui.snapshot(0));rejected(api.observe.element('button',0));assert.equal(calls.length,0);
 assert.equal(api.ui.at(16383.5,0),421);assert.deepEqual(calls.pop(),[3,0,16383.5,0]);
+const selections=[];
+const typed=factory((...args)=>{calls.push(args);return 421;},(...args)=>{selections.push(args);return 422;});
+const make=(src)=>vm.runInContext(src,context);
+const canonical=make("({role:'button',text:'Tiếng Việt',identifier:'my-id',match:'exact',caseSensitive:false,visibleOnly:true,clickableOnly:false,index:0})");
+for(const [fn,op] of [[typed.ui.find,2],[typed.observe.element,4],[typed.observe.elementGone,5]]){
+  assert.equal(fn(canonical),422);
+  const [code,wire]=selections.pop();assert.equal(code,op);assert.deepEqual(JSON.parse(wire),JSON.parse(JSON.stringify(canonical)));
+}
+for(const bad of ["({})","({role:'button',extra:true})","({text:'x',index:1.5})","({text:'x',index:NaN})",
+  "({text:'x',get role(){throw Error('must not read')}})","({text:'x', [Symbol()]:1})","({role:'unknown'})",
+  "({text:'x',caseSensitive:1})","({text:'x',match:'regex'})","({identifier:''})","([])","(new String('button'))"])
+  rejected(typed.ui.find(make(bad)));
+assert.equal(selections.length,0);
 console.log('Own-app JS read facade: fixed primitive ABI, no coercion, exact arity/bounds, no product UI or write route PASS.');

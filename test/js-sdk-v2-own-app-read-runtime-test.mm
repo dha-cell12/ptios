@@ -23,6 +23,22 @@ int main(){@autoreleasepool{
         JSValue *after=[[previous evaluateScript:@"(function(a){return a.ui.snapshot().code;})"] callWithArguments:@[escaped]];
         assert([after.toString isEqual:@"cancelled"]&&!previous.exception);
     }
+    for(bool mixed:{false,true}){
+        Fixture f(mixed);R::DeclaredFields fields;fields.token=f.buttonToken;fields.visible=U::Proof::Verified;
+        fields.label={true,"Tiếng Việt Public"};fields.value={true,""};fields.identifier={true,"public-button"};
+        assert(R::withReadAPI(f.registry,f.context.owner,f.endpoint,f.stop(),f.clock(),150,[&](JSContext *js,JSValue *api){
+            JSValue *probe=[js evaluateScript:@"(function(a,m){"
+                "var q=a.ui.find({role:'button',text:'PUBLIC',match:'contains'}),"
+                "p=a.observe.element({identifier:'public-button',match:'exact'}),"
+                "g=a.observe.elementGone({text:'missing',match:'exact'}),"
+                "bad=a.ui.find({role:'button',index:2.5});"
+                "return q.ok&&q.value.state==='present'&&q.value.complete===!m&&"
+                "(m?!q.value.candidate:q.value.candidate.role==='button')&&"
+                "p.ok&&p.value.satisfied&&g.ok&&g.value.satisfied===!m&&"
+                "bad.code==='invalid_argument'&&!JSON.stringify(q).match(/Public|public-button|CANARY|token/);})"];
+            return [[probe callWithArguments:@[api,@(mixed)]] toBool]&&!js.exception;
+        },{fields})&&f.publicReads==3&&f.privateReads==0);
+    }
     {Fixture f;bool called=false;auto wrong=f.context.owner;wrong.generation++;
         assert(!R::withReadAPI(f.registry,wrong,f.endpoint,f.stop(),f.clock(),150,[&](JSContext *,JSValue *){called=true;return true;})&&!called);
         assert(!R::withReadAPI(f.registry,f.context.owner,f.endpoint,f.stop(),f.clock(),150,[&](JSContext *js,JSValue *api){

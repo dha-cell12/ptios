@@ -66,7 +66,7 @@
                 if (observed && observed.ok === false && typeof observed.code === 'string') {
                     // A native observation clipped by this wait's actual
                     // deadline yields the normal wait timeout, not a retry.
-                    if ((kind === 'image' || kind === 'text' || kind === 'app') && observed.code === 'timeout' &&
+                    if ((kind === 'image' || kind === 'text' || kind === 'app' || kind === 'element' || kind === 'elementGone') && observed.code === 'timeout' &&
                         ((parent !== null && now >= parent) || (options.timeoutMs !== 0 && now >= deadline))) return finish(false,now);
                     return observed;
                 }
@@ -178,5 +178,44 @@
             return result.value;
         },wait.value,'text');
     }
-    return {until: until, app: app, color: color, image: image, text: text};
+    // The typed native route is deliberately optional. Current shipping
+    // hosts do not advertise it or install this callback. The methods must
+    // remain absent, not merely return an error, until every gate is opened.
+    function uiGate(name){
+        var features=host.capabilities&&host.capabilities.features;
+        var f=features&&features[name];
+        return !!f&&f.apiAvailable===true&&f.backendAvailable===true&&
+            !!f.readiness&&f.readiness.productionGateOpen===true;
+    }
+    function elementWait(gone,args){
+        var kind=gone?'elementGone':'element',name='wait.'+kind;
+        if(args.length<1||args.length>2)return fail('invalid_argument','Expected selector and optional timing');
+        var selector=prepare.uiSelector(args[0]);if(!selector.ok)return selector;
+        var timing=prepare.wait(args[1]);if(!timing.ok)return timing;
+        if(!uiGate(name)||!uiGate('ui.find')||typeof host.waitElementProbe!=='function')
+            return fail('unsupported','Typed UI provider unavailable');
+        if(!declared(name)||!declared('ui.find'))return fail('permission_denied','UI wait requires explicit manifest declarations');
+        var admission=requireCapabilities([name,'ui.find']);if(!admission.ok)return admission;
+        return run(function (attempt,boundary,probeDeadline){
+            if(!uiGate(name)||!uiGate('ui.find'))return fail('unsupported','Typed UI provider unavailable');
+            var deadline=probeDeadline();if(!deadline.ok)return deadline;
+            // Only normalized selector + mode + monotonic absolute deadline.
+            // Unknown is never success for either wait. A negative match can
+            // satisfy disappearance only with an explicitly complete scope.
+            var reply=host.waitElementProbe(selector.value,gone,deadline.value);
+            if(!reply||reply.ok!==true)return reply&&reply.ok===false?reply:fail('backend_unavailable','Invalid UI observation');
+            var v=reply.value;
+            if(!v||typeof v.complete!=='boolean'||
+                (v.state!=='present'&&v.state!=='absent_in_complete_scope'&&v.state!=='unknown')||
+                (v.state==='absent_in_complete_scope'&&!v.complete)||(v.state==='unknown'&&v.complete))
+                return fail('backend_unavailable','Invalid UI observation');
+            return gone?v.state==='absent_in_complete_scope':v.state==='present';
+        },timing.value,kind);
+    }
+    var api={until: until, app: app, color: color, image: image, text: text};
+    if(typeof host.waitElementProbe==='function'&&uiGate('ui.find')){
+        if(uiGate('wait.element'))api.element=function(){return elementWait(false,arguments);};
+        if(uiGate('wait.elementGone'))api.elementGone=function(){return elementWait(true,arguments);};
+    }
+    return api;
 })

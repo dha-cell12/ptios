@@ -15,10 +15,11 @@ ROOT = Path(__file__).resolve().parents[1]
 GUIDE = 'docs/js-sdk-v2-s4g3-own-app-provider.md'
 FILES = tuple(sorted([
     'LICENSE', GUIDE, 'shared/TLinkNativeBudget.h', 'shared/TLinkScopedSlot.h',
+    'shared/TLinkAXSelectorPlan.h', 'shared/TLinkAXSelectorMode.h', 'shared/TLinkAXSelectorPolicy.h', 'shared/TLinkUTF8TailWindow.h',
     *('shared/jsruntime/' + name for name in (
         'TLinkJSOwnAppReadBindings.h', 'TLinkJSOwnAppReadSession.h', 'TLinkJSOwnAppUI.js',
         'TLinkJSOwnAppUIKit.h', 'TLinkJSOwnAppUISource.h', 'TLinkJSUILocalHostCore.h',
-        'TLinkJSUIReadinessBindings.h', 'TLinkJSUIReadinessCore.h')),
+        'TLinkJSUIReadinessBindings.h', 'TLinkJSUIReadinessCore.h', 'TLinkJSUISelectorCompatBindings.h', 'TLinkJSUISelectorCompatCore.h')),
 ]))
 SCHEMA = 'ptios-own-app-ui-source-v1'
 

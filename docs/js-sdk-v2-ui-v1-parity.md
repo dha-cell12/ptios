@@ -88,6 +88,29 @@ The provider-independent adapter is compiled by the shared Apple SDK; it does
 not install a cross-app provider or open a capability. The existing UI readiness
 core and Foundation/JSCore fixture now exercise it, without an extra CI job.
 
+## Opt-in registered-control adapter
+
+The existing own-app entry point now uses the same typed selector parser and
+V1 Foundation comparator for actual app-reviewed public button/label constants.
+The app explicitly declares names for its approved registered views. Selector
+find and one-shot presence/absence queries use the existing sealed capture,
+shared query quota, final authority/privacy/context rejoin and bounded output.
+No UIKit text/value scraping, no global AX activation and no user data or
+identifier is serialized. TestHost runs the typed overload inside its existing
+local panel; no additional fixture target is needed. This is an actual
+participating-app read route; ordinary Root/TrollStore production bundle gates
+remain closed pending a platform-authorized cross-app provider.
+
+The shared production wait composer now supports conditional typed
+element/elementGone polling using the same absolute clock, inherited deadline,
+stop checks and existing wait result schema. It only installs a callable when
+the exact ui.find and wait capability gates are open and the private native
+probe exists; it additionally checks explicit manifest declarations and
+authorization before the first probe. An unknown sample cannot satisfy either
+wait; disappearance requires a native complete-scope absence. No current
+shipping host supplies that private probe, so there is no new production
+capability claim. The fixture exercises this composer without enabling a gate.
+
 ## Next adapter batch (one build, no additional standalone UI fixture required)
 
 1. Establish authorized, read-only observation on a user-approved controlled
