@@ -65,9 +65,9 @@ inline NSString *modeName(Mode mode){
 inline Result findNative(id input,const U::SnapshotPtr &snapshot,const U::Context &expected,
     const U::EndpointPtr &endpoint,const std::vector<Descriptor> &descriptors,const U::Stop &stop,const U::Clock &clock){
     @autoreleasepool{@try{try{
-        Selector plan;if(!parse(input,plan))return failure(U::Code::InvalidArgument);
+        Selector plan;if(!parse(input,plan))return ::TLinkJSSDK::UISelectorCompat::selectorFailure(U::Code::InvalidArgument);
         NSString *text=foundationText(plan.text),*identifier=foundationText(plan.identifier),*mode=modeName(plan.mode);
-        if(!text||!identifier||!mode)return failure(U::Code::InvalidArgument);
+        if(!text||!identifier||!mode)return ::TLinkJSSDK::UISelectorCompat::selectorFailure(U::Code::InvalidArgument);
         TLinkAXSelectorPlan::Mode sharedMode(mode);
         TLinkAXSelectorPlan::Text textPlan(text,sharedMode,plan.caseSensitive),idPlan(identifier,sharedMode,plan.caseSensitive);
         const auto fallback=[](NSString *candidate,NSString *wanted,NSString *kind,BOOL sensitive)->BOOL{
@@ -82,7 +82,7 @@ inline Result findNative(id input,const U::SnapshotPtr &snapshot,const U::Contex
             NSString *candidate=foundationText(value);if(!candidate)throw U::Code::InvalidArgument;
             return c==Criterion::Text?textPlan.accepts(candidate,fallback):idPlan.accepts(candidate,fallback);
         },stop,clock);
-    }catch(...){return failure(U::Code::BackendUnavailable);}}@catch(__unused NSException *e){return failure(U::Code::BackendUnavailable);}}
+    }catch(...){return ::TLinkJSSDK::UISelectorCompat::selectorFailure(U::Code::BackendUnavailable);}}@catch(__unused NSException *e){return ::TLinkJSSDK::UISelectorCompat::selectorFailure(U::Code::BackendUnavailable);}}
 }
 inline NSDictionary *box(const Result &result,const U::Context &expected,const U::EndpointPtr &endpoint,
     const U::Stop &stop,const U::Clock &clock){

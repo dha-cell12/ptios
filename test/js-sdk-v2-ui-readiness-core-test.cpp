@@ -1,4 +1,10 @@
 #include "../shared/jsruntime/TLinkJSUIReadinessCore.h"
+// Model the Foundation envelope overload being visible before the selector core.
+// It deliberately has a different return type; argument-dependent lookup
+// must never select it for a typed selector failure.
+namespace TLinkJSSDK { namespace UIReady {
+inline int failure(Code code){return static_cast<int>(code);}
+}}
 #include "../shared/jsruntime/TLinkJSUISelectorCompatCore.h"
 #include <cassert>
 #include <cstdio>

@@ -2,6 +2,12 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {parseRegistry, validateRegistry, extractBindings, validateMapping, readSource} from '../scripts/lib/js-sdk-v2-contract.mjs';
 
+// Portable regression for the Apple Objective-C++ ADL collision with UIReady::failure.
+const selectorBinding=await readSource('shared/jsruntime/TLinkJSUISelectorCompatBindings.h');
+const selectorNative=selectorBinding.slice(selectorBinding.indexOf('inline Result findNative('),selectorBinding.indexOf('inline NSDictionary *box('));
+assert.equal([...selectorNative.matchAll(/return ::TLinkJSSDK::UISelectorCompat::selectorFailure\(/g)].length,4);
+assert.doesNotMatch(selectorNative,/\breturn\s+failure\s*\(/);
+
 const registrySource = await readSource('shared/jsruntime/TLinkJSContract.def');
 const operations = parseRegistry(registrySource);
 const copy = value => JSON.parse(JSON.stringify(value));

@@ -62,7 +62,7 @@ inline Match proof(U::Proof p){
 inline Match field(const Field *f,Criterion c,const MatchText &compare){
     return !f||!f->known?Match::Unknown:compare(c,f->value)?Match::Yes:Match::No;
 }
-inline Result failure(U::Code code){Result out;out.code=code;return out;}
+inline Result selectorFailure(U::Code code){Result out;out.code=code;return out;}
 
 // Resolve only on the same already-captured owner, scene and public tokens.
 // Unknown field, incomplete scope or an uncertain earlier ordinal never
@@ -72,10 +72,10 @@ inline Result find(const U::SnapshotPtr &snapshot,const U::Context &expected,con
     const U::Stop &stop,const U::Clock &clock){
     try{
         if(!valid(selector)||((!selector.text.empty()||!selector.identifier.empty())&&!compare))
-            return failure(U::Code::InvalidArgument);
+            return ::TLinkJSSDK::UISelectorCompat::selectorFailure(U::Code::InvalidArgument);
         U::Guard guard(expected,endpoint,stop,clock);
         U::Code code=U::rejoin(snapshot,expected,endpoint,guard);
-        if(code!=U::Code::OK)return failure(code);
+        if(code!=U::Code::OK)return ::TLinkJSSDK::UISelectorCompat::selectorFailure(code);
         // The whole selector scans immutable, already-approved copies. Two
         // full owner/scene/provider joins bracket this pure computation,
         // while cheap caller-stop and monotonic checks run at each boundary.
@@ -90,23 +90,23 @@ inline Result find(const U::SnapshotPtr &snapshot,const U::Context &expected,con
             return snapshot->fresh(now)?U::Code::OK:U::Code::Expired;
         };
         const auto &rows=snapshot->rows();
-        if(rows.size()>U::MaxRows||descriptors.size()>rows.size())return failure(U::Code::OutputLimit);
+        if(rows.size()>U::MaxRows||descriptors.size()>rows.size())return ::TLinkJSSDK::UISelectorCompat::selectorFailure(U::Code::OutputLimit);
         std::vector<const Descriptor *> byRow(rows.size(),nullptr);
         for(const auto &d:descriptors){
-            code=checkpoint();if(code!=U::Code::OK)return failure(code);
+            code=checkpoint();if(code!=U::Code::OK)return ::TLinkJSSDK::UISelectorCompat::selectorFailure(code);
             if(!U::sameContext(d.context,expected)||!U::publicProof(d.proof,d.proof.token,expected))
-                return failure(U::Code::Unverified);
+                return ::TLinkJSSDK::UISelectorCompat::selectorFailure(U::Code::Unverified);
             size_t row=0;
             while(row<rows.size()&&snapshot->internalToken(row)!=d.proof.token)++row;
-            if(row==rows.size()||byRow[row])return failure(U::Code::Unverified);
+            if(row==rows.size()||byRow[row])return ::TLinkJSSDK::UISelectorCompat::selectorFailure(U::Code::Unverified);
             if(!validField(d.label)||!validField(d.value)||!validField(d.identifier))
-                return failure(U::Code::InvalidArgument);
+                return ::TLinkJSSDK::UISelectorCompat::selectorFailure(U::Code::InvalidArgument);
             byRow[row]=&d;
         }
         Result out;out.code=U::Code::OK;
         bool unknownBefore=false;
         for(size_t i=0;i<rows.size();++i){
-            code=checkpoint();if(code!=U::Code::OK)return failure(code);
+            code=checkpoint();if(code!=U::Code::OK)return ::TLinkJSSDK::UISelectorCompat::selectorFailure(code);
             if(selector.role!=U::Role::Invalid&&rows[i].role!=selector.role)continue;
             const Descriptor *d=byRow[i];
             Match result=Match::Yes;
@@ -115,24 +115,24 @@ inline Result find(const U::SnapshotPtr &snapshot,const U::Context &expected,con
             if(result==Match::No)continue;
             if(!selector.identifier.empty()){
                 result=andMatch(result,field(d?&d->identifier:nullptr,Criterion::Identifier,compare));
-                code=checkpoint();if(code!=U::Code::OK)return failure(code);
+                code=checkpoint();if(code!=U::Code::OK)return ::TLinkJSSDK::UISelectorCompat::selectorFailure(code);
             }
             if(result==Match::No)continue;
             if(!selector.text.empty()){
                 const auto label=field(d?&d->label:nullptr,Criterion::Text,compare);
-                code=checkpoint();if(code!=U::Code::OK)return failure(code);
+                code=checkpoint();if(code!=U::Code::OK)return ::TLinkJSSDK::UISelectorCompat::selectorFailure(code);
                 const auto value=field(d?&d->value:nullptr,Criterion::Text,compare);
                 result=andMatch(result,orMatch(label,value));
             }
-            code=checkpoint();if(code!=U::Code::OK)return failure(code);
+            code=checkpoint();if(code!=U::Code::OK)return ::TLinkJSSDK::UISelectorCompat::selectorFailure(code);
             if(result==Match::Unknown){unknownBefore=true;continue;}
             if(result==Match::No)continue;
             if(out.matchCount==selector.index&&!unknownBefore)out.selectedRow=i;
             ++out.matchCount;
         }
-        code=checkpoint();if(code!=U::Code::OK)return failure(code);
-        code=U::rejoin(snapshot,expected,endpoint,guard);if(code!=U::Code::OK)return failure(code);
-        if(guard.now()<last)return failure(U::Code::BackendUnavailable);
+        code=checkpoint();if(code!=U::Code::OK)return ::TLinkJSSDK::UISelectorCompat::selectorFailure(code);
+        code=U::rejoin(snapshot,expected,endpoint,guard);if(code!=U::Code::OK)return ::TLinkJSSDK::UISelectorCompat::selectorFailure(code);
+        if(guard.now()<last)return ::TLinkJSSDK::UISelectorCompat::selectorFailure(U::Code::BackendUnavailable);
         out.countComplete=snapshot->complete()&&!unknownBefore;
         // Partial scope can prove an affirmative existence (index zero),
         // never a precise occurrence ordinal or a complete absence.
@@ -141,7 +141,7 @@ inline Result find(const U::SnapshotPtr &snapshot,const U::Context &expected,con
         else if(out.countComplete&&out.matchCount<=selector.index)out.state=State::AbsentInCompleteScope;
         if(!out.countComplete)out.selectedRow=U::MaxRows;
         out.snapshot=snapshot;return out;
-    }catch(...){return failure(U::Code::BackendUnavailable);}
+    }catch(...){return ::TLinkJSSDK::UISelectorCompat::selectorFailure(U::Code::BackendUnavailable);}
 }
 inline U::WaitResult wait(const Result &result,bool gone){
     if(result.code!=U::Code::OK)return {result.code,U::WaitState::Unknown,false};
