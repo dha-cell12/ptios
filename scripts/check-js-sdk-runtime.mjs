@@ -171,6 +171,17 @@ try {
   if(!apple){
     console.log('SDK v2 JavaScript/source Q0 PASS. Q1 Foundation/JSCore fixtures SKIP: require macOS/Xcode.');
   }else{
+    // Test both link configurations before running the other Apple fixtures.
+    // The enabled variant supplies a controlled same-image symbol, not AX.
+    for(const linked of [false,true]){
+      const binary=join(temp,linked?'ui-local-host-linked':'ui-local-host-unlinked');
+      run('xcrun',['clang++','-std=c++14','-fobjc-arc','-fobjc-arc-exceptions','-Wall','-Wextra','-Werror',
+        '-Wno-nullability-completeness','-fsanitize=address,undefined','-fno-omit-frame-pointer',
+        ...(linked?['-DTLINK_SDK_AX_EXISTING_READ_LANE=1']:[]),'-framework','Foundation','-framework','JavaScriptCore',
+        resolve(root,'test/js-sdk-v2-ui-local-host-runtime-test.mm'),'-o',binary]);
+      run(binary,[]);
+      console.log('SDK UI diagnostic '+(linked?'strong-linked fixture':'unlinked fixture')+' PASS; no device authority.');
+    }
     // Root and TrollStore CI invoke this Apple checker, not the standalone
     // TestHost package workflow. Syntax-check the same owned UIKit app sources
     // for both SDKs here; no link, package, signing, launch or device access.
@@ -217,7 +228,7 @@ try {
     // The closed production gate above is tested through the actual bootstrap.
     // These independent native prerequisites use only controlled fixtures;
     // neither executable can register or activate a shipping provider.
-    for(const [name,frameworks] of [['ui-readiness',['Foundation','JavaScriptCore']],['clipboard-readiness',['Foundation','CoreFoundation']],['ui-local-host',['Foundation','JavaScriptCore']],['own-app-read',['Foundation','JavaScriptCore']]]){
+    for(const [name,frameworks] of [['ui-readiness',['Foundation','JavaScriptCore']],['clipboard-readiness',['Foundation','CoreFoundation']],['own-app-read',['Foundation','JavaScriptCore']]]){
       const binary=join(temp,name+'-runtime');
       run('xcrun',['clang++','-std=c++14','-fobjc-arc','-fobjc-arc-exceptions','-Wall','-Wextra','-Werror',
         '-Wno-nullability-completeness','-fsanitize=address,undefined','-fno-omit-frame-pointer',

@@ -36,6 +36,11 @@ var probeGlobal=this;
         var bounds=readiness.controlledBounds,expectedBounds=expected.controlledBounds;
         check(bounds&&Object.isFrozen(bounds)&&Object.keys(bounds).length===Object.keys(expectedBounds).length&&
             Object.keys(expectedBounds).every(function(k){return bounds[k]===expectedBounds[k];}),name+' controlled model bounds only');
+        if(expected.legacyReadLane){
+            var lane=readiness.legacyReadLane,expectedLane=expected.legacyReadLane;
+            check(lane&&Object.isFrozen(lane)&&Object.keys(lane).length===Object.keys(expectedLane).length&&
+                Object.keys(expectedLane).every(function(k){return lane[k]===expectedLane[k];}),name+' exact unlinked probe evidence');
+        }else check(!own.call(readiness,'legacyReadLane'),name+' no unrelated probe');
         var readinessMutated=false;
         try{readiness.productionGateOpen=true;readinessMutated=true;}catch(e){}
         check(!readinessMutated&&readiness.productionGateOpen===false,name+' readiness cannot grant authority');

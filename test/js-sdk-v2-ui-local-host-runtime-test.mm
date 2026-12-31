@@ -10,8 +10,26 @@ namespace U=TLinkJSSDK::UIReady;
 namespace L=TLinkJSSDK::UILocalHost;
 namespace D=TLinkJSSDK::DeferredReadiness;
 
+#if defined(TLINK_SDK_AX_EXISTING_READ_LANE) && TLINK_SDK_AX_EXISTING_READ_LANE == 1
+// Controlled linked-symbol fixture, never an AX or device provider.
+static unsigned readLaneCalls=0;
+static bool invalidEvidence=false;
+FOUNDATION_EXPORT NSDictionary *TLinkAXInspectExistingReadLane(void) {
+    ++readLaneCalls;
+    return @{@"schema":@"ui_existing_read_lane_v1",@"ok":@YES,
+        @"self_signed_claims":@{@"com.apple.private.accessibility.inspection":@YES,
+            @"com.apple.accessibility.api":@NO,@"com.apple.private.accessibility.look-me-up-setup":@1,
+            @"fixture_private_key":@"must not publish"},
+        @"framework_already_loaded":@YES,@"snapshot_symbols":@YES,@"timeout_symbol":@YES,@"hit_test_symbol":@NO,
+        @"activation_performed":@(invalidEvidence),@"metadata_read":@NO,@"authorization_verified":@NO,@"privacy_classifier_verified":@NO};
+}
+#endif
+
 static void shippingUIClosed(){
     using O=TLinkJSSDK::Operation;
+#if defined(TLINK_SDK_AX_EXISTING_READ_LANE) && TLINK_SDK_AX_EXISTING_READ_LANE == 1
+    const unsigned before=readLaneCalls;
+#endif
     for(const O operation:{O::UISnapshot,O::UIFind,O::UIAt,O::UITap,O::WaitElement,O::WaitElementGone}){
         NSDictionary *gate=D::closedFeature(operation);
         assert(gate&&![gate[@"apiAvailable"] boolValue]&&![gate[@"backendAvailable"] boolValue]&&![gate[@"authorized"] boolValue]&&
@@ -19,11 +37,28 @@ static void shippingUIClosed(){
         if(operation==O::UISnapshot){
             NSDictionary *probe=gate[@"readiness"][@"legacyReadLane"];
             assert([probe[@"schema"] isEqual:@"ui_existing_read_lane_v1"] &&
-                [probe[@"probeAvailable"] isEqual:@NO] && [probe[@"activationPerformed"] isEqual:@NO] &&
+                [probe[@"activationPerformed"] isEqual:@NO] &&
                 [probe[@"metadataRead"] isEqual:@NO] && [probe[@"authorizationVerified"] isEqual:@NO] &&
                 [probe[@"privacyClassifierVerified"] isEqual:@NO]);
-        }
+#if defined(TLINK_SDK_AX_EXISTING_READ_LANE) && TLINK_SDK_AX_EXISTING_READ_LANE == 1
+            NSDictionary *claims=probe[@"selfSignedClaims"];
+            assert([probe[@"probeAvailable"] isEqual:@YES]&&[probe[@"frameworkAlreadyLoaded"] isEqual:@YES]&&
+                [probe[@"snapshotSymbols"] isEqual:@YES]&&[probe[@"timeoutSymbol"] isEqual:@YES]&&
+                [probe[@"hitTestSymbol"] isEqual:@NO]&&claims.count==3&&[claims[@"inspection"] isEqual:@YES]&&
+                [claims[@"accessibilityAPI"] isEqual:@NO]&&claims[@"lookupSetup"]==[NSNull null]);
+#else
+            assert([probe[@"probeAvailable"] isEqual:@NO]&&probe.count==6&&!probe[@"selfSignedClaims"]);
+#endif
+        }else assert(!gate[@"readiness"][@"legacyReadLane"]);
     }
+#if defined(TLINK_SDK_AX_EXISTING_READ_LANE) && TLINK_SDK_AX_EXISTING_READ_LANE == 1
+    assert(readLaneCalls==before+1);
+    invalidEvidence=true;
+    NSDictionary *denied=D::existingReadLaneEvidence();
+    assert([denied[@"probeAvailable"] isEqual:@NO]&&denied.count==6&&!denied[@"selfSignedClaims"]&&
+        [denied[@"activationPerformed"] isEqual:@NO]&&[denied[@"authorizationVerified"] isEqual:@NO]);
+    invalidEvidence=false;
+#endif
 }
 static U::Context context(){
     U::Context c;

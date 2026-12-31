@@ -6,10 +6,10 @@
 #include "TLinkJSStorageRemovalCore.h"
 #import <Foundation/Foundation.h>
 
-// Defined only by the native Root/TrollStore shared backend. Helper and
-// standalone test consumers have no loader fallback to that backend.
-#if defined(__APPLE__)
-extern "C" NSDictionary *TLinkAXInspectExistingReadLane(void) __attribute__((weak_import));
+// Enable the strong reference only in targets that compile the shared backend
+// in the same image. Helper and standalone consumers never reference it.
+#if defined(TLINK_SDK_AX_EXISTING_READ_LANE) && TLINK_SDK_AX_EXISTING_READ_LANE == 1
+FOUNDATION_EXPORT NSDictionary *TLinkAXInspectExistingReadLane(void);
 #endif
 
 namespace TLinkJSSDK { namespace DeferredReadiness {
@@ -20,9 +20,8 @@ inline id strictBooleanClaim(NSDictionary *claims,NSString *key){
         CFGetTypeID((__bridge CFTypeRef)value)==CFBooleanGetTypeID()?value:[NSNull null];
 }
 inline NSDictionary *existingReadLaneEvidence(){
-#if defined(__APPLE__)
+#if defined(TLINK_SDK_AX_EXISTING_READ_LANE) && TLINK_SDK_AX_EXISTING_READ_LANE == 1
     @try { try {
-        if (TLinkAXInspectExistingReadLane) {
             NSDictionary *observed=TLinkAXInspectExistingReadLane();
             if([observed[@"schema"] isEqual:@"ui_existing_read_lane_v1"] &&
                [observed[@"ok"] isEqual:@YES]&&
@@ -42,7 +41,6 @@ inline NSDictionary *existingReadLaneEvidence(){
                     @"activationPerformed":@NO,@"metadataRead":@NO,
                     @"authorizationVerified":@NO,@"privacyClassifierVerified":@NO};
             }
-        }
     } catch(...) {} } @catch(__unused NSException *exception) {}
 #endif
     return @{@"schema":@"ui_existing_read_lane_v1",@"probeAvailable":@NO,

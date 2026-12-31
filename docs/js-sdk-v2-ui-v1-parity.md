@@ -54,8 +54,10 @@ symbols without loading AX, changing client identity, enabling automation,
 querying an app or reading UI data. It deliberately reports authorization and
 privacy classification as unverified. Its fixed boolean projection is available under the existing
 runtime.capabilities().value.features["ui.snapshot"].readiness.legacyReadLane
-contract. The weak-link path reports probeAvailable=false for helper or
-standalone consumers without this backend. It is diagnostic evidence only; self-signed claims are not effective access grants.
+contract. Root pccontrol and TrollStore streamd explicitly enable the
+same-image strong reference; helper and standalone consumers compile without
+any probe symbol reference and report probeAvailable=false. It is diagnostic
+evidence only; self-signed claims are not effective access grants.
 No production UI gates are opened.
 
 This separates reusable backend code from legacy activation and is the first

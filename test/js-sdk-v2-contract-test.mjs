@@ -8,6 +8,25 @@ const selectorNative=selectorBinding.slice(selectorBinding.indexOf('inline Resul
 assert.equal([...selectorNative.matchAll(/return ::TLinkJSSDK::UISelectorCompat::selectorFailure\(/g)].length,4);
 assert.doesNotMatch(selectorNative,/\breturn\s+failure\s*\(/);
 
+// A standalone Apple executable cannot depend on a weak undefined AX symbol.
+// Only production images that compile both the SDK and AX source may link it.
+const gateBinding=await readSource('shared/jsruntime/TLinkJSDeferredReadinessBindings.h');
+assert.doesNotMatch(gateBinding,/weak_import|dlsym|dlopen/);
+assert.equal([...gateBinding.matchAll(/#if defined\(TLINK_SDK_AX_EXISTING_READ_LANE\) && TLINK_SDK_AX_EXISTING_READ_LANE == 1/g)].length,2);
+assert.match(gateBinding,/FOUNDATION_EXPORT NSDictionary \*TLinkAXInspectExistingReadLane\(void\);/);
+for(const [path,target,linked] of [['pccontrol/Makefile','pccontrol',true],['stream-app/streamd/Makefile','streamd',true],['tlinkauto-jsd/Makefile','tlinkauto-jsd',false]]){
+  const make=await readSource(path);
+  assert.ok(make.includes('TLinkJSSDKBootstrap.mm'),target+' shared bootstrap');
+  assert.equal(make.includes('TLinkAccessibilityTree.mm'),linked,target+' AX object');
+  assert.equal(make.includes('-DTLINK_SDK_AX_EXISTING_READ_LANE=1'),linked,target+' exact strong-link selection');
+}
+const sdkChecker=await readSource('scripts/check-js-sdk-runtime.mjs');
+assert.match(sdkChecker,/for\(const linked of \[false,true\]\)/);
+assert.match(sdkChecker,/linked\?\['-DTLINK_SDK_AX_EXISTING_READ_LANE=1'\]:\[\]/);
+const unavailableSpec=JSON.parse(await readSource('test/fixtures/js-sdk-v2-unavailable-capabilities.json'));
+assert.deepEqual(unavailableSpec.blocked.find(row=>row.capability==='ui.snapshot').readiness.legacyReadLane,
+  {schema:'ui_existing_read_lane_v1',probeAvailable:false,activationPerformed:false,metadataRead:false,authorizationVerified:false,privacyClassifierVerified:false});
+
 const registrySource = await readSource('shared/jsruntime/TLinkJSContract.def');
 const operations = parseRegistry(registrySource);
 const copy = value => JSON.parse(JSON.stringify(value));

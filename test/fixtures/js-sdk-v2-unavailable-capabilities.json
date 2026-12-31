@@ -26,6 +26,14 @@
           "maxScanned": 512,
           "snapshotTTLms": 1000,
           "observationDeadlineMs": 5000
+        },
+        "legacyReadLane": {
+          "schema": "ui_existing_read_lane_v1",
+          "probeAvailable": false,
+          "activationPerformed": false,
+          "metadataRead": false,
+          "authorizationVerified": false,
+          "privacyClassifierVerified": false
         }
       }
     },

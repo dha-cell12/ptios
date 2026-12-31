@@ -17,7 +17,7 @@ pccontrol_FILES += ../shared/jsruntime/TLinkJSManifest.mm ../shared/jsruntime/TL
 pccontrol_CFLAGS = -Wno-error -Wno-module-import-in-extern-c -fobjc-arc -fobjc-arc-exceptions -DENABLE_TESSERACT_OCR=1 -DTLINKAUTO_TOUCH_FILE_LOG=$(TLINKAUTO_TOUCH_FILE_LOG) -DTLINK_LICENSE_FORCE_ENFORCEMENT=$(TLINK_LICENSE_FORCE_ENFORCEMENT) -DTLINK_LICENSE_ROOTFULL_RUNTIME=1 -DTLINK_LICENSE_AUTHORITY_CLIENT=1 -DTLINK_ROOTHIDE_RUNTIME=$(TLINK_ROOTHIDE_RUNTIME) -DTLINK_ROOTLESS_RUNTIME=$(TLINK_ROOTLESS_RUNTIME)
 pccontrol_FRAMEWORKS = ImageIO UIKit AssetsLibrary AVFoundation CoreMedia CoreVideo IOSurface Photos VideoToolbox JavaScriptCore Security CoreFoundation QuartzCore
 pccontrol_ARCHS = arm64
-pccontrol_CCFLAGS = -std=c++14
+pccontrol_CCFLAGS = -std=c++14 -DTLINK_SDK_AX_EXISTING_READ_LANE=1
 
 pccontrol_CFLAGS += -F$(THEOS_PROJECT_DIR)/frameworks
 pccontrol_LDFLAGS += -F$(THEOS_PROJECT_DIR)/frameworks

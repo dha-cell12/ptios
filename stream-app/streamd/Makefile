@@ -17,7 +17,7 @@ streamd_FILES += ../../shared/TLinkAppQueriesDarwin.mm # A2b2 local read-only pr
 streamd_FILES += ../../shared/jsruntime/TLinkJSManifest.mm ../../shared/jsruntime/TLinkJSSDKBootstrap.mm # SDK v2 staged runtime admission.
 streamd_PRIVATE_FRAMEWORKS = IOKit
 streamd_CFLAGS = -fobjc-arc -fobjc-arc-exceptions -Wno-error -Wno-module-import-in-extern-c -Iheaders
-streamd_CCFLAGS = -std=c++14
+streamd_CCFLAGS = -std=c++14 -DTLINK_SDK_AX_EXISTING_READ_LANE=1
 ifeq ($(TLINK_LICENSE_FORCE_ENFORCEMENT),1)
 streamd_CFLAGS += -DTLINK_LICENSE_FORCE_ENFORCEMENT=1
 endif
