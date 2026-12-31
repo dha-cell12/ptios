@@ -5,6 +5,11 @@
 #include <sys/un.h>
 #include <unistd.h>
 #include <mach/message.h>
+#include <sys/stat.h>
+#include <TargetConditionals.h>
+#ifdef __OBJC__
+#import <Foundation/Foundation.h>
+#endif
 
 namespace TLinkJSSDK { namespace UIBroker {
 // OS-only observation of an already-connected Unix stream. No PID from wire,
@@ -90,6 +95,134 @@ inline LocalPeerProbe probeLocalPeerToken(){
     Peer after;return peerFromSocket(left.fd(),after)==U::Code::OK&&samePeer(a,after)?
         LocalPeerProbe::Verified:LocalPeerProbe::Unverified;
 }
+// Native-only rendezvous for cooperating app processes. No JS-visible path,
+// listener registration, network endpoint, or implicit entitlement. The app
+// owns the unique socket name and its cleanup; never unlink a preexisting path.
+class GroupAddress final {
+    std::string path_;
+    explicit GroupAddress(std::string path):path_(std::move(path)){}
+    static std::unique_ptr<GroupAddress> fromDirectory(const std::string &directory,const std::string &leaf){
+        if(directory.empty()||directory.front()!='/'||directory.find('\0')!=std::string::npos||
+            (directory.size()>1&&directory.back()=='/')||directory.find("//")!=std::string::npos)return {};
+        size_t start=1;
+        while(start<directory.size()){
+            const size_t end=directory.find('/',start);
+            const auto part=directory.substr(start,end==std::string::npos?end:end-start);
+            if(part=="."||part=="..")return {};
+            if(end==std::string::npos)break;
+            start=end+1;
+        }
+        if(leaf.size()!=18||leaf.compare(0,2,"u-")!=0||
+            !std::all_of(leaf.begin()+2,leaf.end(),[](char c){return (c>='0'&&c<='9')||(c>='a'&&c<='f');}))return {};
+        struct stat entry{};
+        if(::lstat(directory.c_str(),&entry)!=0||!S_ISDIR(entry.st_mode))return {};
+        const auto path=directory+(directory=="/"?"":"/")+leaf;
+        sockaddr_un address{};if(path.size()>=sizeof(address.sun_path))return {};
+        return std::unique_ptr<GroupAddress>(new GroupAddress(path));
+    }
+public:
+    GroupAddress(const GroupAddress &)=delete;GroupAddress &operator=(const GroupAddress &)=delete;
+#ifdef __OBJC__
+    // iOS resolves the actual provisioned App Group using Foundation. Never
+    // invent a group or fall back to /tmp or a daemon-owned/global path.
+    static std::unique_ptr<GroupAddress> forAppGroup(NSString *group,const std::string &leaf){
+#if TARGET_OS_IOS
+        @try{try{
+            if(!group||![group hasPrefix:@"group."]||group.length<=6||group.length>128)return {};
+            NSCharacterSet *invalid=[[NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-"] invertedSet];
+            if([group rangeOfCharacterFromSet:invalid].location!=NSNotFound)return {};
+            NSURL *url=[[NSFileManager defaultManager] containerURLForSecurityApplicationGroupIdentifier:group];
+            if(!url||!url.isFileURL)return {};
+            NSString *directory=url.path.stringByResolvingSymlinksInPath;
+            const char *bytes=directory.fileSystemRepresentation;if(!bytes)return {};
+            return fromDirectory(bytes,leaf);
+        }catch(...){return {};}}@catch(__unused NSException *e){return {};}
+#else
+        (void)group;(void)leaf;return {};
+#endif
+    }
+#endif
+#ifdef TLINK_UI_BROKER_ENDPOINT_TEST
+    // Host test only: independent processes in an owned temporary directory.
+    static std::unique_ptr<GroupAddress> fixture(const std::string &directory,const std::string &leaf){return fromDirectory(directory,leaf);}
+#endif
+    const std::string &path()const{return path_;}
+};
+struct RouteResult {U::Code code=U::Code::BackendUnavailable;std::shared_ptr<OwnedChannel> channel;};
+// The endpoint is not an authentication credential. Compare every kernel
+// field with the independent native pairing approval before accepting a
+// connection; never establish approval from the newly observed socket alone.
+inline RouteResult approvedChannel(IO::Socket &socket,const Peer &expected){
+    Peer observed;const auto result=peerFromSocket(socket.fd(),observed);
+    if(result!=U::Code::OK)return {result,{}};
+    if(!samePeer(expected,observed))return {U::Code::OwnerMismatch,{}};
+    auto channel=OwnedChannel::adopt(socket.release());
+    if(!channel)return {U::Code::Unverified,{}};
+    return samePeer(channel->peer(),expected)?RouteResult{U::Code::OK,std::move(channel)}:RouteResult{U::Code::OwnerMismatch,{}};
+}
+// Endpoint creation is separate from a run. A native owner allocates a fresh
+// non-reused name inside its authorized group and is responsible for retiring
+// the owned name in its controlled directory. There is no unlink/rebind or
+// deletion of a possibly replaced path here. A descriptor is transferred once.
+inline std::unique_ptr<IO::Socket> bindGroupListener(const GroupAddress &address){
+    try{
+        auto socket=std::unique_ptr<IO::Socket>(new IO::Socket(::socket(AF_UNIX,SOCK_STREAM,0)));
+        if(!socket->prepare().ok())return {};
+        sockaddr_un native{};native.sun_family=AF_UNIX;native.sun_len=sizeof(native);
+        if(address.path().size()>=sizeof(native.sun_path))return {};
+        std::memcpy(native.sun_path,address.path().c_str(),address.path().size()+1);
+        if(::bind(socket->fd(),reinterpret_cast<sockaddr *>(&native),sizeof(native))!=0||::listen(socket->fd(),1)!=0)return {};
+        return socket;
+    }catch(...){return {};}
+}
+class RouteBudget final {
+    const U::Stop stop_;uint64_t previous_,deadline_;bool valid_;U::Code terminal_=U::Code::OK;
+public:
+    RouteBudget(uint64_t deadline,U::Stop stop):stop_(std::move(stop)),previous_(IO::nowMs()),deadline_(deadline),
+        valid_(stop_&&(previous_>=deadline_||deadline_-previous_<=U::MaxDeadlineMs)){}
+    U::Code check(){
+        if(terminal_!=U::Code::OK)return terminal_;
+        if(!valid_)return terminal_=U::Code::InvalidArgument;
+        const auto stopped=stop_();if(stopped!=U::Code::OK)return terminal_=stopped;
+        const auto now=IO::nowMs();if(now<previous_)return terminal_=U::Code::BackendUnavailable;
+        previous_=now;return now>=deadline_?(terminal_=U::Code::Timeout):U::Code::OK;
+    }
+    IO::Deadline ioDeadline()const{IO::Deadline d(previous_,1);d.end=deadline_;return d;}
+};
+// Worker-only one-attempt connect. No routing based on the requested UI
+// selector, filesystem data, wire claims or fallback to a different peer.
+inline RouteResult connectApproved(const GroupAddress &address,const Peer &expected,uint64_t deadline,const U::Stop &stop){
+    try{
+        if(!validPeer(expected))return {U::Code::InvalidArgument,{}};
+        RouteBudget budget(deadline,stop);auto code=budget.check();if(code!=U::Code::OK)return {code,{}};
+        IO::Socket socket(::socket(AF_UNIX,SOCK_STREAM,0));if(!socket.prepare().ok())return {};
+        IO::CancellableOps guarded(IO::posixOps(),&budget,[](void *p){return static_cast<RouteBudget *>(p)->check()!=U::Code::OK;});
+        const auto io=IO::connectUnix(socket,address.path().c_str(),budget.ioDeadline(),guarded.ops());
+        code=budget.check();if(code!=U::Code::OK)return {code,{}};
+        if(!io.ok())return {ioCode(io),{}};
+        auto result=approvedChannel(socket,expected);code=budget.check();return code==U::Code::OK?result:RouteResult{code,{}};
+    }catch(...){return {};}
+}
+// Consume the server listener exactly once. Stop, timeout, wrong peer or an
+// invalid listener retires it; never wait for a second peer on this approval.
+inline RouteResult acceptApproved(std::unique_ptr<IO::Socket> listener,const Peer &expected,uint64_t deadline,const U::Stop &stop){
+    try{
+        if(!listener||!validPeer(expected))return {U::Code::InvalidArgument,{}};
+        RouteBudget budget(deadline,stop);auto code=budget.check();if(code!=U::Code::OK)return {code,{}};
+        int listening=0;socklen_t length=sizeof(listening);sockaddr_storage address{};socklen_t n=sizeof(address);
+        if(::getsockopt(listener->fd(),SOL_SOCKET,SO_ACCEPTCONN,&listening,&length)!=0||length!=sizeof(listening)||!listening||
+            ::getsockname(listener->fd(),reinterpret_cast<sockaddr *>(&address),&n)!=0||address.ss_family!=AF_UNIX||!listener->prepare().ok())return {U::Code::Unverified,{}};
+        for(;;){
+            code=budget.check();if(code!=U::Code::OK)return {code,{}};
+            IO::Socket connected(::accept(listener->fd(),nullptr,nullptr));
+            if(connected.fd()>=0){listener.reset();code=budget.check();if(code!=U::Code::OK)return {code,{}};
+                auto result=approvedChannel(connected,expected);code=budget.check();return code==U::Code::OK?result:RouteResult{code,{}};}
+            const int e=errno;if(e==EINTR)continue;if(!IO::wouldBlock(e))return {};
+            int failure=0;const auto ready=IO::posixWait(nullptr,listener->fd(),false,20,failure);
+            if(ready<0&&failure!=EINTR)return {};
+        }
+    }catch(...){return {};}
+}
 using CurrentContext=std::function<U::Code(U::Context &)>;
 inline std::unique_ptr<Lease> openChannelLease(const std::shared_ptr<OwnedChannel> &channel,const Approval &approved,
     const CurrentContext &current,const U::Stop &stop,const U::Clock &clock){
@@ -102,6 +235,60 @@ inline std::unique_ptr<Lease> openChannelLease(const std::shared_ptr<OwnedChanne
         identity=channel->identity();return channel->sample(peer);
     };
     return Lease::open(approved,live,stop,clock);
+}
+// High-level native entry point: transport and typed exchange share the same
+// continuous clock, immutable approved run, revocable context and peer. An
+// integrator supplies the actual pairing/consent; neither side infers it.
+struct EndpointApproval {U::Context context;Peer peer;uint64_t deadline=0;};
+inline U::Code checkEndpointApproval(const EndpointApproval &approval,Side side,const CurrentContext &current,const U::Stop &stop){
+    try{
+        if(!current||!stop||!validPeer(approval.peer)||
+            (side==Side::Client&&approval.peer.pid!=approval.context.pid))return U::Code::InvalidArgument;
+        const auto stopped=stop();if(stopped!=U::Code::OK)return stopped;
+        const auto now=IO::nowMs();if(now>=approval.deadline)return U::Code::Timeout;
+        if(approval.deadline-now>U::MaxDeadlineMs)return U::Code::InvalidArgument;
+        auto code=U::readiness(approval.context);if(code!=U::Code::OK)return code;
+        U::Context live;code=current(live);if(code!=U::Code::OK)return code;
+        if(!U::sameOwner(approval.context.owner,live.owner))return U::Code::OwnerMismatch;
+        code=U::readiness(live);if(code!=U::Code::OK)return code;
+        if(!U::sameContext(approval.context,live))return U::Code::ContextChanged;
+        return stop();
+    }catch(...){return U::Code::BackendUnavailable;}
+}
+inline bool groupWorkerThread(){
+#if defined(__OBJC__) && TARGET_OS_IOS
+    return !NSThread.isMainThread;
+#else
+    return true;
+#endif
+}
+inline Reply queryGroup(const GroupAddress &address,const EndpointApproval &approval,const CurrentContext &current,
+    const U::Stop &stop,const Request &request){
+    try{
+        if(!groupWorkerThread())return error(request,U::Code::OwnerMismatch);
+        if(!validRequest(request,approval.context.geometry))return error(request,U::Code::InvalidArgument);
+        const U::Stop check=[&]{return checkEndpointApproval(approval,Side::Client,current,stop);};
+        auto route=connectApproved(address,approval.peer,approval.deadline,check);
+        if(route.code!=U::Code::OK)return error(request,route.code);
+        if(!route.channel)return error(request,U::Code::Unverified);
+        auto lease=openChannelLease(route.channel,{approval.context,approval.peer,route.channel->identity(),approval.deadline,Side::Client},current,check,IO::nowMs);
+        if(!lease){const auto code=check();return error(request,code==U::Code::OK?U::Code::Unverified:code);}
+        return exchange(*lease,IO::posixOps(),route.channel->fd(),request);
+    }catch(...){return error(request,U::Code::BackendUnavailable);}
+}
+inline U::Code serveGroup(std::unique_ptr<IO::Socket> listener,const EndpointApproval &approval,const CurrentContext &current,
+    const U::Stop &stop,const Handle &handle){
+    try{
+        if(!groupWorkerThread())return U::Code::OwnerMismatch;
+        if(!handle)return U::Code::InvalidArgument;
+        const U::Stop check=[&]{return checkEndpointApproval(approval,Side::Server,current,stop);};
+        auto route=acceptApproved(std::move(listener),approval.peer,approval.deadline,check);
+        if(route.code!=U::Code::OK)return route.code;
+        if(!route.channel)return U::Code::Unverified;
+        auto lease=openChannelLease(route.channel,{approval.context,approval.peer,route.channel->identity(),approval.deadline,Side::Server},current,check,IO::nowMs);
+        if(!lease){const auto code=check();return code==U::Code::OK?U::Code::Unverified:code;}
+        return serveOne(*lease,IO::posixOps(),route.channel->fd(),handle);
+    }catch(...){return U::Code::BackendUnavailable;}
 }
 }}
 #endif

@@ -7,8 +7,8 @@ struct Fixture {
     U::Context context;
     uint64_t tick=100;bool main=true,consenting=true;int publicReads=0,privateReads=0;
     std::shared_ptr<L::Registry> registry;U::EndpointPtr endpoint;U::Token buttonToken=0,secureToken=0;
-    Fixture(bool mixed=false,bool complete=true){
-        context.owner={"OWN_SESSION_CANARY","OWN_RUN_CANARY",1};context.target="com.example.own-app";context.pid=123;context.birth=86753;
+    Fixture(bool mixed=false,bool complete=true,int64_t pid=123){
+        context.owner={"OWN_SESSION_CANARY","OWN_RUN_CANARY",1};context.target="com.example.own-app";context.pid=pid;context.birth=86753;
         context.scene=11;context.sceneGeneration=context.observationGeneration=context.authorityEpoch=context.privacyEpoch=1;
         context.geometry={320,480,1};
         context.ready=context.authorized=context.unlocked=context.foreground=context.readOnlyNoActivation=context.secureClassifier=context.ordinaryApp=U::Proof::Verified;

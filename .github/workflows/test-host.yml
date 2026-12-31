@@ -4,6 +4,10 @@ name: TLink TestHost qualification artifacts
 on:
   workflow_dispatch:
     inputs:
+      ui_broker_only:
+        description: 'DEV: validate native UI Broker IPC and both iOS SDK syntax targets only; no artifacts'
+        type: boolean
+        default: false
       settings_candidate:
         description: 'Also build the separate manually confirmed brightness lab target (no install/launch)'
         type: boolean
@@ -12,6 +16,10 @@ on:
   # optionally packages TestHost on its already-acquired validation runner.
   workflow_call:
     inputs:
+      ui_broker_only:
+        description: 'DEV: validate native UI Broker IPC and both iOS SDK syntax targets only; no artifacts'
+        type: boolean
+        default: false
       settings_candidate:
         description: 'Also build the separate manually confirmed brightness lab target (no install/launch)'
         type: boolean
@@ -32,12 +40,39 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Reject conflicting standalone modes
+        if: ${{ inputs.ui_broker_only && inputs.settings_candidate }}
+        run: exit 1
       - name: Test qualification state, runner, Smart Wait and v2 observation fixtures
         run: |
           node scripts/check-testhost-qualification.mjs
           node scripts/check-settings-candidate-safety.mjs
 
+  ui-broker-apple:
+    if: ${{ inputs.ui_broker_only }}
+    needs: portable
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run actual separate-process Apple UI broker validation
+        run: |
+          set -euo pipefail
+          binary="$RUNNER_TEMP/ptios-ui-broker-runtime"
+          xcrun clang++ -std=c++14 -fobjc-arc -fobjc-arc-exceptions -Wall -Wextra -Werror \
+            -Wno-nullability-completeness -fsanitize=address,undefined -fno-omit-frame-pointer \
+            -framework Foundation -framework JavaScriptCore test/js-sdk-v2-ui-broker-runtime-test.mm -o "$binary"
+          "$binary" | tee "$RUNNER_TEMP/ptios-ui-broker-result.txt"
+          grep -Fq "UI broker separate launched process + independent peer approval + one-shot Unix route PASS" "$RUNNER_TEMP/ptios-ui-broker-result.txt"
+      - name: Verify standalone iPhoneOS and iOS Simulator syntax without packaging
+        run: |
+          set -euo pipefail
+          python3 scripts/build_tlink_testhost.py --sdk iphoneos --syntax-only
+          python3 scripts/build_tlink_testhost.py --sdk iphonesimulator --syntax-only
+          python3 test/test_own_app_ui_sdk_package.py
+
   package:
+    if: ${{ !inputs.ui_broker_only }}
     needs: portable
     runs-on: macos-latest
     steps:
@@ -64,7 +99,7 @@ jobs:
             test-host/build/iphonesimulator/TestHostBuildInfo.json
 
   settings-candidate-package:
-    if: ${{ inputs.settings_candidate }}
+    if: ${{ inputs.settings_candidate && !inputs.ui_broker_only }}
     needs: portable
     runs-on: macos-latest
     steps:

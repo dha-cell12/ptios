@@ -104,3 +104,14 @@ This is CI scheduling/build isolation, not a relaxation of release gates or
 physical-device qualification. Foundation/JSC/ASan/UBSan and Apple linking
 still require a real macOS runner. Reported job counts are expected pipeline
 shape, not measured runtime performance.
+
+### UI Broker validation-only (manual)
+
+Run the existing `test-host.yml` workflow with `ui_broker_only=true` and
+`settings_candidate=false` for development of the opt-in UI IPC transport.
+This acquires one macOS runner after portable checks, runs the real separate-
+process Darwin broker fixture under ASan/UBSan, requires its explicit PASS marker,
+and syntax-checks iPhoneOS/iOS Simulator. No DEB, TIPA, IPA or source ZIP is
+published, no device is touched, and production release gates are unchanged.
+An unavailable kernel peer check fails this focused validation rather than
+reporting a misleading cross-process pass.

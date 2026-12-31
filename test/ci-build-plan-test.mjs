@@ -79,6 +79,18 @@ assert.match(ts,/id: select[\s\S]*?run: node scripts\/ci-build-plan\.mjs trollst
 assert.match(ts,/build:\n    needs: validate[\s\S]*?TLINK_CI_LICENSE_MODES: \$\{\{ needs\.validate\.outputs\.license_modes \}\}/);
 assert.match(ts,/node scripts\/check-js-sdk-runtime\.mjs --require-apple/);
 assert.doesNotMatch(ts.slice(ts.indexOf('  build:\n')),/strategy:|matrix\.license_mode/);
+const standalone=read('.github/workflows/test-host.yml');
+assert.equal((standalone.match(/ui_broker_only:\n/g)||[]).length,2);
+const broker=standalone.slice(standalone.indexOf('  ui-broker-apple:\n'),standalone.indexOf('  package:\n'));
+assert.match(broker,/if: \$\{\{ inputs\.ui_broker_only \}\}\n    needs: portable\n    runs-on: macos-latest/);
+assert.match(broker,/clang\+\+[^\n]*-Werror[\s\S]*?-fsanitize=address,undefined[\s\S]*?js-sdk-v2-ui-broker-runtime-test\.mm/);
+assert.match(broker,/grep -Fq "UI broker separate launched process \+ independent peer approval \+ one-shot Unix route PASS"/);
+assert.match(broker,/--sdk iphoneos --syntax-only[\s\S]*?--sdk iphonesimulator --syntax-only/);
+assert.doesNotMatch(broker,/upload-artifact|--output|continue-on-error/);
+assert.match(standalone,/package:\n    if: \$\{\{ !inputs\.ui_broker_only \}\}/);
+assert.match(standalone,/settings-candidate-package:\n    if: \$\{\{ inputs\.settings_candidate && !inputs\.ui_broker_only \}\}/);
+assert.match(standalone,/if: \$\{\{ inputs\.ui_broker_only && inputs\.settings_candidate \}\}\n        run: exit 1/);
+
 for(const [workflow,validator,prefix] of [[root,'validate-rootfull-license-phase6-artifact.mjs','TLinkauto-'],[ts,'validate-license-artifact.mjs','StreamControl-tipa-']]) {
   const build=workflow.slice(workflow.indexOf('  build:\n'));
   assert.match(build,/git worktree add --detach "\$SOURCE" "\$GITHUB_SHA"/);

@@ -2,7 +2,7 @@
 
 **What works:** a participating UIKit app may explicitly lend a read-only view of a small set of its own public controls to a trusted, bundled JavaScript consumer, synchronously, inside its process. The ordinary TLinkTestHost integrates this public entry point; it does not have a private copy. The source kit does not need a PTIOS daemon, jailbreak, entitlement, network connection, or global Accessibility activation.
 
-**What does not work:** ordinary PTIOS Native/Helper script bundles still cannot query arbitrary foreground applications. Installing this kit, IPA or DEB does not register an app with SpringBoard, streamd or the JS runner. There is no authenticated cross-process endpoint or implicit fallback. This is not a new available capability in the production `device.ui` / `device.wait` registry. A button can be located as a geometry candidate; no hit test, tap, input synthesis, clipboard or storage mutation is provided.
+**What does not work:** ordinary PTIOS Native/Helper script bundles still cannot query arbitrary foreground applications. Installing this kit, IPA or DEB does not register an app with SpringBoard, streamd or the JS runner. There is no shipping cross-process registration or implicit fallback. This is not a new available capability in the production `device.ui` / `device.wait` registry. A button can be located as a geometry candidate; no hit test, tap, input synthesis, clipboard or storage mutation is provided.
 
 ## Adopt from source
 
@@ -54,8 +54,7 @@ wire request object and the exact registered controls under the same native
 consent/classifier. It never reads arbitrary UIKit attributes. The Apple
 socket adapter in TLinkJSUIBrokerDarwin.h adopts an already-connected Unix
 stream and obtains kernel peer evidence; its companion UIBrokerIO implements
-one bounded request/reply per approved native lease. Neither component starts
-a listener or acquires privileges. The caller must establish actual app/peer
+one bounded request/reply per approved native lease. Neither component automatically starts a listener or acquires privileges. The caller must establish actual app/peer
 identity and policy independently, use the same continuous monotonic clock
 for the transport lease, clip local UIKit work to the remaining deadline,
 and supply a live approval/scene/privacy observer. Do not block UIKit main
@@ -70,8 +69,47 @@ embedded JavaScript consumer; embedded_js_reads=1 and native_broker_reads=1 repo
 local_peer_token status reports a same-process socketpair diagnostic only;
 it may remain unsupported and never grants cross-process permission. The source
 kit contains the transport headers for opt-in host integrations. It does not
-ship an app-group entitlement, local listener, daemon registration, or Root /
-TrollStore socket path; the ordinary-script capability gates remain closed.
+ship an App Group entitlement, automatically start a listener, register a
+daemon, or provide a Root/TrollStore socket path. Ordinary-script capability
+gates remain closed.
+
+### Explicit App Group rendezvous
+
+For **two apps you build and provision**, the native integration can resolve its
+registered App Group via `GroupAddress::forAppGroup`, supply a unique
+`u-` plus sixteen lower-case hexadecimal digits native-generated leaf, then
+call `bindGroupListener` on the host. The client receives the exact name from
+an independently authenticated native pairing/session mechanism, not a script.
+The App Group requirement is documented by [Apple](https://developer.apple.com/documentation/BundleResources/Entitlements/com.apple.security.application-groups);
+Foundation resolves [the entitled container](https://developer.apple.com/documentation/foundation/filemanager/containerurl%28forsecurityapplicationgroupidentifier%3A%29?language=objc).
+The adapter refuses nil/invalid groups, invalid leaf names, inaccessible or
+non-directory paths, overflowing Unix addresses, and existing socket names.
+It never invents an entitlement, uses a public listener, or substitutes another
+path. The endpoint owner supplies a fresh non-reused name and retires the name
+in its controlled group directory; transport never unlinks a possibly replaced
+path or retries a failed bind. Do not reuse the legacy VPN group.
+
+On worker threads, `connectApproved` and `acceptApproved` require an exact
+`Peer` obtained independently from the trusted pairing policy, the same absolute
+continuous deadline (at most five seconds), and a monotonic stop callback.
+They compare all kernel fields before returning a channel. Acceptance consumes
+the listener even on denial; there is no second connection on that approval.
+An address or group membership alone is not identity, consent, code-signing
+proof, or a live scene. Use `queryGroup` and `serveGroup` as the integrated native entry points; they
+perform the preflight, rejoin the live run/context while connecting and accepting,
+then call `openChannelLease` and the typed exchange under the same continuous
+absolute deadline. They refuse UIKit main-thread invocation on iOS.
+`mainThreadHandler` schedules only the already-authorized read. No credentials, endpoint names or tokens
+are returned to JS or logged.
+
+CI includes a distinct launched-process native Darwin fixture using an owned
+temporary directory and a private inherited pipe for independently observed
+peer identities; it exercises real connect/accept, correct-peer query, wrong
+audit-token refusal without provider reads, cancellation, occupied-path
+refusal and exact cleanup. This is macOS transport evidence, not signed iOS
+app-group enrollment. On iOS, an actual provisioned pair is still required;
+the current TestHost and PTIOS release targets do not share a verified UI
+App Group. No production gate is opened by the transport alone.
 
 ## Boundary before product scripts can query target apps
 
