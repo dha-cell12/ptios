@@ -129,6 +129,13 @@ export const uiLocalHostInputs=Object.freeze([
   'shared/jsruntime/TLinkJSOwnAppUI.js',
   'shared/jsruntime/TLinkJSOwnAppUISource.h',
   'shared/jsruntime/TLinkJSOwnAppUIKit.h',
+  'shared/jsruntime/TLinkJSUIBrokerCore.h',
+  'shared/jsruntime/TLinkJSUIBrokerIO.h',
+  'shared/jsruntime/TLinkJSUIBrokerDarwin.h',
+  'shared/jsruntime/TLinkJSUIBrokerApp.h',
+  'shared/jsruntime/TLinkJSUIBrokerUIKit.h',
+  'shared/TLinkHelperSocketIO.h',
+  'shared/TLinkSaturatedTime.h',
   'test-host/THUIReadinessPanel.h',
   'test-host/THUIReadinessPanel.mm',
   'test-host/main.mm',
@@ -200,7 +207,7 @@ export async function checkoutSnapshot(repo=root){
   return {head,branch,dirty:status.length!==0,indexHiddenFlags:hidden,statusSHA256:sha256(status),indexFlagsSHA256:sha256(flags)};
 }
 export function candidateInputBlobs(repo,expectedSHA,files){
-  need(hex(expectedSHA,40)&&files instanceof Map&&files.size>0&&files.size<=240&&
+  need(hex(expectedSHA,40)&&files instanceof Map&&files.size>0&&files.size<=247&&
     [...files].every(([p,bytes])=>relativeKey(p)&&Buffer.isBuffer(bytes)),'candidate_input_invalid');
   const rows=git(repo,['ls-tree','-r','-z',expectedSHA,'--',...files.keys()]).toString('utf8').split('\0').filter(Boolean);
   const seen=new Set();let matched=0;

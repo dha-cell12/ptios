@@ -92,6 +92,9 @@ class PackageTests(unittest.TestCase):
                 z.extractall(dest)
             consumer=dest/'Consumer.mm'
             consumer.write_text('''#include "shared/jsruntime/TLinkJSOwnAppUIKit.h"
+#include "shared/jsruntime/TLinkJSUIBrokerUIKit.h"
+#include "shared/jsruntime/TLinkJSUIBrokerDarwin.h"
+#include "shared/jsruntime/TLinkJSUIBrokerIO.h"
 bool readOwnButton(UIViewController *vc, UIButton *button, BOOL (^consent)(void)){
   using namespace TLinkJSSDK::OwnAppUIKit;
   return withPublicControls(@"com.example.Participating",vc,@[button],true,consent,

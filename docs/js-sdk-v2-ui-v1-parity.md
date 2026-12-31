@@ -111,6 +111,44 @@ wait; disappearance requires a native complete-scope absence. No current
 shipping host supplies that private probe, so there is no new production
 capability claim. The fixture exercises this composer without enabling a gate.
 
+## Native read-only broker transport
+
+The new provider transport is separate from the old helper RPC and RAW task
+protocol. Its binary v1 frame is bounded to 8192 bytes; only snapshot, typed
+find, geometry-at and presence/absence are accepted. It has no executable
+script, raw task number, path, arbitrary metadata read, tap or clipboard
+route. Replies carry only public geometry, explicit coverage and observation
+state. A partial or unknown result cannot become a definite absence.
+
+A one-shot Lease pins the exact caller-owned context, current app process,
+scene and privacy/authority epochs, a separately approved peer, local channel
+identity and deadline; all are rejoined before request, before app handling
+and before accepting a reply. The Darwin adapter owns a connected Unix stream,
+requires the kernel peer audit token plus PID/credentials, and refuses
+unsupported or changing evidence. Kernel peer identity is not an app code
+signing policy, consent, or a proven effective entitlement. A client also
+requires the peer PID to agree with its native target context. The app-side
+responder uses the same public-control registry and native selector kernel as
+the embedded SDK, not a new traverser. TestHost invokes that responder within
+its existing explicit local action, with a same-process peer-token probe
+that reports verified/unsupported/unverified independently. No listener, shared socket path, new
+entitlement, background activity or shipping provider registration is added.
+
+Apple documents App Groups as one platform-supported IPC option for cooperating
+apps: https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.application-groups .
+The Darwin peer-token socket option is declared in XNU sys/un.h:
+https://github.com/apple-oss-distributions/xnu/blob/main/bsd/sys/un.h .
+The Root and TrollStore runtime images still need a real, separately authorized
+connected-app transport and live app identity policy. A UID or bundle string
+alone is not sufficient, especially on a modified OS. A local socketpair is
+only transport evidence, not cross-process app consent or OS authorization.
+
+The existing Apple runtime checker also exercises the native Unix exchange when
+kernel peer tokens are available and explicitly records unsupported otherwise.
+The portable broker test proves actual scoped-app dispatch, bounded byte
+framing, nonce/caller/peer/scene/stop faults and zero private reads. No new
+macOS job is needed. The production capability count stays 60/68.
+
 ## Next adapter batch (one build, no additional standalone UI fixture required)
 
 1. Establish authorized, read-only observation on a user-approved controlled

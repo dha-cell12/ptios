@@ -46,6 +46,33 @@ Use **bundled, trusted and bounded code**. There is no JS source loader, timer p
 
 The manual iPhone retest for a new IPA: use the ordinary TestHost UI readiness panel in portrait and landscape; verify **embedded_js_reads=1** along with all earlier checks in both. The prior 13/13 per orientation observations did not include this new consumer. Do not infer device or cross-app qualification from the package, a simulated runtime, an earlier candidate or an empty screen.
 
+## Native read-only broker adapter
+
+An app integrator can call the new native responder in TLinkJSUIBrokerUIKit.h
+from an explicitly authorized main-thread action. It accepts only the typed
+wire request object and the exact registered controls under the same native
+consent/classifier. It never reads arbitrary UIKit attributes. The Apple
+socket adapter in TLinkJSUIBrokerDarwin.h adopts an already-connected Unix
+stream and obtains kernel peer evidence; its companion UIBrokerIO implements
+one bounded request/reply per approved native lease. Neither component starts
+a listener or acquires privileges. The caller must establish actual app/peer
+identity and policy independently, use the same continuous monotonic clock
+for the transport lease, clip local UIKit work to the remaining deadline,
+and supply a live approval/scene/privacy observer. Do not block UIKit main
+while waiting for transport; dispatch the already authorized typed request
+to the app main thread and return only the verified result. The native
+mainThreadHandler wrapper provides that worker-to-main handoff without pumping
+the run loop. It retires queued work on cancellation/deadline and discards a
+result from an already-admitted read if the worker stopped.
+
+The local TestHost panel now calls this native responder in addition to the
+embedded JavaScript consumer; embedded_js_reads=1 and native_broker_reads=1 report them separately. The
+local_peer_token status reports a same-process socketpair diagnostic only;
+it may remain unsupported and never grants cross-process permission. The source
+kit contains the transport headers for opt-in host integrations. It does not
+ship an app-group entitlement, local listener, daemon registration, or Root /
+TrollStore socket path; the ordinary-script capability gates remain closed.
+
 ## Boundary before product scripts can query target apps
 
 A separate caller-bound broker must establish an authenticated OS peer, bind real app/process incarnation and active scene to the approved run, support one-time registration and revocation on background/disconnect/cancel/deadline, bound requests and replies, and recheck consent, scene and privacy at both ends before publishing. An external bundle ID/PID, path, self-asserted proof, legacy TCP ACK or screenshot alone is not authorization. Timed waits need a deadline-aware, nonblocking owner-bound observer outside the UIKit main thread. UI tap additionally needs independent live mapping, target/hit validation and the input broker. Until that implementation has independent denial and device evidence, production routes remain closed.

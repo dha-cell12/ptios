@@ -84,9 +84,11 @@ inline bool layoutForPublicView(UIView *view,UIView *root,UIWindow *window,Publi
 // with trusted bundled consumer code. On return all escaped JS methods refuse
 // further access. owner and view callbacks are supplied by native app source,
 // never by the JS consumer, a socket, notification payload or a settings file.
+using ScopeConsumer=std::function<bool(const std::shared_ptr<L::Registry> &,const U::Owner &,const U::EndpointPtr &,
+    const U::Stop &,const U::Clock &,uint64_t,const std::vector<R::DeclaredFields> &)>;
 API_AVAILABLE(ios(13.0))
-inline bool withPublicControls(NSString *expectedBundle,UIViewController *owner,NSArray<UIView *> *reviewed,
-    bool completeRegisteredScope,Consent consent,PublicClass klass,uint64_t deadline,const R::Consumer &use,
+inline bool withPublicScope(NSString *expectedBundle,UIViewController *owner,NSArray<UIView *> *reviewed,
+    bool completeRegisteredScope,Consent consent,PublicClass klass,uint64_t deadline,const ScopeConsumer &use,
     NSArray<NSDictionary *> *publicNames=nil){
     if(!NSThread.isMainThread||!owner||!expectedBundle.length||!reviewed||reviewed.count>MaxControls||!consent||!klass||!use)return false;
     @autoreleasepool{@try{try{
@@ -183,7 +185,26 @@ inline bool withPublicControls(NSString *expectedBundle,UIViewController *owner,
             }
             declared.push_back(std::move(fields));
         }
-        return R::withReadAPI(registry,approved,registry->endpoint(completeRegisteredScope),stop,monotonicMs,deadline,use,declared);
+        auto endpoint=registry->endpoint(completeRegisteredScope);if(!endpoint)return false;
+        U::Clock clock=monotonicMs;
+        if(!use(registry,approved,endpoint,stop,clock,deadline,declared))return false;
+        // Guard retains a context reference; keep the value alive until check.
+        const auto finalContext=registry->context();
+        U::Guard finalGuard(finalContext,endpoint,stop,clock);
+        return finalGuard.check()==U::Code::OK;
     }catch(...){return false;}}@catch(__unused NSException *e){return false;}}
+}
+// Original public JavaScript entry point; both native and JS consumers now
+// use the single scoped app provider, without duplicate UIKit traversal.
+API_AVAILABLE(ios(13.0))
+inline bool withPublicControls(NSString *expectedBundle,UIViewController *owner,NSArray<UIView *> *reviewed,
+    bool completeRegisteredScope,Consent consent,PublicClass klass,uint64_t deadline,const R::Consumer &use,
+    NSArray<NSDictionary *> *publicNames=nil){
+    if(!use)return false;
+    return withPublicScope(expectedBundle,owner,reviewed,completeRegisteredScope,consent,klass,deadline,
+        [&](const std::shared_ptr<L::Registry> &registry,const U::Owner &approved,const U::EndpointPtr &endpoint,
+            const U::Stop &stop,const U::Clock &clock,uint64_t limit,const std::vector<R::DeclaredFields> &declared){
+                return R::withReadAPI(registry,approved,endpoint,stop,clock,limit,use,declared);
+        },publicNames);
 }
 }}

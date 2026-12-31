@@ -65,6 +65,7 @@ public:
         }catch(...){return {};}
     }
     void close(){closed_.store(true,std::memory_order_release);}
+    bool matchesScope(const U::Context &expected)const{return U::sameContext(context_,expected);}
     bool live(){
         try{
             if(std::this_thread::get_id()!=thread_||busy_)return false;

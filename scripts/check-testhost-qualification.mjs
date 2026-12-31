@@ -23,7 +23,10 @@ assert.match(source,/THCreateUIReadinessPanel\s*\(/,'explicit local TestHost pan
 assert.match(localHeader,/THCreateUIReadinessPanel\s*\(/);
 assert.match(localPanel,/TLinkJSUILocalHostCore\.h/,'real panel uses shared local admission/registered endpoint');
 assert.match(localPanel,/OwnAppUIKit::withPublicControls\(/,'actual participating app consumer, not a synthetic JS flag');
+assert.match(localPanel,/B::respondPublicControls\(/,'actual native responder shares app-owned read-only provider');
 assert.match(localPanel,/embedded_js_reads=%d/);
+assert.match(localPanel,/B::probeLocalPeerToken\(\)/,'explicit same-process kernel observation only');
+assert.match(localPanel,/native_broker_reads=%d[\s\S]*local_peer_token=%@/);
 assert.match(source,/button:@"UI readiness \(local lab\)"[\s\S]{0,100}@selector\(openUIReadiness\)/);
 assert.match(localPanel,/@"Run local UI checks" action:@selector\(runChecks\)/);
 assert.equal([...localPanel.matchAll(/\[self performChecks:/g)].length,1,'one explicitly invoked local self-test route');

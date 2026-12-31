@@ -1,6 +1,8 @@
 #import "THUIReadinessPanel.h"
 #include "../shared/jsruntime/TLinkJSUILocalHostCore.h"
 #include "../shared/jsruntime/TLinkJSOwnAppUIKit.h"
+#include "../shared/jsruntime/TLinkJSUIBrokerUIKit.h"
+#include "../shared/jsruntime/TLinkJSUIBrokerDarwin.h"
 #include <array>
 #include <chrono>
 #include <limits>
@@ -83,10 +85,11 @@ struct Run {
 struct Checks {
     bool complete=false,find=false,pointCandidate=false,present=false,tapRefused=false,staleRefused=false,
         hiddenGone=false,reappeared=false,partial=false,partialAbsenceUnknown=false,protectedNeverRead=false,noEffect=false,withinDeadline=false;
-    bool embeddedReads=false;
+    bool embeddedReads=false,nativeBrokerReads=false;
+    TLinkJSSDK::UIBroker::LocalPeerProbe localPeer=TLinkJSSDK::UIBroker::LocalPeerProbe::Unverified;
     size_t mixedRows=0,mixedExcluded=0;
     bool passed()const{return complete&&find&&pointCandidate&&present&&tapRefused&&staleRefused&&hiddenGone&&
-        reappeared&&partial&&partialAbsenceUnknown&&protectedNeverRead&&noEffect&&withinDeadline&&embeddedReads;}
+        reappeared&&partial&&partialAbsenceUnknown&&protectedNeverRead&&noEffect&&withinDeadline&&embeddedReads&&nativeBrokerReads;}
 };
 }
 @interface THUIReadinessPanelController:UIViewController {
@@ -320,6 +323,20 @@ struct Checks {
                 "s.value.deviceQualified===false&&typeof a.ui.tap==='undefined';})"];
             return !js.exception&&[[probe callWithArguments:@[api]] toBool]&&!js.exception;
         },@[@{@"label":@"Public button",@"identifier":@"public-button"},@{@"label":@"Public label",@"identifier":@"public-label"}]);
+    // The native app-side broker responder uses the same public declaration
+    // and classifier as the JS consumer; no extra IPC listener in TestHost.
+    namespace B=TLinkJSSDK::UIBroker;
+    B::Request request;request.nonce=1;request.op=B::Op::Find;
+    request.selector.role=U::Role::Button;request.selector.identifier="public-button";request.selector.mode=B::S::Mode::Exact;
+    const auto broker=B::respondPublicControls(@"com.tlinkauto.testhost",self,
+        @[self.fixtureButton,self.fixtureLabel],true,^BOOL{
+            THUIReadinessPanelController *panel=weakPanel;return panel&&panel->_testing&&panel->_appeared&&panel.session.length!=0;
+        },^BOOL(UIView *view){
+            THUIReadinessPanelController *panel=weakPanel;return panel&&(view==panel.fixtureButton||view==panel.fixtureLabel);
+        },deadline,request,@[@{@"label":@"Public button",@"identifier":@"public-button"},@{@"label":@"Public label",@"identifier":@"public-label"}]);
+    out.nativeBrokerReads=broker.code==U::Code::OK&&broker.state==B::State::Present&&broker.complete&&
+        broker.rows.size()==1&&broker.rows[0].role==U::Role::Button;
+    out.localPeer=B::probeLocalPeerToken(); // Same-process kernel observation only, not a listener or grant.
     out.noEffect=_fixtureTaps==taps;out.withinDeadline=nowMs()<deadline;
 }
 - (void)runChecks {
@@ -329,10 +346,12 @@ struct Checks {
     @catch(__unused NSException *exception){}
     @finally{[self revokeRun];self.session=nil;_testing=NO;self.fixtureButton.hidden=NO;[self.view setNeedsLayout];}
     self.resultLabel.text=[NSString stringWithFormat:
-        @"%@ (local only)\ncomplete=%d find=%d point_candidate=%d present=%d\nhide_gone=%d reappear=%d stale_refused=%d\npartial=%d absence_unknown=%d protected_no_read=%d\ntap_refused=%d no_effect=%d within_deadline=%d embedded_js_reads=%d deviceQualified=false\nLocal active scene + protected data only; no system lock claim.",
+        @"%@ (local only)\ncomplete=%d find=%d point_candidate=%d present=%d\nhide_gone=%d reappear=%d stale_refused=%d\npartial=%d absence_unknown=%d protected_no_read=%d\ntap_refused=%d no_effect=%d within_deadline=%d embedded_js_reads=%d native_broker_reads=%d\nlocal_peer_token=%@ deviceQualified=false\nLocal active scene + protected data only; no system lock claim.",
         result.passed()?@"PASS":@"NOT QUALIFIED",result.complete,result.find,result.pointCandidate,result.present,
         result.hiddenGone,result.reappeared,result.staleRefused,result.partial,result.partialAbsenceUnknown,result.protectedNeverRead,
-        result.tapRefused,result.noEffect,result.withinDeadline,result.embeddedReads];
+        result.tapRefused,result.noEffect,result.withinDeadline,result.embeddedReads,result.nativeBrokerReads,
+        result.localPeer==TLinkJSSDK::UIBroker::LocalPeerProbe::Verified?@"verified":
+        result.localPeer==TLinkJSSDK::UIBroker::LocalPeerProbe::Unsupported?@"unsupported":@"unverified"];
 }
 @end
 
