@@ -79,6 +79,10 @@ assert.match(ts,/id: select[\s\S]*?run: node scripts\/ci-build-plan\.mjs trollst
 assert.match(ts,/build:\n    needs: validate[\s\S]*?TLINK_CI_LICENSE_MODES: \$\{\{ needs\.validate\.outputs\.license_modes \}\}/);
 assert.match(ts,/node scripts\/check-js-sdk-runtime\.mjs --require-apple/);
 assert.doesNotMatch(ts.slice(ts.indexOf('  build:\n')),/strategy:|matrix\.license_mode/);
+assert.match(root,/ui-broker-selection:\n    if: \$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.ui_broker_only \}\}/);
+assert.match(root,/ui-broker-validation:[\s\S]*?needs: ui-broker-selection\n    uses: \.\/\.github\/workflows\/test-host\.yml\n    with:\n      ui_broker_only: true\n      settings_candidate: false/);
+assert.match(root,/  plan:\n    if: \$\{\{ github\.event_name != 'workflow_dispatch' \|\| !inputs\.ui_broker_only \}\}/);
+for(const exclusive of ['test "$BUILD_MODE" = dev-fast','test "$BUILD_TESTHOST" = false','test "$BUILD_TROLLSTORE" = false'])assert.ok(root.includes(exclusive));
 const standalone=read('.github/workflows/test-host.yml');
 assert.equal((standalone.match(/ui_broker_only:\n/g)||[]).length,2);
 const broker=standalone.slice(standalone.indexOf('  ui-broker-apple:\n'),standalone.indexOf('  package:\n'));

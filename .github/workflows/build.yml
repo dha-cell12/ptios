@@ -7,6 +7,10 @@ on:
     branches: ["main", "newjs"]
   workflow_dispatch:
     inputs:
+      ui_broker_only:
+        description: 'DEV: native Apple UI Broker validation only, no DEB/IPA/TIPA'
+        type: boolean
+        default: false
       mode:
         description: 'DEV FAST: RootHide Observe only; RELEASE FULL: all Root and TrollStore variants'
         required: false
@@ -28,7 +32,29 @@ permissions:
   contents: read
 
 jobs:
+  ui-broker-selection:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.ui_broker_only }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate exclusive developer mode
+        env:
+          BUILD_MODE: ${{ inputs.mode }}
+          BUILD_TESTHOST: ${{ inputs.testhost_artifact }}
+          BUILD_TROLLSTORE: ${{ inputs.trollstore_artifact }}
+        run: |
+          set -euo pipefail
+          test "$BUILD_MODE" = dev-fast
+          test "$BUILD_TESTHOST" = false
+          test "$BUILD_TROLLSTORE" = false
+  ui-broker-validation:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.ui_broker_only }}
+    needs: ui-broker-selection
+    uses: ./.github/workflows/test-host.yml
+    with:
+      ui_broker_only: true
+      settings_candidate: false
   plan:
+    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.ui_broker_only }}
     name: Plan requested artifacts and validate portable contracts
     runs-on: ubuntu-latest
     outputs:

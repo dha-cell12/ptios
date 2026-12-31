@@ -107,8 +107,10 @@ shape, not measured runtime performance.
 
 ### UI Broker validation-only (manual)
 
-Run the existing `test-host.yml` workflow with `ui_broker_only=true` and
-`settings_candidate=false` for development of the opt-in UI IPC transport.
+Run the registered `build.yml` workflow manually with `ui_broker_only=true`,
+`mode=dev-fast`, `testhost_artifact=false`, and `trollstore_artifact=false`
+for development of the opt-in UI IPC transport. It delegates to `test-host.yml`
+without its optional settings candidate; all production jobs are skipped.
 This acquires one macOS runner after portable checks, runs the real separate-
 process Darwin broker fixture under ASan/UBSan, requires its explicit PASS marker,
 and syntax-checks iPhoneOS/iOS Simulator. No DEB, TIPA, IPA or source ZIP is
