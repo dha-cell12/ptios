@@ -100,7 +100,12 @@ An address or group membership alone is not identity, consent, code-signing
 proof, or a live scene. Use `queryGroup` and `serveGroup` as the integrated native entry points; they
 perform the preflight, rejoin the live run/context while connecting and accepting,
 then call `openChannelLease` and the typed exchange under the same continuous
-absolute deadline. They refuse UIKit main-thread invocation on iOS.
+absolute deadline. The authenticated response is checked while both peers
+remain connected. A fixed nonce-bound close receipt and EOF retire the
+connection without re-sampling a normally disconnected peer; only the fixed
+receipt is accepted after the last live-peer check, never more UI data.
+Both sides still enforce their independent native context and deadline.
+They refuse UIKit main-thread invocation on iOS.
 `mainThreadHandler` schedules only the already-authorized read. No credentials, endpoint names or tokens
 are returned to JS or logged.
 

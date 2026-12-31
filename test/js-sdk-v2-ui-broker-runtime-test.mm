@@ -109,6 +109,9 @@ static void twoProcesses(const char *selfExecutable){
     assert(!B::GroupAddress::fixture(std::string(directory)+"/..","u-0011223344556677"));
     assert(!B::GroupAddress::forAppGroup(@"invalid", "u-0011223344556677"));
     crossProcess(selfExecutable,directory,"u-0011223344556677",false);
+    for(unsigned i=0;i<8;++i){char leaf[19]{};assert(std::snprintf(leaf,sizeof(leaf),"u-00112233445566%02x",0x80U+i)==18);
+        crossProcess(selfExecutable,directory,leaf,false);
+    }
     crossProcess(selfExecutable,directory,"u-0011223344556678",true);
     auto address=B::GroupAddress::fixture(directory,"u-0011223344556679");assert(address);
     auto listener=B::bindGroupListener(*address);assert(listener);const auto peer=selfPeer();

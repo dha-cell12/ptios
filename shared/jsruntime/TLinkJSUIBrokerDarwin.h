@@ -299,6 +299,47 @@ inline bool groupWorkerThread(){
     return true;
 #endif
 }
+// The connected socket stays alive until both sides finish their checks. A
+// normal close is then expected; a post-close live-peer sample would be false
+// on Darwin, so the client reads only the fixed receipt and EOF under its
+// independent native context/deadline (no UI data and no new authority here).
+inline U::Stop withPinnedPeer(const std::shared_ptr<OwnedChannel> &channel,const U::Stop &context){
+    return [channel,context]{
+        const auto code=context();if(code!=U::Code::OK)return code;
+        Peer observed;return channel?channel->sample(observed):U::Code::Unverified;
+    };
+}
+inline U::Code settlementCode(RouteBudget &budget,IO::Result result){
+    const auto status=budget.check();return status!=U::Code::OK?status:result.ok()?U::Code::OK:ioCode(result);
+}
+inline U::Code finishClient(const std::shared_ptr<OwnedChannel> &channel,uint64_t nonce,uint64_t deadline,const U::Stop &context){
+    if(!channel||!nonce)return U::Code::InvalidArgument;
+    RouteBudget authenticated(deadline,withPinnedPeer(channel,context));
+    auto code=authenticated.check();if(code!=U::Code::OK)return code;
+    IO::CancellableOps guarded(IO::posixOps(),&authenticated,[](void *p){return static_cast<RouteBudget *>(p)->check()!=U::Code::OK;});
+    const auto sent=writeCloseReceipt(guarded.ops(),channel->fd(),1,nonce,authenticated.ioDeadline());
+    if(!sent.ok())return settlementCode(authenticated,sent);
+    // A server may close immediately after writing its authenticated final
+    // receipt. The result itself was already validated while its peer was
+    // live. Only the nonce-bound receipt and EOF can now arrive.
+    RouteBudget closing(deadline,context);code=closing.check();if(code!=U::Code::OK)return code;
+    IO::CancellableOps finalOps(IO::posixOps(),&closing,[](void *p){return static_cast<RouteBudget *>(p)->check()!=U::Code::OK;});
+    auto received=readCloseReceipt(finalOps.ops(),channel->fd(),2,nonce,closing.ioDeadline());
+    code=settlementCode(closing,received);if(code!=U::Code::OK)return code;
+    received=readCloseEOF(finalOps.ops(),channel->fd(),closing.ioDeadline());
+    return settlementCode(closing,received);
+}
+inline U::Code finishServer(const std::shared_ptr<OwnedChannel> &channel,uint64_t nonce,uint64_t deadline,const U::Stop &context){
+    if(!channel||!nonce)return U::Code::InvalidArgument;
+    RouteBudget authenticated(deadline,withPinnedPeer(channel,context));
+    auto code=authenticated.check();if(code!=U::Code::OK)return code;
+    IO::CancellableOps guarded(IO::posixOps(),&authenticated,[](void *p){return static_cast<RouteBudget *>(p)->check()!=U::Code::OK;});
+    const auto received=readCloseReceipt(guarded.ops(),channel->fd(),1,nonce,authenticated.ioDeadline());
+    code=settlementCode(authenticated,received);if(code!=U::Code::OK)return code;
+    const auto sent=writeCloseReceipt(guarded.ops(),channel->fd(),2,nonce,authenticated.ioDeadline());
+    if(!sent.ok())return settlementCode(authenticated,sent);
+    RouteBudget closing(deadline,context);return closing.check();
+}
 inline Reply queryGroup(const GroupAddress &address,const EndpointApproval &approval,const CurrentContext &current,
     const U::Stop &stop,const Request &request){
     try{
@@ -310,7 +351,10 @@ inline Reply queryGroup(const GroupAddress &address,const EndpointApproval &appr
         if(!route.channel)return error(request,U::Code::Unverified);
         auto lease=openChannelLease(route.channel,{approval.context,approval.peer,route.channel->identity(),approval.deadline,Side::Client},current,check,IO::nowMs);
         if(!lease){const auto code=check();return error(request,code==U::Code::OK?U::Code::Unverified:code);}
-        return exchange(*lease,IO::posixOps(),route.channel->fd(),request);
+        bool validated=false;const auto reply=exchange(*lease,IO::posixOps(),route.channel->fd(),request,&validated);
+        if(!validated)return reply;
+        const auto settled=finishClient(route.channel,request.nonce,approval.deadline,check);
+        return settled==U::Code::OK?reply:error(request,settled);
     }catch(...){return error(request,U::Code::BackendUnavailable);}
 }
 inline U::Code serveGroup(std::unique_ptr<GroupListener> listener,const EndpointApproval &approval,const CurrentContext &current,
@@ -324,7 +368,11 @@ inline U::Code serveGroup(std::unique_ptr<GroupListener> listener,const Endpoint
         if(!route.channel)return U::Code::Unverified;
         auto lease=openChannelLease(route.channel,{approval.context,approval.peer,route.channel->identity(),approval.deadline,Side::Server},current,check,IO::nowMs);
         if(!lease){const auto code=check();return code==U::Code::OK?U::Code::Unverified:code;}
-        return serveOne(*lease,IO::posixOps(),route.channel->fd(),handle);
+        uint64_t nonce=0;const auto served=serveOne(*lease,IO::posixOps(),route.channel->fd(),[&](const Request &request){
+            nonce=request.nonce;return handle(request);
+        });
+        if(served!=U::Code::OK)return served;
+        return finishServer(route.channel,nonce,approval.deadline,check);
     }catch(...){return U::Code::BackendUnavailable;}
 }
 }}

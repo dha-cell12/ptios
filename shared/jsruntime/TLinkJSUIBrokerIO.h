@@ -42,6 +42,36 @@ inline IO::Result readMessage(const IO::Ops &ops,int fd,std::vector<uint8_t> &bo
     const auto status=readExact(ops,fd,next.data(),next.size(),deadline);if(status.ok())body=std::move(next);
     return status;
 }
+// Group rendezvous close handshake: the client confirms its authenticated
+// response, then the server returns a fixed receipt after its final peer/run
+// rejoin. These carry no UI data and cannot be confused with a typed reply.
+using CloseReceipt=std::array<uint8_t,12>;
+inline CloseReceipt closeReceipt(uint8_t phase,uint64_t nonce){
+    CloseReceipt bytes{{0xB7,Version,phase,0}};
+    for(size_t i=0;i<8;++i)bytes[4+i]=uint8_t(nonce>>(56-8*i));
+    return bytes;
+}
+inline IO::Result readCloseReceipt(const IO::Ops &ops,int fd,uint8_t phase,uint64_t nonce,const IO::Deadline &deadline){
+    CloseReceipt received{};const auto result=readExact(ops,fd,received.data(),received.size(),deadline);
+    if(!result.ok())return result;
+    return received==closeReceipt(phase,nonce)?IO::Result{IO::Code::Ok}:IO::Result{IO::Code::Read,EIO};
+}
+inline IO::Result writeCloseReceipt(const IO::Ops &ops,int fd,uint8_t phase,uint64_t nonce,const IO::Deadline &deadline){
+    const auto bytes=closeReceipt(phase,nonce);return IO::writeBytes(ops,fd,bytes.data(),bytes.size(),deadline);
+}
+// After the fixed completion receipt, only EOF is legal. Do not parse or
+// publish anything else, even if the remote keeps the descriptor open.
+inline IO::Result readCloseEOF(const IO::Ops &ops,int fd,const IO::Deadline &deadline){
+    for(;;){
+        if(!deadline.remaining(ops.now(ops.context)))return {IO::Code::Timeout};
+        uint8_t extra=0;int errorValue=0;const auto n=ops.receive(ops.context,fd,&extra,1,errorValue);
+        if(n==0)return deadline.remaining(ops.now(ops.context))?IO::Result{IO::Code::Ok}:IO::Result{IO::Code::Timeout};
+        if(n>0)return {IO::Code::Read,EIO};
+        if(errorValue==EINTR)continue;
+        if(!IO::wouldBlock(errorValue))return {IO::Code::Read,errorValue};
+        const auto ready=IO::waitReady(ops,fd,false,deadline);if(!ready.ok())return ready;
+    }
+}
 inline U::Code ioFailure(Lease &lease,IO::Result r){
     const auto stopped=lease.check();return stopped==U::Code::OK?ioCode(r):stopped;
 }
@@ -109,7 +139,8 @@ inline Reply handoff(const Request &request,uint64_t deadline,const U::Stop &sto
         }
     }catch(...){return retire(U::Code::BackendUnavailable);}
 }
-inline Reply exchange(Lease &lease,const IO::Ops &raw,int fd,const Request &request){
+inline Reply exchange(Lease &lease,const IO::Ops &raw,int fd,const Request &request,bool *validatedReply=nullptr){
+    if(validatedReply)*validatedReply=false;
     struct Retire{Lease &lease;~Retire(){lease.close();}} retire{lease};
     try{
         if(fd<0||lease.side()!=Side::Client||!validOps(raw)||!validRequest(request,lease.geometry()))return error(request,U::Code::InvalidArgument);
@@ -124,7 +155,10 @@ inline Reply exchange(Lease &lease,const IO::Ops &raw,int fd,const Request &requ
         std::vector<uint8_t> bytes;const auto read=readMessage(ops,fd,bytes,deadline);
         if(!read.ok())return error(request,ioFailure(lease,read));
         Reply response;if(!decodeReply(bytes,request,lease.geometry(),response))return error(request,U::Code::Unverified);
-        code=lease.check();return code==U::Code::OK?response:error(request,code);
+        code=lease.check();
+        if(code!=U::Code::OK)return error(request,code);
+        if(validatedReply)*validatedReply=true;
+        return response;
     }catch(...){return error(request,U::Code::BackendUnavailable);}
 }
 // Server counterpart: one already-approved connected fd; no listen/connect,

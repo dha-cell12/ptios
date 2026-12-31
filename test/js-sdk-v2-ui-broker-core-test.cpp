@@ -143,10 +143,10 @@ static void transport(){
     Host h;auto q=query(B::Op::Find);auto expected=respond(h,q);
     Transport client;client.host=&h;client.in=framed(B::encodeReply(expected,q,h.context.geometry));
     auto lease=h.open();assert(lease);
-    auto actual=B::exchange(*lease,client.ops(),1,q);
-    assert(actual.code==Code::OK&&actual.state==B::State::Present&&actual.rows.size()==1);
+    bool validated=false;auto actual=B::exchange(*lease,client.ops(),1,q,&validated);
+    assert(validated&&actual.code==Code::OK&&actual.state==B::State::Present&&actual.rows.size()==1);
     assert(client.out==framed(B::encodeRequest(q,h.context.geometry))&&client.writeCalls>1&&client.readCalls>1);
-    const auto written=client.out.size();assert(B::exchange(*lease,client.ops(),1,q).code!=Code::OK&&client.out.size()==written);
+    const auto written=client.out.size();assert(B::exchange(*lease,client.ops(),1,q,&validated).code!=Code::OK&&!validated&&client.out.size()==written);
     Transport server;server.host=&h;server.in=framed(B::encodeRequest(q,h.context.geometry));
     auto serverLease=h.open(B::Side::Server);unsigned calls=0;
     assert(B::serveOne(*serverLease,server.ops(),1,[&](const B::Request &request){
@@ -171,7 +171,35 @@ static void transport(){
     assert(B::serveOne(*allowed,io.ops(),1,[&](const B::Request &request){auto r=respond(owner,request);++owner.context.privacyEpoch;return r;})==Code::ContextChanged&&io.out.empty());
     Host other;Transport wrong;wrong.host=&other;B::Request alt=q;++alt.nonce;
     wrong.in=framed(B::encodeReply(respond(other,alt),alt,other.context.geometry));
-    auto accepted=other.open();assert(B::exchange(*accepted,wrong.ops(),1,q).code==Code::Unverified);
+    auto accepted=other.open();validated=true;assert(B::exchange(*accepted,wrong.ops(),1,q,&validated).code==Code::Unverified&&!validated);
+    Transport denied;denied.host=&other;denied.in=framed(B::encodeReply(B::error(q,Code::PermissionDenied),q,other.context.geometry));
+    auto deniedLease=other.open();assert(B::exchange(*deniedLease,denied.ops(),1,q,&validated).code==Code::PermissionDenied&&validated);
+}
+static void closeReceipts(){
+    Host owner;const uint64_t nonce=UINT64_C(0x0123456789abcdef);const IO::Deadline limit(owner.tick,100);
+    const auto bytes=B::closeReceipt(2,nonce);
+    assert(bytes[0]==0xB7&&bytes[1]==B::Version&&bytes[2]==2&&bytes[3]==0&&bytes[4]==1&&bytes[11]==0xef);
+    Transport writer;writer.host=&owner;assert(B::writeCloseReceipt(writer.ops(),1,2,nonce,limit).ok());
+    assert(writer.out==std::vector<uint8_t>(bytes.begin(),bytes.end())&&writer.writeCalls>1);
+    for(size_t n=0;n<bytes.size();++n){
+        Transport truncated;truncated.host=&owner;truncated.in.assign(bytes.begin(),bytes.begin()+ptrdiff_t(n));
+        assert(!B::readCloseReceipt(truncated.ops(),1,2,nonce,limit).ok());
+    }
+    for(size_t n=0;n<bytes.size();++n){
+        Transport invalid;invalid.host=&owner;invalid.in=writer.out;invalid.in[n]^=1;
+        assert(!B::readCloseReceipt(invalid.ops(),1,2,nonce,limit).ok());
+    }
+    Transport ok;ok.host=&owner;ok.in=writer.out;
+    assert(B::readCloseReceipt(ok.ops(),1,2,nonce,limit).ok()&&B::readCloseEOF(ok.ops(),1,limit).ok());
+    Transport extra;extra.host=&owner;extra.in=writer.out;extra.in.push_back(0);
+    assert(B::readCloseReceipt(extra.ops(),1,2,nonce,limit).ok()&&!B::readCloseEOF(extra.ops(),1,limit).ok());
+    Transport wrongPhase;wrongPhase.host=&owner;wrongPhase.in=writer.out;
+    assert(!B::readCloseReceipt(wrongPhase.ops(),1,1,nonce,limit).ok());
+    Transport cancelled;cancelled.host=&owner;cancelled.in=writer.out;bool stopped=false;
+    cancelled.onReceive=[&]{stopped=true;};
+    IO::CancellableOps guarded(cancelled.ops(),&stopped,[](void *p){return *static_cast<bool *>(p);});
+    assert(!B::readCloseReceipt(guarded.ops(),1,2,nonce,limit).ok());
+    owner.tick=200;assert(!B::readCloseEOF(ok.ops(),1,limit).ok());
 }
 static void handoffCases(){
     Host h;const auto request=query(B::Op::Find);const auto sample=respond(h,request);
@@ -206,6 +234,6 @@ static void handoffCases(){
     assert(refused.code==Code::BackendUnavailable);
 }
 int main(){
-    wireAndApp();mutationOracle();leases();transport();handoffCases();
+    wireAndApp();mutationOracle();leases();transport();closeReceipts();handoffCases();
     std::puts("UI broker: bounded typed wire, real scoped app responder, exact peer/run/scene/privacy/deadline, one-shot transport and malformed/revoked refusal PASS; no production provider.");
 }
