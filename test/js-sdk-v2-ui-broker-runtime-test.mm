@@ -11,12 +11,14 @@
 #include <sys/wait.h>
 #include <signal.h>
 #include <cstdlib>
+#include <type_traits>
 extern char **environ;
 namespace B=TLinkJSSDK::UIBroker;
 namespace U=TLinkJSSDK::UIReady;
 namespace R=TLinkJSSDK::OwnAppRead;
 namespace S=TLinkJSSDK::UISelectorCompat;
 namespace IO=TLinkHelperIO;
+static_assert(!std::is_constructible<B::GroupListener,int>::value,"raw descriptor cannot forge a listener");
 // The peer approval arrives via a private inherited pipe from a known child
 // executable (not the socket being authorized). This fixture proves distinct
 // kernel process identities; it is not a code-signing or iOS App Group grant.

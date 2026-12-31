@@ -182,17 +182,27 @@ inline RouteResult approvedChannel(IO::Socket &socket,const Peer &expected){
 // non-reused name inside its authorized group and is responsible for retiring
 // the owned name in its controlled directory. There is no unlink/rebind or
 // deletion of a possibly replaced path here. A descriptor is transferred once.
-inline std::unique_ptr<IO::Socket> bindGroupListener(const GroupAddress &address){
-    try{
-        auto socket=std::unique_ptr<IO::Socket>(new IO::Socket(::socket(AF_UNIX,SOCK_STREAM,0)));
-        if(!socket->prepare().ok())return {};
-        sockaddr_un native{};native.sun_family=AF_UNIX;native.sun_len=sizeof(native);
-        if(address.path().size()>=sizeof(native.sun_path))return {};
-        std::memcpy(native.sun_path,address.path().c_str(),address.path().size()+1);
-        if(::bind(socket->fd(),reinterpret_cast<sockaddr *>(&native),sizeof(native))!=0||::listen(socket->fd(),1)!=0)return {};
-        return socket;
-    }catch(...){return {};}
-}
+class GroupListener final {
+    IO::Socket socket_;
+    explicit GroupListener(int fd):socket_(fd){}
+    friend RouteResult acceptApproved(std::unique_ptr<GroupListener>,const Peer &,uint64_t,const U::Stop &);
+public:
+    GroupListener(const GroupListener &)=delete;GroupListener &operator=(const GroupListener &)=delete;
+    static std::unique_ptr<GroupListener> bind(const GroupAddress &address){
+        try{
+            auto listener=std::unique_ptr<GroupListener>(new GroupListener(::socket(AF_UNIX,SOCK_STREAM,0)));
+            if(!listener->socket_.prepare().ok())return {};
+            sockaddr_un native{};native.sun_family=AF_UNIX;
+            if(address.path().size()>=sizeof(native.sun_path))return {};
+            std::memcpy(native.sun_path,address.path().c_str(),address.path().size()+1);
+            const auto length=static_cast<socklen_t>(offsetof(sockaddr_un,sun_path)+address.path().size()+1);
+            native.sun_len=static_cast<decltype(native.sun_len)>(length);
+            if(::bind(listener->socket_.fd(),reinterpret_cast<sockaddr *>(&native),length)!=0||::listen(listener->socket_.fd(),1)!=0)return {};
+            return listener;
+        }catch(...){return {};}
+    }
+};
+inline std::unique_ptr<GroupListener> bindGroupListener(const GroupAddress &address){return GroupListener::bind(address);}
 class RouteBudget final {
     const U::Stop stop_;uint64_t previous_,deadline_;bool valid_;U::Code terminal_=U::Code::OK;
 public:
@@ -223,20 +233,29 @@ inline RouteResult connectApproved(const GroupAddress &address,const Peer &expec
 }
 // Consume the server listener exactly once. Stop, timeout, wrong peer or an
 // invalid listener retires it; never wait for a second peer on this approval.
-inline RouteResult acceptApproved(std::unique_ptr<IO::Socket> listener,const Peer &expected,uint64_t deadline,const U::Stop &stop){
+inline RouteResult acceptApproved(std::unique_ptr<GroupListener> listener,const Peer &expected,uint64_t deadline,const U::Stop &stop){
     try{
         if(!listener||!validPeer(expected))return {U::Code::InvalidArgument,{}};
         RouteBudget budget(deadline,stop);auto code=budget.check();if(code!=U::Code::OK)return {code,{}};
-        int listening=0;socklen_t length=sizeof(listening);sockaddr_storage address{};socklen_t n=sizeof(address);
-        if(::getsockopt(listener->fd(),SOL_SOCKET,SO_ACCEPTCONN,&listening,&length)!=0||length!=sizeof(listening)||!listening||
-            ::getsockname(listener->fd(),reinterpret_cast<sockaddr *>(&address),&n)!=0||address.ss_family!=AF_UNIX||!listener->prepare().ok())return {U::Code::Unverified,{}};
+        // Provenance comes from the sealed, owned AF_UNIX/SOCK_STREAM descriptor
+        // that actually passed bind/listen. Do not accept arbitrary fds or rely
+        // on a platform-dependent SO_ACCEPTCONN value. accept() is authoritative.
+        const int fd=listener->socket_.fd();
+        int type=0;socklen_t length=sizeof(type);
+        if(::getsockopt(fd,SOL_SOCKET,SO_TYPE,&type,&length)!=0||length!=sizeof(type)||type!=SOCK_STREAM){
+            endpointDiagnostic("listener-type",int(U::Code::Unverified),errno);return {U::Code::Unverified,{}};
+        }
+        sockaddr_storage address{};socklen_t n=sizeof(address);
+        if(::getsockname(fd,reinterpret_cast<sockaddr *>(&address),&n)!=0||address.ss_family!=AF_UNIX){
+            endpointDiagnostic("listener-address",int(U::Code::Unverified),errno);return {U::Code::Unverified,{}};
+        }
         for(;;){
             code=budget.check();if(code!=U::Code::OK)return {code,{}};
-            IO::Socket connected(::accept(listener->fd(),nullptr,nullptr));
+            IO::Socket connected(::accept(fd,nullptr,nullptr));
             if(connected.fd()>=0){listener.reset();code=budget.check();if(code!=U::Code::OK)return {code,{}};
                 auto result=approvedChannel(connected,expected);code=budget.check();return code==U::Code::OK?result:RouteResult{code,{}};}
-            const int e=errno;if(e==EINTR)continue;if(!IO::wouldBlock(e))return {};
-            int failure=0;const auto ready=IO::posixWait(nullptr,listener->fd(),false,20,failure);
+            const int e=errno;if(e==EINTR)continue;if(!IO::wouldBlock(e)){endpointDiagnostic("accept",int(U::Code::BackendUnavailable),e);return {};}
+            int failure=0;const auto ready=IO::posixWait(nullptr,fd,false,20,failure);
             if(ready<0&&failure!=EINTR)return {};
         }
     }catch(...){return {};}
@@ -294,7 +313,7 @@ inline Reply queryGroup(const GroupAddress &address,const EndpointApproval &appr
         return exchange(*lease,IO::posixOps(),route.channel->fd(),request);
     }catch(...){return error(request,U::Code::BackendUnavailable);}
 }
-inline U::Code serveGroup(std::unique_ptr<IO::Socket> listener,const EndpointApproval &approval,const CurrentContext &current,
+inline U::Code serveGroup(std::unique_ptr<GroupListener> listener,const EndpointApproval &approval,const CurrentContext &current,
     const U::Stop &stop,const Handle &handle){
     try{
         if(!groupWorkerThread())return U::Code::OwnerMismatch;

@@ -78,7 +78,9 @@ gates remain closed.
 For **two apps you build and provision**, the native integration can resolve its
 registered App Group via `GroupAddress::forAppGroup`, supply a unique
 `u-` plus sixteen lower-case hexadecimal digits native-generated leaf, then
-call `bindGroupListener` on the host. The client receives the exact name from
+call `bindGroupListener` on the host. It returns a sealed move-owned listener
+only after native AF_UNIX bind/listen succeeds; an arbitrary descriptor cannot
+be supplied to the server. The client receives the exact name from
 an independently authenticated native pairing/session mechanism, not a script.
 The App Group requirement is documented by [Apple](https://developer.apple.com/documentation/BundleResources/Entitlements/com.apple.security.application-groups);
 Foundation resolves [the entitled container](https://developer.apple.com/documentation/foundation/filemanager/containerurl%28forsecurityapplicationgroupidentifier%3A%29?language=objc).
