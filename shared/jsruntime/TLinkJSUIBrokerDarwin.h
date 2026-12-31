@@ -7,11 +7,22 @@
 #include <mach/message.h>
 #include <sys/stat.h>
 #include <TargetConditionals.h>
+#ifdef TLINK_UI_BROKER_ENDPOINT_TEST
+#include <cstdio>
+#endif
 #ifdef __OBJC__
 #import <Foundation/Foundation.h>
 #endif
 
 namespace TLinkJSSDK { namespace UIBroker {
+// Fixture-only numeric diagnostics. No peer values or socket paths are logged.
+inline void endpointDiagnostic(const char *stage,int code,int detail=0){
+#ifdef TLINK_UI_BROKER_ENDPOINT_TEST
+    std::fprintf(stderr,"broker route %s code=%d detail=%d\n",stage,code,detail);
+#else
+    (void)stage;(void)code;(void)detail;
+#endif
+}
 // OS-only observation of an already-connected Unix stream. No PID from wire,
 // no UID-only fallback. Unsupported on SDKs/kernels without LOCAL_PEERTOKEN.
 // This is identity evidence, not an app-signing requirement or authorization.
@@ -20,19 +31,23 @@ inline U::Code peerFromSocket(int fd,Peer &out){
 #if defined(LOCAL_PEERPID) && defined(LOCAL_PEERTOKEN) && defined(SOL_LOCAL)
     if(fd<0)return U::Code::InvalidArgument;
     int type=0;socklen_t size=sizeof(type);
-    if(::getsockopt(fd,SOL_SOCKET,SO_TYPE,&type,&size)!=0||size!=sizeof(type)||type!=SOCK_STREAM)
-        return U::Code::Unverified;
+    if(::getsockopt(fd,SOL_SOCKET,SO_TYPE,&type,&size)!=0||size!=sizeof(type)||type!=SOCK_STREAM){
+        endpointDiagnostic("peer-type",int(U::Code::Unverified),errno);return U::Code::Unverified;
+    }
     sockaddr_storage address{};size=sizeof(address);
-    if(::getpeername(fd,reinterpret_cast<sockaddr *>(&address),&size)!=0||address.ss_family!=AF_UNIX)
-        return U::Code::Unverified;
+    if(::getpeername(fd,reinterpret_cast<sockaddr *>(&address),&size)!=0||address.ss_family!=AF_UNIX){
+        endpointDiagnostic("peer-address",int(U::Code::Unverified),errno);return U::Code::Unverified;
+    }
     pid_t pid=0;size=sizeof(pid);
-    if(::getsockopt(fd,SOL_LOCAL,LOCAL_PEERPID,&pid,&size)!=0||size!=sizeof(pid)||pid<=0)
-        return U::Code::Unverified;
+    if(::getsockopt(fd,SOL_LOCAL,LOCAL_PEERPID,&pid,&size)!=0||size!=sizeof(pid)||pid<=0){
+        endpointDiagnostic("peer-pid",int(U::Code::Unverified),errno);return U::Code::Unverified;
+    }
     uid_t uid=0;gid_t gid=0;
-    if(::getpeereid(fd,&uid,&gid)!=0)return U::Code::Unverified;
+    if(::getpeereid(fd,&uid,&gid)!=0){endpointDiagnostic("peer-eid",int(U::Code::Unverified),errno);return U::Code::Unverified;}
     audit_token_t token{};size=sizeof(token);
-    if(::getsockopt(fd,SOL_LOCAL,LOCAL_PEERTOKEN,&token,&size)!=0||size!=sizeof(token))
-        return U::Code::Unsupported;
+    if(::getsockopt(fd,SOL_LOCAL,LOCAL_PEERTOKEN,&token,&size)!=0||size!=sizeof(token)){
+        endpointDiagnostic("peer-token",int(U::Code::Unsupported),errno);return U::Code::Unsupported;
+    }
     Peer p;p.pid=pid;p.uid=uint32_t(uid);p.gid=uint32_t(gid);
     static_assert(sizeof(token)==32,"unexpected Darwin audit token ABI");
     std::memcpy(p.audit.data(),&token,sizeof(token));
@@ -155,7 +170,10 @@ struct RouteResult {U::Code code=U::Code::BackendUnavailable;std::shared_ptr<Own
 inline RouteResult approvedChannel(IO::Socket &socket,const Peer &expected){
     Peer observed;const auto result=peerFromSocket(socket.fd(),observed);
     if(result!=U::Code::OK)return {result,{}};
-    if(!samePeer(expected,observed))return {U::Code::OwnerMismatch,{}};
+    if(!samePeer(expected,observed)){
+        const int mismatch=int(expected.pid!=observed.pid)|int(expected.uid!=observed.uid)*2|int(expected.gid!=observed.gid)*4|int(expected.audit!=observed.audit)*8;
+        endpointDiagnostic("approved-peer-mismatch",int(U::Code::OwnerMismatch),mismatch);return {U::Code::OwnerMismatch,{}};
+    }
     auto channel=OwnedChannel::adopt(socket.release());
     if(!channel)return {U::Code::Unverified,{}};
     return samePeer(channel->peer(),expected)?RouteResult{U::Code::OK,std::move(channel)}:RouteResult{U::Code::OwnerMismatch,{}};
@@ -199,7 +217,7 @@ inline RouteResult connectApproved(const GroupAddress &address,const Peer &expec
         IO::CancellableOps guarded(IO::posixOps(),&budget,[](void *p){return static_cast<RouteBudget *>(p)->check()!=U::Code::OK;});
         const auto io=IO::connectUnix(socket,address.path().c_str(),budget.ioDeadline(),guarded.ops());
         code=budget.check();if(code!=U::Code::OK)return {code,{}};
-        if(!io.ok())return {ioCode(io),{}};
+        if(!io.ok()){endpointDiagnostic("connect",int(io.code),io.error);return {ioCode(io),{}};}
         auto result=approvedChannel(socket,expected);code=budget.check();return code==U::Code::OK?result:RouteResult{code,{}};
     }catch(...){return {};}
 }

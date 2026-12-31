@@ -51,6 +51,7 @@ static int child(const std::string &directory,const std::string &leaf,bool denie
     B::Request request;request.nonce=997;request.op=B::Op::Find;request.selector.role=U::Role::Button;
     const auto result=B::queryGroup(*address,{context,parent,deadline},
         [&](U::Context &c){c=context;return U::Code::OK;},alwaysLive(),request);
+    std::fprintf(stderr,"broker child denied=%d code=%d state=%d rows=%zu complete=%d\n",int(denied),int(result.code),int(result.state),result.rows.size(),int(result.complete));
     if(denied)assert(result.code!=U::Code::OK&&result.rows.empty());
     else assert(result.code==U::Code::OK&&result.state==B::State::Present&&result.rows.size()==1&&result.complete);
     return 0;
@@ -92,6 +93,7 @@ static void crossProcess(const char *selfExecutable,const std::string &directory
             R::DeclaredFields publicField;publicField.token=host.buttonToken;publicField.visible=U::Proof::Verified;
             return B::respond(*session,request,context,{publicField},S::nativeMatcher(request.selector));
         });
+    std::fprintf(stderr,"broker server denied=%d code=%d publicReads=%d privateReads=%d\n",int(denied),int(served),host.publicReads,host.privateReads);
     if(denied)assert(served==U::Code::OwnerMismatch&&host.publicReads==0&&host.privateReads==0);
     else assert(served==U::Code::OK&&host.publicReads==1&&host.privateReads==0);
     waitChild(pid);assert(::unlink(address->path().c_str())==0);
