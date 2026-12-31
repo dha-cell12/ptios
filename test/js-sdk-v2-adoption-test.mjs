@@ -11,6 +11,19 @@ for (const path of Object.keys(sdkV2AdoptionSpecs.files)) {
   assert.equal(restoreSDKV2Adoption(prior, path), prior, 'Exact inverse is idempotent');
   assert.throws(() => restoreSDKV2Adoption(source + '\n// unrelated mutation\n', path), /complete .*SDK v2 adoption/);
 }
+// The exact flag inverse must refuse wrong values, duplicate or relocated
+// flags, while continuing to reject unrelated edits to the full Makefile.
+for(const [path,target] of [['pccontrol/Makefile','pccontrol'],['stream-app/streamd/Makefile','streamd']]){
+  const source=await readSource(path);
+  const flag=' -DTLINK_SDK_AX_EXISTING_READ_LANE=1';
+  const current=target+'_CCFLAGS = -std=c++14'+flag;
+  const previous=target+'_CCFLAGS = -std=c++14';
+  assert.ok(source.includes(current));
+  assert.equal(restoreSDKV2Adoption(source,path),restoreSDKV2Adoption(source.replace(current,previous),path));
+  assert.throws(()=>restoreSDKV2Adoption(source.replace(current,current+flag),path),/read lane target flag|single SDK v2 read lane flag/);
+  assert.throws(()=>restoreSDKV2Adoption(source.replace(current,current.replace('=1','=0')),path),/read lane target flag/);
+  assert.throws(()=>restoreSDKV2Adoption(source.replace(current,previous)+'\n#'+flag+'\n',path),/read lane target flag/);
+}
 // Exercise the existing chained historical oracles without compiling their
 // native fixtures. No current-source compilation is replaced by these copies.
 for (const path of ['pccontrol/TLinkautoJSRuntime.mm', 'stream-app/streamd/POCSocketServer.mm',
