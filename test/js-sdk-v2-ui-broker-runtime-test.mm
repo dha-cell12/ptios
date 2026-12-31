@@ -47,10 +47,12 @@ static int child(const std::string &directory,const std::string &leaf,bool denie
     assert(pipePeer(STDIN_FILENO,parent,false,deadline)&&parent.pid==::getppid());
     assert(pipePeer(STDOUT_FILENO,self,true,deadline));
     auto address=B::GroupAddress::fixture(directory,leaf);assert(address);
-    FixtureOwnApp::Fixture fixture(false,true,parent.pid);const auto context=fixture.context;
+    FixtureOwnApp::Fixture fixture(false,true,parent.pid);
+    assert(U::readiness(fixture.context)==U::Code::ContextChanged); // native input has not acquired a provider identity
+    const auto context=fixture.registry->context();assert(U::readiness(context)==U::Code::OK);
     B::Request request;request.nonce=997;request.op=B::Op::Find;request.selector.role=U::Role::Button;
     const auto result=B::queryGroup(*address,{context,parent,deadline},
-        [&](U::Context &c){c=context;return U::Code::OK;},alwaysLive(),request);
+        [&](U::Context &c){return fixture.endpoint->current(c);},alwaysLive(),request);
     std::fprintf(stderr,"broker child denied=%d code=%d state=%d rows=%zu complete=%d\n",int(denied),int(result.code),int(result.state),result.rows.size(),int(result.complete));
     if(denied)assert(result.code!=U::Code::OK&&result.rows.empty());
     else assert(result.code==U::Code::OK&&result.state==B::State::Present&&result.rows.size()==1&&result.complete);
@@ -86,10 +88,11 @@ static void crossProcess(const char *selfExecutable,const std::string &directory
     assert(pipePeer(parentWrite.fd(),parent,true,deadline)&&pipePeer(parentRead.fd(),remote,false,deadline));
     parentWrite.close();parentRead.close();assert(remote.pid==pid&&!B::samePeer(remote,parent));
     auto expected=remote;if(denied)expected.audit[0]^=1;
-    FixtureOwnApp::Fixture host(denied,true,parent.pid);const auto context=host.context;
+    FixtureOwnApp::Fixture host(denied,true,parent.pid);const auto context=host.registry->context();
+    assert(U::readiness(context)==U::Code::OK);
     auto session=host.open();assert(session);
     const auto served=B::serveGroup(std::move(listener),{context,expected,deadline},
-        [&](U::Context &c){c=context;return U::Code::OK;},alwaysLive(),[&](const B::Request &request){
+        [&](U::Context &c){return host.endpoint->current(c);},alwaysLive(),[&](const B::Request &request){
             R::DeclaredFields publicField;publicField.token=host.buttonToken;publicField.visible=U::Proof::Verified;
             return B::respond(*session,request,context,{publicField},S::nativeMatcher(request.selector));
         });
@@ -119,8 +122,10 @@ static void twoProcesses(const char *selfExecutable){
     auto revoked=B::GroupAddress::fixture(directory,"u-001122334455667b");assert(revoked);
     auto revokedListener=B::bindGroupListener(*revoked);assert(revokedListener);
     FixtureOwnApp::Fixture app(false,true,peer.pid);
-    const B::EndpointApproval approval{app.context,peer,IO::nowMs()+4000};
-    const B::CurrentContext changed=[&](U::Context &out){out=app.context;++out.sceneGeneration;return U::Code::OK;};
+    const auto context=app.registry->context();assert(U::readiness(context)==U::Code::OK);
+    const B::EndpointApproval approval{context,peer,IO::nowMs()+4000};
+    const B::CurrentContext changed=[&](U::Context &out){const auto code=app.endpoint->current(out);if(code==U::Code::OK)++out.sceneGeneration;return code;};
+    assert(B::checkEndpointApproval(approval,B::Side::Client,[&](U::Context &out){return app.endpoint->current(out);},alwaysLive())==U::Code::OK);
     B::Request query;query.nonce=123;query.op=B::Op::Snapshot;
     assert(B::queryGroup(*revoked,approval,changed,alwaysLive(),query).code==U::Code::ContextChanged);
     unsigned unexpectedReads=0;
