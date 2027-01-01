@@ -24,6 +24,7 @@ run(process.execPath, ['test/js-sdk-v2-wait-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-wait-color-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-wait-image-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-wait-text-test.mjs']);
+run(process.execPath, ['test/js-sdk-v2-visual-controls-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-feedback-toast-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-feedback-modal-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-app-open-test.mjs']);

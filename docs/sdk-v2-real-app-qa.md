@@ -12,7 +12,7 @@ RootHide iPhone on 2027-01-01:
 | Safari | `com.apple.mobilesafari` | Fresh test-only tab, controlled local page/forms, zoom, waits; no account or browsing history access |
 | Notes | `com.apple.mobilenotes` | Temporary local note only, Unicode, keyboard/clipboard; no existing note reads |
 | Files | `com.apple.DocumentsApp` | Unique local test directory/file only; never inspect or delete personal files |
-| Tips | `com.apple.tips` | Public rows, scroll, swipe, text/image recognition |
+| Tips | `com.apple.tips` | Excluded on this iPhone: actual screen is TrollStore persistence helper |
 
 Begin with independently verified app-open/foreground and the installed
 candidate identity, then use the production SDK entry point. For each case
@@ -27,3 +27,43 @@ without distinction. Screen OCR/touch results are not a UI-tree result.
 remain production-gated until an actual authorized platform provider exists.
 Only count genuine product-origin results on real applications as functional
 passes. A local provider/socket fixture or syntax check cannot qualify them.
+
+## Stock-app visual controls (explicit alternative, not accessibility tree)
+
+The product SDK adds a shared JavaScript convenience facade using only existing
+native foreground, Tesseract ROI and touch primitives. No standalone IPA or
+new native entitlement is necessary. Declare the underlying capabilities
+`wait.app`, `app.frontmost`, `wait.text`, `screen.capture`, `ocr.tesseract`;
+add `touch.tap` only for the explicit coordinate action. Native execution
+and Rich profile are required where those providers require them.
+
+```js
+var roi={region:{x:720,y:350,width:460,height:330,space:'frame-pixels'},
+  language:'eng',psm:7,scaleUp:1,whitelist:'0123456789'};
+var found=device.visual.findText('com.apple.calculator','12',roi);
+var waited=device.visual.waitText('com.apple.calculator','12',roi,
+  {timeoutMs:4000,intervalMs:200});
+```
+
+Only literal match status is returned; raw OCR output, accessibility fields,
+and point inference are not returned. The foreground app is positively checked
+before and after each native OCR probe. Errors, unknown/mismatched foreground,
+cancellation and expired deadlines do not turn into completed misses.
+
+`device.visual.tapText(bundleId,literal,roi,touchPoint)` requires a separately
+selected touch-pixels or normalized point and a positive single observation.
+It checks foreground again and permits one native tap (preflight 2 seconds,
+touch duration at most 500 ms). It never maps frame pixels into touch space
+or retries; endpoint samples cannot establish atomic app/pixel ownership or
+element hit. The result explicitly reports atomic=false, elementVerified=false,
+physicalCompletionVerified=false. A safe script must verify the resulting
+screen state independently. No visual miss can prove element absence.
+
+This does not activate or replace ui.snapshot/find/at/tap or wait.element/Gone.
+Those remain gated for actual AX semantics. Do not use visual controls for
+password fields, private text, app switching races or destructive actions.
+
+January 1 device baseline: Calculator arithmetic and Clock stopwatch/analog
+swipe verified visually; Settings, Safari and Notes launch verified, Files
+foreground transient, Tips replaced by TrollStore Helper. Use those real
+surfaces, not a new TestHost IPA.

@@ -612,6 +612,17 @@
             return known?{ok:true,code:'ok',value:result}:invalid('Selector requires role, text or identifier');
         }catch(e){return invalid('Expected own-data selector');}
     };
+    api.visualTap = function (options) {
+        var input=frameData(options,['x','y','space','durationMs']);
+        if(!input||!jsonOwn(input,'x')||!jsonOwn(input,'y')||!jsonOwn(input,'space')||
+            (input.space!=='touch-pixels'&&input.space!=='normalized'))
+            return invalid('Visual tap requires an explicit touch-pixels or normalized point');
+        var duration=frameField(input,'durationMs',50);
+        if(!scanInteger(duration,1,500))return invalid('Visual tap duration must be 1..500 ms');
+        var t=touch('tap',{x:input.x,y:input.y,space:input.space,durationMs:duration});
+        if(!t.ok)return t;
+        return {ok:true,code:'ok',value:{x:t.value.x,y:t.value.y,space:t.value.space,durationMs:t.value.durationMs}};
+    };
     api.waitText = function (expected, options) {
         if (!ocrString(expected,512,false)) return invalid('Expected nonempty bounded UTF-8 literal text');
         var input = frameData(options, ['region','language','psm','scaleUp','thresholdMode','whitelist','matchMode','caseMode','minConfidence']);

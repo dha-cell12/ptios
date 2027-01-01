@@ -66,7 +66,7 @@
                 if (observed && observed.ok === false && typeof observed.code === 'string') {
                     // A native observation clipped by this wait's actual
                     // deadline yields the normal wait timeout, not a retry.
-                    if ((kind === 'image' || kind === 'text' || kind === 'app' || kind === 'element' || kind === 'elementGone') && observed.code === 'timeout' &&
+                    if ((kind === 'image' || kind === 'text' || kind === 'app' || kind === 'element' || kind === 'elementGone' || kind === 'visualText') && observed.code === 'timeout' &&
                         ((parent !== null && now >= parent) || (options.timeoutMs !== 0 && now >= deadline))) return finish(false,now);
                     return observed;
                 }
@@ -178,6 +178,79 @@
             return result.value;
         },wait.value,'text');
     }
+    // Stock-app visual controls are NOT an AX tree or an element/hit proof.
+    // A bounded literal ROI is observed only between positive foreground checks.
+    // All sub-probes inherit the same monotonic deadline and native authority.
+    var visualCaps=['wait.app','app.frontmost','wait.text','screen.capture','ocr.tesseract'];
+    function visualAdmission(extra) {
+        var names=extra?visualCaps.concat([extra]):visualCaps;
+        for(var i=0;i<names.length;i++) if(!declared(names[i]))
+            return fail('permission_denied','Visual control requires explicit manifest declarations');
+        var a=requireCapabilities(names);if(!a.ok)return a;
+        var feature=host.capabilities&&host.capabilities.features&&host.capabilities.features['wait.app'];
+        var mode=feature&&feature.modes&&feature.modes.foreground;
+        if(mode&&!mode.backendAvailable)return fail('unsupported','Foreground wait mode unavailable');
+        if(mode&&!mode.authorized)return fail(mode.authorizationCode||'permission_denied','Foreground wait mode not authorized');
+        return a;
+    }
+    function boolReply(reply) {
+        if(!reply||reply.ok!==true)return reply&&reply.ok===false?reply:fail('backend_unavailable','Invalid visual observation');
+        return typeof reply.value==='boolean'?reply:fail('backend_unavailable','Invalid visual observation');
+    }
+    function foregroundGuard(bundle,deadline) {
+        var r=boolReply(host.waitAppProbe(bundle,'foreground',deadline));
+        if(!r.ok)return r;
+        return r.value?null:fail('context_changed','Expected foreground app was not observed');
+    }
+    function visualPlan(bundleId,expected,options,timing) {
+        var bundle=prepare.bundleId(bundleId);if(!bundle.ok)return bundle;
+        if(bundle.value==='com.apple.springboard')return fail('invalid_argument','Expected an ordinary target app');
+        var plan=prepare.waitText(expected,options);if(!plan.ok)return plan;
+        var wait=prepare.waitImageTiming(timing);if(!wait.ok)return wait;
+        return {ok:true,value:{bundle:bundle.value,ocr:plan.value.ocr,search:plan.value.search,timing:wait.value}};
+    }
+    function visualProbe(plan,probeDeadline) {
+        var d=probeDeadline();if(!d.ok)return d;
+        var guard=foregroundGuard(plan.bundle,d.value);if(guard)return guard;
+        d=probeDeadline();if(!d.ok)return d;
+        var observed=boolReply(host.waitTextProbe(plan.ocr,plan.search,d.value));if(!observed.ok)return observed;
+        d=probeDeadline();if(!d.ok)return d;
+        guard=foregroundGuard(plan.bundle,d.value);if(guard)return guard;
+        return observed.value;
+    }
+    function visualWait(bundle,expected,options,timing,single) {
+        var p=visualPlan(bundle,expected,options,single?{timeoutMs:0}:timing);if(!p.ok)return p;
+        var a=visualAdmission();if(!a.ok)return a;
+        return run(function(attempt,boundary,probeDeadline){return visualProbe(p.value,probeDeadline);},p.value.timing,'visualText');
+    }
+    function visualTap(bundle,expected,options,touchPoint) {
+        // Explicit user-selected touch coordinates, never inferred from OCR ROI.
+        // This is a guarded best-effort coordinate tap, not an atomic UI action.
+        var p=visualPlan(bundle,expected,options,{timeoutMs:0});if(!p.ok)return p;
+        var point=prepare.visualTap(touchPoint);if(!point.ok)return point;
+        var a=visualAdmission('touch.tap');if(!a.ok)return a;
+        if(!device||!device.touch||typeof device.touch.tap!=='function')return fail('unsupported','Touch provider unavailable');
+        var t=clock();if(!t.ok)return t;
+        var ceiling=t.value+2000;
+        if(ceiling>9007199254740991)return fail('backend_unavailable','Visual deadline overflow');
+        if(deadlines.length)ceiling=min(ceiling,deadlines[deadlines.length-1]);
+        function deadline() {
+            var stop=stopped();if(stop)return stop;
+            var stamp=clock();if(!stamp.ok)return stamp;
+            return stamp.value>=ceiling?fail('timeout','Visual tap preflight expired'):{ok:true,value:ceiling};
+        }
+        var match=visualProbe(p.value,deadline);
+        if(match!==true)return match===false?fail('not_found','Literal not observed in the selected region'):match;
+        var d=deadline();if(!d.ok)return d;
+        var guard=foregroundGuard(p.value.bundle,d.value);if(guard)return guard;
+        d=deadline();if(!d.ok)return d;
+        // Native touch still validates current touch-driver generation and
+        // admission. Do not re-submit even if its effect is uncertain.
+        var result=device.touch.tap(point.value);
+        if(!result||result.ok!==true)return result&&result.ok===false?result:fail('outcome_uncertain','Touch outcome unavailable');
+        return {ok:true,code:'ok',value:{schema:'visual_tap_v1',matched:true,coordinateSource:'caller_touch_point',
+            foregroundCheck:'endpoint_samples',atomic:false,elementVerified:false,physicalCompletionVerified:false,touch:result.value}};
+    }
     // The typed native route is deliberately optional. Current shipping
     // hosts do not advertise it or install this callback. The methods must
     // remain absent, not merely return an error, until every gate is opened.
@@ -213,6 +286,23 @@
         },timing.value,kind);
     }
     var api={until: until, app: app, color: color, image: image, text: text};
+    if(typeof host.waitAppProbe==='function'&&typeof host.waitTextProbe==='function'){
+        api.visual={
+            findText:function(bundle,expected,options){
+                if(arguments.length!==3)return fail('invalid_argument','Expected app, literal and OCR region');
+                return visualWait(bundle,expected,options,undefined,true);
+            },
+            waitText:function(bundle,expected,options,timing){
+                if(arguments.length<3||arguments.length>4)return fail('invalid_argument','Expected app, literal, OCR region and optional timing');
+                return visualWait(bundle,expected,options,timing,false);
+            },
+            tapText:function(bundle,expected,options,point){
+                if(arguments.length!==4)return fail('invalid_argument','Expected app, literal, OCR region and explicit touch point');
+                return visualTap(bundle,expected,options,point);
+            }
+        };
+    }
+
     if(typeof host.waitElementProbe==='function'&&uiGate('ui.find')){
         if(uiGate('wait.element'))api.element=function(){return elementWait(false,arguments);};
         if(uiGate('wait.elementGone'))api.elementGone=function(){return elementWait(true,arguments);};
