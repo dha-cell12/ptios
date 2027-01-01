@@ -9,35 +9,87 @@ using X::Code;
 int main(){
     const std::string target="com.apple.calculator";
     X::Identity before{42,123,10},after=before;
-    Code stopped=Code::OK,contextCode=Code::OK;
-    int contexts=0,requests=0;
+    Code stopped=Code::OK,contextCode=Code::OK,authorityCode=Code::OK;
+    int contexts=0,requests=0,authorityCalls=0;
     X::Read read=X::Read::Observed;
     auto stop=[&]{return stopped;};
-    auto context=[&](const std::string &id,X::Identity &value){
+    auto authority=[&]{++authorityCalls;return authorityCode;};
+    auto invoke=[&](const std::string &id,const X::Context &observe,const X::Request &readRoot){
+        X::Guard guard(stop,authority);return X::probe(id,guard,observe,readRoot);
+    };
+    auto context=[&](const std::string &id,X::Identity &value,const TLinkJSSDK::App::Stop &poll){
+        const auto n=authorityCalls;
+        for(int i=0;i<800;++i)assert(poll()==Code::OK);
+        assert(authorityCalls==n);
         assert(id==target);value=++contexts==1?before:after;return contextCode;
     };
-    auto request=[&](const X::Identity &id){assert(X::equal(id,before));++requests;return read;};
-    auto run=[&]{contexts=requests=0;return X::probe(target,stop,context,request);};
+    auto request=[&](const X::Identity &id,const TLinkJSSDK::App::Stop &checkpoint){
+        assert(X::equal(id,before));++requests;
+        const auto n=authorityCalls;assert(checkpoint()==Code::OK&&authorityCalls==n+1);
+        return read;
+    };
+    auto run=[&]{contexts=requests=authorityCalls=0;return invoke(target,context,request);};
     for(auto status:{X::Read::NotLoaded,X::Read::MissingSymbols,X::Read::Busy,X::Read::LegacyPrepared,X::Read::RootUnavailable,X::Read::Rejected,X::Read::InvalidReply,X::Read::Observed}){
-        read=status;auto result=run();assert(result.code==Code::OK&&result.read==status&&contexts==2&&requests==1);
+        read=status;auto result=run();assert(result.code==Code::OK&&result.read==status&&contexts==2&&requests==1&&authorityCalls==5&&result.phase==X::Phase::Publish);
     }
     assert(X::supportedTarget("com.apple.mobiletimer"));assert(!X::supportedTarget("com.apple.springboard"));
     contexts=requests=0;
-    assert(X::probe("com.apple.Preferences",stop,context,request).code==Code::InvalidArgument&&contexts==0&&requests==0);
+    assert(invoke("com.apple.Preferences",context,request).code==Code::InvalidArgument&&contexts==0&&requests==0);
     for(Code denied:{Code::PermissionDenied,Code::Cancelled,Code::Timeout,Code::LicenseRequired,Code::ContextChanged}){
         stopped=denied;assert(run().code==denied&&contexts==0&&requests==0);
         stopped=Code::OK;contextCode=denied;assert(run().code==denied&&contexts==1&&requests==0);
+        contextCode=Code::OK;authorityCode=denied;
+        assert(run().code==denied&&contexts==0&&requests==0);
+        authorityCode=Code::OK;
     }
     contextCode=Code::OK;
     after={42,124,10};assert(run().code==Code::ContextChanged&&contexts==2&&requests==1);
     after={43,123,10};assert(run().code==Code::ContextChanged);
     after=before;before.microseconds=1000000;assert(run().code==Code::BackendUnavailable&&requests==0);
     before=after;
-    auto late=[&](const X::Identity &){++requests;stopped=Code::Cancelled;return X::Read::Observed;};
-    contexts=requests=0;assert(X::probe(target,stop,context,late).code==Code::Cancelled&&requests==1&&contexts==1);
+    auto late=[&](const X::Identity &,const TLinkJSSDK::App::Stop &){++requests;stopped=Code::Cancelled;return X::Read::Observed;};
+    contexts=requests=0;assert(invoke(target,context,late).code==Code::Cancelled&&requests==1&&contexts==1);
     stopped=Code::OK;contexts=requests=0;
-    auto changed=[&](const X::Identity &){++requests;contextCode=Code::ContextChanged;return X::Read::Observed;};
-    assert(X::probe(target,stop,context,changed).code==Code::ContextChanged&&requests==1&&contexts==2);
+    auto changed=[&](const X::Identity &,const TLinkJSSDK::App::Stop &){++requests;contextCode=Code::ContextChanged;return X::Read::Observed;};
+    assert(invoke(target,context,changed).code==Code::ContextChanged&&requests==1&&contexts==2);
+    // Model the device's nested AppState budget: old full authority
+    // discovery at every stop would spend >500ms before completing.
+    contextCode=Code::OK;
+    unsigned simulated=0,checks=0,ownProviderStops=0;
+    X::Guard paced([&]{return Code::OK;},[&]{++checks;simulated+=2;return Code::OK;});
+    const X::Context expensive=[&](const std::string &,X::Identity &id,const TLinkJSSDK::App::Stop &poll){
+        const auto start=simulated;
+        for(int i=0;i<800;++i){
+            ++ownProviderStops;
+            if(poll()!=Code::OK)return Code::Cancelled;
+            if(simulated-start>=500)return Code::Timeout;
+        }
+        simulated+=69;id=before;return Code::OK;
+    };
+    const X::Request onlyRead=[&](const X::Identity &,const TLinkJSSDK::App::Stop &check){
+        assert(check()==Code::OK);return X::Read::Observed;
+    };
+    assert(X::probe(target,paced,expensive,onlyRead).code==Code::OK);
+    assert(checks==5&&ownProviderStops==1600&&simulated==148);
+    // Every full-authority boundary and a transient denial inside root
+    // preparation must prevent publication, not be lost on a later allow.
+    for(int denyAt=1;denyAt<=5;++denyAt){
+        int calls=0,readCalls=0;
+        X::Guard revoked([]{return Code::OK;},[&]{return ++calls==denyAt?Code::PermissionDenied:Code::OK;});
+        const X::Request attempt=[&](const X::Identity &,const TLinkJSSDK::App::Stop &check){
+            ++readCalls;return check()==Code::OK?X::Read::Observed:X::Read::InvalidReply;
+        };
+        const auto rejected=X::probe(target,revoked,expensive,attempt);
+        assert(rejected.code==Code::PermissionDenied&&rejected.read==X::Read::InvalidReply);
+        assert(readCalls==(denyAt>2?1:0)&&calls==denyAt);
+        assert(revoked.checkpoint()==Code::PermissionDenied&&calls==denyAt);
+    }
+    // Deadline during an expensive authority callback is checked again
+    // before the caller can use that decision for a native read.
+    Code deadline=Code::OK;
+    X::Guard expired([&]{return deadline;},[&]{deadline=Code::Timeout;return Code::OK;});
+    assert(X::probe(target,expired,expensive,onlyRead).code==Code::Timeout);
+    assert(expired.poll()==Code::Timeout);
     namespace L=TLinkAXExistingReadLane;
     L::PreparationGate local;
     auto competing=[&]{
@@ -47,5 +99,5 @@ int main(){
     {L::ReadLease lease(local);assert(lease.admission()==L::ReadAdmission::Ready);competing();}
     {auto legacy=local.enterLegacy();assert(legacy.owns_lock());competing();}
     {L::ReadLease lease(local);assert(lease.admission()==L::ReadAdmission::LegacyPrepared);}
-    std::puts("AX root probe: approved targets, one request, before/after identity, exclusive legacy preparation and stop/fault coverage PASS.");
+    std::puts("AX root probe: approved targets, one request, before/after identity, exclusive legacy preparation, bounded nested polls, full authority boundaries and stop/fault coverage PASS.");
 }

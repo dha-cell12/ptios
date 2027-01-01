@@ -90,3 +90,17 @@ not proof of scene ownership, classification, hierarchy access, or authorization
 to read arbitrary UI metadata. All six UI/wait registry gates remain closed.
 The diagnostic is not called during normal capability discovery. No IPA or
 TestHost install is required for this qualification.
+
+The RootHide iPhone8,2 test of fbfc81b8 found both stock-app probes timed
+out; independent foreground and AppState reads took 1 and 69ms, while a
+second probe took 505ms. The probe's nested provider callbacks previously
+reran both full authority/discovery policies at every cooperative stop.
+The repaired path leaves each App provider's own operation checks intact
+and separates these inner polls from full checks of both policies at
+entry, before/within/after the AX request, and publication. A failure is
+latched; no cached allow survives an authority denial. Per-operation
+500ms ceilings and the parent-aware 2500ms overall ceiling are unchanged.
+On a failed diagnostic, the fixed "phase" indicates where it stopped
+(before_context, before_read, root_read, after_read, after_context,
+publish); no target metadata or UI content is added. Actual AX read
+access remains unverified pending retest on the new binary.

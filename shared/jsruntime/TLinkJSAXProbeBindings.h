@@ -59,10 +59,10 @@ inline Read requestRoot(const Identity &identity,const App::Stop &stop){
         dlclose(handle);
     }
 }
-inline NSDictionary *invoke(NSString *bundle,const App::ProviderPtr &provider,const App::Stop &caller){
+inline NSDictionary *invoke(NSString *bundle,const App::ProviderPtr &provider,const App::Stop &caller,const App::Stop &authority){
     @try{try{
         std::string target;if(!App::readBundleId(bundle,target)||!supportedTarget(target))return App::failure(Code::InvalidArgument);
-        if(!provider||!caller)return App::failure(Code::Unsupported);
+        if(!provider||!caller||!authority)return App::failure(Code::Unsupported);
         auto parent=TLinkCurrentNativeBudget();
         const auto ceiling=TLinkNativeDeadline(2.5);
         auto budget=parent?std::make_shared<TLinkNativeBudget>(ceiling,parent):
@@ -82,29 +82,37 @@ inline NSDictionary *invoke(NSString *bundle,const App::ProviderPtr &provider,co
         bool expected=false;
         if(!busy.compare_exchange_strong(expected,true,std::memory_order_acq_rel))return App::failure(Code::Busy);
         struct Retire {std::atomic<bool> &flag;~Retire(){flag.store(false,std::memory_order_release);}} retire{busy};
-        const Context context=[&](const std::string &id,Identity &out){
-            const auto foreground=provider->frontmost(stop);
+        Guard guard(stop,authority);
+        const auto failed=[](Code code,Phase phase)->NSDictionary *{
+            NSMutableDictionary *reply=[App::failure(code) mutableCopy];
+            reply[@"phase"]=[NSString stringWithUTF8String:phaseName(phase)];
+            return reply;
+        };
+        const Context context=[&](const std::string &id,Identity &out,const App::Stop &poll){
+            const auto foreground=provider->frontmost(poll);
             if(foreground.code!=Code::OK)return foreground.code;
             if(!foreground.foreground.sample.observed||foreground.foreground.sample.bundleId!=id)return Code::ContextChanged;
-            const auto state=provider->state(id,stop);
+            const auto state=provider->state(id,poll);
             if(state.code!=Code::OK)return state.code;
             if(!state.state.runningObserved||state.state.bundleId!=id||state.state.pid<=0)return Code::ContextChanged;
             if(!birth(static_cast<pid_t>(state.state.pid),out))return Code::ContextChanged;
-            const auto confirmed=provider->frontmost(stop);
+            const auto confirmed=provider->frontmost(poll);
             if(confirmed.code!=Code::OK)return confirmed.code;
             return App::equalFrontmost(foreground.foreground.sample,confirmed.foreground.sample)?Code::OK:Code::ContextChanged;
         };
-        const auto result=probe(target,stop,context,[&](const Identity &id){return requestRoot(id,stop);});
-        if(result.code!=Code::OK)return App::failure(result.code);
+        const auto result=probe(target,guard,context,[&](const Identity &id,const App::Stop &checkpoint){
+            return requestRoot(id,checkpoint);
+        });
+        if(result.code!=Code::OK)return failed(result.code,result.phase);
         NSDictionary *reply=@{@"ok":@YES,@"code":@"ok",@"value":@{
             @"schema":@"sdk_v2_ax_root_probe_v1",@"status":[NSString stringWithUTF8String:readName(result.read)],
             @"rootReadObserved":@(result.read==Read::Observed),@"foregroundEndpointSamples":@YES,
             @"activationPerformed":@NO,@"elementMetadataRead":@NO,@"treeAuthorized":@NO,
             @"privacyClassifierVerified":@NO,@"deviceQualified":@NO}};
-        const Code final=stop();if(final!=Code::OK)return App::failure(final);
+        const Code final=guard.checkpoint();if(final!=Code::OK)return failed(final,Phase::Publish);
         const auto data=[NSJSONSerialization dataWithJSONObject:reply options:0 error:nil];
-        if(!data||!budget->outputAllowed(data.length))return App::failure(Code::OutputLimit);
-        const Code published=stop();return published==Code::OK?reply:App::failure(published);
+        if(!data||!budget->outputAllowed(data.length))return failed(Code::OutputLimit,Phase::Publish);
+        const Code published=guard.checkpoint();return published==Code::OK?reply:failed(published,Phase::Publish);
     }catch(...){return App::failure(Code::BackendUnavailable);}}
     @catch(__unused NSException *exception){return App::failure(Code::BackendUnavailable);}
 }

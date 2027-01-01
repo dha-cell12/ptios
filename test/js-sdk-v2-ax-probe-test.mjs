@@ -36,4 +36,15 @@ assert.match(native,/RTLD_NOLOAD/);assert.doesNotMatch(native,/TLinkAXPrepare|_A
 assert.equal((native.match(/reinterpret_cast<Copy>/g)||[]).length,1);assert.match(native,/uintptr_t\)3015/);
 assert.doesNotMatch(native,/CFArrayGet(?:Count|ValueAtIndex)|TLinkAXCopySnapshot|TLinkAXFindElement|TLinkAXElementAtPoint/);
 assert.match(native,/@"treeAuthorized":@NO/);assert.match(native,/@"elementMetadataRead":@NO/);
+// Actual Foundation/bootstrap wiring must preserve the cheap provider poll,
+// full authority around AX request, and final publication recheck.
+assert.match(native,/Guard guard\(stop,authority\)/);
+assert.match(native,/provider->state\(id,poll\)/);
+assert.equal((native.match(/provider->frontmost\(poll\)/g)||[]).length,2);
+assert.match(native,/requestRoot\(id,checkpoint\)/);
+assert.match(native,/published=guard\.checkpoint\(\)/);
+assert.match(native,/reply\[@"phase"\]/);
+const objc=await readSource('shared/jsruntime/TLinkJSSDKBootstrap.mm');
+assert.match(objc,/AXProbe::invoke\(\[bundleId toString\],appProvider,\[pollStop\]\{/);
+assert.match(objc,/\},\[appProvider\]\{\s*using namespace TLinkJSSDK;\s*const auto state=App::observationAvailability\(appProvider,Operation::AppState\)/);
 console.log('AX probe JS: explicit capabilities, stock target, no implicit work or UI gate promotion PASS.');

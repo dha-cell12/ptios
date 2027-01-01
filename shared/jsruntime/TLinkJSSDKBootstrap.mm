@@ -1032,9 +1032,10 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
                 if(![bundle.manifest[@"requiredCapabilities"] containsObject:name]&&![bundle.manifest[@"optionalCapabilities"] containsObject:name])
                     return TLinkJSSDK::App::failure(TLinkJSSDK::App::Code::PermissionDenied);
             if(!frontmostRunBound)return TLinkJSSDK::App::failure(TLinkJSSDK::App::Code::OwnerMismatch);
-            return TLinkJSSDK::AXProbe::invoke([bundleId toString],appProvider,[pollStop,appProvider]{
+            return TLinkJSSDK::AXProbe::invoke([bundleId toString],appProvider,[pollStop]{
+                return TLinkJSSDK::App::stopped(pollStop());
+            },[appProvider]{
                 using namespace TLinkJSSDK;
-                if(NSString *code=pollStop())return App::stopped(code);
                 const auto state=App::observationAvailability(appProvider,Operation::AppState);
                 if(state!=App::Code::OK)return state;
                 return App::observationAvailability(appProvider,Operation::AppFrontmost);
