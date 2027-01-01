@@ -11,25 +11,27 @@ const read=path=>readFileSync(join(repo,path),'utf8').replaceAll('\r\n','\n');
 const root=read('.github/workflows/build.yml'),ts=read('.github/workflows/stream-app.yml');
 const fullMatrix={include:['rootfull','roothide','rootless'].map(package_runtime=>({package_runtime,license_modes:'observe enforced'}))};
 const devMatrix={include:[{package_runtime:'roothide',license_modes:'observe'}]};
-const input=(mode='',testhost=false,trollstore=false)=>({event:'workflow_dispatch',mode,testhost,trollstore});
-for (const mode of ['', 'dev-fast','release-full']) for (const testhost of [false,true]) for (const trollstore of [false,true]) {
-  const answer=rootBuildPlan(input(mode,testhost,trollstore)),full=mode==='release-full';
-  assert.deepEqual(answer.root_matrix,full?fullMatrix:devMatrix);
-  assert.equal(answer.mode,full?'release-full':'dev-fast');
-  assert.equal(answer.testhost,testhost);
-  assert.equal(answer.trollstore,full||trollstore);
-  const t=answer.trollstore?trollstoreBuildPlan({event:'workflow_dispatch',mode:answer.mode}):null;
-  assert.equal(t?.license_modes??null,full?'observe enforced':trollstore?'observe':null);
+const input=(mode='')=>({event:'workflow_dispatch',mode});
+for (const mode of ['', 'dev-fast','rootfull','rootless','trollstore','release-full']) {
+  const answer=rootBuildPlan(input(mode)),full=mode==='release-full';
+  const target=mode==='rootfull'||mode==='rootless'?mode:'roothide';
+  const matrix=full?fullMatrix:mode==='trollstore'?{include:[]}:{include:[{package_runtime:target,license_modes:'observe'}]};
+  assert.deepEqual(answer.root_matrix,matrix);
+  assert.equal(answer.mode,mode||'dev-fast');
+  assert.equal(answer.release_full,full);
+  assert.equal(answer.root_enabled,mode!=='trollstore');
+  assert.equal(answer.trollstore,full||mode==='trollstore');
+  const t=answer.trollstore?trollstoreBuildPlan({event:'workflow_dispatch',mode:answer.trollstore_mode}):null;
+  assert.equal(t?.license_modes??null,full?'observe enforced':mode==='trollstore'?'observe':null);
   const artifacts=answer.root_matrix.include.flatMap(({package_runtime,license_modes})=>
     license_modes.split(' ').map(m=>`TLinkauto-${package_runtime}-deb-${m}`));
   if(t)artifacts.push(...t.license_modes.split(' ').map(m=>'StreamControl-tipa-'+m));
-  assert.equal(artifacts.length,full?8:trollstore?2:1);
+  assert.equal(artifacts.length,full?8:1);
   assert.equal(new Set(artifacts).size,artifacts.length);
 }
-for(const event of ['push','pull_request']) {
-  assert.deepEqual(rootBuildPlan({event,mode:'dev-fast',testhost:true,trollstore:true}),
-    {mode:'release-full',root_matrix:fullMatrix,testhost:false,trollstore:false});
-  assert.equal(trollstoreBuildPlan({event,mode:'dev-fast'}).license_modes,'observe enforced');
+for(const event of ['push','pull_request']) for(const mode of ['dev-fast','rootfull','rootless','trollstore','release-full']) {
+  assert.deepEqual(rootBuildPlan({event,mode}),{mode:'release-full',release_full:true,root_enabled:true,root_matrix:fullMatrix,trollstore:false,trollstore_mode:'release-full'});
+  assert.deepEqual(trollstoreBuildPlan({event,mode}),{mode:'release-full',release_full:true,license_modes:'observe enforced'});
 }
 assert.equal(trollstoreBuildPlan({event:'workflow_dispatch'}).license_modes,'observe enforced');
 assert.equal(trollstoreBuildPlan({event:'workflow_call',mode:'dev-fast'}).license_modes,'observe');
@@ -38,27 +40,33 @@ for(const invalid of ['release','observe','dev-fast\nroot_matrix={}','\$()']) {
   assert.throws(()=>rootBuildPlan(input(invalid)),/Unknown CI mode/);
   assert.throws(()=>trollstoreBuildPlan({event:'workflow_dispatch',mode:invalid}),/Unknown CI mode/);
 }
-assert.throws(()=>rootBuildPlan(input('','yes')),/Invalid CI boolean input/);
 assert.throws(()=>rootBuildPlan({event:'workflow_call'}),/Unsupported Root CI event/);
 assert.throws(()=>trollstoreBuildPlan({event:'pull_request_target'}),/Unsupported TrollStore CI event/);
-assert.equal(githubOutput(rootBuildPlan(input('', 'true','false'))),
-  'mode=dev-fast\nroot_matrix='+JSON.stringify(devMatrix)+'\ntesthost=true\ntrollstore=false\n');
+assert.equal(githubOutput(rootBuildPlan(input())),
+  'mode=dev-fast\nrelease_full=false\nroot_enabled=true\nroot_matrix='+JSON.stringify(devMatrix)+'\ntrollstore=false\ntrollstore_mode=dev-fast\n');
 
-// Check workflow wiring as well as the pure plan, so a hard-coded matrix,
-// dropped Apple gate, accidental full-mode trigger, or unvalidated artifact
-// cannot pass solely because the planner itself is correct.
+// One selector, one Mac per dev binary. Full release still requires the
+// independently complete Root/TrollStore gate; developer artifacts are Observe only.
 assert.match(root,/push:\n    branches: \["main", "newjs"\]\n  pull_request:\n    branches: \["main", "newjs"\]/);
-assert.match(root,/options: \[dev-fast, release-full\]\n        default: dev-fast/);
+assert.match(root,/options: \[dev-fast, rootfull, rootless, trollstore, release-full\]\n        default: dev-fast/);
 assert.match(ts,/options: \[release-full, dev-fast\]\n        default: release-full/);
 assert.match(ts,/push:\n    branches-ignore: \['codex\/consolidate-legacy-implementations'\]\n    paths:/);
 assert.match(ts,/pull_request:\n    paths:/);
 assert.match(ts,/workflow_call:\n    inputs:\n      mode:/);
+assert.doesNotMatch(root,/testhost_artifact|trollstore_artifact|ui_broker_only|testhost-portable|TLinkTestHost\.ipa/);
 const gate=root.slice(root.indexOf('  validate:\n'),root.indexOf('  build:\n'));
+const tsGate=ts.slice(ts.indexOf('  validate:\n'),ts.indexOf('  build:\n'));
 assert.match(root,/plan:\n[\s\S]*?runs-on: ubuntu-latest[\s\S]*?run: node scripts\/ci-build-plan\.mjs root/);
 assert.match(root,/python3 scripts\/package_own_app_ui_sdk\.py --output "\$RUNNER_TEMP\/PTIOS-OwnAppUI-SDK\.zip" --expected-sha "\$GITHUB_SHA"/);
 assert.doesNotMatch(root,/path:.*PTIOS-OwnAppUI-SDK\.zip/,'source-only SDK archive is local validation, not an upload');
-assert.match(root,/testhost-portable:\n    needs: plan\n    if: \$\{\{ needs\.plan\.outputs\.testhost == 'true' \}\}\n    runs-on: ubuntu-latest/);
-assert.match(gate,/needs: \[plan, testhost-portable\]\n    if: \$\{\{ !cancelled\(\) && needs\.plan\.result == 'success' \}\}/);
+assert.match(root,/name: Upload SDK v2 qualification matrix\n        if: \$\{\{ steps\.select\.outputs\.release_full == 'true' \}\}/);
+for(const fullGate of [gate,tsGate]) {
+  assert.match(fullGate,/needs: plan\n    if: \$\{\{ needs\.plan\.outputs\.release_full == 'true' \}\}/);
+  assert.match(fullGate,/runs-on: macos-latest/);
+  assert.match(fullGate,/node scripts\/check-js-sdk-runtime\.mjs --require-apple/);
+  assert.match(fullGate,/node scripts\/check-native-budget-safety\.mjs/);
+  assert.doesNotMatch(fullGate,/continue-on-error/);
+}
 assert.match(gate,/outputs:\n      apple_validated: \$\{\{ steps\.apple_gate\.outputs\.passed \}\}/);
 for(const required of ['node scripts/check-js-sdk-runtime.mjs --require-apple',
   'node scripts/check-native-budget-safety.mjs','node test/js-sdk-v2-examples-migration-test.mjs',
@@ -66,34 +74,32 @@ for(const required of ['node scripts/check-js-sdk-runtime.mjs --require-apple',
   'node scripts/check-ocr-safety.mjs','node scripts/check-rootless-build.mjs']) {
   assert.ok(gate.indexOf(required)>=0&&gate.indexOf(required)<gate.indexOf('id: apple_gate'),required);
 }
-assert.match(gate,/runs-on: macos-latest/);
 assert.match(gate,/id: apple_gate\n        run: echo "passed=true" >> "\$GITHUB_OUTPUT"/);
-assert.equal((gate.match(/needs\.testhost-portable\.result == 'success'/g)||[]).length,4);
-assert.match(gate,/id: apple_gate[\s\S]*?build_tlink_testhost\.py --sdk iphoneos[\s\S]*?build_tlink_testhost\.py --sdk iphonesimulator[\s\S]*?review_tlink_testhost\.py[\s\S]*?name: TLinkTestHost-/);
-assert.doesNotMatch(gate,/continue-on-error/);
-assert.match(root,/build:\n    needs: \[plan, validate\]\n    if: \$\{\{ !cancelled\(\) && needs\.plan\.result == 'success' && needs\.validate\.outputs\.apple_validated == 'true' \}\}/);
+assert.match(root,/needs: \[plan, validate\]\n    if: \$\{\{ !cancelled\(\) && needs\.plan\.result == 'success' && needs\.plan\.outputs\.root_enabled == 'true' && \(\(needs\.plan\.outputs\.release_full == 'true' && needs\.validate\.result == 'success' && needs\.validate\.outputs\.apple_validated == 'true'\) \|\| \(needs\.plan\.outputs\.release_full == 'false' && needs\.validate\.result == 'skipped'\)\) \}\}/);
 assert.match(root,/matrix: \$\{\{ fromJSON\(needs\.plan\.outputs\.root_matrix\) \}\}/);
 assert.match(root,/TLINK_CI_LICENSE_MODES: \$\{\{ matrix\.license_modes \}\}/);
-assert.match(root,/trollstore-artifacts:\n    needs: plan\n    if: \$\{\{ needs\.plan\.outputs\.trollstore == 'true' \}\}[\s\S]*?uses: \.\/\.github\/workflows\/stream-app\.yml\n    with:\n      mode: \$\{\{ needs\.plan\.outputs\.mode \}\}/);
-assert.match(ts,/id: select[\s\S]*?run: node scripts\/ci-build-plan\.mjs trollstore/);
-assert.match(ts,/build:\n    needs: validate[\s\S]*?TLINK_CI_LICENSE_MODES: \$\{\{ needs\.validate\.outputs\.license_modes \}\}/);
-assert.match(ts,/node scripts\/check-js-sdk-runtime\.mjs --require-apple/);
+assert.match(root,/trollstore-artifacts:\n    needs: plan\n    if: \$\{\{ needs\.plan\.outputs\.trollstore == 'true' \}\}[\s\S]*?uses: \.\/\.github\/workflows\/stream-app\.yml\n    with:\n      mode: \$\{\{ needs\.plan\.outputs\.trollstore_mode \}\}/);
+assert.match(ts,/plan:\n[\s\S]*?runs-on: ubuntu-latest[\s\S]*?run: node scripts\/ci-build-plan\.mjs trollstore/);
+assert.match(ts,/needs: \[plan, validate\]\n    if: \$\{\{ !cancelled\(\) && needs\.plan\.result == 'success' && \(\(needs\.plan\.outputs\.release_full == 'true' && needs\.validate\.result == 'success'\) \|\| \(needs\.plan\.outputs\.release_full == 'false' && needs\.validate\.result == 'skipped'\)\) \}\}/);
+assert.match(ts,/TLINK_CI_LICENSE_MODES: \$\{\{ needs\.plan\.outputs\.license_modes \}\}/);
 assert.doesNotMatch(ts.slice(ts.indexOf('  build:\n')),/strategy:|matrix\.license_mode/);
-assert.match(root,/ui-broker-selection:\n    if: \$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.ui_broker_only \}\}/);
-assert.match(root,/ui-broker-validation:[\s\S]*?needs: ui-broker-selection\n    uses: \.\/\.github\/workflows\/test-host\.yml\n    with:\n      ui_broker_only: true\n      settings_candidate: false/);
-assert.match(root,/  plan:\n    if: \$\{\{ github\.event_name != 'workflow_dispatch' \|\| !inputs\.ui_broker_only \}\}/);
-for(const exclusive of ['test "$BUILD_MODE" = dev-fast','test "$BUILD_TESTHOST" = false','test "$BUILD_TROLLSTORE" = false'])assert.ok(root.includes(exclusive));
+for(const workflow of [root,ts]) {
+  const build=workflow.slice(workflow.indexOf('  build:\n'));
+  const dev=build.slice(build.indexOf('name: Validate developer runtime on this same macOS runner'),build.indexOf('name: Validate public license build inputs'));
+  assert.match(dev,/if: \$\{\{ needs\.plan\.outputs\.release_full == 'false' \}\}/);
+  assert.match(dev,/test "\$TLINK_CI_LICENSE_MODES" = observe/);
+  assert.match(dev,/node scripts\/check-native-budget-safety\.mjs/);
+  assert.match(dev,/node scripts\/check-js-sdk-runtime\.mjs --require-apple/);
+  assert.match(build,/if \[ "\$PTIOS_BUILD_TIER" = dev-fast \]; then test "\$TLINK_CI_LICENSE_MODES" = observe; fi/);
+  assert.match(build,/ci-build-tier\.txt/);
+  assert.ok(build.indexOf('name: Validate developer runtime')<build.indexOf('name: Build and verify each isolated license mode'));
+}
 const standalone=read('.github/workflows/test-host.yml');
-assert.equal((standalone.match(/ui_broker_only:\n/g)||[]).length,2);
-const broker=standalone.slice(standalone.indexOf('  ui-broker-apple:\n'),standalone.indexOf('  package:\n'));
-assert.match(broker,/if: \$\{\{ inputs\.ui_broker_only \}\}\n    needs: portable\n    runs-on: macos-latest/);
-assert.match(broker,/clang\+\+[^\n]*-Werror[\s\S]*?-fsanitize=address,undefined[\s\S]*?js-sdk-v2-ui-broker-runtime-test\.mm/);
-assert.match(broker,/grep -Fq "UI broker separate launched process \+ independent peer approval \+ one-shot Unix route PASS"/);
-assert.match(broker,/--sdk iphoneos --syntax-only[\s\S]*?--sdk iphonesimulator --syntax-only/);
-assert.doesNotMatch(broker,/upload-artifact|--output|continue-on-error/);
-assert.match(standalone,/package:\n    if: \$\{\{ !inputs\.ui_broker_only \}\}/);
-assert.match(standalone,/settings-candidate-package:\n    if: \$\{\{ inputs\.settings_candidate && !inputs\.ui_broker_only \}\}/);
-assert.match(standalone,/if: \$\{\{ inputs\.ui_broker_only && inputs\.settings_candidate \}\}\n        run: exit 1/);
+assert.match(standalone,/ui-broker-apple:\n    needs: portable\n    runs-on: macos-latest/);
+assert.match(standalone,/clang\+\+[^\n]*-Werror[\s\S]*?-fsanitize=address,undefined[\s\S]*?js-sdk-v2-ui-broker-runtime-test\.mm/);
+assert.match(standalone,/grep -Fq "UI broker separate launched process \+ independent peer approval \+ one-shot Unix route PASS"/);
+assert.match(standalone,/--sdk iphoneos --syntax-only[\s\S]*?--sdk iphonesimulator --syntax-only/);
+assert.doesNotMatch(standalone,/upload-artifact|--output|continue-on-error|\.ipa|settings-candidate-package/);
 
 for(const [workflow,validator,prefix] of [[root,'validate-rootfull-license-phase6-artifact.mjs','TLinkauto-'],[ts,'validate-license-artifact.mjs','StreamControl-tipa-']]) {
   const build=workflow.slice(workflow.indexOf('  build:\n'));
@@ -155,16 +161,17 @@ printf '%s' "$TLINK_LICENSE_MODE" > marker
 printf '%s:%s:%s\\n' "$TLINK_LICENSE_MODE" "$TLINK_LICENSE_FORCE_ENFORCEMENT" "$TLINK_LICENSE_ENFORCEMENT" >> "$MODE_TEST_TRACE"
 test "$TLINK_LICENSE_MODE" != "$MODE_TEST_FAIL"
 `+script.slice(childEnd);
-      for(const [modes,fail,expectedStatus,expectedTrace,expectedOutput] of [
-        ['observe','',0,'observe:0:false\n','observe_ready=true\n'],
-        ['observe enforced','',0,'observe:0:false\nenforced:1:true\n','observe_ready=true\nenforced_ready=true\n'],
-        ['observe enforced','observe',1,'observe:0:false\nenforced:1:true\n','enforced_ready=true\n'],
-        ['observe enforced','enforced',1,'observe:0:false\nenforced:1:true\n','observe_ready=true\n'],
-        ['enforced','',1,'',''],
+      for(const [tier,modes,fail,expectedStatus,expectedTrace,expectedOutput] of [
+        ['dev-fast','observe','',0,'observe:0:false\n','observe_ready=true\n'],
+        ['release-full','observe enforced','',0,'observe:0:false\nenforced:1:true\n','observe_ready=true\nenforced_ready=true\n'],
+        ['release-full','observe enforced','observe',1,'observe:0:false\nenforced:1:true\n','enforced_ready=true\n'],
+        ['release-full','observe enforced','enforced',1,'observe:0:false\nenforced:1:true\n','observe_ready=true\n'],
+        ['release-full','enforced','',1,'',''],
+        ['dev-fast','observe enforced','',1,'',''],
       ]) {
         writeFileSync(output,'');writeFileSync(trace,'');
         const r=run(bash,['-s'],{cwd:gitRepo,input:double,env:{...env,
-          TLINK_CI_LICENSE_MODES:modes,GITHUB_SHA:sha,RUNNER_TEMP:envPath(runner),
+          PTIOS_BUILD_TIER:tier,TLINK_CI_LICENSE_MODES:modes,GITHUB_SHA:sha,RUNNER_TEMP:envPath(runner),
           GITHUB_OUTPUT:envPath(output),MODE_TEST_TRACE:envPath(trace),MODE_TEST_FAIL:fail}});
         assert.equal(r.status,expectedStatus,r.stdout+'\n'+r.stderr);
         assert.equal(readFileSync(trace,'utf8'),expectedTrace);
@@ -174,10 +181,10 @@ test "$TLINK_LICENSE_MODE" != "$MODE_TEST_FAIL"
         assert.equal(readFileSync(join(gitRepo,'marker'),'utf8'),'pristine\n');
       }
     }
-    console.log('CI mode loops: actual Bash syntax + 10 isolated worktree/control/failure cases PASS; package commands doubled, no Apple build.');
+    console.log('CI mode loops: actual Bash syntax + 12 isolated worktree/control/failure cases PASS; package commands doubled, no Apple build.');
   } finally {
     assert.equal(dirname(temp),resolve(tmpdir()));assert.ok(basename(temp).startsWith('ptios-ci-mode-test-'));
     rmSync(temp,{recursive:true,force:true,maxRetries:5,retryDelay:100});
   }
 }else console.log('CI mode Bash fixtures NOT RUN on Windows; Ubuntu/macOS run them by default.');
-console.log('CI build plan PASS: default dev, release matrix, optional artifacts, automatic branch behavior, Apple gate and upload fencing.');
+console.log('CI build plan PASS: one target, one Mac dev, full release matrix, automatic branch behavior, Apple gate and upload fencing.');

@@ -8,42 +8,33 @@ const fullLicenseModes = 'observe enforced';
 const autoEvents = new Set(['push', 'pull_request']);
 const manual = 'workflow_dispatch';
 
-function choice(value, fallback) {
+const rootModes = Object.freeze(['dev-fast','rootfull','rootless','trollstore','release-full']);
+function choice(value, fallback, allowed) {
   const mode = value === '' || value == null ? fallback : value;
-  assert.ok(mode === 'dev-fast' || mode === 'release-full', 'Unknown CI mode');
+  assert.ok(allowed.includes(mode), 'Unknown CI mode');
   return mode;
 }
-function bool(value) {
-  assert.ok([true, false, '', undefined, null, 'true', 'false'].includes(value), 'Invalid CI boolean input');
-  return value === true || value === 'true';
-}
 
-// Pure deterministic planner. Workflow inputs arrive as environment values,
-// never as interpolated shell code. Automatic Root trigger keeps the previous
-// full Root matrix; TrollStore remains its independent path-filtered workflow.
-export function rootBuildPlan({event, mode='', testhost='', trollstore=''}={}) {
+// One selector; developer builds are Observe-only and never a full release
+// qualification. Automatic push/PR cannot request a downscoped build.
+export function rootBuildPlan({event, mode=''}={}) {
   assert.ok(event === manual || autoEvents.has(event), 'Unsupported Root CI event');
   const isManual = event === manual;
-  const selected = isManual ? choice(mode,'dev-fast') : 'release-full';
+  const selected = isManual ? choice(mode,'dev-fast',rootModes) : 'release-full';
   const full = selected === 'release-full';
-  const requestedTestHost = bool(testhost), requestedTroll = bool(trollstore);
+  const runtimes = full ? fullRuntimes : selected === 'trollstore' ? [] : [selected === 'dev-fast' ? 'roothide' : selected];
   return {
-    mode:selected,
-    root_matrix:{include:(full ? fullRuntimes : ['roothide']).map(package_runtime => ({
-      package_runtime, license_modes:full ? fullLicenseModes : 'observe'
-    }))},
-    testhost:isManual && requestedTestHost,
-    trollstore:isManual && (full || requestedTroll),
+    mode:selected, release_full:full, root_enabled:runtimes.length>0,
+    root_matrix:{include:runtimes.map(package_runtime => ({package_runtime, license_modes:full ? fullLicenseModes : 'observe'}))},
+    trollstore:isManual && (full || selected === 'trollstore'),
+    trollstore_mode:full ? 'release-full' : 'dev-fast',
   };
 }
 
 export function trollstoreBuildPlan({event,mode=''}={}) {
   assert.ok(event === manual || event === 'workflow_call' || autoEvents.has(event), 'Unsupported TrollStore CI event');
-  // GitHub reusable workflows see the caller event_name; the Root caller is
-  // explicitly manual and passes its selected mode. Standalone dispatch keeps
-  // its old full-release default. Push/PR can never be downscoped.
-  const selected = autoEvents.has(event) ? 'release-full' : choice(mode,'release-full');
-  return {mode:selected, license_modes:selected === 'release-full' ? fullLicenseModes : 'observe'};
+  const selected = autoEvents.has(event) ? 'release-full' : choice(mode,'release-full',['dev-fast','release-full']);
+  return {mode:selected, release_full:selected === 'release-full', license_modes:selected === 'release-full' ? fullLicenseModes : 'observe'};
 }
 
 export function githubOutput(plan) {
@@ -54,8 +45,7 @@ export function githubOutput(plan) {
 
 if(process.argv[1] && import.meta.url===pathToFileURL(resolve(process.argv[1])).href) {
   assert.equal(process.argv.length,3,'Usage: node scripts/ci-build-plan.mjs root|trollstore');
-  const input={event:process.env.CI_EVENT,mode:process.env.CI_MODE,
-    testhost:process.env.CI_TESTHOST,trollstore:process.env.CI_TROLLSTORE};
+  const input={event:process.env.CI_EVENT,mode:process.env.CI_MODE};
   const selected=process.argv[2];
   assert.ok(selected==='root'||selected==='trollstore','Unknown CI planner target');
   const plan=selected==='root'?rootBuildPlan(input):trollstoreBuildPlan(input);

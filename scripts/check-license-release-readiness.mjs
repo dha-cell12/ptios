@@ -19,7 +19,10 @@ const [workflow, workerWorkflow, verifier, server, validator, regression, soak, 
 ]);
 
 assert.equal(trollstoreBuildPlan({event:"workflow_dispatch"}).license_modes,"observe enforced","CI default full release must build both license modes");
-assert.match(workflow,/TLINK_CI_LICENSE_MODES: \$\{\{ needs\.validate\.outputs\.license_modes \}\}/);
+assert.match(workflow,/TLINK_CI_LICENSE_MODES: \$\{\{ needs\.plan\.outputs\.license_modes \}\}/);
+assert.match(workflow,/needs: \[plan, validate\]\n    if: .*needs\.plan\.outputs\.release_full == 'true' && needs\.validate\.result == 'success'/);
+assert.match(workflow,/if \[ "\$PTIOS_BUILD_TIER" = dev-fast \]; then test "\$TLINK_CI_LICENSE_MODES" = observe; fi/);
+assert.match(workflow,/name: Validate developer runtime on this same macOS runner\n        if: \$\{\{ needs\.plan\.outputs\.release_full == 'false' \}\}/);
 assert.match(workflow,/observe\) export TLINK_LICENSE_FORCE_ENFORCEMENT=0 TLINK_LICENSE_ENFORCEMENT=false/);
 assert.match(workflow,/enforced\) export TLINK_LICENSE_FORCE_ENFORCEMENT=1 TLINK_LICENSE_ENFORCEMENT=true/);
 assert.ok(workflow.includes("validate-license-artifact.mjs"), "artifact validator is not in the build workflow");

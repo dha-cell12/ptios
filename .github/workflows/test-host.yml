@@ -1,30 +1,10 @@
-name: TLink TestHost qualification artifacts
+name: Native UI source validation (no artifacts)
 
-# Kept separate from production packaging. No device install/launch/test occurs.
+# Legacy developer fixtures stay source-level only. No IPA, installation or
+# device qualification. Production QA uses existing real iPhone applications.
 on:
   workflow_dispatch:
-    inputs:
-      ui_broker_only:
-        description: 'DEV: validate native UI Broker IPC and both iOS SDK syntax targets only; no artifacts'
-        type: boolean
-        default: false
-      settings_candidate:
-        description: 'Also build the separate manually confirmed brightness lab target (no install/launch)'
-        type: boolean
-        default: false
-  # Reusable standalone entry point retained; the Root manual workflow now
-  # optionally packages TestHost on its already-acquired validation runner.
   workflow_call:
-    inputs:
-      ui_broker_only:
-        description: 'DEV: validate native UI Broker IPC and both iOS SDK syntax targets only; no artifacts'
-        type: boolean
-        default: false
-      settings_candidate:
-        description: 'Also build the separate manually confirmed brightness lab target (no install/launch)'
-        type: boolean
-        required: false
-        default: false
 
 permissions:
   contents: read
@@ -40,16 +20,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Reject conflicting standalone modes
-        if: ${{ inputs.ui_broker_only && inputs.settings_candidate }}
-        run: exit 1
       - name: Test qualification state, runner, Smart Wait and v2 observation fixtures
         run: |
           node scripts/check-testhost-qualification.mjs
           node scripts/check-settings-candidate-safety.mjs
 
   ui-broker-apple:
-    if: ${{ inputs.ui_broker_only }}
     needs: portable
     runs-on: macos-latest
     timeout-minutes: 10
@@ -70,57 +46,3 @@ jobs:
           python3 scripts/build_tlink_testhost.py --sdk iphoneos --syntax-only
           python3 scripts/build_tlink_testhost.py --sdk iphonesimulator --syntax-only
           python3 test/test_own_app_ui_sdk_package.py
-
-  package:
-    if: ${{ !inputs.ui_broker_only }}
-    needs: portable
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Compile and package standalone TestHost for device and simulator
-        run: |
-          python3 scripts/build_tlink_testhost.py --sdk iphoneos --output test-host/build/iphoneos
-          python3 scripts/build_tlink_testhost.py --sdk iphonesimulator --output test-host/build/iphonesimulator
-      - name: Review standalone package structure and exact candidate provenance (offline)
-        run: |
-          python3 scripts/review_tlink_testhost.py --artifact test-host/build/iphoneos/TLinkTestHost.ipa --manifest test-host/build/iphoneos/TestHostBuildInfo.json --expected-sha "${{ github.sha }}" --sdk iphoneos
-          python3 scripts/review_tlink_testhost.py --artifact test-host/build/iphonesimulator/TLinkTestHost-simulator.zip --manifest test-host/build/iphonesimulator/TestHostBuildInfo.json --expected-sha "${{ github.sha }}" --sdk iphonesimulator
-      - uses: actions/upload-artifact@v4
-        with:
-          name: TLinkTestHost-${{ github.sha }}
-          if-no-files-found: error
-          path: |
-            test-host/build/iphoneos/TLinkTestHost.ipa
-            test-host/build/iphoneos/TestHostBuildInfo.json
-            test-host/build/iphonesimulator/TLinkTestHost-simulator.zip
-            test-host/build/iphonesimulator/TestHostBuildInfo.json
-
-  settings-candidate-package:
-    if: ${{ inputs.settings_candidate && !inputs.ui_broker_only }}
-    needs: portable
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Package separate brightness candidate only; never install or launch
-        run: |
-          python3 scripts/build_tlink_testhost.py --settings-candidate --sdk iphoneos --output test-host/build/settings-candidate/iphoneos
-          python3 scripts/build_tlink_testhost.py --settings-candidate --sdk iphonesimulator --output test-host/build/settings-candidate/iphonesimulator
-      - name: Review separate candidate package structure and provenance (offline)
-        run: |
-          python3 scripts/review_tlink_testhost.py --variant settings_candidate --artifact test-host/build/settings-candidate/iphoneos/TLinkSettingsCandidate.ipa --manifest test-host/build/settings-candidate/iphoneos/TestHostBuildInfo.json --expected-sha "${{ github.sha }}" --sdk iphoneos
-          python3 scripts/review_tlink_testhost.py --variant settings_candidate --artifact test-host/build/settings-candidate/iphonesimulator/TLinkSettingsCandidate-simulator.zip --manifest test-host/build/settings-candidate/iphonesimulator/TestHostBuildInfo.json --expected-sha "${{ github.sha }}" --sdk iphonesimulator
-      - uses: actions/upload-artifact@v4
-        with:
-          name: TLinkSettingsCandidate-${{ github.sha }}
-          if-no-files-found: error
-          path: |
-            test-host/build/settings-candidate/iphoneos/TLinkSettingsCandidate.ipa
-            test-host/build/settings-candidate/iphoneos/TestHostBuildInfo.json
-            test-host/build/settings-candidate/iphonesimulator/TLinkSettingsCandidate-simulator.zip
-            test-host/build/settings-candidate/iphonesimulator/TestHostBuildInfo.json

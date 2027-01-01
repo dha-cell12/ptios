@@ -33,7 +33,7 @@ Builder dùng Xcode SDK/xcrun, compile main.mm thật với ARC/C++14/`-Wall -We
 | `test/testhost-state-test.cpp` | 100k input state transitions, reset-held touches, stale delay, boundary/token exhaustion. |
 | `test/test_testhost_qualification.py` | 25 functional/error tests, actual runner against independent app observations; real fragmented loopback socket/deadline; mock compiler only for package assembly. |
 | `test/testhost-smart-wait-test.mjs` | Actual shared prelude + companion, ack-only/partial/late callback negative cases. |
-| `.github/workflows/test-host.yml` | Separate manually dispatched portable + Apple artifact build, chưa chạy. |
+| `.github/workflows/test-host.yml` | Historical fixture; source/syntax validation only since 2027-01-01, no artifact builds. |
 | Roadmap và báo cáo này | Tracker/evidence/handoff, không tự mark VERIFIED. |
 
 ## Contract và failure modes

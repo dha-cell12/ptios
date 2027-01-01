@@ -37,14 +37,11 @@ python3 scripts/build_tlink_testhost.py --settings-candidate --sdk iphoneos
 python3 scripts/build_tlink_testhost.py --settings-candidate --sdk iphonesimulator
 ```
 
-The independent **TLink TestHost qualification artifacts** workflow
-(`.github/workflows/test-host.yml`) remains manual-only. Its standard and
-optional settings-candidate jobs now review each inner archive and sidecar
-after building, before upload. No workflow was dispatched by this tranche.
-If GitHub has not registered the workflow on the repository's default branch,
-a feature-branch dispatch may not be available; use the direct macOS commands
-above in the intended clean checkout instead. No production workflow trigger
-or permissions changed.
+The historical TestHost project remains available for local source diagnosis.
+Since 2027-01-01 CI no longer builds or uploads its standard/settings-candidate
+IPAs; `.github/workflows/test-host.yml` is source-validation only. Production
+functional QA uses [real apps](sdk-v2-real-app-qa.md). These archive-review
+commands apply only to explicitly produced local or historical artifacts.
 
 ## 2. Offline review on Windows, macOS, or Linux (Python 3.10+)
 

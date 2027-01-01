@@ -229,10 +229,32 @@ permissions:
   contents: read
 
 jobs:
-  validate:
-    name: Validate TrollStore sources and native safety
+  plan:
+    name: Select TrollStore build and portable contract
+    runs-on: ubuntu-latest
     outputs:
+      release_full: ${{ steps.select.outputs.release_full }}
       license_modes: ${{ steps.select.outputs.license_modes }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Select exact same-candidate license mode group
+        id: select
+        env:
+          CI_EVENT: ${{ github.event_name }}
+          CI_MODE: ${{ inputs.mode }}
+        run: node scripts/ci-build-plan.mjs trollstore
+      - name: Test CI mode, matrix and gating contracts
+        run: node test/ci-build-plan-test.mjs
+      - name: Validate portable SDK contract
+        run: node scripts/check-js-sdk-contract.mjs
+
+  validate:
+    name: Full release - validate TrollStore sources and native safety
+    needs: plan
+    if: ${{ needs.plan.outputs.release_full == 'true' }}
     runs-on: macos-latest
     permissions:
       contents: read
@@ -244,16 +266,6 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           git rev-parse HEAD
-
-      - name: Select exact same-candidate license mode group
-        id: select
-        env:
-          CI_EVENT: ${{ github.event_name }}
-          CI_MODE: ${{ inputs.mode }}
-        run: node scripts/ci-build-plan.mjs trollstore
-
-      - name: Test CI mode, matrix and gating contracts
-        run: node test/ci-build-plan-test.mjs
 
       - name: Prepare SDK v2 qualification matrix
         run: node scripts/run-sdk-v2-qualification.mjs --phase plan --out "${{ runner.temp }}/sdk-v2-plan-troll"
@@ -1114,14 +1126,16 @@ jobs:
           retention-days: 7
 
   build:
-    needs: validate
-    name: Build TrollStore (isolated license modes)
+    needs: [plan, validate]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && ((needs.plan.outputs.release_full == 'true' && needs.validate.result == 'success') || (needs.plan.outputs.release_full == 'false' && needs.validate.result == 'skipped')) }}
+    name: Build TrollStore (${{ needs.plan.outputs.release_full == 'true' && 'release-full' || 'dev-fast' }})
     runs-on: macos-latest
     env:
       APP_NAME: StreamControl
       APP_BUNDLE: StreamControl.app
       TIPA_PATH: stream-app/packages/StreamControl.tipa
-      TLINK_CI_LICENSE_MODES: ${{ needs.validate.outputs.license_modes }}
+      TLINK_CI_LICENSE_MODES: ${{ needs.plan.outputs.license_modes }}
+      PTIOS_BUILD_TIER: ${{ needs.plan.outputs.release_full == 'true' && 'release-full' || 'dev-fast' }}
       TLINK_LICENSE_ENDPOINT: ${{ vars.TLINK_LICENSE_ENDPOINT != '' && vars.TLINK_LICENSE_ENDPOINT || 'https://tlinkauto-license.tlinkauto.workers.dev' }}
       TLINK_LICENSE_KEY_ID: ${{ vars.TLINK_LICENSE_KEY_ID != '' && vars.TLINK_LICENSE_KEY_ID || 'tlinkauto-test-2026-01' }}
       TLINK_LICENSE_PUBLIC_KEY_X: ${{ vars.TLINK_LICENSE_PUBLIC_KEY_X != '' && vars.TLINK_LICENSE_PUBLIC_KEY_X || 'NxW-xzbPbNT583WwRPQOvkLaLh09hOT0JGNomDjGKtw' }}
@@ -1135,6 +1149,17 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test -z "$(git status --porcelain)"
           echo "THEOS=$RUNNER_TEMP/ptios-trollstore-theos" >> "$GITHUB_ENV"
+
+      - name: Validate developer runtime on this same macOS runner
+        if: ${{ needs.plan.outputs.release_full == 'false' }}
+        run: |
+          set -euo pipefail
+          test "$TLINK_CI_LICENSE_MODES" = observe
+          node scripts/check-native-budget-safety.mjs
+          node scripts/check-js-sdk-runtime.mjs --require-apple
+          node scripts/check-trollstore-frame-safety.mjs
+          node scripts/check-license-release-readiness.mjs
+          echo 'Developer validation completed; full release checks and device qualification are NOT RUN.' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Validate public license build inputs
         run: |
@@ -1178,6 +1203,7 @@ jobs:
             'observe'|'observe enforced') ;;
             *) echo "Unexpected license mode plan"; exit 1 ;;
           esac
+          if [ "$PTIOS_BUILD_TIER" = dev-fast ]; then test "$TLINK_CI_LICENSE_MODES" = observe; fi
           status=0
           for mode in $TLINK_CI_LICENSE_MODES; do
             echo "::group::Build and verify $mode"
@@ -1303,6 +1329,7 @@ jobs:
           mkdir -p "$(dirname "$OUT")"
           mkdir "$OUT"
           cp "$TIPA_PATH" stream-app/packages/StreamControl.tipa.contents.txt "stream-app/packages/license-build-$TLINK_LICENSE_MODE.json" "$OUT/"
+          printf 'candidate=%s\ntier=%s\ndeviceQualified=false\n' "$GITHUB_SHA" "$PTIOS_BUILD_TIER" > "$OUT/ci-build-tier.txt"
           BUILD_MODE
             mode_result=$?
             set -e

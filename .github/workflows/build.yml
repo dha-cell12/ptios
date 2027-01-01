@@ -7,61 +7,27 @@ on:
     branches: ["main", "newjs"]
   workflow_dispatch:
     inputs:
-      ui_broker_only:
-        description: 'DEV: native Apple UI Broker validation only, no DEB/IPA/TIPA'
-        type: boolean
-        default: false
       mode:
-        description: 'DEV FAST: RootHide Observe only; RELEASE FULL: all Root and TrollStore variants'
+        description: 'dev-fast = RootHide DEB; rootfull/rootless = one DEB; trollstore = one TIPA; release-full = all + full checks'
         required: false
         type: choice
-        options: [dev-fast, release-full]
+        options: [dev-fast, rootfull, rootless, trollstore, release-full]
         default: dev-fast
-      testhost_artifact:
-        description: 'Also build the standalone TestHost IPA and simulator artifact (no install/launch)'
-        required: false
-        type: boolean
-        default: false
-      trollstore_artifact:
-        description: 'DEV FAST: also build TrollStore Observe (RELEASE FULL always includes both TIPAs)'
-        required: false
-        type: boolean
-        default: false
 
 permissions:
   contents: read
 
 jobs:
-  ui-broker-selection:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.ui_broker_only }}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Validate exclusive developer mode
-        env:
-          BUILD_MODE: ${{ inputs.mode }}
-          BUILD_TESTHOST: ${{ inputs.testhost_artifact }}
-          BUILD_TROLLSTORE: ${{ inputs.trollstore_artifact }}
-        run: |
-          set -euo pipefail
-          test "$BUILD_MODE" = dev-fast
-          test "$BUILD_TESTHOST" = false
-          test "$BUILD_TROLLSTORE" = false
-  ui-broker-validation:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.ui_broker_only }}
-    needs: ui-broker-selection
-    uses: ./.github/workflows/test-host.yml
-    with:
-      ui_broker_only: true
-      settings_candidate: false
   plan:
-    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.ui_broker_only }}
     name: Plan requested artifacts and validate portable contracts
     runs-on: ubuntu-latest
     outputs:
       mode: ${{ steps.select.outputs.mode }}
       root_matrix: ${{ steps.select.outputs.root_matrix }}
-      testhost: ${{ steps.select.outputs.testhost }}
+      release_full: ${{ steps.select.outputs.release_full }}
+      root_enabled: ${{ steps.select.outputs.root_enabled }}
       trollstore: ${{ steps.select.outputs.trollstore }}
+      trollstore_mode: ${{ steps.select.outputs.trollstore_mode }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -74,8 +40,6 @@ jobs:
         env:
           CI_EVENT: ${{ github.event_name }}
           CI_MODE: ${{ inputs.mode }}
-          CI_TESTHOST: ${{ inputs.testhost_artifact }}
-          CI_TROLLSTORE: ${{ inputs.trollstore_artifact }}
         run: node scripts/ci-build-plan.mjs root
       - name: Validate SDK v2 portable/source contract
         run: node scripts/check-js-sdk-contract.mjs
@@ -87,8 +51,10 @@ jobs:
           python3 test/test_own_app_ui_sdk_package.py
           python3 scripts/package_own_app_ui_sdk.py --output "$RUNNER_TEMP/PTIOS-OwnAppUI-SDK.zip" --expected-sha "$GITHUB_SHA"
       - name: Prepare SDK v2 qualification matrix
+        if: ${{ steps.select.outputs.release_full == 'true' }}
         run: node scripts/run-sdk-v2-qualification.mjs --phase plan --out "${{ runner.temp }}/sdk-v2-plan-root"
       - name: Upload SDK v2 qualification matrix
+        if: ${{ steps.select.outputs.release_full == 'true' }}
         uses: actions/upload-artifact@v4
         with:
           name: sdk-v2-plan-root-${{ github.sha }}
@@ -96,30 +62,10 @@ jobs:
           if-no-files-found: error
           overwrite: ${{ github.run_attempt > 1 }}
 
-  # Optional TestHost portable gates are still real Ubuntu checks. Failure is
-  # visible in the workflow but must not mask the independently required Root
-  # Apple validation or prohibit building Root packages after it succeeds.
-  testhost-portable:
-    needs: plan
-    if: ${{ needs.plan.outputs.testhost == 'true' }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-      - name: Test qualification state, runner, Smart Wait and v2 observation fixtures
-        run: |
-          node scripts/check-testhost-qualification.mjs
-          node scripts/check-settings-candidate-safety.mjs
-
   validate:
-    name: Validate root contracts and native safety
-    needs: [plan, testhost-portable]
-    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    name: Full release - validate root contracts and native safety
+    needs: plan
+    if: ${{ needs.plan.outputs.release_full == 'true' }}
     outputs:
       apple_validated: ${{ steps.apple_gate.outputs.passed }}
     runs-on: macos-latest
@@ -242,49 +188,15 @@ jobs:
           node scripts/check-roothide-build.mjs
           node scripts/check-rootless-build.mjs
 
-      # This output is set ONLY after every required Apple validation above
-      # succeeds. A later optional TestHost packaging failure remains a failed
-      # workflow, but does not force a valid Root package build to wait/rerun.
+      # Full release admission is never emitted by developer validation.
       - name: Record required Apple validation succeeded
         id: apple_gate
         run: echo "passed=true" >> "$GITHUB_OUTPUT"
 
-      - name: Set up Python for standalone TestHost
-        if: ${{ needs.testhost-portable.result == 'success' }}
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Compile and package standalone TestHost for device and simulator
-        if: ${{ needs.testhost-portable.result == 'success' }}
-        run: |
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          python3 scripts/build_tlink_testhost.py --sdk iphoneos --output test-host/build/iphoneos
-          python3 scripts/build_tlink_testhost.py --sdk iphonesimulator --output test-host/build/iphonesimulator
-
-      - name: Review standalone package structure and exact candidate provenance (offline)
-        if: ${{ needs.testhost-portable.result == 'success' }}
-        run: |
-          python3 scripts/review_tlink_testhost.py --artifact test-host/build/iphoneos/TLinkTestHost.ipa --manifest test-host/build/iphoneos/TestHostBuildInfo.json --expected-sha "$GITHUB_SHA" --sdk iphoneos
-          python3 scripts/review_tlink_testhost.py --artifact test-host/build/iphonesimulator/TLinkTestHost-simulator.zip --manifest test-host/build/iphonesimulator/TestHostBuildInfo.json --expected-sha "$GITHUB_SHA" --sdk iphonesimulator
-
-      - name: Upload reviewed standalone TestHost artifacts
-        if: ${{ needs.testhost-portable.result == 'success' }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: TLinkTestHost-${{ github.sha }}
-          if-no-files-found: error
-          overwrite: ${{ github.run_attempt > 1 }}
-          path: |
-            test-host/build/iphoneos/TLinkTestHost.ipa
-            test-host/build/iphoneos/TestHostBuildInfo.json
-            test-host/build/iphonesimulator/TLinkTestHost-simulator.zip
-            test-host/build/iphonesimulator/TestHostBuildInfo.json
-
   build:
     needs: [plan, validate]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.validate.outputs.apple_validated == 'true' }}
-    name: Build ${{ matrix.package_runtime }} (isolated license modes)
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.root_enabled == 'true' && ((needs.plan.outputs.release_full == 'true' && needs.validate.result == 'success' && needs.validate.outputs.apple_validated == 'true') || (needs.plan.outputs.release_full == 'false' && needs.validate.result == 'skipped')) }}
+    name: Build ${{ matrix.package_runtime }} (${{ needs.plan.outputs.release_full == 'true' && 'release-full' || 'dev-fast' }})
     runs-on: macos-latest
     strategy:
       fail-fast: false
@@ -294,6 +206,7 @@ jobs:
       TLINK_ROOTHIDE_RUNTIME: ${{ matrix.package_runtime == 'roothide' && '1' || '0' }}
       TLINK_ROOTLESS_RUNTIME: ${{ matrix.package_runtime == 'rootless' && '1' || '0' }}
       TLINK_CI_LICENSE_MODES: ${{ matrix.license_modes }}
+      PTIOS_BUILD_TIER: ${{ needs.plan.outputs.release_full == 'true' && 'release-full' || 'dev-fast' }}
       TLINK_LICENSE_ENDPOINT: ${{ vars.TLINK_LICENSE_ENDPOINT != '' && vars.TLINK_LICENSE_ENDPOINT || 'https://tlinkauto-license.tlinkauto.workers.dev' }}
       TLINK_LICENSE_KEY_ID: ${{ vars.TLINK_LICENSE_KEY_ID != '' && vars.TLINK_LICENSE_KEY_ID || 'tlinkauto-test-2026-01' }}
       TLINK_LICENSE_PUBLIC_KEY_X: ${{ vars.TLINK_LICENSE_PUBLIC_KEY_X != '' && vars.TLINK_LICENSE_PUBLIC_KEY_X || 'NxW-xzbPbNT583WwRPQOvkLaLh09hOT0JGNomDjGKtw' }}
@@ -306,6 +219,21 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test -z "$(git status --porcelain)"
           echo "THEOS=$RUNNER_TEMP/ptios-root-theos" >> "$GITHUB_ENV"
+
+      - name: Validate developer runtime on this same macOS runner
+        if: ${{ needs.plan.outputs.release_full == 'false' }}
+        run: |
+          set -euo pipefail
+          test "$TLINK_CI_LICENSE_MODES" = observe
+          node test/js-sdk-v2-examples-migration-test.mjs
+          node test/root-script-log-reader-test.mjs
+          node scripts/check-native-budget-safety.mjs
+          node scripts/check-js-sdk-runtime.mjs --require-apple
+          node scripts/check-rootfull-license-phase6.mjs
+          node scripts/check-rootfull-license-authority.mjs
+          node scripts/check-roothide-build.mjs
+          node scripts/check-rootless-build.mjs
+          echo 'Developer validation completed; full release checks and device qualification are NOT RUN.' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Validate public license build inputs
         run: |
@@ -369,6 +297,7 @@ jobs:
             'observe'|'observe enforced') ;;
             *) echo "Unexpected license mode plan"; exit 1 ;;
           esac
+          if [ "$PTIOS_BUILD_TIER" = dev-fast ]; then test "$TLINK_CI_LICENSE_MODES" = observe; fi
           status=0
           for mode in $TLINK_CI_LICENSE_MODES; do
             echo "::group::Build and verify $mode"
@@ -504,6 +433,7 @@ jobs:
           mkdir -p "$(dirname "$OUT")"
           mkdir "$OUT"
           cp "$DEB_PATH" "${TLINK_PACKAGE_RUNTIME}-license-phase6-${TLINK_LICENSE_MODE}.json" "$OUT/"
+          printf 'candidate=%s\ntier=%s\ndeviceQualified=false\n' "$GITHUB_SHA" "$PTIOS_BUILD_TIER" > "$OUT/ci-build-tier.txt"
           BUILD_MODE
             mode_result=$?
             set -e
@@ -539,9 +469,8 @@ jobs:
           if-no-files-found: error
           overwrite: ${{ github.run_attempt > 1 }}
 
-  # Manual release-full always requests both TIPAs. DEV FAST opts into only
-  # Observe; normal push/pull_request keeps the independent path-filtered
-  # TrollStore gate, avoiding duplicate jobs from the Root workflow.
+  # Manual TrollStore requests Observe only; release-full requests both TIPAs.
+  # Normal push/PR retains the independent path-filtered TrollStore workflow.
   trollstore-artifacts:
     needs: plan
     if: ${{ needs.plan.outputs.trollstore == 'true' }}
@@ -549,4 +478,4 @@ jobs:
       contents: read
     uses: ./.github/workflows/stream-app.yml
     with:
-      mode: ${{ needs.plan.outputs.mode }}
+      mode: ${{ needs.plan.outputs.trollstore_mode }}
