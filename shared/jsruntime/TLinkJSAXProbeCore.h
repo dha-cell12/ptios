@@ -30,6 +30,52 @@ inline const char *readName(Read value){
     }
     return "invalid_reply";
 }
+// Fixed, content-free evidence. Numeric errors are returned unchanged,
+// without guessing whether a particular private AX error is authorization.
+enum class Switch {Unknown,Off,On};
+enum class NativeStep {NotAttempted,RootCreation,TimeoutSetting,RootList,Complete};
+inline const char *nativeStepName(NativeStep value){
+    switch(value){
+        case NativeStep::NotAttempted:return "not_attempted";
+        case NativeStep::RootCreation:return "root_creation";
+        case NativeStep::TimeoutSetting:return "timeout_setting";
+        case NativeStep::RootList:return "root_list";
+        case NativeStep::Complete:return "complete";
+    }
+    return "not_attempted";
+}
+struct NativeReport {
+    Read status=Read::InvalidReply;
+    NativeStep step=NativeStep::NotAttempted;
+    Switch application=Switch::Unknown,automation=Switch::Unknown;
+    bool timeoutAttempted=false,copyAttempted=false;
+    int32_t timeoutCode=0,copyCode=0;
+    NativeReport()=default;
+    NativeReport(Read value):status(value){}
+};
+// The adapter owns the root/value resources. This core only orchestrates one
+// timeout configuration and, if successful, one type-checked root read.
+// No ignored setter failure, retry, implicit activation or metadata access.
+struct CopyReceipt {int32_t code=0;bool rootArray=false;};
+template<class Validate,class Configure,class Copy>
+NativeReport readOnce(NativeReport report,const Validate &valid,const Configure &configure,const Copy &copy){
+    report.status=Read::InvalidReply;
+    report.step=NativeStep::TimeoutSetting;
+    if(!valid())return report;
+    report.timeoutAttempted=true;
+    report.timeoutCode=configure();
+    if(report.timeoutCode!=0){report.status=Read::Rejected;return report;}
+    report.step=NativeStep::RootList;
+    if(!valid())return report;
+    report.copyAttempted=true;
+    const auto receipt=copy();
+    report.copyCode=receipt.code;
+    if(receipt.code!=0){report.status=Read::Rejected;return report;}
+    if(!receipt.rootArray)return report;
+    report.step=NativeStep::Complete;
+    report.status=Read::Observed;
+    return report;
+}
 enum class Phase {Validation,BeforeContext,BeforeRead,RootRead,AfterRead,AfterContext,Publish};
 inline const char *phaseName(Phase phase){
     switch(phase){
@@ -65,12 +111,17 @@ public:
         return poll();
     }
 };
-struct Result {Code code=Code::BackendUnavailable;Read read=Read::InvalidReply;Phase phase=Phase::Validation;};
+struct Result {
+    Code code=Code::BackendUnavailable;
+    Read read=Read::InvalidReply;
+    Phase phase=Phase::Validation;
+    NativeReport native;
+};
 using Context=std::function<Code(const std::string &,Identity &,const App::Stop &)>;
-using Request=std::function<Read(const Identity &,const App::Stop &)>;
+using Request=std::function<NativeReport(const Identity &,const App::Stop &)>;
 inline Result probe(const std::string &target,Guard &guard,const Context &context,const Request &request){
     Phase phase=Phase::Validation;
-    const auto fail=[&](Code code){return Result{code,Read::InvalidReply,phase};};
+    const auto fail=[&](Code code){return Result{code,Read::InvalidReply,phase,{}};};
     try{
         if(!supportedTarget(target))return fail(Code::InvalidArgument);
         if(!context||!request)return fail(Code::BackendUnavailable);
@@ -84,7 +135,7 @@ inline Result probe(const std::string &target,Guard &guard,const Context &contex
         phase=Phase::BeforeRead;
         code=checkpoint();if(code!=Code::OK)return fail(code);
         phase=Phase::RootRead;
-        const Read observed=request(before,checkpoint);
+        const NativeReport reported=request(before,checkpoint);
         // Preserve a denial first observed inside root IPC preparation even
         // if the corresponding backend state later appears healthy.
         code=poll();if(code!=Code::OK)return fail(code);
@@ -95,7 +146,7 @@ inline Result probe(const std::string &target,Guard &guard,const Context &contex
         if(!equal(before,after))return fail(Code::ContextChanged);
         phase=Phase::Publish;
         code=checkpoint();if(code!=Code::OK)return fail(code);
-        return {Code::OK,observed,phase};
+        return {Code::OK,reported.status,phase,reported};
     }catch(...){return fail(Code::BackendUnavailable);}
 }
 }}

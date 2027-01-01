@@ -9,14 +9,14 @@ function setup({omitted,denied,backend=true,stop=null}={}){
     const host={info:{runtime:'rootfull',execution:'native',manifest:{entry:'main.js',requiredCapabilities:[],optionalCapabilities:caps.filter(c=>c!==omitted)}},
        capabilities:{features:Object.fromEntries(caps.map(c=>[c,{apiAvailable:true,backendAvailable:true,authorized:c!==denied,authorizationCode:'permission_denied'}]))},
        stopCode:()=>state.stop,readModule:()=>({ok:true,id:'main.js',source:'module.exports=true;'})};
-    if(backend)host.axRootProbe=target=>{calls.push(target);return {ok:true,value:{status:'root_elements_observed',treeAuthorized:false}};};
+    if(backend)host.axRootProbe=target=>{calls.push(target);return {ok:true,value:{status:'root_elements_observed',treeAuthorized:false,nativeEvidence:{step:'complete',timeoutCode:0,rootCode:0,applicationAccessibilityEnabled:null,automationEnabled:false,switchesReadOnly:true}}};};
     vm.runInContext(boot,context)(context,host,prepare,vm.runInContext(loader,context),{},vm.runInContext(wait,context));
     state.stop=stop;
     return {runtime:context.device.runtime,calls,device:context.device};
 }
 const r=setup();
 assert(r.runtime.capabilities().ok);assert.equal(r.calls.length,0);
-assert(r.runtime.probeAccessibility('com.apple.calculator').ok);
+const evaluated=r.runtime.probeAccessibility('com.apple.calculator');assert(evaluated.ok);assert.equal(evaluated.value.treeAuthorized,false);assert.equal(evaluated.value.nativeEvidence.rootCode,0);assert.equal(evaluated.value.nativeEvidence.applicationAccessibilityEnabled,null);
 assert(r.runtime.probeAccessibility('com.apple.mobiletimer').ok);
 assert.equal(r.device.ui,undefined);assert.deepEqual(r.calls,['com.apple.calculator','com.apple.mobiletimer']);
 for(const invalid of [undefined,'com.apple.Preferences','com.apple.springboard',{},null]){
@@ -47,4 +47,12 @@ assert.match(native,/reply\[@"phase"\]/);
 const objc=await readSource('shared/jsruntime/TLinkJSSDKBootstrap.mm');
 assert.match(objc,/AXProbe::invoke\(\[bundleId toString\],appProvider,\[pollStop\]\{/);
 assert.match(objc,/\},\[appProvider\]\{\s*using namespace TLinkJSSDK;\s*const auto state=App::observationAvailability\(appProvider,Operation::AppState\)/);
+assert.match(native,/dlopen\("\/usr\/lib\/libAccessibility\.dylib",RTLD_NOLOAD\|RTLD_LAZY\|RTLD_LOCAL\)/);
+assert.match(native,/read\("_AXSApplicationAccessibilityEnabled"\)/);
+assert.match(native,/read\("_AXSAutomationEnabled"\)/);
+assert.doesNotMatch(native,/_AXSApplicationAccessibilitySetEnabled|_AXSSetAutomationEnabled/);
+assert.match(native,/return readOnce\(report,valid/);
+assert.match(native,/@\"timeoutCode\":result\.native\.timeoutAttempted/);
+assert.match(native,/@\"rootCode\":result\.native\.copyAttempted/);
+assert.match(native,/@\"switchesReadOnly\":@YES/);
 console.log('AX probe JS: explicit capabilities, stock target, no implicit work or UI gate promotion PASS.');

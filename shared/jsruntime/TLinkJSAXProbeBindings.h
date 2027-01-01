@@ -23,7 +23,31 @@ inline bool birth(pid_t pid,Identity &out){
 // request is V1's application-root element-list attribute. The retained list
 // is type-checked and released without enumerating, counting, or reading a
 // single child attribute. Provider allocation is not bounded by this code.
-inline Read requestRoot(const Identity &identity,const App::Stop &stop){
+// Sample only the two Boolean system states from a library already loaded
+// in this process; unknown is not false, and neither value proves grants.
+inline void sampleSwitches(NativeReport &report,const App::Stop &stop){
+    if(stop()!=Code::OK)return;
+    void *library=dlopen("/usr/lib/libAccessibility.dylib",RTLD_NOLOAD|RTLD_LAZY|RTLD_LOCAL);
+    if(!library)return;
+    @try{
+        using Get=Boolean (*)(void);
+        const auto read=[&](const char *name){
+            if(stop()!=Code::OK)return Switch::Unknown;
+            const auto fn=reinterpret_cast<Get>(dlsym(library,name));
+            if(!fn)return Switch::Unknown;
+            const Boolean value=fn();
+            if(stop()!=Code::OK)return Switch::Unknown;
+            return value?Switch::On:Switch::Off;
+        };
+        report.application=read("_AXSApplicationAccessibilityEnabled");
+        report.automation=read("_AXSAutomationEnabled");
+    }@finally{dlclose(library);}
+}
+inline id boxedSwitch(Switch value){
+    if(value==Switch::Unknown)return NSNull.null;
+    return value==Switch::On?@YES:@NO;
+}
+inline NativeReport requestRoot(const Identity &identity,const App::Stop &stop){
     TLinkAXExistingReadLane::ReadLease lease(TLinkAXExistingReadLane::preparationGate());
     const auto admission=lease.admission();
     if(admission==TLinkAXExistingReadLane::ReadAdmission::Busy)return Read::Busy;
@@ -32,27 +56,36 @@ inline Read requestRoot(const Identity &identity,const App::Stop &stop){
     void *handle=dlopen("/System/Library/PrivateFrameworks/AXRuntime.framework/AXRuntime",
         RTLD_NOLOAD|RTLD_LAZY|RTLD_LOCAL);
     if(!handle)return Read::NotLoaded;
+    NativeReport report;
+    const auto finish=[&](Read status){report.status=status;return report;};
     CFTypeRef root=nullptr,value=nullptr;
     @try{
         const auto symbols=TLinkAXExistingReadLane::resolve(handle,[](void *h,const char *s){return dlsym(h,s);});
-        if(!symbols.createApp||!symbols.copyAttribute||!symbols.setTimeout)return Read::MissingSymbols;
+        if(!symbols.createApp||!symbols.copyAttribute||!symbols.setTimeout)return finish(Read::MissingSymbols);
         const auto budget=TLinkCurrentNativeBudget();
-        if(!budget||stop()!=Code::OK)return Read::InvalidReply;
+        if(!budget||stop()!=Code::OK)return finish(Read::InvalidReply);
+        sampleSwitches(report,stop);
+        if(stop()!=Code::OK)return finish(Read::InvalidReply);
         using Create=CFTypeRef (*)(pid_t);
         using Copy=int (*)(CFTypeRef,CFStringRef,CFTypeRef *);
         using Timeout=int (*)(CFTypeRef,float);
         Identity current;
-        if(!birth(static_cast<pid_t>(identity.pid),current)||!equal(identity,current))return Read::InvalidReply;
+        report.step=NativeStep::RootCreation;
+        if(!birth(static_cast<pid_t>(identity.pid),current)||!equal(identity,current))return finish(Read::InvalidReply);
         root=reinterpret_cast<Create>(symbols.createApp)(static_cast<pid_t>(identity.pid));
-        if(!root)return Read::RootUnavailable;
-        if(stop()!=Code::OK)return Read::InvalidReply;
-        const double remaining=budget->remainingSeconds(0.1);
-        if(remaining<=0)return Read::InvalidReply;
-        if(reinterpret_cast<Timeout>(symbols.setTimeout)(root,static_cast<float>(remaining))!=0)return Read::Rejected;
-        if(stop()!=Code::OK||!birth(static_cast<pid_t>(identity.pid),current)||!equal(identity,current))return Read::InvalidReply;
-        const int rc=reinterpret_cast<Copy>(symbols.copyAttribute)(root,(CFStringRef)(uintptr_t)3015,&value);
-        if(rc!=0)return Read::Rejected;
-        return value&&CFGetTypeID(value)==CFArrayGetTypeID()?Read::Observed:Read::InvalidReply;
+        if(!root)return finish(Read::RootUnavailable);
+        double remaining=0;
+        const auto valid=[&]{
+            if(stop()!=Code::OK||!birth(static_cast<pid_t>(identity.pid),current)||!equal(identity,current))return false;
+            remaining=budget->remainingSeconds(0.1);
+            return remaining>0;
+        };
+        return readOnce(report,valid,[&]{
+            return reinterpret_cast<Timeout>(symbols.setTimeout)(root,static_cast<float>(remaining));
+        },[&]{
+            const int rc=reinterpret_cast<Copy>(symbols.copyAttribute)(root,(CFStringRef)(uintptr_t)3015,&value);
+            return CopyReceipt{rc,rc==0&&value&&CFGetTypeID(value)==CFArrayGetTypeID()};
+        });
     }@finally{
         if(value)CFRelease(value);
         if(root)CFRelease(root);
@@ -108,7 +141,15 @@ inline NSDictionary *invoke(NSString *bundle,const App::ProviderPtr &provider,co
             @"schema":@"sdk_v2_ax_root_probe_v1",@"status":[NSString stringWithUTF8String:readName(result.read)],
             @"rootReadObserved":@(result.read==Read::Observed),@"foregroundEndpointSamples":@YES,
             @"activationPerformed":@NO,@"elementMetadataRead":@NO,@"treeAuthorized":@NO,
-            @"privacyClassifierVerified":@NO,@"deviceQualified":@NO}};
+            @"privacyClassifierVerified":@NO,@"deviceQualified":@NO,
+            @"nativeEvidence":@{
+                @"schema":@"sdk_v2_ax_native_evidence_v1",
+                @"step":[NSString stringWithUTF8String:nativeStepName(result.native.step)],
+                @"timeoutCode":result.native.timeoutAttempted?(id)@(result.native.timeoutCode):NSNull.null,
+                @"rootCode":result.native.copyAttempted?(id)@(result.native.copyCode):NSNull.null,
+                @"applicationAccessibilityEnabled":boxedSwitch(result.native.application),
+                @"automationEnabled":boxedSwitch(result.native.automation),
+                @"switchesReadOnly":@YES}}};
         const Code final=guard.checkpoint();if(final!=Code::OK)return failed(final,Phase::Publish);
         const auto data=[NSJSONSerialization dataWithJSONObject:reply options:0 error:nil];
         if(!data||!budget->outputAllowed(data.length))return failed(Code::OutputLimit,Phase::Publish);

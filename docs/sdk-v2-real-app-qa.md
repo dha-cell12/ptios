@@ -104,3 +104,21 @@ On a failed diagnostic, the fixed "phase" indicates where it stopped
 (before_context, before_read, root_read, after_read, after_context,
 publish); no target metadata or UI content is added. Actual AX read
 access remains unverified pending retest on the new binary.
+
+Device retest of b4cfa402 (RootHide, iPhone8,2) verified all six binary
+identities and 157 file-backed sections: Calculator 169ms and Clock 141ms,
+both completed with request_rejected and rootReadObserved false. Neither
+result is a demonstrated permission denial. The following diagnostic
+version includes nativeEvidence.step, signed numeric timeoutCode/rootCode
+(null if not attempted), and read-only tri-state observations of the two
+Accessibility switches (null if not already available). It never writes a
+switch or calls a client override, and does not continue to the root list
+if timeout configuration fails. No retry or child metadata read is added.
+The root probe has no proof of semantic elements until the root array is
+observed, and even then tree authorization stays false. The native
+evidence is discarded if the context or policy changes.
+
+Reference reviewed: [iCLI Accessibility.m at bdc22f3b](https://github.com/owngoal-dev/icli/blob/bdc22f3b6b8c4f2cea9a41d58e89ad9edc1aa53d/Sources/IcliPrivate/Accessibility.m).
+It similarly reads the root list, but has a different setup lifecycle,
+and observes root-copy errors without requiring a positive timeout setter
+receipt. We retain the stricter setter prerequisite and existing limits.

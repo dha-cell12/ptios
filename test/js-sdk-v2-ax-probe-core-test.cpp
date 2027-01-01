@@ -90,6 +90,56 @@ int main(){
     X::Guard expired([&]{return deadline;},[&]{deadline=Code::Timeout;return Code::OK;});
     assert(X::probe(target,expired,expensive,onlyRead).code==Code::Timeout);
     assert(expired.poll()==Code::Timeout);
+    // Keep the native step and code exact; missing calls cannot be
+    // represented as zero, and a rejected timeout never reads the root.
+    for(int timeoutCode:{0,-25201,-25202,7}){
+        for(int copyCode:{0,-25201,-25205,9}){
+            for(bool array:{false,true}){
+                for(int stopAt:{0,1,2}){
+                    int checksMade=0,timeoutCalls=0,copyCalls=0;
+                    X::NativeReport initial;
+                    initial.application=X::Switch::On;
+                    initial.automation=X::Switch::Unknown;
+                    auto report=X::readOnce(initial,[&]{return ++checksMade!=stopAt;},[&]{
+                        ++timeoutCalls;return timeoutCode;
+                    },[&]{++copyCalls;return X::CopyReceipt{copyCode,array};});
+                    assert(report.application==X::Switch::On&&report.automation==X::Switch::Unknown);
+                    assert(timeoutCalls==(stopAt==1?0:1));
+                    assert(copyCalls==(timeoutCalls&&timeoutCode==0&&stopAt!=2?1:0));
+                    assert(report.timeoutAttempted==(timeoutCalls!=0));
+                    assert(report.copyAttempted==(copyCalls!=0));
+                    if(timeoutCalls)assert(report.timeoutCode==timeoutCode);
+                    if(copyCalls)assert(report.copyCode==copyCode);
+                    if(!timeoutCalls)assert(report.step==X::NativeStep::TimeoutSetting&&report.status==X::Read::InvalidReply);
+                    else if(timeoutCode)assert(report.step==X::NativeStep::TimeoutSetting&&report.status==X::Read::Rejected);
+                    else if(!copyCalls)assert(report.step==X::NativeStep::RootList&&report.status==X::Read::InvalidReply);
+                    else if(copyCode)assert(report.step==X::NativeStep::RootList&&report.status==X::Read::Rejected);
+                    else if(!array)assert(report.step==X::NativeStep::RootList&&report.status==X::Read::InvalidReply);
+                    else assert(report.step==X::NativeStep::Complete&&report.status==X::Read::Observed);
+                }
+            }
+        }
+    }
+    // Native evidence is returned only after the full context/policy
+    // rejoin; stale identity cannot publish an earlier native result.
+    X::Guard evidenceGuard([]{return Code::OK;},[]{return Code::OK;});
+    auto reportResult=X::probe(target,evidenceGuard,expensive,[](const X::Identity &,const TLinkJSSDK::App::Stop &){
+        X::NativeReport report(X::Read::Rejected);
+        report.step=X::NativeStep::TimeoutSetting;
+        report.timeoutAttempted=true;report.timeoutCode=-25205;
+        return report;
+    });
+    assert(reportResult.code==Code::OK&&reportResult.native.timeoutAttempted&&reportResult.native.timeoutCode==-25205);
+    X::Guard staleGuard([]{return Code::OK;},[]{return Code::OK;});
+    unsigned joined=0;
+    const auto staleContext=[&](const std::string &,X::Identity &id,const TLinkJSSDK::App::Stop &){
+        id=before;if(++joined==2)++id.seconds;return Code::OK;
+    };
+    auto stale=X::probe(target,staleGuard,staleContext,[](const X::Identity &,const TLinkJSSDK::App::Stop &){
+        X::NativeReport report(X::Read::Rejected);
+        report.timeoutAttempted=true;report.timeoutCode=-25205;return report;
+    });
+    assert(stale.code==Code::ContextChanged&&!stale.native.timeoutAttempted&&!stale.native.copyAttempted);
     namespace L=TLinkAXExistingReadLane;
     L::PreparationGate local;
     auto competing=[&]{
