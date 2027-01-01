@@ -1,5 +1,6 @@
 #pragma once
 #include "TLinkJSAppCore.h"
+#include "../TLinkAXExistingReadLane.h"
 #include <atomic>
 
 namespace TLinkJSSDK { namespace AXProbe {
@@ -50,6 +51,7 @@ struct NativeReport {
     Switch application=Switch::Unknown,automation=Switch::Unknown;
     bool timeoutAttempted=false,copyAttempted=false;
     int32_t timeoutCode=0,copyCode=0;
+    TLinkAXExistingReadLane::PreparedButtonResult legacyButton=TLinkAXExistingReadLane::PreparedButtonResult::NotAttempted;
     NativeReport()=default;
     NativeReport(Read value):status(value){}
 };
@@ -75,6 +77,17 @@ NativeReport readOnce(NativeReport report,const Validate &valid,const Configure 
     report.step=NativeStep::Complete;
     report.status=Read::Observed;
     return report;
+}
+inline Code buttonCode(TLinkAXExistingReadLane::PreparedButtonResult status){
+    using S=TLinkAXExistingReadLane::PreparedButtonResult;
+    switch(status){
+        case S::Found:case S::Absent:return Code::OK;
+        case S::NotPrepared:return Code::Unsupported;
+        case S::Busy:return Code::Busy;
+        case S::ContextChanged:return Code::ContextChanged;
+        case S::Incomplete:case S::Ambiguous:case S::Failed:case S::NotAttempted:return Code::BackendUnavailable;
+    }
+    return Code::BackendUnavailable;
 }
 enum class Phase {Validation,BeforeContext,BeforeRead,RootRead,AfterRead,AfterContext,Publish};
 inline const char *phaseName(Phase phase){

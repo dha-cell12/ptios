@@ -110,7 +110,7 @@ try{
   assert.equal(candidateInputBlobs(repo,candidate,new Map([['fixture-marker.txt',Buffer.from('tamper\n')]])).matches,false);
   assert.equal(candidateInputBlobs(repo,candidate,new Map([['absent.txt',Buffer.from('untracked')]])).matches,false);
   const base=output(invoke(...arg),0,'local_structural_preflight_only');
-  assert.equal(base.status,'READY_FOR_MANUAL_QUALIFICATION');assert.equal(base.candidateInputs.matchedCount,249);assert.equal(base.candidateInputs.fileCount,249);
+  assert.equal(base.status,'READY_FOR_MANUAL_QUALIFICATION');assert.equal(base.candidateInputs.matchedCount,250);assert.equal(base.candidateInputs.fileCount,250);
   assert.equal(base.inventories.canonical.sha256,inventory.evidence.sha256);assert.equal(base.inventories.lab.sha256,lab.evidence.sha256);
   assert.deepEqual(base.inventories.ocrModels,{modelCommit,modelCount:2,fileCount:5,compiledInventoryMatches:true});
   assert.equal(base.inventories.helper.fileCount,15);assert.equal(base.checkers.independent,110);assert.equal(base.checkers.executed,false);
@@ -146,7 +146,7 @@ try{
   // Check every named source independently against its committed Git blob.
   // Then dirty only this exact set in the isolated checkout and verify that the
   // actual CLI's matched count decreases by *all* unique inputs. This proves
-  // source-list coverage without rescanning all 249 blobs for each single byte.
+  // source-list coverage without rescanning all 250 blobs for each single byte.
   const inputPaths=['shared/jsruntime/TLinkJSZoomCore.h','shared/jsruntime/TLinkJSStorageStatCore.h','shared/jsruntime/TLinkJSCoordinateBasisCore.h','shared/jsruntime/TLinkJSFrameGeometryBindings.h','shared/jsruntime/TLinkJSStorageDigestCore.h','shared/jsruntime/TLinkJSStorageListCore.h','shared/jsruntime/TLinkJSFileReadAtCore.h','shared/jsruntime/TLinkJSAppURLCore.h','pccontrol/jsruntime/TLinkSDKAppURLRoot.inc','shared/jsruntime/TLinkJSDeferredReadinessCore.h','shared/jsruntime/TLinkJSAXProbeCore.h','shared/jsruntime/TLinkJSAXProbeBindings.h','shared/TLinkAccessibilityTree.h','shared/TLinkAccessibilityTree.mm','shared/TLinkAXExistingReadLane.h','shared/TLinkAXSelectorPlan.h','shared/TLinkAXSelectorMode.h','shared/TLinkAXSelectorPolicy.h','shared/TLinkUTF8TailWindow.h','shared/jsruntime/TLinkJSUISelectorCompatCore.h','shared/jsruntime/TLinkJSUISelectorCompatBindings.h','shared/jsruntime/TLinkJSUIReadinessCore.h','shared/jsruntime/TLinkJSClipboardReadinessCore.h','shared/jsruntime/TLinkJSStorageRemovalCore.h','shared/jsruntime/TLinkJSUILocalHostCore.h','shared/jsruntime/TLinkJSOwnAppReadSession.h','shared/jsruntime/TLinkJSOwnAppReadBindings.h','shared/jsruntime/TLinkJSOwnAppUI.js','shared/jsruntime/TLinkJSOwnAppUISource.h','shared/jsruntime/TLinkJSOwnAppUIKit.h','shared/jsruntime/TLinkJSUIBrokerCore.h','shared/jsruntime/TLinkJSUIBrokerIO.h','shared/jsruntime/TLinkJSUIBrokerDarwin.h','shared/jsruntime/TLinkJSUIBrokerApp.h','shared/jsruntime/TLinkJSUIBrokerUIKit.h','shared/TLinkHelperSocketIO.h','shared/TLinkSaturatedTime.h','test-host/THUIReadinessPanel.mm','test-host/main.mm','test-host/Info.plist','scripts/build_tlink_testhost.py'];
   assert.equal(new Set(inputPaths).size,inputPaths.length);
   const originals=new Map();
@@ -264,7 +264,7 @@ try{
   // Re-run the clean real CLI with optional evidence omitted; no output file,
   // mutation or change to the synthetic candidate checkout occurs.
   output(invoke(...arg),0,'local_structural_preflight_only');assert.equal(git(['status','--porcelain']),'');
-  console.log('S5j offline preflight PASS: actual CLI clean/dirty/mismatch/hidden-index, 249 Git blobs, six lab and five helper inputs, extracted example/model package byte checks, strict helper smoke summary and separate qualification flags (isolated synthetic checkout/fixtures; no device).');
+  console.log('S5j offline preflight PASS: actual CLI clean/dirty/mismatch/hidden-index, 250 Git blobs, six lab and five helper inputs, extracted example/model package byte checks, strict helper smoke summary and separate qualification flags (isolated synthetic checkout/fixtures; no device).');
 }finally{
   const rel=relative(await realpath(tmpdir()),temp);assert.ok(rel.startsWith('ptios-sdk-v2-qualification-preflight-')&&!rel.includes(sep)&&!(await lstat(temp)).isSymbolicLink());
   await rm(temp,{recursive:true,force:true,maxRetries:5,retryDelay:100});

@@ -149,5 +149,30 @@ int main(){
     {L::ReadLease lease(local);assert(lease.admission()==L::ReadAdmission::Ready);competing();}
     {auto legacy=local.enterLegacy();assert(legacy.owns_lock());competing();}
     {L::ReadLease lease(local);assert(lease.admission()==L::ReadAdmission::LegacyPrepared);}
+    using B=L::PreparedButtonResult;
+    assert(L::calculatorTarget(target)&&!L::calculatorTarget("com.apple.mobiletimer")&&!L::calculatorTarget("com.apple.Preferences"));
+    for(char digit='0';digit<='9';++digit)assert(L::calculatorDigit(std::string(1,digit)));
+    for(const std::string &bad:{std::string(),std::string("7\n"),std::string("70"),std::string("seven"),std::string("7\0",2)})
+        assert(!L::calculatorDigit(bad));
+    assert(L::buttonDecision(false,true,1,true)==B::Incomplete);
+    assert(L::buttonDecision(true,true,2,true)==B::Ambiguous);
+    assert(L::buttonDecision(true,false,0,false)==B::Absent);
+    assert(L::buttonDecision(true,true,1,true)==B::Found);
+    assert(L::buttonDecision(true,true,1,false)==B::Failed);
+    assert(L::buttonDecision(true,false,1,false)==B::Failed);
+    for(int value=-2;value<=10;++value){
+        auto decoded=L::preparedButtonResult(value);
+        if(value>=1&&value<=8)assert(static_cast<int>(decoded)==value);
+        else assert(decoded==B::Failed);
+    }
+    assert(X::buttonCode(B::NotPrepared)==Code::Unsupported&&X::buttonCode(B::Busy)==Code::Busy);
+    assert(X::buttonCode(B::Found)==Code::OK&&X::buttonCode(B::Absent)==Code::OK);
+    assert(X::buttonCode(B::ContextChanged)==Code::ContextChanged&&X::buttonCode(B::Incomplete)==Code::BackendUnavailable);
+    joined=0;
+    X::Guard staleButtonGuard([]{return Code::OK;},[]{return Code::OK;});
+    const auto staleButton=X::probe(target,staleButtonGuard,staleContext,[](const X::Identity &,const TLinkJSSDK::App::Stop &){
+        X::NativeReport report(X::Read::LegacyPrepared);report.legacyButton=B::Found;return report;
+    });
+    assert(staleButton.code==Code::ContextChanged&&staleButton.native.legacyButton==B::NotAttempted);
     std::puts("AX root probe: approved targets, one request, before/after identity, exclusive legacy preparation, bounded nested polls, full authority boundaries and stop/fault coverage PASS.");
 }

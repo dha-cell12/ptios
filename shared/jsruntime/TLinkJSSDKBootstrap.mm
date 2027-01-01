@@ -1041,6 +1041,22 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
                 return App::observationAvailability(appProvider,Operation::AppFrontmost);
             });
         };
+        host[@"legacyAXButton"]=^NSDictionary *(JSValue *digit){
+            if(NSString *code=pollStop())return SDKFailure(code);
+            if(![digit isString])return TLinkJSSDK::App::failure(TLinkJSSDK::App::Code::InvalidArgument);
+            for(NSString *name in @[@"runtime.capabilities",@"app.frontmost",@"app.state"])
+                if(![bundle.manifest[@"requiredCapabilities"] containsObject:name]&&![bundle.manifest[@"optionalCapabilities"] containsObject:name])
+                    return TLinkJSSDK::App::failure(TLinkJSSDK::App::Code::PermissionDenied);
+            if(!frontmostRunBound)return TLinkJSSDK::App::failure(TLinkJSSDK::App::Code::OwnerMismatch);
+            return TLinkJSSDK::AXProbe::invoke(@"com.apple.calculator",appProvider,[pollStop]{
+                return TLinkJSSDK::App::stopped(pollStop());
+            },[appProvider]{
+                using namespace TLinkJSSDK;
+                const auto state=App::observationAvailability(appProvider,Operation::AppState);
+                if(state!=App::Code::OK)return state;
+                return App::observationAvailability(appProvider,Operation::AppFrontmost);
+            },[digit toString]);
+        };
     }
 #endif
     host[@"waitAppProbe"]=^NSDictionary *(JSValue *bundleId,JSValue *mode,JSValue *deadline){

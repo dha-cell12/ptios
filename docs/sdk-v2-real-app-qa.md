@@ -122,3 +122,44 @@ Reference reviewed: [iCLI Accessibility.m at bdc22f3b](https://github.com/owngoa
 It similarly reads the root list, but has a different setup lifecycle,
 and observes root-copy errors without requiring a positive timeout setter
 receipt. We retain the stricter setter prerequisite and existing limits.
+
+
+## Existing V1 selector compatibility (RootHide observed)
+
+On iPhone8,2 with RootHide/iOS 15.8.8 and exact commit 85313485,
+the first legacy snapshot immediately after preparation failed
+(ui_element_query_failed, 164 ms). A later V1 capability query was ready
+(24 ms), and the legacy native uiFind selected exactly one Calculator
+digit button (7) in 84 ms, with non-partial/non-truncated output and an
+unchanged foreground context. Both client-override symbol observations
+were false. This does not establish which individual initializer action
+caused readiness, nor establish a production accessibility grant.
+
+V2 now has a narrow native compatibility operation:
+
+    // Native Rich script; explicitly declare runtime.capabilities,
+    // app.frontmost and app.state in the manifest.
+    var result = device.runtime.findPreparedCalculatorButton("7");
+    console.log(result.ok ? result.value.found : result.code);
+
+This uses the same in-image V1 TLinkAXFindElement backend, its queue,
+selector and complete-snapshot checks. It only runs on an independently
+already-prepared V1 lane; it cannot activate the lane or change client
+identity. The target must be the current foreground stock Calculator and
+the selector one ASCII digit. The adapter binds the existing V2 native
+caller/authority and process-birth context before and after the call.
+It returns a Boolean and a bounded exact match count, not the legacy
+tree, label, value, identifier, activation point or any mutation. No
+fallback, retry, app launch or tap is issued by this method. Unprepared,
+busy, incomplete, ambiguous, cancelled and changed-context cases never
+become an affirmative match. The legacy V1 serializer is unchanged and
+may inspect Calculator attributes internally; do not generalize this
+scope to arbitrary applications or sensitive UI. The six general
+UI and element-wait capability gates remain closed until their
+independent authority, privacy and observation prerequisites are proven.
+
+Device retest: on the exact new package, exercise the explicit operation
+once with an unprepared lane (refusal), then after the authorized existing
+V1 setup, open Calculator and check 7 and 8; reject other labels and
+foreground targets. No additional IPA or App Group is needed. Do not
+claim V2 native or production UI pass before the retest.

@@ -8,6 +8,9 @@
 #include <sys/proc.h>
 #include <unistd.h>
 
+// Compiled only in the native runtime image that owns the legacy AX core.
+#include "../TLinkAXV1ButtonBindings.h"
+
 namespace TLinkJSSDK { namespace AXProbe {
 inline bool birth(pid_t pid,Identity &out){
     out={};
@@ -92,9 +95,23 @@ inline NativeReport requestRoot(const Identity &identity,const App::Stop &stop){
         dlclose(handle);
     }
 }
-inline NSDictionary *invoke(NSString *bundle,const App::ProviderPtr &provider,const App::Stop &caller,const App::Stop &authority){
+inline NativeReport requestPreparedButton(const Identity &identity,NSString *bundle,NSString *digit,const App::Stop &stop){
+    using namespace TLinkAXExistingReadLane;
+    NativeReport report(Read::LegacyPrepared);
+    Identity current;
+    if(!calculatorTarget(bundle.UTF8String?:"")||digit.length!=1||!calculatorDigit(digit.UTF8String?:"")||
+        stop()!=Code::OK||!birth(static_cast<pid_t>(identity.pid),current)||!equal(identity,current))return report;
+    const NSInteger native=TLinkAXReadPreparedCalculatorButton(static_cast<pid_t>(identity.pid),bundle,digit);
+    if(stop()!=Code::OK||!birth(static_cast<pid_t>(identity.pid),current)||!equal(identity,current))return report;
+    report.legacyButton=native>=1&&native<=8?preparedButtonResult(static_cast<int>(native)):PreparedButtonResult::Failed;
+    return report;
+}
+inline NSDictionary *invoke(NSString *bundle,const App::ProviderPtr &provider,const App::Stop &caller,const App::Stop &authority,
+    NSString *digit=nil){
     @try{try{
         std::string target;if(!App::readBundleId(bundle,target)||!supportedTarget(target))return App::failure(Code::InvalidArgument);
+        if(digit&&(!TLinkAXExistingReadLane::calculatorTarget(target)||
+            digit.length!=1||!TLinkAXExistingReadLane::calculatorDigit(digit.UTF8String?:"")))return App::failure(Code::InvalidArgument);
         if(!provider||!caller||!authority)return App::failure(Code::Unsupported);
         auto parent=TLinkCurrentNativeBudget();
         const auto ceiling=TLinkNativeDeadline(2.5);
@@ -134,10 +151,20 @@ inline NSDictionary *invoke(NSString *bundle,const App::ProviderPtr &provider,co
             return App::equalFrontmost(foreground.foreground.sample,confirmed.foreground.sample)?Code::OK:Code::ContextChanged;
         };
         const auto result=probe(target,guard,context,[&](const Identity &id,const App::Stop &checkpoint){
+            if(digit)return requestPreparedButton(id,bundle,digit,checkpoint);
             return requestRoot(id,checkpoint);
         });
         if(result.code!=Code::OK)return failed(result.code,result.phase);
-        NSDictionary *reply=@{@"ok":@YES,@"code":@"ok",@"value":@{
+        using Result=TLinkAXExistingReadLane::PreparedButtonResult;
+        if(digit&&buttonCode(result.native.legacyButton)!=Code::OK)
+            return failed(buttonCode(result.native.legacyButton),Phase::RootRead);
+        NSDictionary *reply=digit?@{@"ok":@YES,@"code":@"ok",@"value":@{
+            @"schema":@"sdk_v2_prepared_calculator_button_v1",
+            @"found":@(result.native.legacyButton==Result::Found),
+            @"matchCount":@(result.native.legacyButton==Result::Found?1:0),
+            @"backend":@"legacy_v1_native_selector",@"scope":@"calculator_ascii_digit_button",
+            @"activationPerformed":@NO,@"metadataIncluded":@NO,@"productionTreeAuthorized":@NO,@"deviceQualified":@NO
+        }}:@{@"ok":@YES,@"code":@"ok",@"value":@{
             @"schema":@"sdk_v2_ax_root_probe_v1",@"status":[NSString stringWithUTF8String:readName(result.read)],
             @"rootReadObserved":@(result.read==Read::Observed),@"foregroundEndpointSamples":@YES,
             @"activationPerformed":@NO,@"elementMetadataRead":@NO,@"treeAuthorized":@NO,

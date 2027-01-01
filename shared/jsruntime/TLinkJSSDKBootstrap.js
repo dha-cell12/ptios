@@ -70,6 +70,20 @@
             return admitted.ok ? host.axRootProbe(bundleId) : admitted;
         };
     }
+    // Explicit opt-in compatibility with the already prepared V1 provider.
+    // No broad UI capability, activation or arbitrary native task fallback.
+    if (typeof host.legacyAXButton === 'function') {
+        device.runtime.findPreparedCalculatorButton = function (digit) {
+            if (arguments.length !== 1 || typeof digit !== 'string' || digit.length !== 1 || !/^[0-9]$/.test(digit))
+                return fail('invalid_argument','Expected one Calculator digit');
+            var caps = ['runtime.capabilities','app.frontmost','app.state'];
+            for (var i=0;i<caps.length;++i)
+                if (info.manifest.requiredCapabilities.indexOf(caps[i])<0 && info.manifest.optionalCapabilities.indexOf(caps[i])<0)
+                    return fail('permission_denied','Explicit qualification capabilities required');
+            var admitted=requireCapabilities(caps);
+            return admitted.ok ? host.legacyAXButton(digit) : admitted;
+        };
+    }
     if (typeof host.touch === 'function' && Array.isArray(host.touchOperations)) {
         device.touch = {};
         host.touchOperations.forEach(function (operation) {

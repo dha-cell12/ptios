@@ -230,7 +230,7 @@ try {
     // The closed production gate above is tested through the actual bootstrap.
     // These independent native prerequisites use only controlled fixtures;
     // neither executable can register or activate a shipping provider.
-    for(const [name,frameworks] of [['ui-readiness',['Foundation','JavaScriptCore']],['clipboard-readiness',['Foundation','CoreFoundation']],['own-app-read',['Foundation','JavaScriptCore']],['ui-broker',['Foundation','JavaScriptCore']]]){
+    for(const [name,frameworks] of [['ui-readiness',['Foundation','JavaScriptCore']],['prepared-button',['Foundation','CoreFoundation','CoreGraphics']],['clipboard-readiness',['Foundation','CoreFoundation']],['own-app-read',['Foundation','JavaScriptCore']],['ui-broker',['Foundation','JavaScriptCore']]]){
       const binary=join(temp,name+'-runtime');
       run('xcrun',['clang++','-std=c++14','-fobjc-arc','-fobjc-arc-exceptions','-Wall','-Wextra','-Werror',
         '-Wno-nullability-completeness','-fsanitize=address,undefined','-fno-omit-frame-pointer',
