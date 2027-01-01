@@ -1,0 +1,111 @@
+#pragma once
+#include "TLinkJSAXProbeCore.h"
+#include "TLinkJSAppBindings.h"
+#include "../TLinkAXExistingReadLane.h"
+#import <Foundation/Foundation.h>
+#import <dlfcn.h>
+#include <sys/sysctl.h>
+#include <sys/proc.h>
+#include <unistd.h>
+
+namespace TLinkJSSDK { namespace AXProbe {
+inline bool birth(pid_t pid,Identity &out){
+    out={};
+    if(pid<=0||pid==getpid()||TLinkNativeStopped())return false;
+    int mib[]={CTL_KERN,KERN_PROC,KERN_PROC_PID,pid};
+    struct kinfo_proc row={};size_t size=sizeof(row);
+    if(sysctl(mib,4,&row,&size,nullptr,0)!=0||size!=sizeof(row)||row.kp_proc.p_pid!=pid||TLinkNativeStopped())return false;
+    const auto started=row.kp_proc.p_starttime;
+    out={pid,started.tv_sec,started.tv_usec};return out.valid();
+}
+// This dedicated, explicit qualification call does not initialize AX, change
+// global Accessibility state or replace the calling identity. The only AX
+// request is V1's application-root element-list attribute. The retained list
+// is type-checked and released without enumerating, counting, or reading a
+// single child attribute. Provider allocation is not bounded by this code.
+inline Read requestRoot(const Identity &identity,const App::Stop &stop){
+    TLinkAXExistingReadLane::ReadLease lease(TLinkAXExistingReadLane::preparationGate());
+    const auto admission=lease.admission();
+    if(admission==TLinkAXExistingReadLane::ReadAdmission::Busy)return Read::Busy;
+    if(admission==TLinkAXExistingReadLane::ReadAdmission::LegacyPrepared)return Read::LegacyPrepared;
+    if(stop()!=Code::OK)return Read::InvalidReply;
+    void *handle=dlopen("/System/Library/PrivateFrameworks/AXRuntime.framework/AXRuntime",
+        RTLD_NOLOAD|RTLD_LAZY|RTLD_LOCAL);
+    if(!handle)return Read::NotLoaded;
+    CFTypeRef root=nullptr,value=nullptr;
+    @try{
+        const auto symbols=TLinkAXExistingReadLane::resolve(handle,[](void *h,const char *s){return dlsym(h,s);});
+        if(!symbols.createApp||!symbols.copyAttribute||!symbols.setTimeout)return Read::MissingSymbols;
+        const auto budget=TLinkCurrentNativeBudget();
+        if(!budget||stop()!=Code::OK)return Read::InvalidReply;
+        using Create=CFTypeRef (*)(pid_t);
+        using Copy=int (*)(CFTypeRef,CFStringRef,CFTypeRef *);
+        using Timeout=int (*)(CFTypeRef,float);
+        Identity current;
+        if(!birth(static_cast<pid_t>(identity.pid),current)||!equal(identity,current))return Read::InvalidReply;
+        root=reinterpret_cast<Create>(symbols.createApp)(static_cast<pid_t>(identity.pid));
+        if(!root)return Read::RootUnavailable;
+        if(stop()!=Code::OK)return Read::InvalidReply;
+        const double remaining=budget->remainingSeconds(0.1);
+        if(remaining<=0)return Read::InvalidReply;
+        if(reinterpret_cast<Timeout>(symbols.setTimeout)(root,static_cast<float>(remaining))!=0)return Read::Rejected;
+        if(stop()!=Code::OK||!birth(static_cast<pid_t>(identity.pid),current)||!equal(identity,current))return Read::InvalidReply;
+        const int rc=reinterpret_cast<Copy>(symbols.copyAttribute)(root,(CFStringRef)(uintptr_t)3015,&value);
+        if(rc!=0)return Read::Rejected;
+        return value&&CFGetTypeID(value)==CFArrayGetTypeID()?Read::Observed:Read::InvalidReply;
+    }@finally{
+        if(value)CFRelease(value);
+        if(root)CFRelease(root);
+        dlclose(handle);
+    }
+}
+inline NSDictionary *invoke(NSString *bundle,const App::ProviderPtr &provider,const App::Stop &caller){
+    @try{try{
+        std::string target;if(!App::readBundleId(bundle,target)||!supportedTarget(target))return App::failure(Code::InvalidArgument);
+        if(!provider||!caller)return App::failure(Code::Unsupported);
+        auto parent=TLinkCurrentNativeBudget();
+        const auto ceiling=TLinkNativeDeadline(2.5);
+        auto budget=parent?std::make_shared<TLinkNativeBudget>(ceiling,parent):
+            std::make_shared<TLinkNativeBudget>(nullptr,ceiling,2048);
+        TLinkNativeBudgetScope binding(budget);
+        const App::Stop stop=[&]{
+            const Code code=caller();if(code!=Code::OK)return code;
+            switch(budget->reason()){
+                case TLinkNativeStop::None:return Code::OK;
+                case TLinkNativeStop::Deadline:return Code::Timeout;
+                case TLinkNativeStop::OutputLimit:return Code::OutputLimit;
+                case TLinkNativeStop::Cancelled:return Code::Cancelled;
+            }
+            return Code::BackendUnavailable;
+        };
+        static std::atomic<bool> busy{false};
+        bool expected=false;
+        if(!busy.compare_exchange_strong(expected,true,std::memory_order_acq_rel))return App::failure(Code::Busy);
+        struct Retire {std::atomic<bool> &flag;~Retire(){flag.store(false,std::memory_order_release);}} retire{busy};
+        const Context context=[&](const std::string &id,Identity &out){
+            const auto foreground=provider->frontmost(stop);
+            if(foreground.code!=Code::OK)return foreground.code;
+            if(!foreground.foreground.sample.observed||foreground.foreground.sample.bundleId!=id)return Code::ContextChanged;
+            const auto state=provider->state(id,stop);
+            if(state.code!=Code::OK)return state.code;
+            if(!state.state.runningObserved||state.state.bundleId!=id||state.state.pid<=0)return Code::ContextChanged;
+            if(!birth(static_cast<pid_t>(state.state.pid),out))return Code::ContextChanged;
+            const auto confirmed=provider->frontmost(stop);
+            if(confirmed.code!=Code::OK)return confirmed.code;
+            return App::equalFrontmost(foreground.foreground.sample,confirmed.foreground.sample)?Code::OK:Code::ContextChanged;
+        };
+        const auto result=probe(target,stop,context,[&](const Identity &id){return requestRoot(id,stop);});
+        if(result.code!=Code::OK)return App::failure(result.code);
+        NSDictionary *reply=@{@"ok":@YES,@"code":@"ok",@"value":@{
+            @"schema":@"sdk_v2_ax_root_probe_v1",@"status":[NSString stringWithUTF8String:readName(result.read)],
+            @"rootReadObserved":@(result.read==Read::Observed),@"foregroundEndpointSamples":@YES,
+            @"activationPerformed":@NO,@"elementMetadataRead":@NO,@"treeAuthorized":@NO,
+            @"privacyClassifierVerified":@NO,@"deviceQualified":@NO}};
+        const Code final=stop();if(final!=Code::OK)return App::failure(final);
+        const auto data=[NSJSONSerialization dataWithJSONObject:reply options:0 error:nil];
+        if(!data||!budget->outputAllowed(data.length))return App::failure(Code::OutputLimit);
+        const Code published=stop();return published==Code::OK?reply:App::failure(published);
+    }catch(...){return App::failure(Code::BackendUnavailable);}}
+    @catch(__unused NSException *exception){return App::failure(Code::BackendUnavailable);}
+}
+}}

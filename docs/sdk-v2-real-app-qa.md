@@ -67,3 +67,26 @@ January 1 device baseline: Calculator arithmetic and Clock stopwatch/analog
 swipe verified visually; Settings, Safari and Notes launch verified, Files
 foreground transient, Tips replaced by TrollStore Helper. Use those real
 surfaces, not a new TestHost IPA.
+
+## Explicit stock-app AX authorization qualification
+
+On native Root or TrollStore builds containing the existing AX backend, the optional
+`device.runtime.probeAccessibility(bundleId)` diagnostic requires explicit
+`runtime.capabilities`, `app.state`, and `app.frontmost` declarations. Only the
+Calculator and Clock qualification targets are accepted. Invoke it after
+opening the intended app; the caller must be bound to a native run.
+
+The diagnostic verifies endpoint samples and the registered primary process
+identity before and after one AX root element-list request (exact V1 attribute
+3015), with a bounded parent-aware deadline. The provider-owned array is only
+type-checked and released; there is no child enumeration, count, label, value,
+identifier or coordinate read. Provider-side allocation is not bounded here.
+It does not load AXRuntime, enable accessibility, assume an AX client identity,
+or perform input. It also refuses to borrow AX after any process-local V1
+preparation attempt, and cannot overlap V1 preparation. It returns only an
+outcome such as `root_elements_observed`, `legacy_client_prepared`,
+`request_rejected`, or `framework_not_loaded`; success of this one request is
+not proof of scene ownership, classification, hierarchy access, or authorization
+to read arbitrary UI metadata. All six UI/wait registry gates remain closed.
+The diagnostic is not called during normal capability discovery. No IPA or
+TestHost install is required for this qualification.

@@ -48,7 +48,19 @@ for(const {symbol,capability,readiness} of fixture.blocked){
   assert.ok(!nativeSource.includes('@"'+capability+'"'),capability+' must not gain an ad hoc native feature override');
 }
 const legacyForbidden=/(?:TLinkAXPrepare|TLinkAccessibilityTree|AXRuntime\.framework|_AXSApplicationAccessibilitySetEnabled|_AXSSetAutomationEnabled|__AXSetRequestingClient|_AXOverrideRequestingClientType|generalPasteboard|UIPasteboard|TLinkInvokeClipboardInfo|TLinkRunClipboardMetadata|TLinkJSNativeMethodClipboardInfo|TLinkSmartWaitPreludeSource|executeRawPayload)/;
-assert.doesNotMatch(nativeProviders,legacyForbidden,'SDK v2 sources do not invoke legacy privileged providers or generic task tunnel');
+// A single explicit stock-app diagnostic may borrow the already-loaded AX
+// library. Remove only its exact NOLOAD path literal, not any symbols or calls;
+// all other forbidden legacy entry points remain forbidden across all sources.
+const probeFile='TLinkJSAXProbeBindings.h',probeSource=providerSources[providerFiles.indexOf(probeFile)];
+const probeLoad='dlopen("/System/Library/PrivateFrameworks/AXRuntime.framework/AXRuntime",\n        RTLD_NOLOAD|RTLD_LAZY|RTLD_LOCAL)';
+assert.ok(probeSource&&probeSource.split(probeLoad).length===2);
+const auditedProviders=providerSources.map((source,i)=>providerFiles[i]===probeFile?source.replace(probeLoad,'NOLOAD_AX_ROOT_QUALIFICATION'):source).join('\n');
+assert.doesNotMatch(auditedProviders,legacyForbidden,'SDK v2 sources do not invoke legacy privileged providers or generic task tunnel');
+assert.equal((probeSource.match(/reinterpret_cast<Copy>/g)||[]).length,1);
+assert.match(probeSource,/uintptr_t\)3015/);
+assert.doesNotMatch(probeSource,/CFArrayGet(?:Count|ValueAtIndex)|TLinkAXCopySnapshot|TLinkAXFindElement|TLinkAXElementAtPoint/);
+assert.match(probeSource,/@"treeAuthorized":@NO/);
+assert.match(probeSource,/@"elementMetadataRead":@NO/);
 assert.match(nativeSource,/if\(!TLinkJSSDKPreflightWithTouch\(bundle\.manifest,[\s\S]*?context\.exception=[\s\S]*?return NO;[\s\S]*?host\[@\"readModule\"\]/);
 assert.match(bootstrapSource,/var admission = requireCapabilities\(info\.manifest\.requiredCapabilities\);[\s\S]*?if \(!admission\.ok\) throw new Error[\s\S]*?var loader = moduleFactory/);
 

@@ -10,6 +10,7 @@ namespace R=OwnAppRead;namespace U=UIReady;namespace L=UILocalHost;
 constexpr size_t MaxControls=8,MaxDepth=32;
 using Consent=BOOL (^)(void);
 using PublicClass=BOOL (^)(UIView *); // Explicit purpose-specific app classification; no default.
+enum class ControlSource { View, Accessibility };
 inline uint64_t monotonicMs(){return uint64_t(std::chrono::duration_cast<std::chrono::milliseconds>(
     std::chrono::steady_clock::now().time_since_epoch()).count());}
 struct ScopeLifetime {
@@ -17,7 +18,7 @@ struct ScopeLifetime {
     NSMutableArray *__strong observers=[NSMutableArray array];
     ~ScopeLifetime(){revoked.store(true);for(id observer in observers)[NSNotificationCenter.defaultCenter removeObserver:observer];}
 };
-struct ViewLayout {bool visible=false;U::Rect rect;};
+struct ViewLayout {bool visible=false;U::Rect rect;U::Role role=U::Role::Invalid;};
 struct Layout {
     CGRect bounds=CGRectZero,sceneBounds=CGRectZero;
     CGFloat scale=0;UIInterfaceOrientation orientation=UIInterfaceOrientationUnknown;
@@ -27,7 +28,8 @@ inline bool same(const Layout &a,const Layout &b,size_t count){
     if(!CGRectEqualToRect(a.bounds,b.bounds)||!CGRectEqualToRect(a.sceneBounds,b.sceneBounds)||
         a.scale!=b.scale||a.orientation!=b.orientation)return false;
     for(size_t i=0;i<count;++i){
-        if(a.views[i].visible!=b.views[i].visible||(a.views[i].visible&&!U::sameRect(a.views[i].rect,b.views[i].rect)))return false;
+        if(a.views[i].visible!=b.views[i].visible||a.views[i].role!=b.views[i].role||
+            (a.views[i].visible&&!U::sameRect(a.views[i].rect,b.views[i].rect)))return false;
     }
     return true;
 }
@@ -51,11 +53,13 @@ inline bool activeControllerChain(UIViewController *owner,UIWindow *window){
     return false;
 }
 inline bool layoutForPublicView(UIView *view,UIView *root,UIWindow *window,PublicClass klass,
-    const std::function<bool()> &active,ViewLayout &out){
+    const std::function<bool()> &active,ViewLayout &out,ControlSource source=ControlSource::View){
     out={};
     // Reclassify this exact native object before geometry. Only walk the
     // supplied view's bounded ancestry to prove containment; never enumerate children.
-    if(!active()||approvedRole(view,klass)==U::Role::Invalid||!active()||view.window!=window)return false;
+    if(!active())return false;
+    const auto role=approvedRole(view,klass);
+    if(role==U::Role::Invalid||!active()||view.window!=window)return false;
     bool inside=false,whole=false,hidden=false;size_t depth=0;
     for(UIView *node=view;node&&depth++<MaxDepth;node=node.superview){
         if([node conformsToProtocol:@protocol(UITextInput)])return false;
@@ -76,8 +80,41 @@ inline bool layoutForPublicView(UIView *view,UIView *root,UIWindow *window,Publi
         if(CGRectIsNull(local)||CGRectIsEmpty(local)||CGRectIsInfinite(local)||!CGRectContainsRect(node.bounds,local))return false;
         if(node==window)break;
     }
-    const CGRect r=[view convertRect:view.bounds toView:window],w=window.bounds;
-    out={true,{r.origin.x-w.origin.x,r.origin.y-w.origin.y,r.size.width,r.size.height}};
+    CGRect r=[view convertRect:view.bounds toView:window];
+    const CGRect w=window.bounds;
+    if(source==ControlSource::Accessibility){
+        const auto canRead=[&]{
+            return active()&&approvedRole(view,klass)==role&&active()&&view.window==window&&
+                (view==root||[view isDescendantOfView:root]);
+        };
+        if(!canRead())return false;
+        // Explicitly hidden descendants are outside the registered AX scope.
+        // A parent exposed as an element may have custom container semantics.
+        UIView *ancestor=view.superview;
+        for(depth=0;ancestor&&depth++<MaxDepth;ancestor=ancestor.superview){
+            if([ancestor conformsToProtocol:@protocol(UITextInput)]||!canRead())return false;
+            if(ancestor.accessibilityElementsHidden)return true;
+            if(!canRead()||ancestor.isAccessibilityElement)return false;
+            if(ancestor==window)break;
+        }
+        if(ancestor!=window||!canRead())return false;
+        if(!view.isAccessibilityElement)return true;
+        if(!canRead())return false;
+        const UIAccessibilityTraits traits=view.accessibilityTraits;
+        const UIAccessibilityTraits semantic=traits & ~(UIAccessibilityTraitSelected|UIAccessibilityTraitNotEnabled);
+        const UIAccessibilityTraits expected=role==U::Role::Button?UIAccessibilityTraitButton:UIAccessibilityTraitStaticText;
+        // An exposed but unrecognized role makes the scope unavailable. It
+        // must not disappear from a successful complete selector response.
+        if(semantic!=expected||!canRead())return false;
+        const CGRect screenFrame=view.accessibilityFrame;
+        if(!std::isfinite(screenFrame.origin.x)||!std::isfinite(screenFrame.origin.y)||
+            !std::isfinite(screenFrame.size.width)||!std::isfinite(screenFrame.size.height)||
+            CGRectIsInfinite(screenFrame)||CGRectIsEmpty(screenFrame)||!canRead())return false;
+        const CGRect axFrame=[window convertRect:screenFrame fromCoordinateSpace:window.screen.coordinateSpace];
+        if(!CGRectContainsRect(r,axFrame))return false;
+        r=axFrame;
+    }
+    out={true,{r.origin.x-w.origin.x,r.origin.y-w.origin.y,r.size.width,r.size.height},role};
     return U::validRect(out.rect,{w.size.width,w.size.height,1});
 }
 // In-process only. Invoke directly from a deliberate host UI action on main,
@@ -89,8 +126,9 @@ using ScopeConsumer=std::function<bool(const std::shared_ptr<L::Registry> &,cons
 API_AVAILABLE(ios(13.0))
 inline bool withPublicScope(NSString *expectedBundle,UIViewController *owner,NSArray<UIView *> *reviewed,
     bool completeRegisteredScope,Consent consent,PublicClass klass,uint64_t deadline,const ScopeConsumer &use,
-    NSArray<NSDictionary *> *publicNames=nil){
+    NSArray<NSDictionary *> *publicNames=nil,ControlSource source=ControlSource::View){
     if(!NSThread.isMainThread||!owner||!expectedBundle.length||!reviewed||reviewed.count>MaxControls||!consent||!klass||!use)return false;
+    if(source!=ControlSource::View&&source!=ControlSource::Accessibility)return false;
     @autoreleasepool{@try{try{
         const uint64_t now=monotonicMs();if(now>=deadline||deadline-now>U::MaxDeadlineMs||!consent())return false;
         NSBundle *bundle=NSBundle.mainBundle;
@@ -130,7 +168,7 @@ inline bool withPublicScope(NSString *expectedBundle,UIViewController *owner,NSA
             out.bounds=window.bounds;out.sceneBounds=scene.coordinateSpace.bounds;out.scale=window.screen.scale;out.orientation=scene.interfaceOrientation;
             if(!U::validGeometry({out.bounds.size.width,out.bounds.size.height,1})||!U::validGeometry({out.sceneBounds.size.width,out.sceneBounds.size.height,1})||
                 !std::isfinite(out.scale)||out.scale<=0)return false;
-            for(size_t i=0;i<count;++i)if(!layoutForPublicView(views[i],root,window,klass,active,out.views[i]))return false;
+            for(size_t i=0;i<count;++i)if(!layoutForPublicView(views[i],root,window,klass,active,out.views[i],source))return false;
             return stop()==U::Code::OK;
         };
         Layout pinned;if(!layout(pinned))return false;
@@ -153,7 +191,8 @@ inline bool withPublicScope(NSString *expectedBundle,UIViewController *owner,NSA
         for(size_t i=0;i<count;++i){
             if(!pinned.views[i].visible)continue;
             if(!active())return false;
-            UIView *view=views[i];const auto role=approvedRole(view,klass);if(role==U::Role::Invalid||!active())return false;
+            UIView *view=views[i];const auto role=pinned.views[i].role;
+            if(role==U::Role::Invalid||approvedRole(view,klass)!=role||!active())return false;
             U::Token token=0;
             auto code=registry->registerView([=](U::Classification &out){
                 if(stop()!=U::Code::OK)return U::Code::Cancelled;
@@ -161,7 +200,8 @@ inline bool withPublicScope(NSString *expectedBundle,UIViewController *owner,NSA
                 return U::Code::OK;
             },[=](U::PublicRow &out){
                 ViewLayout live;
-                if(stop()!=U::Code::OK||!layoutForPublicView(view,root,window,klass,active,live)||!live.visible||!U::sameRect(live.rect,pinned.views[i].rect))return U::Code::ContextChanged;
+                if(stop()!=U::Code::OK||!layoutForPublicView(view,root,window,klass,active,live,source)||
+                    !live.visible||live.role!=role||!U::sameRect(live.rect,pinned.views[i].rect))return U::Code::ContextChanged;
                 out={role,live.rect};return U::Code::OK;
             },token);
             if(code!=U::Code::OK||!token)return false;
@@ -176,7 +216,10 @@ inline bool withPublicScope(NSString *expectedBundle,UIViewController *owner,NSA
                     if(![key isKindOfClass:NSString.class])return false;
                     if([key isEqual:@"label"]){
                         if(!R::S::textValue(names[key],fields.label.value))return false;
-                        fields.label.known=true;fields.value.known=true; // Reviewed static label; no editable value.
+                        fields.label.known=true;
+                        // A declared label is not evidence about the AX value.
+                        // Leave a nonmatching AX text query unknown unless proved.
+                        fields.value.known=source==ControlSource::View;
                     }else if([key isEqual:@"identifier"]){
                         if(!R::S::textValue(names[key],fields.identifier.value))return false;
                         fields.identifier.known=true;
@@ -199,12 +242,12 @@ inline bool withPublicScope(NSString *expectedBundle,UIViewController *owner,NSA
 API_AVAILABLE(ios(13.0))
 inline bool withPublicControls(NSString *expectedBundle,UIViewController *owner,NSArray<UIView *> *reviewed,
     bool completeRegisteredScope,Consent consent,PublicClass klass,uint64_t deadline,const R::Consumer &use,
-    NSArray<NSDictionary *> *publicNames=nil){
+    NSArray<NSDictionary *> *publicNames=nil,ControlSource source=ControlSource::View){
     if(!use)return false;
     return withPublicScope(expectedBundle,owner,reviewed,completeRegisteredScope,consent,klass,deadline,
         [&](const std::shared_ptr<L::Registry> &registry,const U::Owner &approved,const U::EndpointPtr &endpoint,
             const U::Stop &stop,const U::Clock &clock,uint64_t limit,const std::vector<R::DeclaredFields> &declared){
                 return R::withReadAPI(registry,approved,endpoint,stop,clock,limit,use,declared);
-        },publicNames);
+        },publicNames,source);
 }
 }}

@@ -2,6 +2,9 @@
 #import "TLinkJSSources.h"
 #include "TLinkJSContract.h"
 #include "TLinkJSDeferredReadinessBindings.h"
+#if defined(TLINK_SDK_AX_EXISTING_READ_LANE) && TLINK_SDK_AX_EXISTING_READ_LANE == 1
+#include "TLinkJSAXProbeBindings.h"
+#endif
 #import "../TLinkJSConsolePrelude.h"
 #include "TLinkJSTouchBindings.h"
 #include "TLinkJSTouchNative.h"
@@ -1020,6 +1023,25 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
         });});
     };
     host[@"stopCode"]=pollStop;
+#if defined(TLINK_SDK_AX_EXISTING_READ_LANE) && TLINK_SDK_AX_EXISTING_READ_LANE == 1
+    if([execution isEqual:@"native"]){
+        host[@"axRootProbe"]=^NSDictionary *(JSValue *bundleId){
+            if(NSString *code=pollStop())return SDKFailure(code);
+            if(![bundleId isString])return TLinkJSSDK::App::failure(TLinkJSSDK::App::Code::InvalidArgument);
+            for(NSString *name in @[@"runtime.capabilities",@"app.frontmost",@"app.state"])
+                if(![bundle.manifest[@"requiredCapabilities"] containsObject:name]&&![bundle.manifest[@"optionalCapabilities"] containsObject:name])
+                    return TLinkJSSDK::App::failure(TLinkJSSDK::App::Code::PermissionDenied);
+            if(!frontmostRunBound)return TLinkJSSDK::App::failure(TLinkJSSDK::App::Code::OwnerMismatch);
+            return TLinkJSSDK::AXProbe::invoke([bundleId toString],appProvider,[pollStop,appProvider]{
+                using namespace TLinkJSSDK;
+                if(NSString *code=pollStop())return App::stopped(code);
+                const auto state=App::observationAvailability(appProvider,Operation::AppState);
+                if(state!=App::Code::OK)return state;
+                return App::observationAvailability(appProvider,Operation::AppFrontmost);
+            });
+        };
+    }
+#endif
     host[@"waitAppProbe"]=^NSDictionary *(JSValue *bundleId,JSValue *mode,JSValue *deadline){
         if(NSString *code=pollStop())return SDKFailure(code);
         if(![bundleId isString]||![mode isString]||![deadline isNumber])return TLinkJSSDK::App::failure(TLinkJSSDK::App::Code::InvalidArgument);

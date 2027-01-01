@@ -31,7 +31,8 @@ inline Handle mainThreadHandler(uint64_t deadline,const U::Stop &workerStop,cons
 API_AVAILABLE(ios(13.0))
 inline Reply respondPublicControls(NSString *expectedBundle,UIViewController *owner,NSArray<UIView *> *reviewed,
     bool completeRegisteredScope,OwnAppUIKit::Consent consent,OwnAppUIKit::PublicClass klass,uint64_t localDeadline,
-    const Request &request,NSArray<NSDictionary *> *publicNames=nil){
+    const Request &request,NSArray<NSDictionary *> *publicNames=nil,
+    OwnAppUIKit::ControlSource source=OwnAppUIKit::ControlSource::View){
     Reply pending=error(request,U::Code::PermissionDenied);
     @autoreleasepool{@try{try{
         if(!NSThread.isMainThread)return error(request,U::Code::OwnerMismatch);
@@ -44,7 +45,7 @@ inline Reply respondPublicControls(NSString *expectedBundle,UIViewController *ow
                 if(!session)return false;
                 pending=respond(*session,request,context,declared,S::nativeMatcher(request.selector));
                 const bool live=session->live();session->close();return live;
-            },publicNames);
+            },publicNames,source);
         return ok?pending:error(request,U::Code::PermissionDenied);
     }catch(...){return error(request,U::Code::BackendUnavailable);}}@catch(__unused NSException *e){return error(request,U::Code::BackendUnavailable);}}
 }

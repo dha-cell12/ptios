@@ -57,6 +57,19 @@
             return validated.ok ? host.sleep(validated.value) : validated;
         }
     };
+    // Explicit qualification only; the normal capability lookup never queries AX.
+    if (typeof host.axRootProbe === 'function') {
+        device.runtime.probeAccessibility = function (bundleId) {
+            if (arguments.length !== 1 || (bundleId !== 'com.apple.calculator' && bundleId !== 'com.apple.mobiletimer'))
+                return fail('invalid_argument', 'Expected Calculator or Clock qualification target');
+            var caps = ['runtime.capabilities','app.frontmost','app.state'];
+            for (var i = 0; i < caps.length; ++i)
+                if (info.manifest.requiredCapabilities.indexOf(caps[i]) < 0 && info.manifest.optionalCapabilities.indexOf(caps[i]) < 0)
+                    return fail('permission_denied', 'Explicit qualification capabilities required');
+            var admitted = requireCapabilities(caps);
+            return admitted.ok ? host.axRootProbe(bundleId) : admitted;
+        };
+    }
     if (typeof host.touch === 'function' && Array.isArray(host.touchOperations)) {
         device.touch = {};
         host.touchOperations.forEach(function (operation) {

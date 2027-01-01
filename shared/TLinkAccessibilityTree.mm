@@ -164,6 +164,7 @@ static BOOL TLinkAXPrepare(void)
 {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
+        auto legacyPreparation = TLinkAXExistingReadLane::preparationGate().enterLegacy();
         void *ax = dlopen("/System/Library/PrivateFrameworks/AXRuntime.framework/AXRuntime", RTLD_NOW | RTLD_LOCAL);
         void *accessibility = dlopen("/usr/lib/libAccessibility.dylib", RTLD_NOW | RTLD_LOCAL);
         sTLinkAXFrameworkLoaded = ax != NULL;

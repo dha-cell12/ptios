@@ -34,11 +34,19 @@ Use **bundled, trusted and bounded code**. There is no JS source loader, timer p
 ## Exact contract
 
 - `ownApp.ui.snapshot()` returns fresh public rows; `ownApp.ui.find('button')` returns candidates by role; `ownApp.ui.at(x,y)` uses finite local **window points**. Overlap can be ambiguous. These are not screenshot/touch pixels or evidence that an element receives input. Results contain role and bounds only, never labels, text, values or native identifiers.
-- The typed selector overload supports role, text, identifier, match mode, case, visibility and index. Pass an optional final array of dictionaries to withPublicControls, one per reviewed view, containing fixed app-reviewed label and/or identifier constants. It never scrapes UIKit text or accessibility attributes. Omitted fields and partial scope cannot establish absence or a precise ordinal. No clickable proof is inferred and no label or identifier is exported.
+- The typed selector overload supports role, text, identifier, match mode, case, visibility and index. The optional `publicNames` array supplies fixed app-reviewed label and/or identifier constants, one dictionary per reviewed view. Omitted fields and partial scope cannot establish absence or a precise ordinal. No clickable proof is inferred and no label or identifier is exported.
 - `ownApp.observe.element(role)` and `ownApp.observe.elementGone(role)` also accept the same typed selector object and take **one fresh sample each**. They do **not** poll or implement production `wait.element` or `wait.elementGone`. Empty/partial is unknown, not gone. “Absent” applies only to the explicitly complete registered public scope; it does not mean the role is absent from the app or screen.
 - The facade recognizes role names element, button, link, image, heading, adjustable, search_field and text; this UIKit adapter registers only reviewed UIButton and UILabel objects (button/text). Supply false for `completeRegisteredScope` if completeness even for this exact registered set cannot be asserted.
 - Limit: eight reviewed controls, sixteen attempted reads per scope, 64 KiB per reply and a maximum five-second absolute deadline. Refuses background/key loss, unavailable protected data, undecidable privacy, text-input ancestry, detached, rotated/drifting, transformed or partially clipped layout. Hidden reviewed controls contribute no row. Scope is not a system unlock or occlusion certificate. No view-tree enumeration. Owner/endpoint/identity/authorization/time checks are repeated before publishing the output.
 - No authority survives return, consent revocation or observed foreground/key loss; retained JS closures cannot read again. Normal failure is a nonretryable typed error or false at admission. There is no automatic replay.
+
+## Read the registered controls through UIKit Accessibility
+
+For a participating app, pass `nil, ControlSource::Accessibility` after the consumer in the `withPublicControls` example above. An app that declares reviewed names passes its `publicNames` array in place of `nil`. The native `respondPublicControls` broker responder accepts the same two arguments after its `request`. The source is selected by the native app for the whole observation.
+
+In this mode `ui.snapshot()`, `ui.find()`, `ui.at()` and the two one-shot `observe` methods use the exact registered controls' local UIKit Accessibility exposure, traits and frames. Each accepted frame is converted from screen coordinates to window points and must fit the reviewed view. A non-element or a control hidden by an ancestor contributes no row. An exposed control with an unsupported role or unusable frame makes the read fail. A complete result describes only the reviewed set. A point match is a geometry candidate. Text selectors use app-declared constants and an unread AX value remains unknown.
+
+Stock Calculator and Clock do not call these app-side entry points. The ordinary PTIOS script runner still needs an OS-authorized provider bound to the foreground app and run before it can return their AX rows.
 
 ## Verify the candidate
 

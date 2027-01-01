@@ -25,6 +25,7 @@ run(process.execPath, ['test/js-sdk-v2-wait-color-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-wait-image-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-wait-text-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-visual-controls-test.mjs']);
+run(process.execPath, ['test/js-sdk-v2-ax-probe-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-feedback-toast-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-feedback-modal-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-app-open-test.mjs']);
@@ -106,7 +107,7 @@ try {
     compileCore('test/js-sdk-v2-zoom-native-test.cpp',zoomNative,false);run(zoomNative,[]);
     const storageStat=join(temp,windows?'storage-stat-core.exe':'storage-stat-core');
     compileCore('test/js-sdk-v2-storage-stat-core-test.cpp',storageStat,false);run(storageStat,[]);
-    for(const name of ['coordinate-basis','frame-geometry','storage-digest','storage-list','file-read-at','app-url','deferred-readiness','ui-readiness','clipboard-readiness','storage-removal','ui-local-host','own-app-read','ui-broker']){
+    for(const name of ['coordinate-basis','frame-geometry','storage-digest','storage-list','file-read-at','app-url','deferred-readiness','ui-readiness','clipboard-readiness','storage-removal','ui-local-host','own-app-read','ui-broker','ax-probe']){
       const binary=join(temp,windows?name+'-core.exe':name+'-core');
       compileCore('test/js-sdk-v2-'+name+'-core-test.cpp',binary,false);run(binary,[]);
     }

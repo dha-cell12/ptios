@@ -84,6 +84,30 @@ class PackageTests(unittest.TestCase):
             self.assertEqual(kit.collect(repo,sha),expected)
 
     @unittest.skipUnless(sys.platform=='darwin','Apple SDK not installed')
+    def test_accessibility_layout_with_controlled_getters(self):
+        with tempfile.TemporaryDirectory() as t:
+            dest=Path(t)
+            with zipfile.ZipFile(io.BytesIO(kit.archive(kit.collect(ROOT,None),None))) as z:
+                z.extractall(dest)
+            header=(dest/'shared/jsruntime/TLinkJSOwnAppUIKit.h').read_text(encoding='utf-8')
+            def section(start,end):
+                at=header.index(start)
+                return header[at:header.index(end,at)]
+            declarations=(
+                section('enum class ControlSource', 'inline uint64_t monotonicMs'),
+                section('struct ViewLayout', 'struct Layout'),
+                section('inline U::Role approvedRole(', 'inline bool activeControllerChain('),
+                section('inline bool layoutForPublicView(', '// In-process only.'),
+            )
+            (dest/'PackagedControlLayout.inc').write_text('\n'.join(declarations),encoding='utf-8')
+            binary=dest/'layout-test'
+            subprocess.run(['xcrun','--sdk','macosx','clang++','-std=c++14','-fobjc-arc',
+                            '-Wall','-Wextra','-Werror','-framework','Foundation','-framework','CoreGraphics',
+                            '-I',str(dest),str(ROOT/'test/own-app-accessibility-layout-test.mm'),'-o',str(binary)],
+                           cwd=dest,check=True,timeout=120)
+            subprocess.run([str(binary)],cwd=dest,check=True,timeout=20)
+
+    @unittest.skipUnless(sys.platform=='darwin','Apple SDK not installed')
     def test_standalone_ios_consumer_syntax(self):
         with tempfile.TemporaryDirectory() as t:
             dest=Path(t)
@@ -103,6 +127,22 @@ bool readOwnButton(UIViewController *vc, UIButton *button, BOOL (^consent)(void)
       JSValue *fn=[js evaluateScript:@"(function(a){return a.ui.snapshot().ok;})"];
       return [[fn callWithArguments:@[api]] toBool]&&!js.exception;
     });
+}
+bool readOwnAXButton(UIViewController *vc, UIButton *button, BOOL (^consent)(void)){
+  using namespace TLinkJSSDK::OwnAppUIKit;
+  return withPublicControls(@"com.example.Participating",vc,@[button],true,consent,
+    ^BOOL(UIView *v){return v==button;},monotonicMs()+1000,
+    [](JSContext *js,JSValue *api){
+      JSValue *fn=[js evaluateScript:@"(function(a){return a.ui.find('button').ok;})"];
+      return [[fn callWithArguments:@[api]] toBool]&&!js.exception;
+    },nil,ControlSource::Accessibility);
+}
+TLinkJSSDK::UIBroker::Reply brokerOwnAXButton(UIViewController *vc, UIButton *button,
+    BOOL (^consent)(void), const TLinkJSSDK::UIBroker::Request &request){
+  using namespace TLinkJSSDK::OwnAppUIKit;
+  return TLinkJSSDK::UIBroker::respondPublicControls(@"com.example.Participating",vc,
+    @[button],true,consent,^BOOL(UIView *v){return v==button;},monotonicMs()+1000,
+    request,nil,ControlSource::Accessibility);
 }
 ''',encoding='utf-8')
             for sdk,triple in [('iphoneos','arm64-apple-ios13.0'),('iphonesimulator','arm64-apple-ios14.0-simulator')]:
