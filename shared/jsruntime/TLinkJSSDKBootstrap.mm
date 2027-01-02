@@ -4,6 +4,7 @@
 #include "TLinkJSDeferredReadinessBindings.h"
 #if defined(TLINK_SDK_AX_EXISTING_READ_LANE) && TLINK_SDK_AX_EXISTING_READ_LANE == 1
 #include "TLinkJSAXProbeBindings.h"
+#include "TLinkJSUIBatchBindings.h"
 #endif
 #import "../TLinkJSConsolePrelude.h"
 #include "TLinkJSTouchBindings.h"
@@ -126,6 +127,18 @@ NSDictionary *TLinkJSSDKCapabilitiesWithTouch(NSString *platform,NSString *execu
     for(size_t i=0;i<count;++i){
         NSString *name=[NSString stringWithUTF8String:contracts[i].capability];
         if(NSDictionary *closed=TLinkJSSDK::DeferredReadiness::closedFeature(contracts[i].operation)){
+#if defined(TLINK_SDK_AX_EXISTING_READ_LANE) && TLINK_SDK_AX_EXISTING_READ_LANE == 1
+            if(TLinkJSSDK::UIBatch::operation(contracts[i].operation)){
+                const auto provider=TLinkJSSDK::UIBatch::registered(platform,execution);
+                if(TLinkJSSDK::UIBatch::availability(provider,contracts[i].operation)==TLinkJSSDK::UIReady::Code::OK){
+                    features[name]=@{@"apiAvailable":@YES,@"backendAvailable":@YES,@"authorized":@YES,
+                        @"authorizationCode":@"ok",@"qualification":@"not_run",@"reason":@"registered_native_ui_scope",
+                        @"readiness":@{@"productionGateOpen":@YES,@"deviceQualified":@NO,
+                            @"requiresTargetBoundProof":@YES,@"noFallback":@YES}};
+                    continue;
+                }
+            }
+#endif
             features[name]=closed;continue;
         }
         BOOL touch=operation(contracts[i].operation);
@@ -533,6 +546,22 @@ static NSDictionary *SDKCapabilitiesForManifest(NSString *platform,NSString *exe
     }
     features[@"wait.app"]=SDKWaitAppFeature(features[@"app.state"],features[@"app.frontmost"],waitAppDeclared&&frontmostDeclared);
     SDKRefreshDescribeForeground(features);
+#if defined(TLINK_SDK_AX_EXISTING_READ_LANE) && TLINK_SDK_AX_EXISTING_READ_LANE == 1
+    for(NSString *name in @[@"ui.snapshot",@"ui.find",@"ui.at",@"ui.tap",@"wait.element",@"wait.elementGone"]){
+        if(![features[name][@"readiness"][@"productionGateOpen"] boolValue])continue;
+        NSMutableArray *required=[@[@"runtime.capabilities",@"app.frontmost",@"app.state",name] mutableCopy];
+        if([name hasPrefix:@"wait."]||[name isEqual:@"ui.tap"])[required addObject:@"ui.find"];
+        if([name isEqual:@"ui.tap"])[required addObject:@"touch.tap"];
+        BOOL allowed=[manifest[@"uiTargets"] isKindOfClass:NSArray.class]&&[manifest[@"uiTargets"] count]>0;
+        for(NSString *cap in required)if(![manifest[@"requiredCapabilities"] containsObject:cap]&&
+            ![manifest[@"optionalCapabilities"] containsObject:cap]){allowed=NO;break;}
+        if(!allowed){
+            NSMutableDictionary *feature=[features[name] mutableCopy];feature[@"authorized"]=@NO;
+            feature[@"authorizationCode"]=@"permission_denied";feature[@"reason"]=@"manifest_declaration_required";
+            features[name]=[feature copy];
+        }
+    }
+#endif
     snapshot[@"features"]=[features copy];return [snapshot copy];
 }
 BOOL TLinkJSSDKPreflight(NSDictionary *manifest,NSString *platform,NSString *execution,NSError **error){
@@ -1025,6 +1054,38 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
     host[@"stopCode"]=pollStop;
 #if defined(TLINK_SDK_AX_EXISTING_READ_LANE) && TLINK_SDK_AX_EXISTING_READ_LANE == 1
     if([execution isEqual:@"native"]){
+        const auto registeredUI=TLinkJSSDK::UIBatch::registered(platform,execution);
+        if(registeredUI&&frontmostRunBound){
+            namespace UI=TLinkJSSDK::UIBatch;
+            namespace U=TLinkJSSDK::UIReady;
+            std::string session=platform.UTF8String?:"",run=appRun;
+            const auto separator=run.find(':');
+            if(separator!=std::string::npos){session=run.substr(0,separator);run=run.substr(separator+1);}
+            const U::Owner uiOwner{session,run,1};
+            if(U::validOwner(uiOwner))host[@"uiBatch"]=^NSDictionary *(JSValue *kindValue,JSValue *targetValue,JSValue *options,JSValue *deadlineValue){
+                if(NSString *code=pollStop())return SDKFailure(code);
+                if(![kindValue isString]||![targetValue isString]||![deadlineValue isNumber])return U::failure(U::Code::InvalidArgument);
+                NSString *target=[targetValue toString];
+                if(![bundle.manifest[@"uiTargets"] isKindOfClass:NSArray.class]||
+                    ![bundle.manifest[@"uiTargets"] containsObject:target])return U::failure(U::Code::PermissionDenied);
+                NSString *kind=[kindValue toString];const auto op=UI::operationForKind(kind);
+                if(!UI::operation(op))return U::failure(U::Code::InvalidArgument);
+                const char *capName=nullptr;size_t count=0;const auto contracts=TLinkJSSDK::Contracts(count);
+                for(size_t i=0;i<count;++i)if(contracts[i].operation==op){capName=contracts[i].capability;break;}
+                if(!capName)return U::failure(U::Code::Unsupported);
+                NSString *name=[NSString stringWithUTF8String:capName];
+                NSMutableArray *required=[@[@"runtime.capabilities",@"app.frontmost",@"app.state",name] mutableCopy];
+                if([name hasPrefix:@"wait."]||[name isEqual:@"ui.tap"])[required addObject:@"ui.find"];
+                if([name isEqual:@"ui.tap"])[required addObject:@"touch.tap"];
+                for(NSString *cap in required)if(![bundle.manifest[@"requiredCapabilities"] containsObject:cap]&&
+                    ![bundle.manifest[@"optionalCapabilities"] containsObject:cap])return U::failure(U::Code::PermissionDenied);
+                const double ms=[deadlineValue toDouble];
+                if(!std::isfinite(ms)||ms<0||ms>double(INT64_MAX/1000000)||std::floor(ms)!=ms)return U::failure(U::Code::InvalidArgument);
+                const uint64_t deadline=uint64_t(ms)*1000000;
+                return UI::invoke(kind,target,[options toObject],uiOwner,UI::registeredFactory(registeredUI,op),
+                    [pollStop]{return UI::stopName(pollStop());},deadline);
+            };
+        }
         host[@"axRootProbe"]=^NSDictionary *(JSValue *bundleId){
             if(NSString *code=pollStop())return SDKFailure(code);
             if(![bundleId isString])return TLinkJSSDK::App::failure(TLinkJSSDK::App::Code::InvalidArgument);

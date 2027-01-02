@@ -52,6 +52,7 @@ inline bool validOwner(const Owner &o){return validName(o.session,96)&&validName
 inline bool sameOwner(const Owner &a,const Owner &b){return validOwner(a)&&validOwner(b)&&a.session==b.session&&a.run==b.run&&a.generation==b.generation;}
 // All identity and readiness values below are trusted native evidence, never
 // supplied by a script nor exported. A numeric token isn't permission proof.
+enum class Scope {Scene,ForegroundProcess};
 struct Context {
     Owner owner;
     std::string target;
@@ -60,11 +61,14 @@ struct Context {
     Geometry geometry;
     Proof ready=Proof::Unknown,authorized=Proof::Unknown,unlocked=Proof::Unknown,foreground=Proof::Unknown,
         readOnlyNoActivation=Proof::Unknown,secureClassifier=Proof::Unknown,ordinaryApp=Proof::Unknown;
+    Scope scope=Scope::Scene;
 };
 inline bool identity(const Context &c){
     return validOwner(c.owner)&&validName(c.target,255)&&c.target.front()!='.'&&c.target.back()!='.'&&
         c.target.find("..")==std::string::npos&&c.target!="com.apple.springboard"&&
-        c.pid>0&&c.pid<=INT32_MAX&&c.birth&&c.provider&&c.scene&&c.sceneGeneration&&c.observationGeneration&&
+        c.pid>0&&c.pid<=INT32_MAX&&c.birth&&c.provider&&
+        ((c.scope==Scope::Scene&&c.scene&&c.sceneGeneration)||(c.scope==Scope::ForegroundProcess&&!c.scene&&!c.sceneGeneration))&&
+        c.observationGeneration&&
         c.authorityEpoch&&c.privacyEpoch&&validGeometry(c.geometry);
 }
 inline Code readiness(const Context &c){
@@ -76,7 +80,7 @@ inline Code readiness(const Context &c){
 }
 inline bool sameContext(const Context &a,const Context &b){
     return readiness(a)==Code::OK&&readiness(b)==Code::OK&&sameOwner(a.owner,b.owner)&&a.target==b.target&&
-        a.pid==b.pid&&a.birth==b.birth&&a.provider==b.provider&&a.scene==b.scene&&a.sceneGeneration==b.sceneGeneration&&
+        a.pid==b.pid&&a.birth==b.birth&&a.provider==b.provider&&a.scope==b.scope&&a.scene==b.scene&&a.sceneGeneration==b.sceneGeneration&&
         a.observationGeneration==b.observationGeneration&&a.authorityEpoch==b.authorityEpoch&&a.privacyEpoch==b.privacyEpoch&&
         a.geometry.generation==b.geometry.generation&&
         a.geometry.width==b.geometry.width&&a.geometry.height==b.geometry.height;
@@ -291,7 +295,7 @@ struct TapAdmission {Code code=Code::Unverified;bool admitted=false;bool dispatc
 inline TapAdmission proveTap(const SnapshotPtr &snapshot,const Context &expected,const EndpointPtr &endpoint,Point point,
     const HitVerifier &verify,const InputVerifier &input,const Stop &licensedInput,const Stop &stop,const Clock &clock){
     try{
-        if(!verify||!input||!licensedInput)return {Code::Unsupported,false,false};
+        if(expected.scope!=Scope::Scene||!verify||!input||!licensedInput)return {Code::Unsupported,false,false};
         if(!validPoint(point,expected.geometry))return {Code::InvalidArgument,false,false};
         Guard guard(expected,endpoint,stop,clock);
         Code code=rejoin(snapshot,expected,endpoint,guard);if(code!=Code::OK)return {code,false,false};

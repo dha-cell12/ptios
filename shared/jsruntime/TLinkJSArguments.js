@@ -587,6 +587,13 @@
         }
         return {ok:true,code:'ok',value:{path:path.value,format:format,quality:quality,region:region}};
     };
+    api.uiPoint = function(options) {
+        var input=frameData(options,['x','y','space']);
+        if(!input||!jsonOwn(input,'x')||!jsonOwn(input,'y')||input.space!=='ui-points'||
+            typeof input.x!=='number'||typeof input.y!=='number'||!isFinite(input.x)||!isFinite(input.y)||
+            input.x<0||input.y<0||input.x>=16384||input.y>=16384)return invalid('Expected bounded ui-points coordinates');
+        return {ok:true,code:'ok',value:{x:input.x,y:input.y,space:'ui-points'}};
+    };
     api.uiSelector = function (options) {
         try {
             var allowed=['role','text','identifier','match','caseSensitive','visibleOnly','clickableOnly','index'];

@@ -11,6 +11,15 @@ static NSDictionary *manifest(NSString *execution,NSArray *required,NSArray *opt
         @"entry":@"main.js",@"coordinateSpace":@"native-pixels",@"execution":execution,@"profile":@"rich",
         @"requiredCapabilities":required,@"optionalCapabilities":optional};
 }
+static void targetManifest(){
+    NSMutableDictionary *value=[manifest(@"native",@[@"ui.find"],@[]) mutableCopy];
+    value[@"uiTargets"]=@[@"example.one",@"example.two"];
+    assert(TLinkJSValidateManifestV2(value,nullptr));
+    for(id invalid in @[@[],@[@"example.one",@"example.one"],@[@"*"],@[@"com.apple.springboard"],@[@"example.one\n"],@[@YES],@"example.one"]){
+        value[@"uiTargets"]=invalid;
+        assert(!TLinkJSValidateManifestV2(value,nullptr));
+    }
+}
 static TLinkJSManifest *project(NSString *root,NSDictionary *value,NSData *main,NSData *spec){
     NSString *path=child(root,[NSUUID.UUID.UUIDString stringByAppendingString:@".tl"]);
     NSFileManager *fm=[NSFileManager defaultManager];
@@ -47,6 +56,7 @@ static void requiredRefusal(NSString *root,NSString *platform,NSString *executio
     assert(ctx[@"blockedProbeStarted"].isUndefined&&ctx[@"blockedProbe"].isUndefined&&ctx[@"device"].isUndefined);
 }
 int main(int argc,char **argv){@autoreleasepool{
+        targetManifest();
     assert(argc==3);
     NSData *main=[NSData dataWithContentsOfFile:[NSString stringWithUTF8String:argv[1]]];
     NSData *spec=[NSData dataWithContentsOfFile:[NSString stringWithUTF8String:argv[2]]];assert(main&&spec);

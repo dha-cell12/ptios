@@ -1,0 +1,77 @@
+#pragma once
+#include "TLinkJSUIReadinessCore.h"
+#include "TLinkJSUISelectorCompatCore.h"
+#include <functional>
+
+namespace TLinkJSSDK { namespace AXPublicControl {
+namespace U=UIReady;
+namespace S=UISelectorCompat;
+// Provider-independent trait admission. The mask is supplied by an already
+// authorized native reader, not by script/manifest or an inferred role.
+// A missing/ambiguous mask never allows a metadata read.
+struct Traits {
+    uint64_t button=0,link=0,image=0,heading=0,adjustable=0,staticText=0;
+    uint64_t secure=0,textEntry=0,editing=0,keyboard=0,search=0,web=0;
+    uint64_t safeModifiers=0,disabled=0;
+    bool verified=false;
+};
+inline bool singleBit(uint64_t x){return x&&!(x&(x-1));}
+inline bool valid(const Traits &p){
+    if(!p.verified)return false;
+    uint64_t used=0;
+    for(uint64_t bit:{p.button,p.link,p.image,p.heading,p.adjustable,p.staticText,p.secure,
+        p.textEntry,p.editing,p.keyboard,p.search,p.web}){
+        if(!singleBit(bit)||(used&bit))return false;
+        used|=bit;
+    }
+    return !(used&p.safeModifiers)&&(!p.disabled||(singleBit(p.disabled)&&(p.safeModifiers&p.disabled)));
+}
+struct Classification {U::Classification kind=U::Classification::Unknown;U::Role role=U::Role::Invalid;};
+inline Classification classify(const Traits &p,uint64_t bits){
+    if(!valid(p))return {};
+    if(bits&p.secure)return {U::Classification::Secure,U::Role::Invalid};
+    if(bits&(p.textEntry|p.editing|p.keyboard|p.search|p.web))return {U::Classification::Private,U::Role::Invalid};
+    const uint64_t roles=p.button|p.link|p.image|p.heading|p.adjustable|p.staticText;
+    if(bits&~(roles|p.safeModifiers))return {};
+    // Mixed role claims are not proof of a safe non-input control.
+    const uint64_t selected=bits&roles;
+    if(!singleBit(selected))return {};
+    const U::Role role=selected==p.button?U::Role::Button:selected==p.link?U::Role::Link:
+        selected==p.image?U::Role::Image:selected==p.heading?U::Role::Heading:
+        selected==p.adjustable?U::Role::Adjustable:U::Role::StaticText;
+    return {U::Classification::Public,role};
+}
+enum class Attribute {Label,Identifier};
+struct Fields {S::Field label,identifier;};
+using TraitRead=std::function<U::Code(uint64_t &)>;
+using FieldRead=std::function<U::Code(Attribute,S::Field &)>;
+// The exact same element must be retained by the platform adapter for both
+// reads; this pure function enforces classifier-before-attributes, including
+// a fresh classifier/context check before each individual attribute. Values,
+// selected text, and arbitrary attribute IDs have no entry here.
+inline U::Code readFields(const Traits &policy,U::Role expected,const TraitRead &traits,
+    const FieldRead &field,const U::Stop &checkpoint,bool label,bool identifier,Fields &out){
+    out={};
+    if(!valid(policy)||!traits||!field||!checkpoint)return U::Code::Unsupported;
+    const auto verify=[&](){
+        auto code=checkpoint();if(code!=U::Code::OK)return code;
+        uint64_t bits=0;code=traits(bits);if(code!=U::Code::OK)return code;
+        code=checkpoint();if(code!=U::Code::OK)return code;
+        const auto c=classify(policy,bits);
+        return c.kind==U::Classification::Public&&c.role==expected?U::Code::OK:U::Code::Unverified;
+    };
+    Fields result;
+    try{
+        for(const auto attribute:{Attribute::Label,Attribute::Identifier}){
+            if((attribute==Attribute::Label&&!label)||(attribute==Attribute::Identifier&&!identifier))continue;
+            auto code=verify();if(code!=U::Code::OK)return code;
+            auto &value=attribute==Attribute::Label?result.label:result.identifier;
+            code=field(attribute,value);if(code!=U::Code::OK)return code;
+            code=verify();if(code!=U::Code::OK)return code;
+            if(!S::validField(value))return U::Code::OutputLimit;
+        }
+        auto code=verify();if(code!=U::Code::OK)return code;
+        out=std::move(result);return U::Code::OK;
+    }catch(...){return U::Code::BackendUnavailable;}
+}
+}}

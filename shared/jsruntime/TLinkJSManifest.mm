@@ -49,7 +49,7 @@ static BOOL TLinkJSStringList(id value) {
 BOOL TLinkJSValidateManifestV2(NSDictionary *manifest, NSError **error) {
     if (![manifest isKindOfClass:NSDictionary.class]) return TLinkJSReject(error,@"invalid_argument",@"Manifest must be an object");
     NSSet *allowed = [NSSet setWithArray:@[@"name", @"runtime", @"apiVersion", @"entry", @"coordinateSpace",
-        @"execution", @"profile", @"requiredCapabilities", @"optionalCapabilities"]];
+        @"execution", @"profile", @"requiredCapabilities", @"optionalCapabilities", @"uiTargets"]];
     for (id key in manifest) if (![allowed containsObject:key])
         return TLinkJSReject(error,@"invalid_argument",@"Unknown manifest field");
     id version = manifest[@"apiVersion"];
@@ -67,6 +67,22 @@ BOOL TLinkJSValidateManifestV2(NSDictionary *manifest, NSError **error) {
         return TLinkJSReject(error,@"invalid_argument",@"Manifest entry must be a bundle-relative .js path");
     if (!TLinkJSStringList(manifest[@"requiredCapabilities"]) || !TLinkJSStringList(manifest[@"optionalCapabilities"]))
         return TLinkJSReject(error,@"invalid_argument",@"Capability lists must contain unique bounded names");
+    id targets=manifest[@"uiTargets"];
+    if(targets){
+        if(![targets isKindOfClass:NSArray.class]||![targets count]||[targets count]>16)
+            return TLinkJSReject(error,@"invalid_argument",@"uiTargets must be a bounded exact app list");
+        NSMutableSet *seen=[NSMutableSet set];
+        NSCharacterSet *invalid=[[NSCharacterSet characterSetWithCharactersInString:
+            @"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-"] invertedSet];
+        for(id target in targets){
+            if(![target isKindOfClass:NSString.class]||[target length]>255||
+                [target rangeOfCharacterFromSet:invalid].location!=NSNotFound||
+                [target isEqual:@"com.apple.springboard"]||[seen containsObject:target]||
+                [target rangeOfString:@"^[A-Za-z0-9][A-Za-z0-9_-]*(\\.[A-Za-z0-9][A-Za-z0-9_-]*)+$" options:NSRegularExpressionSearch].location==NSNotFound)
+                return TLinkJSReject(error,@"invalid_argument",@"Invalid or duplicate exact UI target");
+            [seen addObject:target];
+        }
+    }
     NSSet *required = [NSSet setWithArray:manifest[@"requiredCapabilities"]];
     for (NSString *name in manifest[@"optionalCapabilities"]) if ([required containsObject:name])
         return TLinkJSReject(error,@"invalid_argument",@"Required and optional capabilities must be disjoint");

@@ -534,6 +534,32 @@
             return host.feedbackDialog(plan.value);
         };
     }
+    // Canonical target-scoped UI methods; no per-app literal or fallback.
+    if(typeof host.uiBatch==='function'){
+        var methods=['snapshot','find','at','tap'];
+        methods.forEach(function(kind){
+            var name='ui.'+kind, feature=capabilities.features[name];
+            if(!feature||!feature.apiAvailable||!feature.backendAvailable||
+                !feature.readiness||feature.readiness.productionGateOpen!==true)return;
+            device.ui=device.ui||{};
+            device.ui[kind]=function(bundle,options){
+                if(arguments.length!==(kind==='snapshot'?1:2))return fail('invalid_argument','Expected target bundle and required UI arguments');
+                var target=prepare.bundleId(bundle);
+                if(!target.ok||target.value==='com.apple.springboard')return fail('invalid_argument','Expected ordinary target app');
+                if(!Array.isArray(info.manifest.uiTargets)||info.manifest.uiTargets.indexOf(target.value)<0)
+                    return fail('permission_denied','Target is not declared in uiTargets');
+                var plan=kind==='snapshot'?ok(null):kind==='at'?prepare.uiPoint(options):prepare.uiSelector(options);
+                if(!plan.ok)return plan;
+                var names=['runtime.capabilities','app.frontmost','app.state',name];
+                if(kind==='tap')names.push('ui.find','touch.tap');
+                for(var i=0;i<names.length;++i)
+                    if(info.manifest.requiredCapabilities.indexOf(names[i])<0&&info.manifest.optionalCapabilities.indexOf(names[i])<0)
+                        return fail('permission_denied','Explicit UI capabilities required');
+                var admission=requireCapabilities(names);
+                return admission.ok?host.uiBatch(kind,target.value,plan.value,0):admission;
+            };
+        });
+    }
     if (typeof waitFactory === 'function' && typeof host.waitClock === 'function' && typeof host.sleep === 'function') {
         device.wait = waitFactory(host, prepare, requireCapabilities, device, imageGet);
         if(device.wait.visual){device.visual=device.wait.visual;delete device.wait.visual;}

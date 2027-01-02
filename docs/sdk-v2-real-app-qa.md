@@ -174,3 +174,75 @@ once with an unprepared lane (refusal), then after the authorized existing
 V1 setup, open Calculator and check 7 and 8; reject other labels and
 foreground targets. No additional IPA or App Group is needed. Do not
 claim V2 native or production UI pass before the retest.
+
+## Shared foreground Accessibility provider candidate (2027-01-02)
+
+The native Root and TrollStore registrations share a dynamic target provider.
+The original raw V1 serializer and legacy tasks remain unchanged. The new
+provider uses the existing AXRuntime numeric read ABI, an already-loaded
+library, and verifies the runtime trait symbols against the encoding
+documented in [idb's extracted AXRuntime traits](https://github.com/meta/idb/blob/main/PrivateHeaders/AXRuntime/AXTraits.h).
+It never enables accessibility, overrides the requesting-client identity,
+or treats a missing secure trait symbol as authorization. Secure, editable,
+keyboard, search/web, mixed-role and unknown traits are excluded before
+geometry or text attributes; no native value/selected text is read. Label
+and identifier are only compared internally for explicit selectors; snapshot
+and query outputs contain public role, bounds and completeness, not raw text,
+native object tokens, or hidden-node counts. Missing/partial evidence is
+unknown, never an affirmative disappearance.
+
+Native foreground-process scope binds the explicit target and run to the
+observed app state/PID birth, live foreground, lock state, display generation
+and exact license policy. It does not claim an independently identified scene
+or physical coordinate mapping. Required trait/runtime proof may be missing
+on an actual device and must cause refusal. No implicit V1 preparation is
+performed. Registration and API availability do not establish physical
+qualification.
+
+Canonical call shapes (declare each operation and runtime.capabilities,
+app.frontmost and app.state in the manifest, and exact approved apps in
+uiTargets, e.g. ["com.apple.calculator","com.apple.mobiletimer"]):
+
+- device.ui.snapshot(bundleId)
+- device.ui.find(bundleId, {role:"button",text:"7",match:"exact"})
+- device.ui.at(bundleId, {x:20,y:20,space:"ui-points"})
+- device.wait.element(bundleId, selector, {timeoutMs:3000,intervalMs:100})
+- device.wait.elementGone(bundleId, selector, {timeoutMs:3000,intervalMs:100})
+- device.ui.tap(bundleId, selector) uses the same service and a guarded
+  existing InputBroker driver; requires separately verified scene, native
+  hit on the exact element, input mapping, driver generation, and touch.tap
+  permission. The foreground-process registrations intentionally do not
+  advertise tap until those proofs exist. No ratio conversion/fallback.
+
+The common C++ and JavaScript fixture changes target without changing native
+code and covers the six dispatcher paths, including controlled broker
+effects and refusal. The real-device acceptance remains Calculator and
+Clock on the same DEB, not a test-host IPA. A passing fixture or CI does not
+establish device qualification. This source batch does not yet meet that
+physical acceptance or make a general tap available.
+
+For a two-target test script, the same manifest can declare the following
+scope and optional capabilities, allowing the script to report an unavailable
+tap without falling back to a coordinate tap:
+
+    "uiTargets": ["com.apple.calculator", "com.apple.mobiletimer"],
+    "requiredCapabilities": ["runtime.info", "runtime.capabilities", "app.frontmost", "app.state"],
+    "optionalCapabilities": ["ui.snapshot", "ui.find", "ui.at", "ui.tap", "wait.element", "wait.elementGone", "touch.tap"]
+
+The same script may switch the target and selector:
+
+    var target = "com.apple.calculator";
+    var selector = {role:"button", text:"7", match:"exact"};
+    var c = device.runtime.capabilities();
+    console.log(JSON.stringify(c.value.features["ui.find"]));
+    if (device.ui && device.ui.find) {
+        console.log(JSON.stringify(device.ui.snapshot(target)));
+        console.log(JSON.stringify(device.ui.find(target, selector)));
+        console.log(JSON.stringify(device.wait.element(target, selector, {timeoutMs:1000,intervalMs:100})));
+    }
+
+Changing target to com.apple.mobiletimer and the selector to its visible
+control (e.g. the current localized Start button) requires no binary change.
+App foreground must be separately established. A missing runtime trait
+proof, current foreground, or mapping is reported as unavailable; no
+unapproved activation or fallback is implemented.

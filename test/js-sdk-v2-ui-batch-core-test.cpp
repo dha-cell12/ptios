@@ -1,0 +1,128 @@
+#include "../shared/jsruntime/TLinkJSAXPublicControlCore.h"
+#include "../shared/jsruntime/TLinkJSUIBatchCore.h"
+#include <cassert>
+#include <cstdio>
+
+namespace U=TLinkJSSDK::UIReady;
+namespace S=TLinkJSSDK::UISelectorCompat;
+namespace B=TLinkJSSDK::UIBatch;
+namespace A=TLinkJSSDK::AXPublicControl;
+namespace T=TLinkJSSDK::Touch;
+using TLinkJSSDK::Operation;
+struct Driver final:T::Driver {
+    T::Owner who{1,2,3}; bool leased=false;unsigned downs=0,ups=0;uint64_t time=100;
+    std::function<void()> afterAcquire;
+    T::Code availability()override{return T::Code::OK;}
+    T::Owner owner()override{return who;}
+    bool geometry(double &w,double &h)override{w=h=100;return true;}
+    uint64_t geometryGeneration()override{return 9;}
+    T::Code check(const T::Owner &o,double w,double h)override{
+        return T::same(who,o)&&w==100&&h==100?T::Code::OK:T::Code::ContextChanged;}
+    T::Code acquire(const T::Owner &o,uint32_t fingers,uint64_t &lease)override{
+        assert(T::same(o,who)&&fingers==1&&!leased);leased=true;lease=42;if(afterAcquire)afterAcquire();return T::Code::OK;}
+    T::Delivery emit(const T::Owner &o,uint64_t lease,T::Phase p,unsigned finger,const T::Point &point,bool cleanup)override{
+        assert(T::same(o,who)&&lease==42&&leased&&finger==0&&point.x==20&&point.y==20);
+        if(p==T::Phase::Down){assert(!cleanup);++downs;}else{assert(p==T::Phase::Up&&cleanup);++ups;}
+        return T::Delivery::Accepted;}
+    T::Code waitUntil(const T::Owner &,uint64_t,uint64_t ns)override{time=ns;return T::Code::OK;}
+    bool release(const T::Owner &o,uint64_t lease)override{assert(T::same(o,who)&&lease==42&&leased);leased=false;return true;}
+    uint64_t now()override{return time;}
+};
+static void privacy(){
+    A::Traits p;p.verified=true;p.button=1;p.link=2;p.image=4;p.heading=8;p.adjustable=16;p.staticText=32;
+    p.secure=64;p.textEntry=128;p.editing=256;p.keyboard=512;p.search=1024;p.web=2048;
+    p.safeModifiers=4096;p.disabled=4096;
+    assert(A::valid(p));assert(A::classify(p,1).role==U::Role::Button);
+    for(uint64_t bits:{0ULL,3ULL,8193ULL,64ULL|1,128ULL|1,256ULL|1,512ULL|1,1024ULL|1,2048ULL|1})
+        assert(A::classify(p,bits).kind!=U::Classification::Public);
+    unsigned reads=0,checks=0;uint64_t traits=1;
+    A::Fields out;
+    const A::TraitRead readTrait=[&](uint64_t &value){value=traits;return U::Code::OK;};
+    const A::FieldRead readField=[&](A::Attribute,S::Field &v){++reads;v={true,"approved"};return U::Code::OK;};
+    const U::Stop stop=[&]{++checks;return U::Code::OK;};
+    assert(A::readFields(p,U::Role::Button,readTrait,readField,stop,true,true,out)==U::Code::OK);
+    assert(reads==2&&out.label.known&&out.identifier.known&&checks>=10);
+    traits=65;reads=0;assert(A::readFields(p,U::Role::Button,readTrait,readField,stop,true,true,out)==U::Code::Unverified);
+    assert(reads==0&&!out.label.known);
+    traits=1;auto changing=[&](A::Attribute,S::Field &v){++reads;v={true,"approved"};traits=65;return U::Code::OK;};
+    assert(A::readFields(p,U::Role::Button,readTrait,changing,stop,true,true,out)==U::Code::Unverified);
+    assert(reads==1&&!out.label.known&&!out.identifier.known);
+    p.verified=false;assert(A::readFields(p,U::Role::Button,readTrait,readField,stop,true,true,out)==U::Code::Unsupported);
+}
+struct Rig {
+    U::Owner owner{"test-session","test-run",1};U::Context context,live;
+    U::Code stopped=U::Code::OK;std::shared_ptr<Driver> driver=std::make_shared<Driver>();
+    bool incomplete=false,mapping=true,hit=true,denied=false,processScope=false;
+    unsigned fields=0,opens=0;std::string label;
+    B::Factory factory(){return [this](const U::Owner &o,const std::string &bundle,const U::Stop &,B::Session &s){
+        ++opens;if(denied)return U::Code::PermissionDenied;
+        context={};context.owner=o;context.target=bundle;context.pid=123;context.birth=456;
+        context.provider=1;context.scene=2;context.sceneGeneration=3;context.observationGeneration=4;
+        context.authorityEpoch=5;context.privacyEpoch=6;context.geometry={100,100,7};
+        context.ready=context.authorized=context.unlocked=context.foreground=context.readOnlyNoActivation=
+            context.secureClassifier=context.ordinaryApp=U::Proof::Verified;
+        if(processScope){context.scope=U::Scope::ForegroundProcess;context.scene=context.sceneGeneration=0;}
+        live=context;
+        label=bundle=="example.one"?"Seven":"Start";
+        auto endpoint=std::make_shared<U::Endpoint>();endpoint->identity=context.provider;
+        endpoint->current=[this](U::Context &out){out=live;return U::Code::OK;};
+        endpoint->next=[this](size_t i,U::Next &out){
+            if(i==0)out={U::NextKind::Entry,1,U::Proof::Unknown};
+            else if(i==1&&incomplete)out={U::NextKind::Entry,2,U::Proof::Unknown};
+            else out={U::NextKind::End,0,U::Proof::Verified};
+            return U::Code::OK;};
+        endpoint->classify=[this](U::Token token,U::ClassificationProof &out){
+            out={token==1?U::Classification::Public:U::Classification::Secure,token,
+                context.observationGeneration,context.authorityEpoch,context.privacyEpoch};return U::Code::OK;};
+        endpoint->readPublic=[this](U::Token token,const U::ClassificationProof &p,U::PublicRow &row){
+            assert(token==1&&U::publicProof(p,token,context));row={U::Role::Button,{10,10,20,20}};return U::Code::OK;};
+        s.context=context;s.endpoint=endpoint;
+        s.descriptor=[this](U::Token token,const U::ClassificationProof &p,const S::Selector &,S::Descriptor &d){
+            assert(token==1&&U::publicProof(p,token,context));++fields;
+            d.context=context;d.proof=p;d.label={true,label};d.value={true,""};d.identifier={true,"button"};
+            d.visible=d.clickable=U::Proof::Verified;return U::Code::OK;};
+        s.hit=[this](U::Token token,U::Point,U::HitProof &proof){
+            proof={hit?U::Proof::Verified:U::Proof::Denied,token,context};return U::Code::OK;};
+        s.map=[this](U::Point point,B::Mapping &m){
+            if(!mapping)return U::Code::Unsupported;
+            m.proof={U::Proof::Verified,U::Proof::Verified,context,point,8,9,10};
+            m.owner=driver->owner();m.touch={20,20,TLinkJSSDK::Coordinate::Space::TouchPixels};return U::Code::OK;
+        };
+        s.inputAuthority=[](){return U::Code::OK;};s.driver=driver;return U::Code::OK;
+    };}
+    B::Result run(B::Kind kind,const std::string &bundle,const std::string &text=""){
+        B::Request req;req.kind=kind;req.bundle=bundle;req.selector.role=U::Role::Button;
+        req.selector.text=text;req.selector.mode=S::Mode::Exact;req.point={20,20};
+        return B::run(owner,req,factory(),[&](S::Criterion,const std::string &field){return field==text;},
+            [this]{return stopped;},[]{return uint64_t(100);});
+    }
+};
+int main(){
+    privacy();Rig r;
+    for(const auto &target:{std::string("example.one"),std::string("example.two")}){
+        const std::string label=target=="example.one"?"Seven":"Start";
+        assert(r.run(B::Kind::Snapshot,target).snapshot->complete());
+        assert(r.run(B::Kind::Find,target,label).found.selectedRow==0);
+        assert(r.run(B::Kind::At,target).at.state==U::MatchState::Candidate);
+        assert(r.run(B::Kind::WaitElement,target,label).wait.satisfied);
+        assert(r.run(B::Kind::WaitElementGone,target,"missing").wait.satisfied);
+        const auto tap=r.run(B::Kind::Tap,target,label);
+        assert(tap.code==U::Code::OK&&tap.effect.code==T::Code::OK&&tap.effect.completed==1&&tap.effectAttempted);
+    }
+    assert(r.driver->downs==2&&r.driver->ups==2&&!r.driver->leased);
+    r.processScope=true;
+    assert(r.run(B::Kind::Find,"example.two","Start").found.state==S::State::Present);
+    assert(r.run(B::Kind::Tap,"example.two","Start").code==U::Code::Unsupported&&r.driver->downs==2);
+    r.processScope=false;
+    r.incomplete=true;auto partial=r.run(B::Kind::WaitElementGone,"example.one","missing");
+    assert(partial.wait.state==U::WaitState::Unknown&&!partial.wait.satisfied);
+    assert(r.run(B::Kind::Tap,"example.one","Seven").code==U::Code::Unverified);
+    r.incomplete=false;r.mapping=false;assert(r.run(B::Kind::Tap,"example.one","Seven").code==U::Code::Unsupported);
+    r.mapping=true;r.hit=false;assert(r.run(B::Kind::Tap,"example.one","Seven").code==U::Code::Unverified);
+    r.hit=true;r.driver->afterAcquire=[&]{r.live.sceneGeneration++;};
+    auto stale=r.run(B::Kind::Tap,"example.one","Seven");
+    assert(stale.effect.code!=T::Code::OK&&!stale.effect.started&&r.driver->downs==2&&!r.driver->leased);
+    r.denied=true;assert(r.run(B::Kind::Snapshot,"example.one").code==U::Code::PermissionDenied);
+    assert(r.run(B::Kind::Snapshot,"com.apple.springboard").code==U::Code::InvalidArgument);
+    std::puts("SDK UI batch: common dynamic target, five typed reads/waits, classified attributes, broker hit/tap and stale/cancel/partial refusals PASS (controlled provider only).");
+}

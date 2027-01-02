@@ -26,6 +26,7 @@ run(process.execPath, ['test/js-sdk-v2-wait-image-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-wait-text-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-visual-controls-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-ax-probe-test.mjs']);
+run(process.execPath, ['test/js-sdk-v2-ui-batch-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-feedback-toast-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-feedback-modal-test.mjs']);
 run(process.execPath, ['test/js-sdk-v2-app-open-test.mjs']);
@@ -107,7 +108,7 @@ try {
     compileCore('test/js-sdk-v2-zoom-native-test.cpp',zoomNative,false);run(zoomNative,[]);
     const storageStat=join(temp,windows?'storage-stat-core.exe':'storage-stat-core');
     compileCore('test/js-sdk-v2-storage-stat-core-test.cpp',storageStat,false);run(storageStat,[]);
-    for(const name of ['coordinate-basis','frame-geometry','storage-digest','storage-list','file-read-at','app-url','deferred-readiness','ui-readiness','clipboard-readiness','storage-removal','ui-local-host','own-app-read','ui-broker','ax-probe']){
+    for(const name of ['coordinate-basis','frame-geometry','storage-digest','storage-list','file-read-at','app-url','deferred-readiness','ui-readiness','ui-batch','clipboard-readiness','storage-removal','ui-local-host','own-app-read','ui-broker','ax-probe']){
       const binary=join(temp,windows?name+'-core.exe':name+'-core');
       compileCore('test/js-sdk-v2-'+name+'-core-test.cpp',binary,false);run(binary,[]);
     }
@@ -230,13 +231,16 @@ try {
     // The closed production gate above is tested through the actual bootstrap.
     // These independent native prerequisites use only controlled fixtures;
     // neither executable can register or activate a shipping provider.
-    for(const [name,frameworks] of [['ui-readiness',['Foundation','JavaScriptCore']],['prepared-button',['Foundation','CoreFoundation','CoreGraphics']],['clipboard-readiness',['Foundation','CoreFoundation']],['own-app-read',['Foundation','JavaScriptCore']],['ui-broker',['Foundation','JavaScriptCore']]]){
+    for(const [name,frameworks] of [['ui-readiness',['Foundation','JavaScriptCore']],['prepared-button',['Foundation','CoreFoundation','CoreGraphics']],['ui-batch',['Foundation','CoreFoundation','CoreGraphics']],['clipboard-readiness',['Foundation','CoreFoundation']],['own-app-read',['Foundation','JavaScriptCore']],['ui-broker',['Foundation','JavaScriptCore']]]){
       const binary=join(temp,name+'-runtime');
       run('xcrun',['clang++','-std=c++14','-fobjc-arc','-fobjc-arc-exceptions','-Wall','-Wextra','-Werror',
         '-Wno-nullability-completeness','-fsanitize=address,undefined','-fno-omit-frame-pointer',
         ...frameworks.flatMap(framework=>['-framework',framework]),resolve(root,'test/js-sdk-v2-'+name+'-runtime-test.mm'),'-o',binary]);
       run(binary,[]);
     }
+    run('xcrun',['--sdk','iphoneos','clang++','-std=c++14','-arch','arm64','-miphoneos-version-min=15.0',
+      '-fobjc-arc','-fobjc-arc-exceptions','-Wall','-Wextra','-Werror','-Wno-nullability-completeness',
+      '-fsyntax-only',resolve(root,'test/js-sdk-v2-ui-foreground-syntax.mm')]);
     const feedbackRuntime=join(temp,'feedback-toast-runtime');
     run('xcrun',['clang++','-std=c++14','-fobjc-arc','-fobjc-arc-exceptions','-Wall','-Wextra','-Werror','-Wno-nullability-completeness',
       '-fsanitize=address,undefined','-fno-omit-frame-pointer','-framework','Foundation','-framework','CoreFoundation','-framework','JavaScriptCore',

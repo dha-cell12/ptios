@@ -28,6 +28,19 @@ __attribute__((constructor)) static void TLinkRegisterSDKAppRunningTroll(){
     });
 }
 // END SDK v2 TrollStore app observation registration.
+#if TARGET_OS_IPHONE
+#include "../../shared/jsruntime/TLinkJSUIForegroundDarwin.h"
+__attribute__((constructor)) static void TLinkRegisterSDKUITroll(){
+    using namespace TLinkJSSDK;
+    UIBatch::Foreground::install("trollstore",[](Operation op){
+        if(!UIBatch::operation(op)||op==Operation::UITap)return UIReady::Code::Unsupported;
+        if(TLinkLicenseCachedAutomationAllowed())return UIReady::Code::OK;
+        NSString *denial=nil;
+        return TLinkLicenseFeatureAllowed(@"automation",&denial)?UIReady::Code::OK:UIReady::Code::PermissionDenied;
+    });
+}
+#endif
+
 static NSDictionary *TLinkScriptAppQuery(TLinkScriptSession *session,NSString *boundSession,NSInteger boundRun,uint64_t boundGeneration,NSDictionary *request){
     @try{try{
         auto parent=TLinkCurrentNativeBudget();

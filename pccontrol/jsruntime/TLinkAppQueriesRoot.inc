@@ -34,6 +34,19 @@ __attribute__((constructor)) static void TLinkRegisterSDKAppRunningRoot(){
 }
 // END SDK v2 Root app observation registration.
 #if TARGET_OS_IPHONE
+#include "../../shared/jsruntime/TLinkJSUIForegroundDarwin.h"
+__attribute__((constructor)) static void TLinkRegisterSDKUIRoot(){
+    using namespace TLinkJSSDK;
+    UIBatch::Foreground::install("rootfull",[](Operation op){
+        NSInteger task=op==Operation::UISnapshot?78:op==Operation::UIAt?80:
+            op==Operation::UIFind||op==Operation::WaitElement||op==Operation::WaitElementGone?79:0;
+        if(!task)return UIReady::Code::Unsupported;
+        if(TLinkRootfullLicenseCachedAutomationTaskAllowed(task))return UIReady::Code::OK;
+        NSString *denial=nil;
+        return TLinkRootfullLicenseTaskAllowed(task,&denial)?UIReady::Code::OK:UIReady::Code::PermissionDenied;
+    });
+}
+
 #include "TLinkSDKFrameRoot.inc"
 #include "TLinkSDKToastRoot.inc"
 #include "TLinkSDKModalRoot.inc"

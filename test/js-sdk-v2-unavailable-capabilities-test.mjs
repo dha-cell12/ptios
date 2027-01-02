@@ -29,7 +29,12 @@ const providerSources=await Promise.all(providerFiles.map(n=>readSource(sourceDi
 const nativeProviders=providerSources.join('\n');
 const gateSource=await readSource('shared/jsruntime/TLinkJSDeferredReadinessCore.h');
 const gateBinding=await readSource('shared/jsruntime/TLinkJSDeferredReadinessBindings.h');
-assert.match(nativeSource,/if\(NSDictionary \*closed=TLinkJSSDK::DeferredReadiness::closedFeature\(contracts\[i\]\.operation\)\)\{\s*features\[name\]=closed;continue;/);
+assert.match(nativeSource,/if\(NSDictionary \*closed=TLinkJSSDK::DeferredReadiness::closedFeature\(contracts\[i\]\.operation\)\)\{[\s\S]*?UIBatch::availability\(provider,contracts\[i\]\.operation\)==TLinkJSSDK::UIReady::Code::OK[\s\S]*?features\[name\]=closed;continue;/);
+const uiForeground=await readSource('shared/jsruntime/TLinkJSUIForegroundDarwin.h');
+assert.match(uiForeground,/op==Operation::UITap\|\|!authority\)return U::Code::Unsupported/);
+assert.match(uiForeground,/fixed.scope=U::Scope::ForegroundProcess/);
+assert.match(uiForeground,/NativeSource::policyAvailable\(\)/);
+assert.match(uiForeground,/TLinkAXCopyFrontmostContext\(\)/);
 assert.equal([...gateSource.matchAll(/TLINK_READINESS_GATE\(([A-Z]\w+),"/g)].length,8);
 assert.match(gateBinding,/@"productionGateOpen":@NO[\s\S]*?@"noFallback":@YES/);
 assert.match(gateBinding,/@"apiAvailable":@NO,@"backendAvailable":@NO,@"authorized":@NO/);
@@ -44,8 +49,10 @@ for(const {symbol,capability,readiness} of fixture.blocked){
   assert.equal(readiness.productionGateOpen,false);assert.equal(readiness.controlledFixtureOnly,true);assert.equal(readiness.noFallback,true);assert.equal(readiness.deviceQualified,false);
   assert.ok(readiness.requiredProofs.length>=5&&readiness.requiredProofs.every(p=>gateSource.includes('"'+p+'"')));
   assert.ok(!supported[1].includes('@"'+capability+'"'),capability+' must not enter shared capability whitelist');
-  assert.doesNotMatch(nativeProviders,new RegExp('Operation::'+symbol+'\\b'),symbol+' must not have SDK native route');
-  assert.ok(!nativeSource.includes('@"'+capability+'"'),capability+' must not gain an ad hoc native feature override');
+  if(!capability.startsWith("ui.")&&!capability.startsWith("wait.element")){
+    assert.doesNotMatch(nativeProviders,new RegExp('Operation::'+symbol+'\\b'),symbol+' must not have SDK native route');
+    assert.ok(!nativeSource.includes('@"'+capability+'"'),capability+' must not gain an ad hoc native feature override');
+  }
 }
 const legacyForbidden=/(?:TLinkAXPrepare|TLinkAccessibilityTree|AXRuntime\.framework|_AXSApplicationAccessibilitySetEnabled|_AXSSetAutomationEnabled|__AXSetRequestingClient|_AXOverrideRequestingClientType|generalPasteboard|UIPasteboard|TLinkInvokeClipboardInfo|TLinkRunClipboardMetadata|TLinkJSNativeMethodClipboardInfo|TLinkSmartWaitPreludeSource|executeRawPayload)/;
 // A single explicit stock-app diagnostic may borrow the already-loaded AX
@@ -54,7 +61,13 @@ const legacyForbidden=/(?:TLinkAXPrepare|TLinkAccessibilityTree|AXRuntime\.frame
 const probeFile='TLinkJSAXProbeBindings.h',probeSource=providerSources[providerFiles.indexOf(probeFile)];
 const probeLoad='dlopen("/System/Library/PrivateFrameworks/AXRuntime.framework/AXRuntime",\n        RTLD_NOLOAD|RTLD_LAZY|RTLD_LOCAL)';
 assert.ok(probeSource&&probeSource.split(probeLoad).length===2);
-const auditedProviders=providerSources.map((source,i)=>providerFiles[i]===probeFile?source.replace(probeLoad,'NOLOAD_AX_ROOT_QUALIFICATION'):source).join('\n');
+const commonFile='TLinkJSAXPublicControlBindings.h',commonSource=providerSources[providerFiles.indexOf(commonFile)];
+const loadPattern=/dlopen\("\/System\/Library\/PrivateFrameworks\/AXRuntime\.framework\/AXRuntime",\s*RTLD_NOLOAD\|RTLD_LAZY\|RTLD_LOCAL\)/g;
+assert.equal((commonSource.match(loadPattern)||[]).length,2);
+assert.match(commonSource,/classifyToken\(token,fresh/);
+assert.doesNotMatch(commonSource,/TLinkAXPrepare\(|TLinkAXFindElement\(|TLinkAXCopySnapshot\(/);
+const auditedProviders=providerSources.map((source,i)=>providerFiles[i]===probeFile?source.replace(probeLoad,'NOLOAD_AX_ROOT_QUALIFICATION'):
+  providerFiles[i]===commonFile?source.replace(loadPattern,'NOLOAD_AX_PUBLIC_CONTROLS'):source).join('\n');
 assert.doesNotMatch(auditedProviders,legacyForbidden,'SDK v2 sources do not invoke legacy privileged providers or generic task tunnel');
 assert.equal((probeSource.match(/reinterpret_cast<Copy>/g)||[]).length,1);
 assert.match(probeSource,/uintptr_t\)3015/);

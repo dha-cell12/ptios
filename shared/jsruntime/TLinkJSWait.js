@@ -262,20 +262,28 @@
     }
     function elementWait(gone,args){
         var kind=gone?'elementGone':'element',name='wait.'+kind;
-        if(args.length<1||args.length>2)return fail('invalid_argument','Expected selector and optional timing');
-        var selector=prepare.uiSelector(args[0]);if(!selector.ok)return selector;
-        var timing=prepare.wait(args[1]);if(!timing.ok)return timing;
-        if(!uiGate(name)||!uiGate('ui.find')||typeof host.waitElementProbe!=='function')
+        var targeted=typeof host.uiBatch==='function',offset=targeted?1:0;
+        if(args.length<1+offset||args.length>2+offset)return fail('invalid_argument','Expected target, selector and optional timing');
+        var target=targeted?prepare.bundleId(args[0]):null;
+        if(targeted&&(!target.ok||target.value==='com.apple.springboard'))return fail('invalid_argument','Expected ordinary target app');
+        if(targeted&&(!array(host.info.manifest.uiTargets)||indexOf(host.info.manifest.uiTargets,target.value)<0))
+            return fail('permission_denied','Target is not declared in uiTargets');
+        var selector=prepare.uiSelector(args[offset]);if(!selector.ok)return selector;
+        var timing=prepare.wait(args[offset+1]);if(!timing.ok)return timing;
+        if(!uiGate(name)||!uiGate('ui.find')||(!targeted&&typeof host.waitElementProbe!=='function'))
             return fail('unsupported','Typed UI provider unavailable');
-        if(!declared(name)||!declared('ui.find'))return fail('permission_denied','UI wait requires explicit manifest declarations');
-        var admission=requireCapabilities([name,'ui.find']);if(!admission.ok)return admission;
+        var caps=[name,'ui.find'];
+        if(targeted)caps=caps.concat(['runtime.capabilities','app.frontmost','app.state']);
+        for(var i=0;i<caps.length;++i)if(!declared(caps[i]))return fail('permission_denied','UI wait requires explicit manifest declarations');
+        var admission=requireCapabilities(caps);if(!admission.ok)return admission;
         return run(function (attempt,boundary,probeDeadline){
             if(!uiGate(name)||!uiGate('ui.find'))return fail('unsupported','Typed UI provider unavailable');
             var deadline=probeDeadline();if(!deadline.ok)return deadline;
             // Only normalized selector + mode + monotonic absolute deadline.
             // Unknown is never success for either wait. A negative match can
             // satisfy disappearance only with an explicitly complete scope.
-            var reply=host.waitElementProbe(selector.value,gone,deadline.value);
+            var reply=targeted?host.uiBatch(gone?'waitElementGone':'waitElement',target.value,selector.value,deadline.value):
+                host.waitElementProbe(selector.value,gone,deadline.value);
             if(!reply||reply.ok!==true)return reply&&reply.ok===false?reply:fail('backend_unavailable','Invalid UI observation');
             var v=reply.value;
             if(!v||typeof v.complete!=='boolean'||
@@ -303,7 +311,7 @@
         };
     }
 
-    if(typeof host.waitElementProbe==='function'&&uiGate('ui.find')){
+    if((typeof host.uiBatch==='function'||typeof host.waitElementProbe==='function')&&uiGate('ui.find')){
         if(uiGate('wait.element'))api.element=function(){return elementWait(false,arguments);};
         if(uiGate('wait.elementGone'))api.elementGone=function(){return elementWait(true,arguments);};
     }
