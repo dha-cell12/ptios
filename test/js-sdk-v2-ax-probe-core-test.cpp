@@ -3,6 +3,8 @@
 #include <cstdio>
 #include <thread>
 #include "../shared/TLinkAXExistingReadLane.h"
+#include "../shared/TLinkNativeBudget.h"
+#include "../shared/TLinkAXSnapshotOutput.h"
 
 namespace X=TLinkJSSDK::AXProbe;
 using X::Code;
@@ -162,12 +164,48 @@ int main(){
     assert(L::buttonDecision(true,false,1,false)==B::Failed);
     for(int value=-2;value<=10;++value){
         auto decoded=L::preparedButtonResult(value);
-        if(value>=1&&value<=8)assert(static_cast<int>(decoded)==value);
+        if(value>=1&&value<=9)assert(static_cast<int>(decoded)==value);
         else assert(decoded==B::Failed);
     }
     assert(X::buttonCode(B::NotPrepared)==Code::Unsupported&&X::buttonCode(B::Busy)==Code::Busy);
     assert(X::buttonCode(B::Found)==Code::OK&&X::buttonCode(B::Absent)==Code::OK);
     assert(X::buttonCode(B::ContextChanged)==Code::ContextChanged&&X::buttonCode(B::Incomplete)==Code::BackendUnavailable);
+    assert(X::buttonCode(B::OutputLimit)==Code::OutputLimit);
+    // Device regression: legacy accounting reserves 32 KiB before a single
+    // row, while the typed parent only needs a 2 KiB result envelope.
+    auto cancel=std::make_shared<TLinkNativeCancellation>();
+    auto parent=std::make_shared<TLinkNativeBudget>(cancel,TLinkNativeDeadline(2),2048);
+    TLinkNativeBudgetScope parentScope(parent);
+    auto scratch=std::make_shared<TLinkNativeBudget>(TLinkNativeBudget::AXSnapshotScratch{},parent);
+    assert(scratch->deadline()==parent->deadline()&&!scratch->capturesResponse());
+    {
+        TLinkNativeBudgetScope scoped(scratch);
+        size_t total=0,wire=0;
+        for(size_t row=0;row<128;++row){
+            size_t next=0;
+            assert(TLinkAXSnapshotOutput::AppendRow(800,total,next,wire));
+            assert(TLinkNativeOutputAllowed(wire));
+            total=next;
+        }
+        assert(wire>2048&&parent->reason()==TLinkNativeStop::None);
+        assert(scratch->appendCString(reinterpret_cast<const uint8_t *>("not a reply"))==-1);
+        assert(scratch->response().empty());
+        assert(TLinkNativeOutputAllowed(TLinkNativeBudget::AXSnapshotScratchLimit));
+        assert(!TLinkNativeOutputAllowed(TLinkNativeBudget::AXSnapshotScratchLimit+1));
+        assert(scratch->reason()==TLinkNativeStop::OutputLimit);
+    }
+    assert(TLinkCurrentNativeBudget()==parent&&!parent->stopped()&&parent->outputAllowed(2048));
+    auto second=std::make_shared<TLinkNativeBudget>(TLinkNativeBudget::AXSnapshotScratch{},parent);
+    cancel->cancel();
+    assert(second->reason()==TLinkNativeStop::Cancelled);
+    auto expiredBudget=std::make_shared<TLinkNativeBudget>(nullptr,TLinkNativeNowNs(),2048);
+    auto elapsed=std::make_shared<TLinkNativeBudget>(TLinkNativeBudget::AXSnapshotScratch{},expiredBudget);
+    assert(elapsed->reason()==TLinkNativeStop::Deadline);
+    auto limited=std::make_shared<TLinkNativeBudget>(nullptr,TLinkNativeDeadline(2),2048);
+    auto inherited=std::make_shared<TLinkNativeBudget>(TLinkNativeBudget::AXSnapshotScratch{},limited);
+    assert(!limited->outputAllowed(2049)&&inherited->reason()==TLinkNativeStop::OutputLimit);
+    auto orphan=std::make_shared<TLinkNativeBudget>(TLinkNativeBudget::AXSnapshotScratch{},nullptr);
+    assert(orphan->stopped()&&!orphan->capturesResponse());
     joined=0;
     X::Guard staleButtonGuard([]{return Code::OK;},[]{return Code::OK;});
     const auto staleButton=X::probe(target,staleButtonGuard,staleContext,[](const X::Identity &,const TLinkJSSDK::App::Stop &){

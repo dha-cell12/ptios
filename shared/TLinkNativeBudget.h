@@ -72,6 +72,19 @@ public:
             if(stopParent_->outputLimit())outputLimit_=outputLimit_?std::min(outputLimit_,stopParent_->outputLimit()):stopParent_->outputLimit();
         }
     }
+    // AX V1 snapshot estimates its legacy wire size before selecting a row.
+    // This internal-only scratch scope cannot capture or publish bytes. It
+    // inherits caller stop state and absolute deadline, but its fixed bound is
+    // independent of the caller's much smaller typed reply limit.
+    struct AXSnapshotScratch {};
+    static constexpr size_t AXSnapshotScratchLimit=512*1024;
+    TLinkNativeBudget(AXSnapshotScratch,std::shared_ptr<TLinkNativeBudget> parent)
+      : cancellation_(parent?parent->cancellation_:std::shared_ptr<TLinkNativeCancellation>{}),
+        stopParent_(std::move(parent)),isolatedOutput_(true),
+        deadline_(stopParent_?stopParent_->deadline():0),
+        outputLimit_(AXSnapshotScratchLimit),cleanup_(false),capture_(false) {
+        if(!stopParent_)overflow_.store(true,std::memory_order_release);
+    }
     bool isolatedOutput()const{return isolatedOutput_||(parent_&&parent_->isolatedOutput());}
     uint64_t deadline() const { return deadline_; }
     bool cleanup() const { return cleanup_; }

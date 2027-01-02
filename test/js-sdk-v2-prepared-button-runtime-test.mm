@@ -1,5 +1,6 @@
 #import <Foundation/Foundation.h>
 #include "../shared/TLinkAXV1ButtonBindings.h"
+#include "../shared/TLinkAXSnapshotOutput.h"
 #include <cassert>
 #include <cstdio>
 
@@ -24,6 +25,20 @@ NSDictionary *TLinkAXFindElement(pid_t pid,NSString *bundle,NSDictionary *select
     assert([selector[@"text"] isEqual:@"7"]&&[selector[@"role"] isEqual:@"button"]&&
         [selector[@"match"] isEqual:@"exact"]&&[selector[@"allowLocked"] isEqual:@NO]&&
         [selector[@"visibleOnly"] isEqual:@YES]&&[selector[@"clickableOnly"] isEqual:@YES]);
+    // Real V1 charges base64 snapshot estimates, not the eventual one-row
+    // projection. The previous 64 KiB fake never reproduced this failure.
+    size_t total=0,wire=0;
+    for(size_t row=0;row<24;++row){
+        size_t next=0;
+        assert(TLinkAXSnapshotOutput::AppendRow(800,total,next,wire));
+        assert(TLinkNativeOutputAllowed(wire));
+        total=next;
+    }
+    assert(wire>2048&&!TLinkCurrentNativeBudget()->capturesResponse());
+    if(scenario==10){
+        assert(!TLinkNativeOutputAllowed(TLinkNativeBudget::AXSnapshotScratchLimit+1));
+        return @{@"ok":@NO,@"partial":@YES};
+    }
     if(scenario==7)cancellation->cancel();
     if(scenario==8)@throw [NSException exceptionWithName:@"fixture" reason:nil userInfo:nil];
     if(scenario==9)return @{@"ok":@NO};
@@ -46,13 +61,16 @@ int main(){
         assert(query(@"com.apple.mobiletimer")==Status::Failed&&queries==0);
         assert(query(@"com.apple.calculator",@"7\n")==Status::Failed&&queries==0);
         {auto initialized=L::preparationGate().enterLegacy();assert(initialized.owns_lock());}
-        for(scenario=0;scenario<=9;++scenario){
+        for(scenario=0;scenario<=10;++scenario){
             cancellation=std::make_shared<TLinkNativeCancellation>();
-            TLinkNativeBudgetScope iteration(std::make_shared<TLinkNativeBudget>(cancellation,TLinkNativeDeadline(2),65536));
+            auto parent=std::make_shared<TLinkNativeBudget>(cancellation,TLinkNativeDeadline(2),2048);
+            TLinkNativeBudgetScope iteration(parent);
             contexts=queries=0;
             const Status expected[]={Status::Found,Status::Absent,Status::Incomplete,Status::Ambiguous,Status::Failed,
-                Status::Failed,Status::ContextChanged,Status::Failed,Status::Failed,Status::Failed};
+                Status::Failed,Status::ContextChanged,Status::Failed,Status::Failed,Status::Failed,Status::OutputLimit};
             assert(query()==expected[scenario]&&queries==1);
+            assert(TLinkCurrentNativeBudget()==parent);
+            if(scenario!=7)assert(!parent->stopped()&&parent->outputAllowed(2048));
         }
         contexts=queries=0;
         auto stopped=std::make_shared<TLinkNativeCancellation>();stopped->cancel();

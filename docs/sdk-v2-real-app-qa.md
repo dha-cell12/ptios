@@ -158,6 +158,17 @@ scope to arbitrary applications or sensitive UI. The six general
 UI and element-wait capability gates remain closed until their
 independent authority, privacy and observation prerequisites are proven.
 
+On 2027-01-02 the exact RootHide commit 32fc6876 matched all six installed
+Mach-O binaries (157 sections). V1 found Calculator 7 (217.7 ms), but V2
+returned output_limit for 7/8/0 (86-93 ms). Cold refusal, invalid selector,
+missing capability and Clock context refusal were correct. Root cause:
+V1 accounts for at least 32 KiB of snapshot wire estimate before selecting
+a row, against V2's 2 KiB reply budget. The adapter now uses a fixed
+512 KiB internal-only snapshot budget that inherits the original stop and
+absolute deadline, cannot capture a response and never changes the typed
+publication quota. Internal overflow is a refusal, not an affirmative match.
+The general UI gates and coordinate proof are unchanged.
+
 Device retest: on the exact new package, exercise the explicit operation
 once with an unprepared lane (refusal), then after the authorized existing
 V1 setup, open Calculator and check 7 and 8; reject other labels and

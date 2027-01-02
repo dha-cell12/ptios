@@ -85,6 +85,7 @@ inline Code buttonCode(TLinkAXExistingReadLane::PreparedButtonResult status){
         case S::NotPrepared:return Code::Unsupported;
         case S::Busy:return Code::Busy;
         case S::ContextChanged:return Code::ContextChanged;
+        case S::OutputLimit:return Code::OutputLimit;
         case S::Incomplete:case S::Ambiguous:case S::Failed:case S::NotAttempted:return Code::BackendUnavailable;
     }
     return Code::BackendUnavailable;

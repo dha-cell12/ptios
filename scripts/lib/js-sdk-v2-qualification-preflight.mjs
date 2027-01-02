@@ -111,6 +111,8 @@ export const deferredReadinessInputs=Object.freeze([
   'shared/TLinkAccessibilityTree.mm',
   'shared/TLinkAXExistingReadLane.h',
   'shared/TLinkAXV1ButtonBindings.h',
+  'shared/TLinkNativeBudget.h',
+  'shared/TLinkAXSnapshotOutput.h',
   'shared/TLinkAXSelectorPlan.h',
   'shared/TLinkAXSelectorMode.h',
   'shared/TLinkAXSelectorPolicy.h',
@@ -210,7 +212,7 @@ export async function checkoutSnapshot(repo=root){
   return {head,branch,dirty:status.length!==0,indexHiddenFlags:hidden,statusSHA256:sha256(status),indexFlagsSHA256:sha256(flags)};
 }
 export function candidateInputBlobs(repo,expectedSHA,files){
-  need(hex(expectedSHA,40)&&files instanceof Map&&files.size>0&&files.size<=250&&
+  need(hex(expectedSHA,40)&&files instanceof Map&&files.size>0&&files.size<=252&&
     [...files].every(([p,bytes])=>relativeKey(p)&&Buffer.isBuffer(bytes)),'candidate_input_invalid');
   const rows=git(repo,['ls-tree','-r','-z',expectedSHA,'--',...files.keys()]).toString('utf8').split('\0').filter(Boolean);
   const seen=new Set();let matched=0;

@@ -103,7 +103,7 @@ inline NativeReport requestPreparedButton(const Identity &identity,NSString *bun
         stop()!=Code::OK||!birth(static_cast<pid_t>(identity.pid),current)||!equal(identity,current))return report;
     const NSInteger native=TLinkAXReadPreparedCalculatorButton(static_cast<pid_t>(identity.pid),bundle,digit);
     if(stop()!=Code::OK||!birth(static_cast<pid_t>(identity.pid),current)||!equal(identity,current))return report;
-    report.legacyButton=native>=1&&native<=8?preparedButtonResult(static_cast<int>(native)):PreparedButtonResult::Failed;
+    report.legacyButton=native>=1&&native<=9?preparedButtonResult(static_cast<int>(native)):PreparedButtonResult::Failed;
     return report;
 }
 inline NSDictionary *invoke(NSString *bundle,const App::ProviderPtr &provider,const App::Stop &caller,const App::Stop &authority,

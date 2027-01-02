@@ -28,11 +28,19 @@ inline NSInteger TLinkAXReadPreparedCalculatorButton(pid_t pid, NSString *bundle
                 [front[@"bundle_id"] isEqual:bundleID]&&[front[@"pid"] intValue]==pid;
         };
         if(!current())return result(PreparedButtonResult::ContextChanged);
-        NSDictionary *found=TLinkAXFindElement(pid,bundleID,@{
-            @"text":digit,@"role":@"button",@"match":@"exact",@"visibleOnly":@YES,
-            @"clickableOnly":@YES,@"allowLocked":@NO,@"maxElements":@128,
-            @"maxScannedElements":@512,@"timeoutMs":@1000});
+        NSDictionary *found=nil;
+        auto scratch=std::make_shared<TLinkNativeBudget>(TLinkNativeBudget::AXSnapshotScratch{},budget);
+        {
+            TLinkNativeBudgetScope internal(scratch);
+            found=TLinkAXFindElement(pid,bundleID,@{
+                @"text":digit,@"role":@"button",@"match":@"exact",@"visibleOnly":@YES,
+                @"clickableOnly":@YES,@"allowLocked":@NO,@"maxElements":@128,
+                @"maxScannedElements":@512,@"timeoutMs":@1000});
+        }
+        // Caller cancellation, expiry and output failure retain precedence.
         if(TLinkNativeStopped())return result(PreparedButtonResult::Failed);
+        if(scratch->reason()==TLinkNativeStop::OutputLimit)return result(PreparedButtonResult::OutputLimit);
+        if(scratch->stopped())return result(PreparedButtonResult::Failed);
         if(!current())return result(PreparedButtonResult::ContextChanged);
         if(!TLinkAXResultSucceeded(found)||![found[@"bundle_id"] isEqual:bundleID]||
             [found[@"pid"] intValue]!=pid||![found[@"context_changed"] isEqual:@NO])

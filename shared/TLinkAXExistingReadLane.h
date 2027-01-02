@@ -11,7 +11,7 @@ enum class ReadAdmission {Ready,Busy,LegacyPrepared};
 // The compatibility slice only admits a fixed stock foreground app and an
 // ASCII digit. It does not grant arbitrary selectors or return UI metadata.
 enum class PreparedButtonResult : int {NotAttempted=0,NotPrepared,Busy,Failed,ContextChanged,
-    Incomplete,Absent,Found,Ambiguous};
+    Incomplete,Absent,Found,Ambiguous,OutputLimit};
 inline bool calculatorDigit(const std::string &label){
     return label.size()==1&&label[0]>='0'&&label[0]<='9';
 }
@@ -24,6 +24,7 @@ inline PreparedButtonResult preparedButtonResult(int value){
         case 3:return PreparedButtonResult::Failed;case 4:return PreparedButtonResult::ContextChanged;
         case 5:return PreparedButtonResult::Incomplete;case 6:return PreparedButtonResult::Absent;
         case 7:return PreparedButtonResult::Found;case 8:return PreparedButtonResult::Ambiguous;
+        case 9:return PreparedButtonResult::OutputLimit;
         default:return PreparedButtonResult::Failed;
     }
 }
