@@ -15,6 +15,13 @@ static void targetManifest(){
     NSMutableDictionary *value=[manifest(@"native",@[@"ui.find"],@[]) mutableCopy];
     value[@"uiTargets"]=@[@"example.one",@"example.two"];
     assert(TLinkJSValidateManifestV2(value,nullptr));
+    value[@"uiPublicKeypadTargets"]=@[@"example.one"];
+    assert(TLinkJSValidateManifestV2(value,nullptr));
+    for(id invalid in @[@[],@[@"example.three"],@[@"example.one",@"example.one"],@[@YES],@"example.one"]){
+        value[@"uiPublicKeypadTargets"]=invalid;
+        assert(!TLinkJSValidateManifestV2(value,nullptr));
+    }
+    [value removeObjectForKey:@"uiPublicKeypadTargets"];
     for(id invalid in @[@[],@[@"example.one",@"example.one"],@[@"*"],@[@"com.apple.springboard"],@[@"example.one\n"],@[@YES],@"example.one"]){
         value[@"uiTargets"]=invalid;
         assert(!TLinkJSValidateManifestV2(value,nullptr));

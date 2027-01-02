@@ -12,7 +12,7 @@ namespace S=UISelectorCompat;
 struct Traits {
     uint64_t button=0,link=0,image=0,heading=0,adjustable=0,staticText=0;
     uint64_t secure=0,textEntry=0,editing=0,keyboard=0,search=0,web=0;
-    uint64_t safeModifiers=0,disabled=0;
+    uint64_t safeModifiers=0,disabled=0,keypadModifiers=0;
     bool verified=false;
 };
 inline bool singleBit(uint64_t x){return x&&!(x&(x-1));}
@@ -24,13 +24,22 @@ inline bool valid(const Traits &p){
         if(!singleBit(bit)||(used&bit))return false;
         used|=bit;
     }
-    return !(used&p.safeModifiers)&&(!p.disabled||(singleBit(p.disabled)&&(p.safeModifiers&p.disabled)));
+    return !(used&p.safeModifiers)&&(!p.disabled||(singleBit(p.disabled)&&(p.safeModifiers&p.disabled)))&&
+        (!p.keypadModifiers||(!(p.keypadModifiers&~p.safeModifiers)&&singleBit(p.keypadModifiers&(p.keypadModifiers-1))&&!(p.keypadModifiers&p.disabled)));
 }
-struct Classification {U::Classification kind=U::Classification::Unknown;U::Role role=U::Role::Invalid;};
-inline Classification classify(const Traits &p,uint64_t bits){
+struct Classification {U::Classification kind=U::Classification::Unknown;U::Role role=U::Role::Invalid;bool keypad=false;};
+inline Classification classify(const Traits &p,uint64_t bits,bool appKeypadVerified=false){
     if(!valid(p))return {};
-    if(bits&p.secure)return {U::Classification::Secure,U::Role::Invalid};
-    if(bits&(p.textEntry|p.editing|p.keyboard|p.search|p.web))return {U::Classification::Private,U::Role::Invalid};
+    if(bits&p.secure)return {U::Classification::Secure,U::Role::Invalid,false};
+    if(bits&(p.textEntry|p.editing|p.search|p.web))return {U::Classification::Private,U::Role::Invalid,false};
+    // Keyboard is private by default. Only an explicitly scoped, app-owned
+    // button with the exact verified keypad profile may be a public control.
+    // Extra traits (including any unknown or input traits) refuse the key.
+    if(bits&p.keyboard){
+        if(appKeypadVerified&&p.keypadModifiers&&bits==(p.button|p.keyboard|p.keypadModifiers))
+            return {U::Classification::Public,U::Role::Button,true};
+        return {U::Classification::Private,U::Role::Invalid,false};
+    }
     const uint64_t roles=p.button|p.link|p.image|p.heading|p.adjustable|p.staticText;
     if(bits&~(roles|p.safeModifiers))return {};
     // Mixed role claims are not proof of a safe non-input control.
@@ -39,26 +48,29 @@ inline Classification classify(const Traits &p,uint64_t bits){
     const U::Role role=selected==p.button?U::Role::Button:selected==p.link?U::Role::Link:
         selected==p.image?U::Role::Image:selected==p.heading?U::Role::Heading:
         selected==p.adjustable?U::Role::Adjustable:U::Role::StaticText;
-    return {U::Classification::Public,role};
+    return {U::Classification::Public,role,false};
 }
 enum class Attribute {Label,Identifier};
 struct Fields {S::Field label,identifier;};
 using TraitRead=std::function<U::Code(uint64_t &)>;
 using FieldRead=std::function<U::Code(Attribute,S::Field &)>;
+using AppKeypadProof=std::function<bool(uint64_t)>;
 // The exact same element must be retained by the platform adapter for both
 // reads; this pure function enforces classifier-before-attributes, including
 // a fresh classifier/context check before each individual attribute. Values,
 // selected text, and arbitrary attribute IDs have no entry here.
 inline U::Code readFields(const Traits &policy,U::Role expected,const TraitRead &traits,
-    const FieldRead &field,const U::Stop &checkpoint,bool label,bool identifier,Fields &out){
+    const FieldRead &field,const U::Stop &checkpoint,bool label,bool identifier,Fields &out,
+    const AppKeypadProof &keypadProof={},bool expectedKeypad=false){
     out={};
     if(!valid(policy)||!traits||!field||!checkpoint)return U::Code::Unsupported;
+    if(expectedKeypad&&(!keypadProof||identifier))return U::Code::Unverified;
     const auto verify=[&](){
         auto code=checkpoint();if(code!=U::Code::OK)return code;
         uint64_t bits=0;code=traits(bits);if(code!=U::Code::OK)return code;
         code=checkpoint();if(code!=U::Code::OK)return code;
-        const auto c=classify(policy,bits);
-        return c.kind==U::Classification::Public&&c.role==expected?U::Code::OK:U::Code::Unverified;
+        const auto c=classify(policy,bits,keypadProof&&keypadProof(bits));
+        return c.kind==U::Classification::Public&&c.role==expected&&c.keypad==expectedKeypad?U::Code::OK:U::Code::Unverified;
     };
     Fields result;
     try{

@@ -42,6 +42,7 @@ struct Result {
     State state=State::Unknown;
     size_t matchCount=0; // known public matches only; countComplete says whether exact.
     size_t selectedRow=U::MaxRows;
+    size_t observedRow=U::MaxRows; // affirmative witness only, never an exact ordinal
     bool countComplete=false;
     U::SnapshotPtr snapshot; // Native-only provenance retained until publication.
 };
@@ -127,6 +128,7 @@ inline Result find(const U::SnapshotPtr &snapshot,const U::Context &expected,con
             code=checkpoint();if(code!=U::Code::OK)return ::TLinkJSSDK::UISelectorCompat::selectorFailure(code);
             if(result==Match::Unknown){unknownBefore=true;continue;}
             if(result==Match::No)continue;
+            if(selector.index==0&&out.observedRow==U::MaxRows)out.observedRow=i;
             if(out.matchCount==selector.index&&!unknownBefore)out.selectedRow=i;
             ++out.matchCount;
         }

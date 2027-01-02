@@ -18,6 +18,7 @@ class NativeSource : public std::enable_shared_from_this<NativeSource> {
     using Timeout=int(*)(CFTypeRef,float);
     using Value=Boolean(*)(CFTypeRef,int,void *);
     using TypeID=CFTypeID(*)(void);
+    using PID=int(*)(CFTypeRef,pid_t *);
     using Hit=int(*)(CFTypeRef,CFTypeRef *,float,float);
     U::Context expected_;
     std::function<U::Code(U::Context &)> live_;
@@ -25,6 +26,8 @@ class NativeSource : public std::enable_shared_from_this<NativeSource> {
     void *handle_=nullptr;
     Copy copy_=nullptr;Timeout timeout_=nullptr;Value value_=nullptr;Hit hit_=nullptr;
     CFTypeID elementType_=0;
+    PID pid_=nullptr;
+    bool keypadAllowed_=false,rootOwned_=false;
     std::unique_ptr<TLinkAXExistingReadLane::ReadLease> lease_;
     CFTypeRef root_=nullptr;
     CFArrayRef elements_=nullptr;
@@ -60,11 +63,15 @@ class NativeSource : public std::enable_shared_from_this<NativeSource> {
         // Modifiers are optional. A missing or altered symbol leaves the bit
         // unrecognized; the pure classifier then refuses that element.
         for(const auto &entry:std::initializer_list<std::pair<const char *,unsigned>>{
-            {"kAXSelectedTrait",3},{"kAXPlaysSoundTrait",4},{"kAXNotEnabledTrait",8},{"kAXUpdatesFrequentlyTrait",9}}){
+            {"kAXSelectedTrait",3},{"kAXPlaysSoundTrait",4},{"kAXNotEnabledTrait",8},{"kAXUpdatesFrequentlyTrait",9},
+            {"kAXTabButtonTrait",28},{"kAXScrollableTrait",33}}){
             uint64_t v=0;if(mask(handle_,entry.first,bit(entry.second),v)){
                 policy_.safeModifiers|=v;if(entry.second==8)policy_.disabled=v;
             }
         }
+        // Each modifier has been verified from its own exported native symbol.
+        const uint64_t keypad=bit(4)|bit(33);
+        if((policy_.safeModifiers&keypad)==keypad)policy_.keypadModifiers=keypad;
         policy_.verified=true;return valid(policy_);
     }
     U::Code budgetStop()const{
@@ -120,30 +127,37 @@ class NativeSource : public std::enable_shared_from_this<NativeSource> {
             bits=uint64_t(value);return U::Code::OK;
         }@finally{CFRelease(data);}
     }
-    U::Code classifyToken(U::Token token,U::ClassificationProof &proof,U::Role *role=nullptr){
-        proof={};if(role)*role=U::Role::Invalid;
+    bool owns(CFTypeRef object)const{
+        if(!object||!pid_||CFGetTypeID(object)!=elementType_)return false;
+        pid_t actual=0;return pid_(object,&actual)==0&&actual==expected_.pid;
+    }
+    bool keypadProof(U::Token token,uint64_t bits)const{
+        return (bits&policy_.keyboard)&&keypadAllowed_&&rootOwned_&&owns(element(token));
+    }
+    U::Code classifyToken(U::Token token,U::ClassificationProof &proof,U::Role *role=nullptr,bool *keypad=nullptr){
+        proof={};if(role)*role=U::Role::Invalid;if(keypad)*keypad=false;
         uint64_t b=0;auto code=traits(token,b);
         // A missing attribute is uncertainty, not affirmative public proof.
         if(code==U::Code::Unverified){proof.classification=U::Classification::Unknown;return U::Code::OK;}
         if(code!=U::Code::OK)return code;
-        const auto c=AXPublicControl::classify(policy_,b);
+        const auto c=AXPublicControl::classify(policy_,b,keypadProof(token,b));
         proof={c.kind,token,expected_.observationGeneration,expected_.authorityEpoch,expected_.privacyEpoch};
-        if(role)*role=c.role;
+        if(role)*role=c.role;if(keypad)*keypad=c.keypad;
         return check();
     }
     U::Code readGeometry(U::Token token,const U::ClassificationProof &proof,U::PublicRow &row){
         row={};if(!U::publicProof(proof,token,expected_))return U::Code::Unverified;
-        U::ClassificationProof fresh;U::Role role;
-        auto code=classifyToken(token,fresh,&role);
+        U::ClassificationProof fresh;U::Role role;bool keypad=false;
+        auto code=classifyToken(token,fresh,&role,&keypad);
         if(code!=U::Code::OK)return code;
         if(!U::publicProof(fresh,token,expected_))return U::Code::Unverified;
         CFTypeRef frame=nullptr;
         code=attribute(element(token),2003,frame);if(code!=U::Code::OK)return code;
         CGRect bounds=CGRectZero;
         @try{if(!value_(frame,3,&bounds))return U::Code::Unverified;}@finally{CFRelease(frame);}
-        U::Role after;
-        code=classifyToken(token,fresh,&after);if(code!=U::Code::OK)return code;
-        if(!U::publicProof(fresh,token,expected_)||after!=role)return U::Code::Unverified;
+        U::Role after;bool afterKeypad=false;
+        code=classifyToken(token,fresh,&after,&afterKeypad);if(code!=U::Code::OK)return code;
+        if(!U::publicProof(fresh,token,expected_)||after!=role||afterKeypad!=keypad)return U::Code::Unverified;
         row={role,{bounds.origin.x,bounds.origin.y,bounds.size.width,bounds.size.height}};
         return U::Code::OK;
     }
@@ -179,7 +193,7 @@ public:
     // availability, successful root access or old V1 preparation alone cannot
     // construct that authority, scene, privacy epoch or process birth.
     static std::shared_ptr<NativeSource> open(const U::Context &context,
-        const std::function<U::Code(U::Context &)> &live,const U::Stop &stop,U::Code &status){
+        const std::function<U::Code(U::Context &)> &live,const U::Stop &stop,U::Code &status,bool keypadAllowed=false){
         status=U::readiness(context);if(status!=U::Code::OK)return {};
         @try{try{
             auto source=std::shared_ptr<NativeSource>(new NativeSource(context,live,stop));
@@ -197,11 +211,14 @@ public:
             source->timeout_=reinterpret_cast<Timeout>(symbols.setTimeout);
             source->value_=reinterpret_cast<Value>(symbols.valueGet);
             source->hit_=reinterpret_cast<Hit>(symbols.hitTest);
+            source->keypadAllowed_=keypadAllowed;
+            if(keypadAllowed)source->pid_=reinterpret_cast<PID>(dlsym(source->handle_,"AXUIElementGetPid"));
             source->elementType_=type();
             if(!source->elementType_)return {};
             status=source->check();if(status!=U::Code::OK)return {};
             source->root_=reinterpret_cast<Create>(symbols.createApp)(pid_t(context.pid));
             if(!source->root_||CFGetTypeID(source->root_)!=source->elementType_){status=U::Code::Unverified;return {};}
+            if(keypadAllowed)source->rootOwned_=source->owns(source->root_);
             CFTypeRef list=nullptr;
             status=source->attribute(source->root_,3015,list);
             if(status!=U::Code::OK)return {};
@@ -229,13 +246,16 @@ public:
     }
     U::Code descriptor(U::Token token,const U::ClassificationProof &proof,const S::Selector &selector,S::Descriptor &out){
         out={};if(!U::publicProof(proof,token,expected_))return U::Code::Unverified;
-        U::ClassificationProof fresh;U::Role role;
-        auto code=classifyToken(token,fresh,&role);if(code!=U::Code::OK)return code;
+        U::ClassificationProof fresh;U::Role role;bool keypad=false;
+        auto code=classifyToken(token,fresh,&role,&keypad);if(code!=U::Code::OK)return code;
         if(!U::publicProof(fresh,token,expected_))return U::Code::Unverified;
         Fields fields;
+        // Explicit keypad consent permits only exact caller-supplied label
+        // comparison. Never read key identifiers or native values.
         code=readFields(policy_,role,[&](uint64_t &bits){return traits(token,bits);},
             [&](Attribute a,S::Field &v){return readField(token,a,v);},[&]{return check();},
-            !selector.text.empty(),!selector.identifier.empty(),fields);
+            !selector.text.empty()&&(!keypad||selector.mode==S::Mode::Exact),
+            !selector.identifier.empty()&&!keypad,fields,[&](uint64_t bits){return keypadProof(token,bits);},keypad);
         if(code!=U::Code::OK)return code;
         out.context=expected_;out.proof=fresh;out.label=std::move(fields.label);out.identifier=std::move(fields.identifier);
         // This provider defines text as public label only; raw AX value is
@@ -245,9 +265,9 @@ public:
         // separate native proof, not inferred from the role for an effect.
         out.visible=U::Proof::Verified;out.clickable=U::Proof::Unknown;
         uint64_t b=0;code=traits(token,b);if(code!=U::Code::OK)return code;
-        const auto final=AXPublicControl::classify(policy_,b);
-        if(final.kind!=U::Classification::Public||final.role!=role)return U::Code::Unverified;
-        if(policy_.disabled){
+        const auto final=AXPublicControl::classify(policy_,b,keypadProof(token,b));
+        if(final.kind!=U::Classification::Public||final.role!=role||final.keypad!=keypad)return U::Code::Unverified;
+        if(!keypad&&policy_.disabled){
             const bool interactive=role==U::Role::Button||role==U::Role::Link||role==U::Role::Adjustable;
             out.clickable=interactive&&!(b&policy_.disabled)?U::Proof::Verified:U::Proof::Denied;
         }

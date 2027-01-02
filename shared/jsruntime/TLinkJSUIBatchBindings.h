@@ -18,14 +18,14 @@ struct NativeScope {
     T::DriverPtr driver;
 };
 using ScopeFactory=std::function<U::Code(const U::Owner &,const std::string &,const U::Stop &,NativeScope &)>;
-inline Factory nativeFactory(const ScopeFactory &authorize){
+inline Factory nativeFactory(const ScopeFactory &authorize,bool keypadAllowed=false){
     if(!authorize)return {};
-    return [authorize](const U::Owner &owner,const std::string &bundle,const U::Stop &stop,Session &out){
+    return [authorize,keypadAllowed](const U::Owner &owner,const std::string &bundle,const U::Stop &stop,Session &out){
         NativeScope scope;
         auto code=authorize(owner,bundle,stop,scope);if(code!=U::Code::OK)return code;
         if(!U::sameOwner(owner,scope.context.owner))return U::Code::OwnerMismatch;
         if(scope.context.target!=bundle)return U::Code::ContextChanged;
-        auto source=AXPublicControl::NativeSource::open(scope.context,scope.live,stop,code);
+        auto source=AXPublicControl::NativeSource::open(scope.context,scope.live,stop,code,keypadAllowed);
         if(!source||code!=U::Code::OK)return code==U::Code::OK?U::Code::Unsupported:code;
         Session ready;ready.context=scope.context;ready.endpoint=source->endpoint();
         ready.descriptor=[source](U::Token token,const U::ClassificationProof &proof,const S::Selector &selector,S::Descriptor &result){
@@ -69,7 +69,7 @@ inline U::Code availability(const RegisteredPtr &entry,Operation op){
     if(!operation(op)||!entry||!liveRegistration(entry))return U::Code::Unsupported;
     try{return entry->available(op);}catch(...){return U::Code::BackendUnavailable;}
 }
-inline Factory registeredFactory(const RegisteredPtr &entry,Operation op){
+inline Factory registeredFactory(const RegisteredPtr &entry,Operation op,bool keypadAllowed=false){
     if(!entry||!operation(op))return {};
     return nativeFactory([entry,op](const U::Owner &owner,const std::string &bundle,const U::Stop &stop,NativeScope &out){
         auto code=availability(entry,op);if(code!=U::Code::OK)return code;
@@ -82,7 +82,7 @@ inline Factory registeredFactory(const RegisteredPtr &entry,Operation op){
             return availability(entry,op);
         };
         return availability(entry,op);
-    });
+    },keypadAllowed);
 }
 inline Operation operationForKind(NSString *kind){
     if([kind isEqual:@"snapshot"])return Operation::UISnapshot;
@@ -147,6 +147,10 @@ inline NSDictionary *box(Kind kind,const Result &result,const U::Stop &stop,cons
         body[@"complete"]=@(result.found.countComplete);
         if(result.found.countComplete)body[@"matchCount"]=@(result.found.matchCount);
         if(result.found.selectedRow<rows.size())body[@"candidate"]=rowJSON(rows[result.found.selectedRow],result.found.selectedRow);
+        else if(result.found.observedRow<rows.size()&&result.found.state==S::State::Present){
+            body[@"observedCandidate"]=rowJSON(rows[result.found.observedRow],result.found.observedRow);
+            body[@"ordinalVerified"]=@NO;
+        }
     }else if(kind==Kind::At){
         body[@"state"]=result.at.state==U::MatchState::Candidate?@"candidate":result.at.state==U::MatchState::Ambiguous?
             @"ambiguous":result.at.state==U::MatchState::NoCandidate?@"absent_in_complete_scope":@"unknown";

@@ -109,6 +109,15 @@ static void legacySelectorCases(){
 int main(){
     legacySelectorCases();
     {
+        Rig r;r.expected.scope=U::Scope::ForegroundProcess;r.expected.scene=r.expected.sceneGeneration=0;r.live=r.expected;
+        const auto read=r.capture();assert(read.code==U::Code::OK&&read.snapshot);
+        r.time+=U::SnapshotTTLms+1;
+        assert(U::find(read.snapshot,r.expected,r.endpoint,button(),r.stop(),r.clock()).code==U::Code::OK);
+        assert(!U::proveTap(read.snapshot,r.expected,r.endpoint,{11,11},r.hit(),r.input(),[]{return U::Code::OK;},r.stop(),r.clock()).admitted);
+        r.time+=U::MaxDeadlineMs;
+        assert(U::find(read.snapshot,r.expected,r.endpoint,button(),r.stop(),r.clock()).code==U::Code::Expired);
+    }
+    {
         Rig r;const auto result=r.capture();assert(result.code==U::Code::OK&&result.snapshot&&result.snapshot->complete());
         const auto s=result.snapshot;assert(s->rows().size()==2&&s->scanned()==2&&!s->excluded()&&!s->truncated());
         assert(r.metadata.size()==2&&r.classified==r.metadata);

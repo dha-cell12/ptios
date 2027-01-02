@@ -172,7 +172,13 @@ public:
     // Native-only exact rejoin; never use these accessors to serialize identity.
     bool ownerMatches(const Owner &owner)const{return sameOwner(context_.owner,owner);}
     bool matches(const Context &context,const EndpointPtr &endpoint)const{return endpoint==endpoint_&&sameContext(context_,context);}
-    bool fresh(uint64_t now)const{return now>=completed_&&now>=started_&&now-started_<=SnapshotTTLms;}
+    bool fresh(uint64_t now)const{
+        // Foreground-process observations are explicitly non-atomic, read-only
+        // and never reused across requests. Their live rejoined read window is
+        // the existing 5s absolute ceiling, not the scene/effect 1s TTL.
+        const auto limit=context_.scope==Scope::ForegroundProcess?MaxDeadlineMs:SnapshotTTLms;
+        return now>=completed_&&completed_>=started_&&now-started_<=limit;
+    }
     Token internalToken(size_t row)const{return row<tokens_.size()?tokens_[row]:0;}
 };
 using SnapshotPtr=std::shared_ptr<const Snapshot>;

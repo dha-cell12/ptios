@@ -52,6 +52,39 @@ static void privacy(){
     assert(reads==1&&!out.label.known&&!out.identifier.known);
     p.verified=false;assert(A::readFields(p,U::Role::Button,readTrait,readField,stop,true,true,out)==U::Code::Unsupported);
 }
+// Exact on-device V1 evidence (RootHide iPhone8,2): Calculator 8 and
+// Clock Stopwatch, with their UIKit point bounds. Keep input traits denied
+// unless the exact app-scoped keypad proof is supplied.
+static void observedProfiles(){
+    const auto bit=[](unsigned n){return uint64_t(1)<<n;};
+    A::Traits p;p.verified=true;p.button=bit(0);p.link=bit(1);p.image=bit(2);p.heading=bit(16);
+    p.adjustable=bit(12);p.staticText=bit(6);p.secure=bit(24);p.keyboard=bit(5);
+    p.textEntry=bit(18);p.editing=bit(21);p.search=bit(10);p.web=bit(17);
+    p.safeModifiers=bit(4)|bit(28)|bit(33)|bit(8);p.disabled=bit(8);p.keypadModifiers=bit(4)|bit(33);
+    const uint64_t key=0x200000031ULL,tab=0x210000001ULL;
+    assert(A::valid(p)&&A::classify(p,tab).role==U::Role::Button&&!A::classify(p,tab).keypad);
+    assert(A::classify(p,key).kind==U::Classification::Private);
+    assert(A::classify(p,key,true).role==U::Role::Button&&A::classify(p,key,true).keypad);
+    for(auto bad:{key|p.secure,key|p.textEntry,key|p.editing,key|p.search,key|p.web,key|bit(29),key|bit(47),key|p.disabled,key|p.staticText,p.keyboard,p.keyboard|p.button})
+        assert(A::classify(p,bad,true).kind!=U::Classification::Public);
+    auto missing=p;missing.safeModifiers&=~bit(33);missing.keypadModifiers=0;
+    assert(A::classify(missing,tab).kind!=U::Classification::Public&&A::classify(missing,key,true).kind!=U::Classification::Public);
+    unsigned reads=0;uint64_t live=key;bool owned=true;A::Fields fields;
+    const A::TraitRead read=[&](uint64_t &v){v=live;return U::Code::OK;};
+    const A::FieldRead field=[&](A::Attribute a,S::Field &v){assert(a==A::Attribute::Label);++reads;v={true,"8"};return U::Code::OK;};
+    const U::Stop stop=[](){return U::Code::OK;};
+    const A::AppKeypadProof proof=[&](uint64_t){return owned;};
+    assert(A::readFields(p,U::Role::Button,read,field,stop,true,false,fields,proof,true)==U::Code::OK);
+    assert(reads==1&&fields.label.known&&!fields.identifier.known);
+    reads=0;assert(A::readFields(p,U::Role::Button,read,field,stop,true,true,fields,proof,true)==U::Code::Unverified&&reads==0);
+    owned=false;assert(A::readFields(p,U::Role::Button,read,field,stop,true,false,fields,proof,true)==U::Code::Unverified&&reads==0);
+    owned=true;const A::FieldRead revoked=[&](A::Attribute,S::Field &v){++reads;v={true,"8"};owned=false;return U::Code::OK;};
+    assert(A::readFields(p,U::Role::Button,read,revoked,stop,true,false,fields,proof,true)==U::Code::Unverified&&!fields.label.known);
+    owned=true;live=tab;reads=0;assert(A::readFields(p,U::Role::Button,read,field,stop,true,false,fields,proof,true)==U::Code::Unverified&&reads==0);
+    const U::Geometry screen{414,736,1};
+    assert(U::validRect({115,338,85,85},screen)&&U::validRect({209,688,100,48},screen));
+    assert(!U::validRect({209,689,100,48},screen)&&!U::validRect({115,338,850,85},screen));
+}
 struct Rig {
     U::Owner owner{"test-session","test-run",1};U::Context context,live;
     U::Code stopped=U::Code::OK;std::shared_ptr<Driver> driver=std::make_shared<Driver>();
@@ -101,7 +134,7 @@ struct Rig {
     }
 };
 int main(){
-    privacy();Rig r;
+    privacy();observedProfiles();Rig r;
     for(const auto &target:{std::string("example.one"),std::string("example.two")}){
         const std::string label=target=="example.one"?"Seven":"Start";
         assert(r.run(B::Kind::Snapshot,target).snapshot->complete());
@@ -117,7 +150,10 @@ int main(){
     assert(r.run(B::Kind::Find,"example.two","Start").found.state==S::State::Present);
     assert(r.run(B::Kind::Tap,"example.two","Start").code==U::Code::Unsupported&&r.driver->downs==2);
     r.processScope=false;
-    r.incomplete=true;auto partial=r.run(B::Kind::WaitElementGone,"example.one","missing");
+    r.incomplete=true;
+    auto witness=r.run(B::Kind::Find,"example.one","Seven");
+    assert(witness.found.state==S::State::Present&&!witness.found.countComplete&&witness.found.observedRow==0&&witness.found.selectedRow==U::MaxRows);
+    auto partial=r.run(B::Kind::WaitElementGone,"example.one","missing");
     assert(partial.wait.state==U::WaitState::Unknown&&!partial.wait.satisfied);
     assert(r.run(B::Kind::Tap,"example.one","Seven").code==U::Code::Unverified);
     r.incomplete=false;r.mapping=false;assert(r.run(B::Kind::Tap,"example.one","Seven").code==U::Code::Unsupported);

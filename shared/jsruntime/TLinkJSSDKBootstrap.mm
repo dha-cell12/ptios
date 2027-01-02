@@ -1082,7 +1082,9 @@ BOOL TLinkJSSDKRunWithTouch(JSContext *context,TLinkJSManifest *bundle,NSString 
                 const double ms=[deadlineValue toDouble];
                 if(!std::isfinite(ms)||ms<0||ms>double(INT64_MAX/1000000)||std::floor(ms)!=ms)return U::failure(U::Code::InvalidArgument);
                 const uint64_t deadline=uint64_t(ms)*1000000;
-                return UI::invoke(kind,target,[options toObject],uiOwner,UI::registeredFactory(registeredUI,op),
+                const bool keypadAllowed=[bundle.manifest[@"uiPublicKeypadTargets"] isKindOfClass:NSArray.class]&&
+                    [bundle.manifest[@"uiPublicKeypadTargets"] containsObject:target];
+                return UI::invoke(kind,target,[options toObject],uiOwner,UI::registeredFactory(registeredUI,op,keypadAllowed),
                     [pollStop]{return UI::stopName(pollStop());},deadline);
             };
         }

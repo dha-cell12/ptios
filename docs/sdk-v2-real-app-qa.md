@@ -226,19 +226,20 @@ scope and optional capabilities, allowing the script to report an unavailable
 tap without falling back to a coordinate tap:
 
     "uiTargets": ["com.apple.calculator", "com.apple.mobiletimer"],
+    "uiPublicKeypadTargets": ["com.apple.calculator"],
     "requiredCapabilities": ["runtime.info", "runtime.capabilities", "app.frontmost", "app.state"],
     "optionalCapabilities": ["ui.snapshot", "ui.find", "ui.at", "ui.tap", "wait.element", "wait.elementGone", "touch.tap"]
 
 The same script may switch the target and selector:
 
     var target = "com.apple.calculator";
-    var selector = {role:"button", text:"7", match:"exact"};
+    var selector = {role:"button", text:"8", match:"exact"};
     var c = device.runtime.capabilities();
     console.log(JSON.stringify(c.value.features["ui.find"]));
     if (device.ui && device.ui.find) {
         console.log(JSON.stringify(device.ui.snapshot(target)));
         console.log(JSON.stringify(device.ui.find(target, selector)));
-        console.log(JSON.stringify(device.wait.element(target, selector, {timeoutMs:1000,intervalMs:100})));
+        console.log(JSON.stringify(device.wait.element(target, selector, {timeoutMs:3000,intervalMs:100})));
     }
 
 Changing target to com.apple.mobiletimer and the selector to its visible
@@ -246,3 +247,34 @@ control (e.g. the current localized Start button) requires no binary change.
 App foreground must be separately established. A missing runtime trait
 proof, current foreground, or mapping is reported as unavailable; no
 unapproved activation or fallback is implemented.
+
+## RootHide live evidence and classifier correction (2027-01-02)
+
+On af315f74, exact 6 binaries / 157 sections matched. Both stock apps returned
+native AX root code 0, but the five read/wait methods returned zero public rows
+and unknown/timeout. Existing V1 exact selector comparison on the same device
+observed Calculator 8 with traits 0x200000031 (button, playsSound, keyboardKey,
+scrollable) and point bounds (115,338,85,85); Clock Stopwatch with 0x210000001
+(button, tabButton, scrollable) and bounds (209,688,100,48). Both fit 414x736.
+The earlier classifier omitted scrollable/tabButton, and rejected keyboardKey.
+These are concrete observations, not inferred coordinates or a physical tap proof.
+
+Only individually runtime-verified scrollable/tabButton modifiers are admitted.
+Keyboard traits remain private by default. A script can explicitly declare an
+exact subset of uiTargets in uiPublicKeypadTargets for public app keypads. The
+native provider then requires the verified button+keyboardKey+playsSound+
+scrollable profile with no additional traits, plus root and element PID matching
+the already verified foreground app. Missing PID/symbol, any extra/secure/editing
+trait or lost proof leaves the key private. Keypad labels are compared only for
+explicit exact label selectors, with no identifiers, values or raw text returned.
+The field is generic (no native app, digit, or label exceptions). It is not
+permission to inspect a system keyboard or input fields, and does not authorize
+a tap. Applications without this opt-in continue to deny keyboard keys.
+
+No physical coordinate conversion was added. Bounds still must pass exact UI
+point checks. The non-atomic foreground-process read uses its existing bounded
+5-second call window with live rejoin; the 1-second scene/effect freshness rule
+is unchanged. Positive partial find can return observedCandidate with
+ordinalVerified:false; exact match count/ordinal and effect remain unverified.
+Partial absence remains unknown. The next device acceptance uses the same
+manifest and selector API, with the explicit keypad subset and both real apps.

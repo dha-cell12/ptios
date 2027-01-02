@@ -49,7 +49,7 @@ static BOOL TLinkJSStringList(id value) {
 BOOL TLinkJSValidateManifestV2(NSDictionary *manifest, NSError **error) {
     if (![manifest isKindOfClass:NSDictionary.class]) return TLinkJSReject(error,@"invalid_argument",@"Manifest must be an object");
     NSSet *allowed = [NSSet setWithArray:@[@"name", @"runtime", @"apiVersion", @"entry", @"coordinateSpace",
-        @"execution", @"profile", @"requiredCapabilities", @"optionalCapabilities", @"uiTargets"]];
+        @"execution", @"profile", @"requiredCapabilities", @"optionalCapabilities", @"uiTargets", @"uiPublicKeypadTargets"]];
     for (id key in manifest) if (![allowed containsObject:key])
         return TLinkJSReject(error,@"invalid_argument",@"Unknown manifest field");
     id version = manifest[@"apiVersion"];
@@ -80,6 +80,17 @@ BOOL TLinkJSValidateManifestV2(NSDictionary *manifest, NSError **error) {
                 [target isEqual:@"com.apple.springboard"]||[seen containsObject:target]||
                 [target rangeOfString:@"^[A-Za-z0-9][A-Za-z0-9_-]*(\\.[A-Za-z0-9][A-Za-z0-9_-]*)+$" options:NSRegularExpressionSearch].location==NSNotFound)
                 return TLinkJSReject(error,@"invalid_argument",@"Invalid or duplicate exact UI target");
+            [seen addObject:target];
+        }
+    }
+    id keypad=manifest[@"uiPublicKeypadTargets"];
+    if(keypad){
+        if(![targets isKindOfClass:NSArray.class]||![keypad isKindOfClass:NSArray.class]||![keypad count]||[keypad count]>16)
+            return TLinkJSReject(error,@"invalid_argument",@"Public keypads must be an explicit UI target subset");
+        NSMutableSet *seen=[NSMutableSet set];
+        for(id target in keypad){
+            if(![target isKindOfClass:NSString.class]||![targets containsObject:target]||[seen containsObject:target])
+                return TLinkJSReject(error,@"invalid_argument",@"Invalid or duplicate public keypad target");
             [seen addObject:target];
         }
     }
