@@ -183,8 +183,13 @@ public:
 };
 using SnapshotPtr=std::shared_ptr<const Snapshot>;
 struct CaptureResult {Code code=Code::BackendUnavailable;SnapshotPtr snapshot;};
+// Optional read-only visitor sees only a verified public row, never a
+// private token. A requested early stop always publishes an incomplete
+// snapshot; it cannot establish absence, ordinal or effect admission.
+using PublicVisit=std::function<Code(Token,const ClassificationProof &,const PublicRow &,bool &)>;
 struct CaptureAccess {
-    static CaptureResult run(const Context &expected,const EndpointPtr &endpoint,const Stop &stop,const Clock &clock){
+    static CaptureResult run(const Context &expected,const EndpointPtr &endpoint,const Stop &stop,const Clock &clock,
+        const PublicVisit &visit={}){
         try{
             Guard guard(expected,endpoint,stop,clock);
             Code code=guard.check();if(code!=Code::OK)return {code,{}};
@@ -214,6 +219,12 @@ struct CaptureAccess {
                 code=guard.check();if(code!=Code::OK)return {code,{}};
                 if(!validRow(row,expected.geometry)){++rejected;continue;}
                 rows.push_back(row);tokens.push_back(next.token);
+                if(visit){
+                    bool early=false;
+                    code=visit(next.token,classification,row,early);if(code!=Code::OK)return {code,{}};
+                    code=guard.check();if(code!=Code::OK)return {code,{}};
+                    if(early){truncated=true;break;}
+                }
             }
             if(scanned==MaxScanned)truncated=true;
             complete=complete&&!excluded&&!rejected&&!truncated;
@@ -224,8 +235,9 @@ struct CaptureAccess {
         }catch(...){return {Code::BackendUnavailable,{}};}
     }
 };
-inline CaptureResult capture(const Context &expected,const EndpointPtr &endpoint,const Stop &stop,const Clock &clock){
-    return CaptureAccess::run(expected,endpoint,stop,clock);
+inline CaptureResult capture(const Context &expected,const EndpointPtr &endpoint,const Stop &stop,const Clock &clock,
+    const PublicVisit &visit={}){
+    return CaptureAccess::run(expected,endpoint,stop,clock,visit);
 }
 inline Code rejoin(const SnapshotPtr &snapshot,const Context &expected,const EndpointPtr &endpoint,Guard &guard){
     if(!snapshot)return Code::InvalidArgument;

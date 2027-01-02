@@ -12,7 +12,7 @@ struct Mapping {U::InputProof proof;T::Owner owner;T::Point touch;};
 struct Session {
     U::Context context;
     U::EndpointPtr endpoint;
-    std::function<U::Code(U::Token,const U::ClassificationProof &,const S::Selector &,S::Descriptor &)> descriptor;
+    std::function<U::Code(U::Token,const U::ClassificationProof &,U::Role,const S::Selector &,S::Descriptor &)> descriptor;
     std::function<U::Code(U::Token,U::Point,U::HitProof &)> hit;
     std::function<U::Code(U::Point,Mapping &)> map;
     U::Stop inputAuthority;
@@ -29,7 +29,7 @@ struct Result {
     U::WaitResult wait;
     T::Result effect;
     uint64_t generation=0;
-    bool effectAttempted=false;
+    bool effectAttempted=false,hitVerified=false;
 };
 inline Result batchFailure(U::Code code){Result result;result.code=code;return result;}
 inline bool target(const std::string &bundle){
@@ -103,19 +103,72 @@ inline Result run(const U::Owner &owner,const Request &request,const Factory &fa
         if(context.target!=request.bundle)return batchFailure(U::Code::ContextChanged);
         code=U::readiness(context);if(code!=U::Code::OK)return batchFailure(code);
         if(request.kind==Kind::At&&!U::validPoint(request.point,context.geometry))return batchFailure(U::Code::InvalidArgument);
-        const auto captured=U::capture(context,session.endpoint,stop,clock);
+        // A foreground read-only selector can collect its descriptor during
+        // the same verified public-row traversal. A positive index-zero
+        // witness needs no suffix scan. It remains explicitly partial and
+        // is never used by the tap/effect path or by exact ordinal queries.
+        const bool streaming=needsSelector&&request.kind!=Kind::Tap&&context.scope==U::Scope::ForegroundProcess;
+        std::vector<S::Descriptor> descriptors;
+        U::PublicVisit visit;
+        if(streaming){
+            if(!session.descriptor)return batchFailure(U::Code::Unsupported);
+            if((!request.selector.text.empty()||!request.selector.identifier.empty())&&!compare)
+                return batchFailure(U::Code::InvalidArgument);
+            visit=[&](U::Token token,const U::ClassificationProof &proof,const U::PublicRow &row,bool &early){
+                early=false;
+                if(request.selector.role!=U::Role::Invalid&&row.role!=request.selector.role)return U::Code::OK;
+                S::Descriptor descriptor;
+                auto c=session.descriptor(token,proof,row.role,request.selector,descriptor);if(c!=U::Code::OK)return c;
+                if(!U::sameContext(descriptor.context,context)||!U::publicProof(descriptor.proof,token,context)||
+                    !S::validField(descriptor.label)||!S::validField(descriptor.value)||!S::validField(descriptor.identifier))
+                    return U::Code::Unverified;
+                S::Match matched=S::Match::Unknown;
+                c=S::matchRow(row,&descriptor,request.selector,compare,stop,matched);if(c!=U::Code::OK)return c;
+                descriptors.push_back(std::move(descriptor));
+                early=request.selector.index==0&&matched==S::Match::Yes;
+                return U::Code::OK;
+            };
+        }
+        const auto captured=U::capture(context,session.endpoint,stop,clock,visit);
         if(captured.code!=U::Code::OK)return batchFailure(captured.code);
         Result result;result.code=U::Code::OK;result.snapshot=captured.snapshot;
         result.generation=context.observationGeneration;result.context=context;result.endpoint=session.endpoint;
         if(request.kind==Kind::Snapshot)return result;
         if(request.kind==Kind::At){
             result.at=U::at(result.snapshot,context,session.endpoint,request.point,stop,clock);
-            result.code=result.at.code;return result.code==U::Code::OK?result:batchFailure(result.code);
+            if(result.at.code!=U::Code::OK)return batchFailure(result.at.code);
+            // Read-only current AX hit evidence on a unique public geometry
+            // candidate. This is not a scene/driver mapping or input authority.
+            if(context.scope==U::Scope::ForegroundProcess&&session.hit&&
+                result.at.state==U::MatchState::Candidate&&result.at.indexes.size()==1){
+                const auto index=result.at.indexes.front();const auto token=result.snapshot->internalToken(index);
+                const auto &row=result.snapshot->rows()[index];
+                U::Guard hitGuard(context,session.endpoint,stop,clock);
+                const auto verifyGeometry=[&](){
+                    auto c=U::rejoin(result.snapshot,context,session.endpoint,hitGuard);if(c!=U::Code::OK)return c;
+                    U::ClassificationProof proof;
+                    c=session.endpoint->classify(token,proof);if(c!=U::Code::OK)return c;
+                    c=U::rejoin(result.snapshot,context,session.endpoint,hitGuard);if(c!=U::Code::OK)return c;
+                    if(!U::publicProof(proof,token,context))return U::Code::Unverified;
+                    U::PublicRow liveRow;
+                    c=session.endpoint->readPublic(token,proof,liveRow);if(c!=U::Code::OK)return c;
+                    c=U::rejoin(result.snapshot,context,session.endpoint,hitGuard);if(c!=U::Code::OK)return c;
+                    return liveRow.role==row.role&&U::validRow(liveRow,context.geometry)&&U::sameRect(liveRow.rect,row.rect)?
+                        U::Code::OK:U::Code::ContextChanged;
+                };
+                code=verifyGeometry();if(code!=U::Code::OK)return batchFailure(code);
+                U::HitProof hit;code=session.hit(token,request.point,hit);
+                if(code!=U::Code::OK&&code!=U::Code::Unverified&&code!=U::Code::Unsupported)return batchFailure(code);
+                const bool hitMatches=code==U::Code::OK&&hit.verified==U::Proof::Verified&&
+                    hit.token==token&&U::sameContext(context,hit.context);
+                code=verifyGeometry();if(code!=U::Code::OK)return batchFailure(code);
+                result.hitVerified=hitMatches;
+            }
+            return result;
         }
         if(!needsSelector||!session.descriptor)return batchFailure(U::Code::Unsupported);
         U::Guard guard(context,session.endpoint,stop,clock);
-        std::vector<S::Descriptor> descriptors;
-        for(size_t i=0;i<result.snapshot->rows().size();++i){
+        for(size_t i=0;!streaming&&i<result.snapshot->rows().size();++i){
             const auto &row=result.snapshot->rows()[i];
             if(request.selector.role!=U::Role::Invalid&&row.role!=request.selector.role)continue;
             code=U::rejoin(result.snapshot,context,session.endpoint,guard);if(code!=U::Code::OK)return batchFailure(code);
@@ -125,7 +178,7 @@ inline Result run(const U::Owner &owner,const Request &request,const Factory &fa
             code=U::rejoin(result.snapshot,context,session.endpoint,guard);if(code!=U::Code::OK)return batchFailure(code);
             if(!U::publicProof(proof,token,context))return batchFailure(U::Code::Unverified);
             S::Descriptor descriptor;
-            code=session.descriptor(token,proof,request.selector,descriptor);if(code!=U::Code::OK)return batchFailure(code);
+            code=session.descriptor(token,proof,row.role,request.selector,descriptor);if(code!=U::Code::OK)return batchFailure(code);
             code=U::rejoin(result.snapshot,context,session.endpoint,guard);if(code!=U::Code::OK)return batchFailure(code);
             if(!U::sameContext(descriptor.context,context)||!U::publicProof(descriptor.proof,token,context))
                 return batchFailure(U::Code::Unverified);

@@ -106,8 +106,9 @@ class NativeSource : public std::enable_shared_from_this<NativeSource> {
         if(!object||CFGetTypeID(object)!=elementType_||!copy_||!timeout_)return U::Code::Unverified;
         auto budget=TLinkCurrentNativeBudget();const auto remaining=budget?budget->remainingSeconds(0.1):0;
         if(remaining<=0)return U::Code::Timeout;
-        if(timeout_(object,float(remaining))!=0)return U::Code::BackendUnavailable;
+        const int timeoutStatus=timeout_(object,float(remaining));
         code=check();if(code!=U::Code::OK)return code;
+        if(timeoutStatus!=0)return U::Code::BackendUnavailable;
         CFTypeRef data=nullptr;
         @try{
             const int error=copy_(object,(CFStringRef)(uintptr_t)key,&data);
@@ -244,11 +245,11 @@ public:
             return self->readGeometry(token,proof,row);};
         return endpoint;
     }
-    U::Code descriptor(U::Token token,const U::ClassificationProof &proof,const S::Selector &selector,S::Descriptor &out){
+    U::Code descriptor(U::Token token,const U::ClassificationProof &proof,U::Role expectedRole,const S::Selector &selector,S::Descriptor &out){
         out={};if(!U::publicProof(proof,token,expected_))return U::Code::Unverified;
         U::ClassificationProof fresh;U::Role role;bool keypad=false;
         auto code=classifyToken(token,fresh,&role,&keypad);if(code!=U::Code::OK)return code;
-        if(!U::publicProof(fresh,token,expected_))return U::Code::Unverified;
+        if(!U::publicProof(fresh,token,expected_)||role!=expectedRole)return U::Code::Unverified;
         Fields fields;
         // Explicit keypad consent permits only exact caller-supplied label
         // comparison. Never read key identifiers or native values.
@@ -276,14 +277,20 @@ public:
     bool hasHit()const{return hit_!=nullptr;}
     U::Code verifyHit(U::Token token,U::Point point,U::HitProof &out){
         out={};if(!hit_||!U::validPoint(point,expected_.geometry))return U::Code::Unsupported;
+        if(double(float(point.x))!=point.x||double(float(point.y))!=point.y)return U::Code::Unverified;
         U::ClassificationProof proof;
         auto code=classifyToken(token,proof);if(code!=U::Code::OK)return code;
         if(!U::publicProof(proof,token,expected_))return U::Code::Unverified;
         CFTypeRef hit=nullptr;
         @try{
             code=check();if(code!=U::Code::OK)return code;
-            if(hit_(root_,&hit,float(point.x),float(point.y))!=0||!hit||CFGetTypeID(hit)!=elementType_)
-                return U::Code::Unverified;
+            const auto budget=TLinkCurrentNativeBudget();const auto remaining=budget?budget->remainingSeconds(0.1):0;
+            if(remaining<=0)return U::Code::Timeout;
+            if(!timeout_||timeout_(root_,float(remaining))!=0)return U::Code::Unverified;
+            code=check();if(code!=U::Code::OK)return code;
+            const int status=hit_(root_,&hit,float(point.x),float(point.y));
+            code=check();if(code!=U::Code::OK)return code;
+            if(status!=0||!hit||CFGetTypeID(hit)!=elementType_)return U::Code::Unverified;
             // Never read attributes of an unexpected hit.
             CFTypeRef known=element(token);
             if(!known||!CFEqual(hit,known))return U::Code::Unverified;

@@ -88,16 +88,22 @@ inline U::Code open(const std::string &platform,const U::Owner &owner,const std:
         NativeScope scope;scope.context=fixed;
         scope.live=[fixed,birth,appEndpoint,deviceEndpoint,stop](U::Context &now){
             auto code=stop();if(code!=U::Code::OK)return code;
-            if(!screenUnlocked())return U::Code::PermissionDenied;
+            const bool unlocked=screenUnlocked();
+            code=stop();if(code!=U::Code::OK)return code;
+            if(!unlocked)return U::Code::PermissionDenied;
             AXProbe::Identity current;
-            if(!AXProbe::birth(pid_t(birth.pid),current)||!AXProbe::equal(birth,current))return U::Code::ContextChanged;
+            const bool sameBirth=AXProbe::birth(pid_t(birth.pid),current)&&AXProbe::equal(birth,current);
+            code=stop();if(code!=U::Code::OK)return code;
+            if(!sameBirth)return U::Code::ContextChanged;
             NSDictionary *front=TLinkAXCopyFrontmostContext();
+            code=stop();if(code!=U::Code::OK)return code;
             if(!TLinkAXResultSucceeded(front)||![front[@"bundle_id"] isEqual:[NSString stringWithUTF8String:fixed.target.c_str()]]||
                 [front[@"pid"] intValue]!=fixed.pid)return U::Code::ContextChanged;
             // Rejoin the same registered app/device endpoints and original
             // display generation. No inferred relationship to touch pixels.
             if(App::endpointSnapshot()!=appEndpoint||Device::endpointSnapshot()!=deviceEndpoint)return U::Code::ContextChanged;
             const auto display=TLinkGeometryObserve();
+            code=stop();if(code!=U::Code::OK)return code;
             if(display.generation!=fixed.geometry.generation||!display.sample.valid||
                 display.sample.ui.width!=fixed.geometry.width||display.sample.ui.height!=fixed.geometry.height)
                 return U::Code::ContextChanged;
@@ -110,9 +116,12 @@ inline U::Code open(const std::string &platform,const U::Owner &owner,const std:
 }
 inline void install(const std::string &platform,const std::function<U::Code(Operation)> &authority){
     Registered registration;registration.platform=platform;
-    registration.available=[authority](Operation op){
+    registration.liveAuthority=[authority](Operation op){
         if(!operation(op)||op==Operation::UITap||!authority)return U::Code::Unsupported;
-        const auto code=authority(op);if(code!=U::Code::OK)return code;
+        return authority(op);
+    };
+    registration.available=[live=registration.liveAuthority](Operation op){
+        const auto code=live(op);if(code!=U::Code::OK)return code;
         return AXPublicControl::NativeSource::policyAvailable()?U::Code::OK:U::Code::Unsupported;
     };
     registration.authorize=[platform](const U::Owner &owner,const std::string &bundle,const U::Stop &stop,NativeScope &scope){

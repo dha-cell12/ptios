@@ -64,6 +64,30 @@ inline Match field(const Field *f,Criterion c,const MatchText &compare){
     return !f||!f->known?Match::Unknown:compare(c,f->value)?Match::Yes:Match::No;
 }
 inline Result selectorFailure(U::Code code){Result out;out.code=code;return out;}
+// Used both by the immutable matcher and the streaming positive witness.
+// Each compared field is bracketed by the caller's cancellation/deadline check.
+inline U::Code matchRow(const U::PublicRow &row,const Descriptor *d,const Selector &selector,
+    const MatchText &compare,const U::Stop &checkpoint,Match &result){
+    result=Match::No;
+    auto code=checkpoint();if(code!=U::Code::OK)return code;
+    if(selector.role!=U::Role::Invalid&&row.role!=selector.role)return U::Code::OK;
+    result=Match::Yes;
+    if(selector.visibleOnly)result=andMatch(result,d?proof(d->visible):Match::Unknown);
+    if(selector.clickableOnly)result=andMatch(result,d?proof(d->clickable):Match::Unknown);
+    if(result==Match::No)return U::Code::OK;
+    if(!selector.identifier.empty()){
+        result=andMatch(result,field(d?&d->identifier:nullptr,Criterion::Identifier,compare));
+        code=checkpoint();if(code!=U::Code::OK)return code;
+    }
+    if(result==Match::No)return U::Code::OK;
+    if(!selector.text.empty()){
+        const auto label=field(d?&d->label:nullptr,Criterion::Text,compare);
+        code=checkpoint();if(code!=U::Code::OK)return code;
+        const auto value=field(d?&d->value:nullptr,Criterion::Text,compare);
+        result=andMatch(result,orMatch(label,value));
+    }
+    return checkpoint();
+}
 
 // Resolve only on the same already-captured owner, scene and public tokens.
 // Unknown field, incomplete scope or an uncertain earlier ordinal never
@@ -107,25 +131,9 @@ inline Result find(const U::SnapshotPtr &snapshot,const U::Context &expected,con
         Result out;out.code=U::Code::OK;
         bool unknownBefore=false;
         for(size_t i=0;i<rows.size();++i){
-            code=checkpoint();if(code!=U::Code::OK)return ::TLinkJSSDK::UISelectorCompat::selectorFailure(code);
-            if(selector.role!=U::Role::Invalid&&rows[i].role!=selector.role)continue;
-            const Descriptor *d=byRow[i];
-            Match result=Match::Yes;
-            if(selector.visibleOnly)result=andMatch(result,d?proof(d->visible):Match::Unknown);
-            if(selector.clickableOnly)result=andMatch(result,d?proof(d->clickable):Match::Unknown);
-            if(result==Match::No)continue;
-            if(!selector.identifier.empty()){
-                result=andMatch(result,field(d?&d->identifier:nullptr,Criterion::Identifier,compare));
-                code=checkpoint();if(code!=U::Code::OK)return ::TLinkJSSDK::UISelectorCompat::selectorFailure(code);
-            }
-            if(result==Match::No)continue;
-            if(!selector.text.empty()){
-                const auto label=field(d?&d->label:nullptr,Criterion::Text,compare);
-                code=checkpoint();if(code!=U::Code::OK)return ::TLinkJSSDK::UISelectorCompat::selectorFailure(code);
-                const auto value=field(d?&d->value:nullptr,Criterion::Text,compare);
-                result=andMatch(result,orMatch(label,value));
-            }
-            code=checkpoint();if(code!=U::Code::OK)return ::TLinkJSSDK::UISelectorCompat::selectorFailure(code);
+            Match result=Match::Unknown;
+            code=matchRow(rows[i],byRow[i],selector,compare,checkpoint,result);
+            if(code!=U::Code::OK)return ::TLinkJSSDK::UISelectorCompat::selectorFailure(code);
             if(result==Match::Unknown){unknownBefore=true;continue;}
             if(result==Match::No)continue;
             if(selector.index==0&&out.observedRow==U::MaxRows)out.observedRow=i;

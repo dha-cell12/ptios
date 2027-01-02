@@ -113,8 +113,8 @@ struct Rig {
         endpoint->readPublic=[this](U::Token token,const U::ClassificationProof &p,U::PublicRow &row){
             assert(token==1&&U::publicProof(p,token,context));row={U::Role::Button,{10,10,20,20}};return U::Code::OK;};
         s.context=context;s.endpoint=endpoint;
-        s.descriptor=[this](U::Token token,const U::ClassificationProof &p,const S::Selector &,S::Descriptor &d){
-            assert(token==1&&U::publicProof(p,token,context));++fields;
+        s.descriptor=[this](U::Token token,const U::ClassificationProof &p,U::Role role,const S::Selector &,S::Descriptor &d){
+            assert(token==1&&role==U::Role::Button&&U::publicProof(p,token,context));++fields;
             d.context=context;d.proof=p;d.label={true,label};d.value={true,""};d.identifier={true,"button"};
             d.visible=d.clickable=U::Proof::Verified;return U::Code::OK;};
         s.hit=[this](U::Token token,U::Point,U::HitProof &proof){
@@ -133,8 +133,62 @@ struct Rig {
             [this]{return stopped;},[]{return uint64_t(100);});
     }
 };
+static void streamingWitness(){
+    Rig r;r.processScope=true;
+    unsigned geometry=0,descriptors=0,classified=0,visits=0;
+    uint64_t tick=100;bool revoke=false,privateTail=true,missing=false;
+    B::Factory factory=[&](const U::Owner &owner,const std::string &bundle,const U::Stop &stop,B::Session &s){
+        const auto code=r.factory()(owner,bundle,stop,s);if(code!=U::Code::OK)return code;
+        auto endpoint=std::make_shared<U::Endpoint>(*s.endpoint);
+        endpoint->next=[&](size_t i,U::Next &out){
+            ++visits;if(i<64)out={U::NextKind::Entry,U::Token(i+1),U::Proof::Unknown};
+            else out={U::NextKind::End,0,U::Proof::Verified};
+            return U::Code::OK;
+        };
+        endpoint->classify=[&](U::Token token,U::ClassificationProof &out){
+            ++classified;
+            out={token==64&&privateTail?U::Classification::Secure:U::Classification::Public,token,
+                r.context.observationGeneration,r.context.authorityEpoch,r.context.privacyEpoch};return U::Code::OK;
+        };
+        endpoint->readPublic=[&](U::Token token,const U::ClassificationProof &p,U::PublicRow &row){
+            assert((token!=64||!privateTail)&&U::publicProof(p,token,r.context));
+            ++geometry;tick+=30;row={U::Role::Button,{10,10,20,20}};return U::Code::OK;
+        };
+        s.endpoint=endpoint;
+        s.descriptor=[&](U::Token token,const U::ClassificationProof &p,U::Role role,const S::Selector &,S::Descriptor &d){
+            assert((token!=64||!privateTail)&&role==U::Role::Button&&U::publicProof(p,token,r.context));
+            ++descriptors;tick+=80;
+            d.context=r.context;d.proof=p;d.label={true,!missing&&token==8?"match":"other"};
+            d.value={true,""};d.visible=U::Proof::Verified;
+            if(revoke&&token==8)r.live.privacyEpoch++;
+            return U::Code::OK;
+        };
+        return U::Code::OK;
+    };
+    const auto run=[&](B::Kind kind,size_t index=0){
+        geometry=descriptors=classified=visits=0;tick=100;
+        B::Request req;req.kind=kind;req.bundle="example.one";req.selector.role=U::Role::Button;
+        req.selector.text="match";req.selector.mode=S::Mode::Exact;req.selector.index=index;
+        return B::run(r.owner,req,factory,[](S::Criterion,const std::string &value){return value=="match";},
+            [&]{return r.stopped;},[&]{return tick;});
+    };
+    auto result=run(B::Kind::Find);
+    assert(result.code==U::Code::OK&&result.found.state==S::State::Present&&!result.found.countComplete&&
+        result.found.observedRow==7&&result.found.selectedRow==U::MaxRows&&result.snapshot->truncated());
+    assert(geometry==8&&descriptors==8&&classified==8&&visits==8);
+    result=run(B::Kind::WaitElement);
+    assert(result.wait.satisfied&&geometry==8&&descriptors==8);
+    result=run(B::Kind::WaitElementGone);
+    assert(result.wait.state==U::WaitState::Present&&!result.wait.satisfied&&geometry==8);
+    revoke=true;assert(run(B::Kind::WaitElement).code==U::Code::ContextChanged);revoke=false;
+    // Ordinal and absent cases cannot accept the early witness. A slow
+    // suffix must time out, never claim disappearance or dispatch input.
+    auto late=run(B::Kind::Find,1);assert(late.code==U::Code::Timeout);
+    missing=true;assert(run(B::Kind::WaitElementGone).code==U::Code::Timeout);
+    assert(r.driver->downs==0&&!r.driver->leased);
+}
 int main(){
-    privacy();observedProfiles();Rig r;
+    privacy();observedProfiles();streamingWitness();Rig r;
     for(const auto &target:{std::string("example.one"),std::string("example.two")}){
         const std::string label=target=="example.one"?"Seven":"Start";
         assert(r.run(B::Kind::Snapshot,target).snapshot->complete());
@@ -148,6 +202,10 @@ int main(){
     assert(r.driver->downs==2&&r.driver->ups==2&&!r.driver->leased);
     r.processScope=true;
     assert(r.run(B::Kind::Find,"example.two","Start").found.state==S::State::Present);
+    assert(r.run(B::Kind::At,"example.two").hitVerified&&r.driver->downs==2);
+    r.hit=false;assert(!r.run(B::Kind::At,"example.two").hitVerified&&r.driver->downs==2);r.hit=true;
+    assert(r.run(B::Kind::WaitElementGone,"example.two","missing").wait.satisfied);
+    r.incomplete=true;assert(!r.run(B::Kind::WaitElementGone,"example.two","missing").wait.satisfied);r.incomplete=false;
     assert(r.run(B::Kind::Tap,"example.two","Start").code==U::Code::Unsupported&&r.driver->downs==2);
     r.processScope=false;
     r.incomplete=true;

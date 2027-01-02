@@ -278,3 +278,40 @@ is unchanged. Positive partial find can return observedCandidate with
 ordinalVerified:false; exact match count/ordinal and effect remain unverified.
 Partial absence remains unknown. The next device acceptance uses the same
 manifest and selector API, with the explicit keypad subset and both real apps.
+
+
+## Foreground AX streaming selector and wait (2027-01-02)
+
+Physical RootHide 2c7cc22e matched 6 binaries and 157 sections. Calculator
+reported 19 rows, button 8 at (115,338,85,85) and the same ui.at
+candidate; find took 3487 ms. Clock reported 6 rows, Stopwatch at
+(209,688,100,48), find 1513 ms, wait 1492 ms. Calculator wait expired
+at 3 s and returned context_changed at 5 s; incomplete scope could not
+prove disappearance in either app.
+
+The foreground read-only provider now visits verified public geometry
+and the corresponding selector descriptor in one traversal. For index
+zero, a positive witness stops the suffix scan and publishes incomplete
+evidence, no exact count or ordinal. No text or token is returned.
+No early positive path exists for an effect or for a nonzero ordinal.
+The independent live owner, public classifier before/after metadata, PID,
+foreground, geometry and registration/license checks remain. Static ABI
+discovery is performed at open; the pinned loaded framework and policy
+are not rediscovered twice at every live check. Native stop/deadline
+is rechecked before interpreting timed-out platform probes as context
+changes. Existing budgets remain 5 s per read and the wait's absolute
+deadline; no extra polling retries on context or authority loss.
+
+wait.elementGone can only succeed on a verified complete public scope;
+an early positive witness confirms it is still present, not gone.
+AX foreground scope still cannot supply a verified scene/hit/input map,
+so ui.tap remains unavailable. Production absence and tap require
+independent device proof; do not infer from coordinates or private rows.
+Retest the same two stock apps and both wait durations on one DEB.
+
+A unique ui.at candidate additionally probes the independent native AX hit,
+rechecks exact same public role/bounds and live scope before and after the
+hit, and reports hitVerified only if the returned element equals the retained
+candidate. Unexpected elements are never read. Native hit uses the inherited
+budget. This is read-only AX hit evidence, not physical input pixels, scene
+authority or a tap. The same test can now measure hit proof on both stock apps.

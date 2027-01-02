@@ -28,8 +28,8 @@ inline Factory nativeFactory(const ScopeFactory &authorize,bool keypadAllowed=fa
         auto source=AXPublicControl::NativeSource::open(scope.context,scope.live,stop,code,keypadAllowed);
         if(!source||code!=U::Code::OK)return code==U::Code::OK?U::Code::Unsupported:code;
         Session ready;ready.context=scope.context;ready.endpoint=source->endpoint();
-        ready.descriptor=[source](U::Token token,const U::ClassificationProof &proof,const S::Selector &selector,S::Descriptor &result){
-            return source->descriptor(token,proof,selector,result);};
+        ready.descriptor=[source](U::Token token,const U::ClassificationProof &proof,U::Role role,const S::Selector &selector,S::Descriptor &result){
+            return source->descriptor(token,proof,role,selector,result);};
         if(source->hasHit())ready.hit=[source](U::Token token,U::Point point,U::HitProof &result){
             return source->verifyHit(token,point,result);};
         ready.map=std::move(scope.map);ready.inputAuthority=std::move(scope.inputAuthority);ready.driver=std::move(scope.driver);
@@ -43,6 +43,9 @@ struct Registered {
     std::string platform;
     ScopeFactory authorize;
     std::function<U::Code(Operation)> available;
+    // Optional live authority check only, used after the factory has
+    // verified and pinned the AXRuntime ABI for this exact observation.
+    std::function<U::Code(Operation)> liveAuthority;
 };
 using RegisteredPtr=std::shared_ptr<const Registered>;
 inline std::mutex &registrationMutex(){static std::mutex lock;return lock;}
@@ -77,9 +80,13 @@ inline Factory registeredFactory(const RegisteredPtr &entry,Operation op,bool ke
         auto live=out.live;
         if(!live)return U::Code::Unsupported;
         out.live=[entry,op,live](U::Context &context){
-            auto code=availability(entry,op);if(code!=U::Code::OK)return code;
+            const auto admitted=[&](){
+                if(!liveRegistration(entry))return U::Code::Unsupported;
+                return entry->liveAuthority?entry->liveAuthority(op):availability(entry,op);
+            };
+            auto code=admitted();if(code!=U::Code::OK)return code;
             code=live(context);if(code!=U::Code::OK)return code;
-            return availability(entry,op);
+            return admitted();
         };
         return availability(entry,op);
     },keypadAllowed);
@@ -154,7 +161,7 @@ inline NSDictionary *box(Kind kind,const Result &result,const U::Stop &stop,cons
     }else if(kind==Kind::At){
         body[@"state"]=result.at.state==U::MatchState::Candidate?@"candidate":result.at.state==U::MatchState::Ambiguous?
             @"ambiguous":result.at.state==U::MatchState::NoCandidate?@"absent_in_complete_scope":@"unknown";
-        body[@"complete"]=@(result.snapshot->complete());body[@"hitVerified"]=@NO;
+        body[@"complete"]=@(result.snapshot->complete());body[@"hitVerified"]=@(result.hitVerified);
         if(result.at.state==U::MatchState::Candidate&&result.at.indexes.size()==1&&result.at.indexes[0]<rows.size())
             body[@"candidate"]=rowJSON(rows[result.at.indexes[0]],result.at.indexes[0]);
     }else{
