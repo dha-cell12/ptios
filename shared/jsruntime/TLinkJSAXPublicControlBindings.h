@@ -100,8 +100,8 @@ class NativeSource : public std::enable_shared_from_this<NativeSource> {
         CFTypeRef object=CFArrayGetValueAtIndex(elements_,CFIndex(token-1));
         return object&&CFGetTypeID(object)==elementType_?object:nullptr;
     }
-    U::Code attribute(CFTypeRef object,uint32_t key,CFTypeRef &out){
-        out=nullptr;
+    U::Code attribute(CFTypeRef object,uint32_t key,CFTypeRef &out,bool *noValue=nullptr){
+        out=nullptr;if(noValue)*noValue=false;
         auto code=check();if(code!=U::Code::OK)return code;
         if(!object||CFGetTypeID(object)!=elementType_||!copy_||!timeout_)return U::Code::Unverified;
         auto budget=TLinkCurrentNativeBudget();const auto remaining=budget?budget->remainingSeconds(0.1):0;
@@ -113,6 +113,7 @@ class NativeSource : public std::enable_shared_from_this<NativeSource> {
         @try{
             const int error=copy_(object,(CFStringRef)(uintptr_t)key,&data);
             code=check();if(code!=U::Code::OK)return code;
+            if(noValue&&explicitNoValue(error,data!=nullptr)){*noValue=true;return U::Code::OK;}
             if(error!=0||!data)return U::Code::Unverified;
             out=data;data=nullptr;return U::Code::OK;
         }@finally{if(data)CFRelease(data);}
@@ -139,17 +140,25 @@ class NativeSource : public std::enable_shared_from_this<NativeSource> {
         proof={};if(role)*role=U::Role::Invalid;if(keypad)*keypad=false;
         uint64_t b=0;auto code=traits(token,b);
         // A missing attribute is uncertainty, not affirmative public proof.
-        if(code==U::Code::Unverified){proof.classification=U::Classification::Unknown;return U::Code::OK;}
+        if(code==U::Code::Unverified){
+            proof={U::Classification::Unknown,token,expected_.observationGeneration,expected_.authorityEpoch,
+                expected_.privacyEpoch,U::ClassificationIssue::TraitUnavailable};return U::Code::OK;
+        }
         if(code!=U::Code::OK)return code;
         auto c=AXPublicControl::classify(policy_,b,keypadProof(token,b));
+        auto issue=U::ClassificationIssue::None;
+        if(c.kind==U::Classification::Unknown){
+            const uint64_t roles=policy_.button|policy_.link|policy_.image|policy_.heading|policy_.adjustable|policy_.staticText;
+            issue=(b&~(roles|policy_.safeModifiers))?U::ClassificationIssue::UnrecognizedTrait:U::ClassificationIssue::AmbiguousRole;
+        }
         // If an explicitly scoped public keypad might be eligible but PID
         // or runtime modifier proof is missing, the exclusion is uncertain.
         // It may not establish a complete absence.
         if(keypadAllowed_&&c.kind==U::Classification::Private&&(b&policy_.keyboard)&&
             !(b&(policy_.textEntry|policy_.editing|policy_.search|policy_.web))&&
             (!policy_.keypadModifiers||b==(policy_.button|policy_.keyboard|policy_.keypadModifiers)))
-            c.kind=U::Classification::Unknown;
-        proof={c.kind,token,expected_.observationGeneration,expected_.authorityEpoch,expected_.privacyEpoch};
+        {c.kind=U::Classification::Unknown;issue=U::ClassificationIssue::KeypadUnverified;}
+        proof={c.kind,token,expected_.observationGeneration,expected_.authorityEpoch,expected_.privacyEpoch,issue};
         if(role)*role=c.role;if(keypad)*keypad=c.keypad;
         return check();
     }
@@ -171,8 +180,10 @@ class NativeSource : public std::enable_shared_from_this<NativeSource> {
     }
     U::Code readField(U::Token token,Attribute field,S::Field &out){
         out={};CFTypeRef value=nullptr;
-        auto code=attribute(element(token),field==Attribute::Label?2001:5019,value);
-        if(code==U::Code::Unverified)return U::Code::OK; // missing != empty, no absence inference
+        bool noValue=false;
+        auto code=attribute(element(token),field==Attribute::Label?2001:5019,value,&noValue);
+        if(code==U::Code::Unverified)return U::Code::OK; // failure/unsupported != empty
+        if(code==U::Code::OK&&noValue){out={true,""};return U::Code::OK;}
         if(code!=U::Code::OK)return code;
         @try{
             if(CFGetTypeID(value)!=CFStringGetTypeID())return U::Code::Unverified;
@@ -298,10 +309,7 @@ public:
         uint64_t b=0;code=traits(token,b);if(code!=U::Code::OK)return code;
         const auto final=AXPublicControl::classify(policy_,b,keypadProof(token,b));
         if(final.kind!=U::Classification::Public||final.role!=role||final.keypad!=keypad)return U::Code::Unverified;
-        if(!keypad&&policy_.disabled){
-            const bool interactive=role==U::Role::Button||role==U::Role::Link||role==U::Role::Adjustable;
-            out.clickable=interactive&&!(b&policy_.disabled)?U::Proof::Verified:U::Proof::Denied;
-        }
+        out.clickable=clickableProof(policy_,final,b,selector);
         return check();
     }
     bool hasHit()const{return hit_!=nullptr;}

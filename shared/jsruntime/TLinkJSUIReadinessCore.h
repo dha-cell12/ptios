@@ -18,7 +18,7 @@ constexpr uint64_t MaxDeadlineMs=5000,SnapshotTTLms=1000;
 enum class Code {OK,InvalidArgument,Unsupported,PermissionDenied,OwnerMismatch,ContextChanged,Cancelled,
     Timeout,OutputLimit,BackendUnavailable,Expired,Unverified,Ambiguous};
 enum class Proof {Unknown,Denied,Verified};
-enum class Classification {Unknown,Secure,Private,Public};
+enum class Classification {Unknown,Secure,Private,Public,OutsidePublicRoles};
 enum class Role {Invalid,Element,Button,Link,Image,Heading,Adjustable,SearchField,StaticText};
 inline const char *roleName(Role role){
     switch(role){
@@ -39,6 +39,16 @@ inline bool validPoint(Point p,const Geometry &g){
 inline bool validRect(Rect r,const Geometry &g){
     return validGeometry(g)&&std::isfinite(r.x)&&std::isfinite(r.y)&&std::isfinite(r.width)&&std::isfinite(r.height)&&
         r.x>=0&&r.y>=0&&r.width>0&&r.height>0&&r.x<=g.width&&r.y<=g.height&&r.width<=g.width-r.x&&r.height<=g.height-r.y;
+}
+// A finite nonnegative rectangle with no positive-area intersection is
+// definitively outside the visible display. Partial overlap and malformed
+// coordinates are not exclusion evidence.
+inline bool outsideVisible(Rect r,const Geometry &g){
+    if(!validGeometry(g)||!std::isfinite(r.x)||!std::isfinite(r.y)||
+        !std::isfinite(r.width)||!std::isfinite(r.height)||r.width<0||r.height<0)return false;
+    const double right=r.x+r.width,bottom=r.y+r.height;
+    if(!std::isfinite(right)||!std::isfinite(bottom))return false;
+    return r.width==0||r.height==0||right<=0||bottom<=0||r.x>=g.width||r.y>=g.height;
 }
 inline bool sameRect(Rect a,Rect b){return a.x==b.x&&a.y==b.y&&a.width==b.width&&a.height==b.height;}
 inline bool contains(Rect r,Point p){return p.x>=r.x&&p.y>=r.y&&p.x<r.x+r.width&&p.y<r.y+r.height;}
@@ -90,14 +100,19 @@ using Clock=std::function<uint64_t()>;
 using Token=uint64_t; // Native opaque candidate; no metadata, never exported.
 enum class NextKind {Entry,End};
 struct Next {NextKind kind=NextKind::End;Token token=0;Proof complete=Proof::Unknown;};
+enum class ClassificationIssue {None,TraitUnavailable,UnrecognizedTrait,AmbiguousRole,KeypadUnverified};
 struct ClassificationProof {
     Classification classification=Classification::Unknown;
     Token token=0;
     uint64_t generation=0,authorityEpoch=0,privacyEpoch=0;
+    ClassificationIssue issue=ClassificationIssue::None;
 };
 inline bool boundClassification(const ClassificationProof &proof,Token token,const Context &context){
     return token&&proof.token==token&&proof.generation==context.observationGeneration&&
         proof.authorityEpoch==context.authorityEpoch&&proof.privacyEpoch==context.privacyEpoch;
+}
+inline bool excludedClass(Classification c){
+    return c==Classification::Secure||c==Classification::Private||c==Classification::OutsidePublicRoles;
 }
 inline bool publicProof(const ClassificationProof &proof,Token token,const Context &context){
     return proof.classification==Classification::Public&&boundClassification(proof,token,context);
@@ -157,6 +172,11 @@ public:
         return local();
     }
 };
+// Bounded qualitative reasons only. Never expose excluded/private counts,
+// native trait masks, tokens, metadata, or raw native errors.
+enum class Coverage : uint32_t {Source=1,Classification=2,Geometry=4,ExclusionChanged=8,MembershipChanged=16,Bound=32,Witness=64,
+    TraitUnavailable=128,UnrecognizedTrait=256,AmbiguousRole=512,KeypadUnverified=1024};
+inline uint32_t coverageBit(Coverage reason){return static_cast<uint32_t>(reason);}
 class Snapshot {
     Context context_;
     EndpointPtr endpoint_;
@@ -165,10 +185,11 @@ class Snapshot {
     uint64_t started_=0,completed_=0;
     size_t scanned_=0,excluded_=0,rejected_=0;
     bool complete_=false,truncated_=false;
+    uint32_t coverage_=0;
     Snapshot(Context context,EndpointPtr endpoint,std::vector<PublicRow> rows,std::vector<Token> tokens,
-        uint64_t started,uint64_t completed,size_t scanned,size_t excluded,size_t rejected,bool complete,bool truncated):
+        uint64_t started,uint64_t completed,size_t scanned,size_t excluded,size_t rejected,bool complete,bool truncated,uint32_t coverage):
         context_(std::move(context)),endpoint_(std::move(endpoint)),rows_(std::move(rows)),tokens_(std::move(tokens)),
-        started_(started),completed_(completed),scanned_(scanned),excluded_(excluded),rejected_(rejected),complete_(complete),truncated_(truncated){}
+        started_(started),completed_(completed),scanned_(scanned),excluded_(excluded),rejected_(rejected),complete_(complete),truncated_(truncated),coverage_(coverage){}
     friend struct CaptureAccess;
 public:
     const std::vector<PublicRow> &rows()const{return rows_;}
@@ -177,6 +198,7 @@ public:
     size_t rejected()const{return rejected_;}
     bool complete()const{return complete_;}
     bool truncated()const{return truncated_;}
+    uint32_t coverage()const{return coverage_;}
     // Native-only exact rejoin; never use these accessors to serialize identity.
     bool ownerMatches(const Owner &owner)const{return sameOwner(context_.owner,owner);}
     bool matches(const Context &context,const EndpointPtr &endpoint)const{return endpoint==endpoint_&&sameContext(context_,context);}
@@ -187,6 +209,7 @@ public:
         const auto limit=context_.scope==Scope::ForegroundProcess?MaxDeadlineMs:SnapshotTTLms;
         return now>=completed_&&completed_>=started_&&now-started_<=limit;
     }
+    bool freshForEffect(uint64_t now)const{return now>=completed_&&completed_>=started_&&now-started_<=SnapshotTTLms;}
     Token internalToken(size_t row)const{return row<tokens_.size()?tokens_[row]:0;}
 };
 using SnapshotPtr=std::shared_ptr<const Snapshot>;
@@ -203,6 +226,9 @@ struct CaptureAccess {
             Code code=guard.check();if(code!=Code::OK)return {code,{}};
             std::vector<PublicRow> rows;std::vector<Token> tokens;std::set<Token> seen;
             std::vector<Token> verifiedExclusions;
+            std::vector<std::pair<Token,PublicRow>> invisible;
+            uint32_t diagnostics=0;
+            const auto mark=[&](Coverage reason){diagnostics|=coverageBit(reason);};
             size_t scanned=0,excluded=0,rejected=0;bool complete=false,truncated=false,uncertainExclusion=false;
             while(scanned<MaxScanned){
                 code=guard.check();if(code!=Code::OK)return {code,{}};
@@ -211,7 +237,7 @@ struct CaptureAccess {
                 code=guard.check();if(code!=Code::OK)return {code,{}};
                 if(next.kind==NextKind::End){
                     if(next.token)return {Code::BackendUnavailable,{}};
-                    complete=next.complete==Proof::Verified;break;
+                    complete=next.complete==Proof::Verified;if(!complete)mark(Coverage::Source);break;
                 }
                 if(next.kind!=NextKind::Entry||!next.token||!seen.insert(next.token).second)return {Code::BackendUnavailable,{}};
                 ++scanned;
@@ -224,26 +250,42 @@ struct CaptureAccess {
                     ++excluded;
                     const bool definitelyOutside=expected.scope==Scope::ForegroundProcess&&endpoint->publicEnumeration&&
                         boundClassification(classification,next.token,expected)&&
-                        (classification.classification==Classification::Secure||classification.classification==Classification::Private);
-                    if(!definitelyOutside)uncertainExclusion=true;
+                        excludedClass(classification.classification);
+                    if(!definitelyOutside){
+                        uncertainExclusion=true;mark(Coverage::Classification);
+                        // Only fixed provider-defined diagnostic categories.
+                        if(boundClassification(classification,next.token,expected)){
+                            if(classification.issue==ClassificationIssue::TraitUnavailable)mark(Coverage::TraitUnavailable);
+                            if(classification.issue==ClassificationIssue::UnrecognizedTrait)mark(Coverage::UnrecognizedTrait);
+                            if(classification.issue==ClassificationIssue::AmbiguousRole)mark(Coverage::AmbiguousRole);
+                            if(classification.issue==ClassificationIssue::KeypadUnverified)mark(Coverage::KeypadUnverified);
+                        }
+                    }
                     else verifiedExclusions.push_back(next.token);
                     continue;
                 }
                 if(!publicProof(classification,next.token,expected))return {Code::Unverified,{}};
-                if(rows.size()==MaxRows){truncated=true;break;}
+                if(rows.size()==MaxRows){truncated=true;mark(Coverage::Bound);break;}
                 PublicRow row;code=endpoint->readPublic(next.token,classification,row);
                 if(code!=Code::OK)return {code,{}};
                 code=guard.check();if(code!=Code::OK)return {code,{}};
-                if(!validRow(row,expected.geometry)){++rejected;continue;}
+                // Only a known finite wholly invisible public rectangle can be
+                // excluded from this explicitly visible native enumeration.
+                // Re-read its classification and geometry before completion.
+                if(expected.scope==Scope::ForegroundProcess&&endpoint->publicEnumeration&&
+                    roleName(row.role)&&outsideVisible(row.rect,expected.geometry)){
+                    ++excluded;invisible.emplace_back(next.token,row);continue;
+                }
+                if(!validRow(row,expected.geometry)){++rejected;mark(Coverage::Geometry);continue;}
                 rows.push_back(row);tokens.push_back(next.token);
                 if(visit){
                     bool early=false;
                     code=visit(next.token,classification,row,early);if(code!=Code::OK)return {code,{}};
                     code=guard.check();if(code!=Code::OK)return {code,{}};
-                    if(early){truncated=true;break;}
+                    if(early){truncated=true;mark(Coverage::Witness);break;}
                 }
             }
-            if(scanned==MaxScanned)truncated=true;
+            if(scanned==MaxScanned){truncated=true;mark(Coverage::Bound);}
             complete=complete&&!uncertainExclusion&&!rejected&&!truncated;
             // A completed native public scope needs a second membership
             // observation, and excluded tokens must still be non-public.
@@ -254,8 +296,24 @@ struct CaptureAccess {
                     code=endpoint->classify(token,fresh);if(code!=Code::OK)return {code,{}};
                     code=guard.check();if(code!=Code::OK)return {code,{}};
                     if(!boundClassification(fresh,token,expected)||
-                        (fresh.classification!=Classification::Secure&&fresh.classification!=Classification::Private)){
-                        complete=false;break;
+                        !excludedClass(fresh.classification)){
+                        complete=false;mark(Coverage::ExclusionChanged);break;
+                    }
+                }
+                for(const auto &entry:invisible){
+                    if(!complete)break;
+                    ClassificationProof fresh;
+                    code=endpoint->classify(entry.first,fresh);if(code!=Code::OK)return {code,{}};
+                    code=guard.check();if(code!=Code::OK)return {code,{}};
+                    if(!publicProof(fresh,entry.first,expected)){
+                        complete=false;mark(Coverage::ExclusionChanged);break;
+                    }
+                    PublicRow row;
+                    code=endpoint->readPublic(entry.first,fresh,row);if(code!=Code::OK)return {code,{}};
+                    code=guard.check();if(code!=Code::OK)return {code,{}};
+                    if(row.role!=entry.second.role||!sameRect(row.rect,entry.second.rect)||
+                        !outsideVisible(row.rect,expected.geometry)){
+                        complete=false;mark(Coverage::ExclusionChanged);break;
                     }
                 }
                 bool sameList=false;
@@ -263,11 +321,12 @@ struct CaptureAccess {
                     code=endpoint->confirmPublicEnumeration(sameList);if(code!=Code::OK)return {code,{}};
                     code=guard.check();if(code!=Code::OK)return {code,{}};
                 }
+                if(complete&&!sameList)mark(Coverage::MembershipChanged);
                 complete=complete&&sameList;
             }
             code=guard.check();if(code!=Code::OK)return {code,{}};
             SnapshotPtr snapshot(new Snapshot(expected,endpoint,std::move(rows),std::move(tokens),guard.started(),guard.now(),
-                scanned,excluded,rejected,complete,truncated));
+                scanned,excluded,rejected,complete,truncated,diagnostics));
             return {Code::OK,std::move(snapshot)};
         }catch(...){return {Code::BackendUnavailable,{}};}
     }
@@ -348,13 +407,20 @@ inline bool sameInputProof(const InputProof &a,const InputProof &b){
 }
 struct TapAdmission {Code code=Code::Unverified;bool admitted=false;bool dispatched=false;};
 inline TapAdmission proveTap(const SnapshotPtr &snapshot,const Context &expected,const EndpointPtr &endpoint,Point point,
-    const HitVerifier &verify,const InputVerifier &input,const Stop &licensedInput,const Stop &stop,const Clock &clock){
+    const HitVerifier &verify,const InputVerifier &input,const Stop &licensedInput,const Stop &stop,const Clock &clock,
+    const Stop &foregroundSceneBinding={}){
     try{
-        if(expected.scope!=Scope::Scene||!verify||!input||!licensedInput)return {Code::Unsupported,false,false};
+        if((expected.scope!=Scope::Scene&&!foregroundSceneBinding)||!verify||!input||!licensedInput)
+            return {Code::Unsupported,false,false};
         if(!validPoint(point,expected.geometry))return {Code::InvalidArgument,false,false};
         Guard guard(expected,endpoint,stop,clock);
         Code code=rejoin(snapshot,expected,endpoint,guard);if(code!=Code::OK)return {code,false,false};
         if(!snapshot->complete())return {Code::Unverified,false,false};
+        if(!snapshot->freshForEffect(guard.now()))return {Code::Expired,false,false};
+        if(foregroundSceneBinding){
+            code=foregroundSceneBinding();if(code!=Code::OK)return {code,false,false};
+            code=rejoin(snapshot,expected,endpoint,guard);if(code!=Code::OK)return {code,false,false};
+        }
         size_t selected=MaxRows;
         for(size_t i=0;i<snapshot->rows().size();++i)if(contains(snapshot->rows()[i].rect,point)){
             if(selected!=MaxRows)return {Code::Ambiguous,false,false};
@@ -393,6 +459,11 @@ inline TapAdmission proveTap(const SnapshotPtr &snapshot,const Context &expected
         InputProof after;code=input(point,after);if(code!=Code::OK)return {code,false,false};
         code=rejoin(snapshot,expected,endpoint,guard);if(code!=Code::OK)return {code,false,false};
         if(!validInputProof(after,point,expected)||!sameInputProof(before,after))return {Code::ContextChanged,false,false};
+        if(foregroundSceneBinding){
+            code=foregroundSceneBinding();if(code!=Code::OK)return {code,false,false};
+            code=rejoin(snapshot,expected,endpoint,guard);if(code!=Code::OK)return {code,false,false};
+        }
+        if(!snapshot->freshForEffect(guard.now()))return {Code::Expired,false,false};
         // Readiness proof ONLY; there is no input driver or effect path.
         return {Code::OK,true,false};
     }catch(...){return {Code::BackendUnavailable,false,false};}

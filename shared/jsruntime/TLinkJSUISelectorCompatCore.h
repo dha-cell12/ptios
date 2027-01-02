@@ -43,7 +43,7 @@ struct Result {
     size_t matchCount=0; // known public matches only; countComplete says whether exact.
     size_t selectedRow=U::MaxRows;
     size_t observedRow=U::MaxRows; // affirmative witness only, never an exact ordinal
-    bool countComplete=false;
+    bool countComplete=false,selectorFieldsKnown=false;
     U::SnapshotPtr snapshot; // Native-only provenance retained until publication.
 };
 enum class Criterion {Text,Identifier};
@@ -143,7 +143,8 @@ inline Result find(const U::SnapshotPtr &snapshot,const U::Context &expected,con
         code=checkpoint();if(code!=U::Code::OK)return ::TLinkJSSDK::UISelectorCompat::selectorFailure(code);
         code=U::rejoin(snapshot,expected,endpoint,guard);if(code!=U::Code::OK)return ::TLinkJSSDK::UISelectorCompat::selectorFailure(code);
         if(guard.now()<last)return ::TLinkJSSDK::UISelectorCompat::selectorFailure(U::Code::BackendUnavailable);
-        out.countComplete=snapshot->complete()&&!unknownBefore;
+        out.selectorFieldsKnown=!unknownBefore;
+        out.countComplete=snapshot->complete()&&out.selectorFieldsKnown;
         // Partial scope can prove an affirmative existence (index zero),
         // never a precise occurrence ordinal or a complete absence.
         if(selector.index==0&&out.matchCount>0)out.state=State::Present;

@@ -15,9 +15,10 @@ struct NativeScope {
     std::function<U::Code(U::Context &)> live;
     std::function<U::Code(U::Point,Mapping &)> map;
     U::Stop inputAuthority;
+    U::Stop foregroundSceneBinding;
     T::DriverPtr driver;
     std::function<U::Code(RasterObservation &)> raster;
-    std::function<U::Code(bool &)> sceneObservation;
+    std::function<U::Code(bool &,SceneStage &)> sceneObservation;
 };
 using ScopeFactory=std::function<U::Code(const U::Owner &,const std::string &,const U::Stop &,NativeScope &)>;
 inline Factory nativeFactory(const ScopeFactory &authorize,bool keypadAllowed=false){
@@ -35,6 +36,7 @@ inline Factory nativeFactory(const ScopeFactory &authorize,bool keypadAllowed=fa
         if(source->hasHit())ready.hit=[source](U::Token token,U::Point point,U::HitProof &result){
             return source->verifyHit(token,point,result);};
         ready.map=std::move(scope.map);ready.inputAuthority=std::move(scope.inputAuthority);ready.driver=std::move(scope.driver);
+        ready.foregroundSceneBinding=std::move(scope.foregroundSceneBinding);
         ready.raster=std::move(scope.raster);ready.sceneObservation=std::move(scope.sceneObservation);
         out=std::move(ready);return U::Code::OK;
     };
@@ -45,6 +47,7 @@ inline Factory nativeFactory(const ScopeFactory &authorize,bool keypadAllowed=fa
 struct Registered {
     std::string platform;
     ScopeFactory authorize;
+    ScopeFactory authorizeEffect; // explicit effect candidate, never a read-route fallback
     std::function<U::Code(Operation)> available;
     // Optional live authority check only, used after the factory has
     // verified and pinned the AXRuntime ABI for this exact observation.
@@ -72,14 +75,16 @@ inline bool liveRegistration(const RegisteredPtr &entry){
     std::lock_guard<std::mutex> lock(registrationMutex());return entry&&entry==registrationSlot();
 }
 inline U::Code availability(const RegisteredPtr &entry,Operation op){
-    if(!operation(op)||!entry||!liveRegistration(entry))return U::Code::Unsupported;
+    if(!operation(op)||!entry||!liveRegistration(entry)||(op==Operation::UITap&&!entry->authorizeEffect))return U::Code::Unsupported;
     try{return entry->available(op);}catch(...){return U::Code::BackendUnavailable;}
 }
 inline Factory registeredFactory(const RegisteredPtr &entry,Operation op,bool keypadAllowed=false){
     if(!entry||!operation(op))return {};
     return nativeFactory([entry,op](const U::Owner &owner,const std::string &bundle,const U::Stop &stop,NativeScope &out){
         auto code=availability(entry,op);if(code!=U::Code::OK)return code;
-        code=entry->authorize(owner,bundle,stop,out);if(code!=U::Code::OK)return code;
+        const auto &factory=op==Operation::UITap?entry->authorizeEffect:entry->authorize;
+        if(!factory)return U::Code::Unsupported;
+        code=factory(owner,bundle,stop,out);if(code!=U::Code::OK)return code;
         auto live=out.live;
         if(!live)return U::Code::Unsupported;
         out.live=[entry,op,live](U::Context &context){
@@ -136,6 +141,22 @@ inline NSDictionary *rowJSON(const U::PublicRow &row,size_t index){
     return @{@"index":@(index),@"role":[NSString stringWithUTF8String:U::roleName(row.role)],
         @"bounds":@{@"x":@(row.rect.x),@"y":@(row.rect.y),@"width":@(row.rect.width),@"height":@(row.rect.height)}};
 }
+inline NSArray *coverageReasons(const U::SnapshotPtr &snapshot){
+    NSMutableArray *reasons=[NSMutableArray array];
+    const auto bits=snapshot->coverage();
+    if(bits&U::coverageBit(U::Coverage::Source))[reasons addObject:@"source_end_unverified"];
+    if(bits&U::coverageBit(U::Coverage::Classification))[reasons addObject:@"classification_unverified"];
+    if(bits&U::coverageBit(U::Coverage::Geometry))[reasons addObject:@"geometry_unverified"];
+    if(bits&U::coverageBit(U::Coverage::ExclusionChanged))[reasons addObject:@"exclusion_changed"];
+    if(bits&U::coverageBit(U::Coverage::MembershipChanged))[reasons addObject:@"membership_changed"];
+    if(bits&U::coverageBit(U::Coverage::Bound))[reasons addObject:@"scan_bound"];
+    if(bits&U::coverageBit(U::Coverage::Witness))[reasons addObject:@"positive_witness_only"];
+    if(bits&U::coverageBit(U::Coverage::TraitUnavailable))[reasons addObject:@"trait_unavailable"];
+    if(bits&U::coverageBit(U::Coverage::UnrecognizedTrait))[reasons addObject:@"trait_unrecognized"];
+    if(bits&U::coverageBit(U::Coverage::AmbiguousRole))[reasons addObject:@"role_ambiguous"];
+    if(bits&U::coverageBit(U::Coverage::KeypadUnverified))[reasons addObject:@"keypad_unverified"];
+    return [reasons copy];
+}
 inline NSDictionary *box(Kind kind,const Result &result,const U::Stop &stop,const U::Clock &clock){
     if(result.code!=U::Code::OK)return U::failure(result.code);
     // An uncertain already-issued effect must never be replaced with an
@@ -146,6 +167,7 @@ inline NSDictionary *box(Kind kind,const Result &result,const U::Stop &stop,cons
     const auto &rows=result.snapshot->rows();
     NSMutableDictionary *body=[@{@"schema":@"sdk_v2_ui_observation_v1",@"generation":@(result.generation),
         @"coordinateSpace":@"ui-points",@"scope":result.context.scope==U::Scope::Scene?@"foreground_scene":@"foreground_process",@"deviceQualified":@NO,@"atomic":@NO} mutableCopy];
+    body[@"coverageReasons"]=coverageReasons(result.snapshot);
     if(kind==Kind::Snapshot){
         NSMutableArray *items=[NSMutableArray arrayWithCapacity:rows.size()];
         for(size_t i=0;i<rows.size();++i)[items addObject:rowJSON(rows[i],i)];
@@ -155,6 +177,7 @@ inline NSDictionary *box(Kind kind,const Result &result,const U::Stop &stop,cons
         body[@"state"]=result.found.state==S::State::Present?@"present":
             result.found.state==S::State::AbsentInCompleteScope?@"absent_in_complete_scope":@"unknown";
         body[@"complete"]=@(result.found.countComplete);
+        body[@"selectorFieldsKnown"]=@(result.found.selectorFieldsKnown);
         if(result.found.countComplete)body[@"matchCount"]=@(result.found.matchCount);
         if(result.found.selectedRow<rows.size())body[@"candidate"]=rowJSON(rows[result.found.selectedRow],result.found.selectedRow);
         else if(result.found.observedRow<rows.size()&&result.found.state==S::State::Present){
@@ -167,6 +190,7 @@ inline NSDictionary *box(Kind kind,const Result &result,const U::Stop &stop,cons
         body[@"complete"]=@(result.snapshot->complete());body[@"hitVerified"]=@(result.hitVerified);
         body[@"inputRasterObserved"]=@(result.inputRasterObserved);body[@"inputPointExact"]=@(result.inputPointExact);
         body[@"inputMappingVerified"]=@NO;body[@"sceneObserved"]=@(result.sceneObserved);
+        body[@"sceneStage"]=[NSString stringWithUTF8String:sceneStageName(result.sceneStage)];
         if(result.at.state==U::MatchState::Candidate&&result.at.indexes.size()==1&&result.at.indexes[0]<rows.size())
             body[@"candidate"]=rowJSON(rows[result.at.indexes[0]],result.at.indexes[0]);
     }else{
@@ -174,6 +198,7 @@ inline NSDictionary *box(Kind kind,const Result &result,const U::Stop &stop,cons
         body[@"state"]=result.wait.state==U::WaitState::Present?@"present":
             result.wait.state==U::WaitState::AbsentInCompletePublicScope?@"absent_in_complete_scope":@"unknown";
         body[@"complete"]=@(result.found.countComplete);
+        body[@"selectorFieldsKnown"]=@(result.found.selectorFieldsKnown);
     }
     NSDictionary *reply=@{@"ok":@YES,@"code":@"ok",@"value":[body copy]};
     NSData *data=[NSJSONSerialization dataWithJSONObject:reply options:0 error:nil];

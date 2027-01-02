@@ -44,11 +44,29 @@ inline Classification classify(const Traits &p,uint64_t bits,bool appKeypadVerif
     if(bits&~(roles|p.safeModifiers))return {};
     // Mixed role claims are not proof of a safe non-input control.
     const uint64_t selected=bits&roles;
+    // A verified mask that contains no supported role and no unknown bit
+    // is outside this explicit public-role scope, not unclassified content.
+    // Mixed roles and unknown bits remain inconclusive; never read metadata.
+    if(!selected)return {U::Classification::OutsidePublicRoles,U::Role::Invalid,false};
     if(!singleBit(selected))return {};
     const U::Role role=selected==p.button?U::Role::Button:selected==p.link?U::Role::Link:
         selected==p.image?U::Role::Image:selected==p.heading?U::Role::Heading:
         selected==p.adjustable?U::Role::Adjustable:U::Role::StaticText;
     return {U::Classification::Public,role,false};
+}
+// Apple's AXError.noValue (-25212) is distinct from attribute unsupported,
+// failed IPC or invalid element. This receipt is used only for a public
+// field, after the live element and context are reclassified again.
+inline bool explicitNoValue(int error,bool hasObject){return error==-25212&&!hasObject;}
+// The enabled trait is not an input/hit proof. An explicitly admitted
+// app-owned keypad can supply it only for the exact public label selector,
+// never a broad role/identifier/prefix query or an unverified trait mask.
+inline U::Proof clickableProof(const Traits &p,const Classification &c,uint64_t bits,const S::Selector &selector){
+    if(!valid(p)||!p.disabled||c.kind!=U::Classification::Public)return U::Proof::Unknown;
+    if(c.keypad&&(selector.text.empty()||selector.mode!=S::Mode::Exact||!selector.identifier.empty()))
+        return U::Proof::Unknown;
+    const bool interactive=c.role==U::Role::Button||c.role==U::Role::Link||c.role==U::Role::Adjustable;
+    return interactive&&!(bits&p.disabled)?U::Proof::Verified:U::Proof::Denied;
 }
 enum class Attribute {Label,Identifier};
 struct Fields {S::Field label,identifier;};

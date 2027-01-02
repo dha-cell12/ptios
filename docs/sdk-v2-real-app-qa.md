@@ -359,3 +359,58 @@ Before asserting complete public scope, the provider reclassifies previously
 excluded tokens and compares a second native element-list sample for exact
 membership/order without reading any private attribute. Changed or missing
 evidence cannot satisfy disappearance.
+
+## AX coverage and pinned scene candidate (2027-01-02)
+
+Physical RootHide 30b870bb, exact six binaries / 157 normalized Mach-O
+sections: Calculator 19 public rows, 822 ms find, 1180 ms AX hit, 776 ms
+wait; Clock six rows, 1075 ms find, 857 ms hit, 1013 ms wait.
+Both reported inputRasterObserved and inputPointExact true, but
+sceneObserved false. A real Clock Timer Start -> Pause transition was
+independently visible; wait.elementGone still timed out with unknown
+public scope. Its Timer was cancelled and restored to the original
+15-minute idle selection. This is after-transition absence, not a poll
+that observed the transition in flight.
+
+A recognized trait mask with no admitted role is now explicitly outside
+the supported public-role domain, without metadata access. Mixed roles,
+unknown bits, absent traits or unverified keypad ownership remain
+unknown. A public row wholly outside the displayed positive-area region
+may be excluded only after a second unchanged public geometry and
+classification read; partial overlap and malformed geometry remain
+inconclusive. A second exact membership observation is still required.
+Explicit AXError.noValue (-25212) with no returned object is known empty
+only for the public selector field, bracketed by fresh classification.
+Other AX errors, unsupported and unexpected types remain unknown.
+Source: https://developer.apple.com/documentation/applicationservices/1462085-axuielementcopyattributevalue
+and https://developer.apple.com/documentation/applicationservices/axerror/novalue .
+No raw AX value, private metadata, token, count or native trait mask is
+published. coverageReasons gives fixed reason codes and
+selectorFieldsKnown identifies whether returned public selector fields
+were determinate. A positive witness still cannot prove absence.
+
+Root scene observation accepts the existing SBApplication.mainScene route
+as well as the existing base ID/manager route, requiring available paths
+to agree, exact identifier, client PID, active settings, orientation,
+main display and frame. Unsigned Objective-C integers are type checked.
+The display may be supplied by scene.display or settings.displayConfiguration,
+but any available conflicting value refuses the proof. The fixed
+sceneStage code reports which check was reached; it is not a scene ID.
+References for the runtime shape:
+https://github.com/opa334/theos_headers/blob/master/SpringBoard/SBApplication.h
+and https://github.com/xybp888/iOS-Header/blob/master/13.0/PrivateFrameworks/FrontBoard.framework/FBScene.h .
+These are not physical qualification.
+
+The Root-only candidate effect adapter now constructs the existing local
+touch broker driver with the caller stop, separately pins the actual
+foreground scene object and native identity, and recomputes the exact
+raster and driver/owner evidence. The process AX snapshot is not relabelled
+as a scene. The core permits that process scope only with an independent
+pinned-scene binding and a complete public selector result; it rechecks
+the selector on the same public token, exact scene, current AX hit and
+mapping before lease and DOWN, with the existing 1 s effect freshness
+ceiling. An integer point inside a fractional-center bounds is selected
+before exact hit and mapping. Exact UP cleanup remains ownership-bound.
+Production UITap remains closed until physical qualification of the
+scene and complete public observation; TrollStore scene effects remain
+unsupported. No new IPA or secondary broker is involved.

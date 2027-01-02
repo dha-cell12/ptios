@@ -36,6 +36,14 @@ static void privacy(){
     p.secure=64;p.textEntry=128;p.editing=256;p.keyboard=512;p.search=1024;p.web=2048;
     p.safeModifiers=4096;p.disabled=4096;
     assert(A::valid(p));assert(A::classify(p,1).role==U::Role::Button);
+    assert(A::classify(p,0).kind==U::Classification::OutsidePublicRoles);
+    assert(A::classify(p,p.safeModifiers).kind==U::Classification::OutsidePublicRoles);
+    assert(A::classify(p,3).kind==U::Classification::Unknown);
+    assert(A::classify(p,8192).kind==U::Classification::Unknown);
+    assert(A::explicitNoValue(-25212,false));
+    for(int fault:{0,-25202,-25204,-25205,-25211,-25215})
+        assert(!A::explicitNoValue(fault,false));
+    assert(!A::explicitNoValue(-25212,true));
     for(uint64_t bits:{0ULL,3ULL,8193ULL,64ULL|1,128ULL|1,256ULL|1,512ULL|1,1024ULL|1,2048ULL|1})
         assert(A::classify(p,bits).kind!=U::Classification::Public);
     unsigned reads=0,checks=0;uint64_t traits=1;
@@ -65,6 +73,12 @@ static void observedProfiles(){
     assert(A::valid(p)&&A::classify(p,tab).role==U::Role::Button&&!A::classify(p,tab).keypad);
     assert(A::classify(p,key).kind==U::Classification::Private);
     assert(A::classify(p,key,true).role==U::Role::Button&&A::classify(p,key,true).keypad);
+    S::Selector exact;exact.role=U::Role::Button;exact.mode=S::Mode::Exact;exact.text="8";
+    assert(A::clickableProof(p,A::classify(p,key,true),key,exact)==U::Proof::Verified);
+    assert(A::clickableProof(p,A::classify(p,key,false),key,exact)==U::Proof::Unknown);
+    exact.mode=S::Mode::Prefix;assert(A::clickableProof(p,A::classify(p,key,true),key,exact)==U::Proof::Unknown);
+    exact.mode=S::Mode::Exact;exact.identifier="key";assert(A::clickableProof(p,A::classify(p,key,true),key,exact)==U::Proof::Unknown);
+    assert(A::clickableProof(p,A::classify(p,tab|p.disabled),tab|p.disabled,exact)==U::Proof::Denied);
     for(auto bad:{key|p.secure,key|p.textEntry,key|p.editing,key|p.search,key|p.web,key|bit(29),key|bit(47),key|p.disabled,key|p.staticText,p.keyboard,p.keyboard|p.button})
         assert(A::classify(p,bad,true).kind!=U::Classification::Public);
     auto missing=p;missing.safeModifiers&=~bit(33);missing.keypadModifiers=0;
@@ -84,13 +98,18 @@ static void observedProfiles(){
     const U::Geometry screen{414,736,1};
     assert(U::validRect({115,338,85,85},screen)&&U::validRect({209,688,100,48},screen));
     assert(!U::validRect({209,689,100,48},screen)&&!U::validRect({115,338,850,85},screen));
+    assert(U::outsideVisible({-20,30,20,10},screen)&&U::outsideVisible({414,0,5,9},screen)&&U::outsideVisible({2,2,0,10},screen));
+    assert(!U::outsideVisible({-2,1,10,10},screen)&&!U::outsideVisible({0,0,-1,2},screen)&&
+        !U::outsideVisible({0,0,std::numeric_limits<double>::infinity(),2},screen));
 }
 struct Rig {
     U::Owner owner{"test-session","test-run",1};U::Context context,live;
     U::Code stopped=U::Code::OK;std::shared_ptr<Driver> driver=std::make_shared<Driver>();
     bool incomplete=false,mapping=true,hit=true,denied=false,processScope=false,publicEnumeration=false;
+    bool sceneBound=false,sceneCurrent=true;
     U::Classification excludedClass=U::Classification::Secure;
     bool staleExclusion=false,changedList=false,changedExclusion=false;
+    U::Rect excludedRect{101,10,10,10};bool changedGeometry=false;unsigned geometryReads=0;
     unsigned exclusionReads=0;
     unsigned fields=0,opens=0;std::string label;
     B::Factory factory(){return [this](const U::Owner &o,const std::string &bundle,const U::Stop &,B::Session &s){
@@ -106,7 +125,7 @@ struct Rig {
         auto endpoint=std::make_shared<U::Endpoint>();endpoint->identity=context.provider;
         endpoint->publicEnumeration=publicEnumeration;
         endpoint->confirmPublicEnumeration=[this](bool &same){same=!changedList;return U::Code::OK;};
-        exclusionReads=0;
+        exclusionReads=0;geometryReads=0;
         endpoint->current=[this](U::Context &out){out=live;return U::Code::OK;};
         endpoint->next=[this](size_t i,U::Next &out){
             if(i==0)out={U::NextKind::Entry,1,U::Proof::Unknown};
@@ -120,10 +139,14 @@ struct Rig {
                 ++exclusionReads;
                 if(staleExclusion)out.privacyEpoch++;
                 if(changedExclusion&&exclusionReads>1)out.classification=U::Classification::Public;
+                if(out.classification==U::Classification::Unknown)out.issue=U::ClassificationIssue::UnrecognizedTrait;
             }
             return U::Code::OK;};
         endpoint->readPublic=[this](U::Token token,const U::ClassificationProof &p,U::PublicRow &row){
-            assert(token==1&&U::publicProof(p,token,context));row={U::Role::Button,{10,10,20,20}};return U::Code::OK;};
+            assert(U::publicProof(p,token,context));
+            if(token==1)row={U::Role::Button,{10,10,20,20}};
+            else{assert(token==2);++geometryReads;row={U::Role::Button,changedGeometry&&geometryReads>1?U::Rect{5,5,10,10}:excludedRect};}
+            return U::Code::OK;};
         s.context=context;s.endpoint=endpoint;
         s.descriptor=[this](U::Token token,const U::ClassificationProof &p,U::Role role,const S::Selector &,S::Descriptor &d){
             assert(token==1&&role==U::Role::Button&&U::publicProof(p,token,context));++fields;
@@ -137,11 +160,12 @@ struct Rig {
             m.owner=driver->owner();m.touch={20,20,TLinkJSSDK::Coordinate::Space::TouchPixels};return U::Code::OK;
         };
         s.inputAuthority=[](){return U::Code::OK;};s.driver=driver;
+        if(sceneBound)s.foregroundSceneBinding=[this](){return sceneCurrent?U::Code::OK:U::Code::ContextChanged;};
         s.raster=[this](B::RasterObservation &out){
             out.basis.ui={100,100};out.basis.fixed={100,100};out.scale=2;out.width=out.height=200;
             out.displayGeneration=context.geometry.generation;out.driverGeneration=9;out.sourceVerified=true;return U::Code::OK;
         };
-        s.sceneObservation=[](bool &out){out=true;return U::Code::OK;};
+        s.sceneObservation=[](bool &out,B::SceneStage &stage){out=true;stage=B::SceneStage::Verified;return U::Code::OK;};
         return U::Code::OK;
     };}
     B::Result run(B::Kind kind,const std::string &bundle,const std::string &text=""){
@@ -155,7 +179,10 @@ static void rasterEvidence(){
     U::Context context;context.geometry={414,736,7};
     B::RasterObservation r;r.basis.ui={414,736};r.basis.fixed={414,736};
     r.scale=3;r.width=1242;r.height=2208;r.displayGeneration=7;r.driverGeneration=9;
-    T::Point mapped;
+    T::Point mapped;U::Point hitPoint;
+    assert(B::integralUIHitPoint({115,338,85,85},hitPoint)&&hitPoint.x==158&&hitPoint.y==381);
+    assert(B::integralUIHitPoint({10,10,1,1},hitPoint)&&hitPoint.x==10&&hitPoint.y==10);
+    assert(!B::integralUIHitPoint({10.1,10.1,.2,.2},hitPoint));
     assert(!B::validRaster(r,context));
     r.sourceVerified=true;assert(B::validRaster(r,context));
     assert(B::exactRasterPoint(r,context,{259,712},mapped)&&mapped.x==777&&mapped.y==2136);
@@ -246,12 +273,28 @@ int main(){
     assert(r.run(B::Kind::WaitElementGone,"example.two","missing").wait.satisfied);
     r.excludedClass=U::Classification::Private;
     assert(r.run(B::Kind::WaitElementGone,"example.two","missing").wait.satisfied);
+    r.excludedClass=U::Classification::OutsidePublicRoles;
+    auto outside=r.run(B::Kind::WaitElementGone,"example.two","missing");
+    assert(outside.wait.satisfied&&outside.snapshot->coverage()==0&&r.geometryReads==0);
+    r.excludedClass=U::Classification::Public;
+    outside=r.run(B::Kind::WaitElementGone,"example.two","missing");
+    assert(outside.wait.satisfied&&outside.snapshot->complete()&&r.geometryReads==2);
+    r.changedGeometry=true;
+    outside=r.run(B::Kind::WaitElementGone,"example.two","missing");
+    assert(!outside.wait.satisfied&&(outside.snapshot->coverage()&U::coverageBit(U::Coverage::ExclusionChanged)));
+    r.changedGeometry=false;r.excludedRect={95,10,10,10};
+    outside=r.run(B::Kind::WaitElementGone,"example.two","missing");
+    assert(!outside.wait.satisfied&&(outside.snapshot->coverage()&U::coverageBit(U::Coverage::Geometry)));
+    r.excludedRect={101,10,10,10};r.excludedClass=U::Classification::Private;
     r.staleExclusion=true;assert(!r.run(B::Kind::WaitElementGone,"example.two","missing").wait.satisfied);
     r.staleExclusion=false;r.changedList=true;
-    assert(!r.run(B::Kind::WaitElementGone,"example.two","missing").wait.satisfied);r.changedList=false;
+    auto changed=r.run(B::Kind::WaitElementGone,"example.two","missing");
+    assert(!changed.wait.satisfied&&(changed.snapshot->coverage()&U::coverageBit(U::Coverage::MembershipChanged)));r.changedList=false;
     r.changedExclusion=true;assert(!r.run(B::Kind::WaitElementGone,"example.two","missing").wait.satisfied);r.changedExclusion=false;
     r.excludedClass=U::Classification::Unknown;
-    assert(!r.run(B::Kind::WaitElementGone,"example.two","missing").wait.satisfied);
+    auto unknown=r.run(B::Kind::WaitElementGone,"example.two","missing");
+    assert(!unknown.wait.satisfied&&(unknown.snapshot->coverage()&U::coverageBit(U::Coverage::Classification))&&
+        (unknown.snapshot->coverage()&U::coverageBit(U::Coverage::UnrecognizedTrait)));
     r.excludedClass=U::Classification::Secure;r.incomplete=false;r.publicEnumeration=false;
     assert(r.run(B::Kind::Tap,"example.two","Start").code==U::Code::Unsupported&&r.driver->downs==2);
     r.processScope=false;
@@ -268,5 +311,17 @@ int main(){
     assert(stale.effect.code!=T::Code::OK&&!stale.effect.started&&r.driver->downs==2&&!r.driver->leased);
     r.denied=true;assert(r.run(B::Kind::Snapshot,"example.one").code==U::Code::PermissionDenied);
     assert(r.run(B::Kind::Snapshot,"com.apple.springboard").code==U::Code::InvalidArgument);
+    // Process scope cannot dispatch without a separate pinned scene proof.
+    Rig effect;effect.processScope=true;effect.sceneBound=true;
+    auto proof=effect.run(B::Kind::Tap,"example.one","Seven");
+    assert(proof.effect.code==T::Code::OK&&proof.effectAttempted&&effect.driver->downs==1&&effect.driver->ups==1);
+    effect.driver->afterAcquire=[&]{effect.sceneCurrent=false;};
+    proof=effect.run(B::Kind::Tap,"example.one","Seven");
+    assert(!proof.effect.started&&effect.driver->downs==1&&!effect.driver->leased);
+    effect.sceneCurrent=true;effect.driver->afterAcquire=[&]{effect.label="Changed";};
+    proof=effect.run(B::Kind::Tap,"example.one","Seven");
+    assert(!proof.effect.started&&effect.driver->downs==1&&!effect.driver->leased);
+    auto snap=effect.run(B::Kind::Snapshot,"example.one").snapshot;
+    assert(snap->freshForEffect(1100)&&!snap->freshForEffect(1101)&&snap->fresh(1101));
     std::puts("SDK UI batch: common dynamic target, five typed reads/waits, classified attributes, broker hit/tap and stale/cancel/partial refusals PASS (controlled provider only).");
 }

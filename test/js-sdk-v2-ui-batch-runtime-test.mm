@@ -11,10 +11,15 @@ namespace B=TLinkJSSDK::UIBatch;
 // Controlled Foundation stand-ins for the exact scene getter path. Nothing
 // here binds an actual OS scene, AXRuntime, or native injector.
 static bool fixtureForeignDisplay=false,fixtureBadFrame=false,fixtureBackground=false;
+static bool fixtureNoBase=false,fixtureDirect=false,fixtureWrongDirect=false,fixtureSceneDisplayOnly=false;
+static id fixtureWrongScene;
 static int fixturePID=123;
 @interface TLinkSceneFixture : NSObject
 - (NSString *)bundleIdentifier;
 - (NSString *)_baseSceneIdentifier;
+- (id)mainScene;
+- (NSString *)display;
+- (NSUInteger)unsignedInteger;
 - (NSString *)identifier;
 - (int)pid;
 - (BOOL)isValid;
@@ -29,7 +34,10 @@ static int fixturePID=123;
 @end
 @implementation TLinkSceneFixture
 - (NSString *)bundleIdentifier{return @"example.alpha";}
-- (NSString *)_baseSceneIdentifier{return @"fixture-scene";}
+- (NSString *)_baseSceneIdentifier{return fixtureNoBase?nil:@"fixture-scene";}
+- (id)mainScene{return fixtureDirect?(fixtureWrongDirect?fixtureWrongScene:self):nil;}
+- (NSString *)display{return fixtureSceneDisplayOnly?@"main":nil;}
+- (NSUInteger)unsignedInteger{return 123;}
 - (NSString *)identifier{return @"fixture-scene";}
 - (int)pid{return fixturePID;}
 - (BOOL)isValid{return YES;}
@@ -37,7 +45,7 @@ static int fixturePID=123;
 - (BOOL)isBackgrounded{return fixtureBackground;}
 - (NSInteger)interfaceOrientation{return 1;}
 - (CGRect)frame{return CGRectMake(0,0,fixtureBadFrame?413:414,736);}
-- (NSString *)displayConfiguration{return fixtureForeignDisplay?@"other":@"main";}
+- (NSString *)displayConfiguration{return fixtureSceneDisplayOnly?nil:fixtureForeignDisplay?@"other":@"main";}
 - (id)clientProcess{return self;}
 - (id)settings{return self;}
 - (double)invalidInteger{return 1;}
@@ -70,18 +78,26 @@ static TLinkSceneFixture *fixtureScene;
 - (NSString *)displayConfiguration{return @"main";}
 @end
 static void sceneEvidence(){
-    fixtureScene=[TLinkSceneFixture new];U::Context context;context.target="example.alpha";context.pid=123;
+    fixtureScene=[TLinkSceneFixture new];fixtureWrongScene=[TLinkSceneFixture new];U::Context context;context.target="example.alpha";context.pid=123;
     context.geometry={414,736,7};
     const U::Stop running=[](){return U::Code::OK;};
-    bool verified=false;
-    assert(B::Foreground::observeScene("rootfull",context,running,verified)==U::Code::OK&&verified);
-    fixturePID=124;assert(B::Foreground::observeScene("rootfull",context,running,verified)==U::Code::Unverified&&!verified);fixturePID=123;
-    fixtureBadFrame=true;assert(B::Foreground::observeScene("rootfull",context,running,verified)==U::Code::Unverified&&!verified);fixtureBadFrame=false;
-    fixtureForeignDisplay=true;assert(B::Foreground::observeScene("rootfull",context,running,verified)==U::Code::Unverified&&!verified);fixtureForeignDisplay=false;
+    bool verified=false;B::SceneStage stage=B::SceneStage::NotAttempted;B::Foreground::ScenePin first,second;
+    assert(B::Foreground::observeScene("rootfull",context,running,verified,&stage,&first)==U::Code::OK&&verified&&stage==B::SceneStage::Verified);
+    assert(first.valid());
+    fixtureNoBase=true;fixtureDirect=true;fixtureSceneDisplayOnly=true;
+    assert(B::Foreground::observeScene("rootfull",context,running,verified,&stage,&second)==U::Code::OK&&verified&&stage==B::SceneStage::Verified);
+    assert(B::Foreground::sameScene(first,second));second.scene=fixtureWrongScene;assert(!B::Foreground::sameScene(first,second));
+    fixtureNoBase=false;fixtureWrongDirect=true;
+    assert(B::Foreground::observeScene("rootfull",context,running,verified,&stage)==U::Code::Unverified&&!verified&&stage==B::SceneStage::SceneLookup);
+    fixtureDirect=false;fixtureWrongDirect=false;fixtureSceneDisplayOnly=false;
+    fixturePID=124;assert(B::Foreground::observeScene("rootfull",context,running,verified,&stage)==U::Code::Unverified&&!verified&&stage==B::SceneStage::Target);fixturePID=123;
+    fixtureBadFrame=true;assert(B::Foreground::observeScene("rootfull",context,running,verified,&stage)==U::Code::Unverified&&!verified&&stage==B::SceneStage::Frame);fixtureBadFrame=false;
+    fixtureForeignDisplay=true;assert(B::Foreground::observeScene("rootfull",context,running,verified,&stage)==U::Code::Unverified&&!verified&&stage==B::SceneStage::Display);fixtureForeignDisplay=false;
     fixtureBackground=true;assert(B::Foreground::observeScene("rootfull",context,running,verified)==U::Code::Unverified&&!verified);fixtureBackground=false;
     assert(B::Foreground::observeScene("trollstore",context,running,verified)==U::Code::Unsupported&&!verified);
     assert(B::Foreground::observeScene("rootfull",context,[]{return U::Code::Cancelled;},verified)==U::Code::Cancelled&&!verified);
-    int64_t n=0;assert(!B::Foreground::sceneInteger(fixtureScene,@"invalidInteger",n));
+    int64_t n=0;assert(B::Foreground::sceneInteger(fixtureScene,@"unsignedInteger",n)&&n==123);
+    assert(!B::Foreground::sceneInteger(fixtureScene,@"invalidInteger",n));
     assert(!B::Foreground::sceneObject(fixtureScene,@"pid"));
 }
 int main(){

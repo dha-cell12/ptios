@@ -128,10 +128,12 @@ inline bool sceneInteger(id target,NSString *key,int64_t &out){
     const SEL sel=NSSelectorFromString(key);NSMethodSignature *sig=[target methodSignatureForSelector:sel];
     if(!sig||sig.numberOfArguments!=2)return false;
     const char type=sig.methodReturnType[0];
-    if(type!='i'&&type!='q'&&type!='B'&&type!='c')return false;
+    if(type!='i'&&type!='q'&&type!='I'&&type!='Q'&&type!='B'&&type!='c')return false;
     NSInvocation *call=[NSInvocation invocationWithMethodSignature:sig];call.target=target;call.selector=sel;[call invoke];
     if(type=='i'&&sig.methodReturnLength==sizeof(int)){int value=0;[call getReturnValue:&value];out=value;return true;}
     if(type=='q'&&sig.methodReturnLength==sizeof(int64_t)){int64_t value=0;[call getReturnValue:&value];out=value;return true;}
+    if(type=='I'&&sig.methodReturnLength==sizeof(unsigned)){unsigned value=0;[call getReturnValue:&value];out=value;return true;}
+    if(type=='Q'&&sig.methodReturnLength==sizeof(uint64_t)){uint64_t value=0;[call getReturnValue:&value];if(value>uint64_t(INT64_MAX))return false;out=int64_t(value);return true;}
     if((type=='B'||type=='c')&&sig.methodReturnLength==1){unsigned char value=0;[call getReturnValue:&value];if(value>1)return false;out=value;return true;}
     return false;
 }
@@ -141,52 +143,103 @@ inline bool sceneFrame(id target,CGRect &out){
     if(!sig||sig.numberOfArguments!=2||sig.methodReturnLength!=sizeof(CGRect)||std::strcmp(sig.methodReturnType,@encode(CGRect)))return false;
     NSInvocation *call=[NSInvocation invocationWithMethodSignature:sig];call.target=target;call.selector=sel;[call invoke];[call getReturnValue:&out];return true;
 }
-inline U::Code observeScene(const std::string &platform,const U::Context &context,const U::Stop &stop,bool &out){
-    out=false;if(platform!="rootfull")return U::Code::Unsupported;
+struct ScenePin {
+    id app=nil,scene=nil,display=nil;
+    NSString *identifier=nil;
+    int64_t orientation=0;
+    bool valid()const{return app&&scene&&display&&identifier.length&&orientation>=1&&orientation<=4;}
+};
+inline bool sameScene(const ScenePin &a,const ScenePin &b){
+    return a.valid()&&b.valid()&&a.app==b.app&&a.scene==b.scene&&[a.display isEqual:b.display]&&
+        [a.identifier isEqual:b.identifier]&&a.orientation==b.orientation;
+}
+inline U::Code observeScene(const std::string &platform,const U::Context &context,const U::Stop &stop,bool &out,
+    SceneStage *diagnostic=nullptr,ScenePin *pin=nullptr){
+    out=false;if(pin)*pin={};if(diagnostic)*diagnostic=SceneStage::NotAttempted;
+    if(platform!="rootfull"){if(diagnostic)*diagnostic=SceneStage::Unsupported;return U::Code::Unsupported;}
     if(!stop)return U::Code::Cancelled;
     auto code=stop();if(code!=U::Code::OK)return code;
-    __block bool observed=false;
+    __block SceneStage stage=SceneStage::SpringBoard;
+    __block id capturedApp=nil,capturedScene=nil,capturedDisplay=nil;
+    __block NSString *capturedIdentifier=nil;
+    __block int64_t capturedOrientation=0;
     const dispatch_block_t read=^{
         @try{try{
             if(TLinkNativeStopped())return;
             id springboard=sceneObject(NSClassFromString(@"SpringBoard"),@"sharedApplication");
+            if(!springboard)return;
             id manager=sceneObject(NSClassFromString(@"FBSceneManager"),@"sharedInstance");
+            stage=SceneStage::MainDisplay;
             id screen=sceneObject(NSClassFromString(@"UIScreen"),@"mainScreen");
             id mainDisplay=sceneObject(screen,@"displayConfiguration");
-            if(!springboard||!manager||!mainDisplay)return;
+            if(!mainDisplay)return;
             NSString *bundle=[NSString stringWithUTF8String:context.target.c_str()];
             id pinnedApp=nil,pinnedScene=nil;NSString *pinnedIdentifier=nil;int64_t pinnedOrientation=0;
             for(unsigned attempt=0;attempt<2;++attempt){
                 if(TLinkNativeStopped())return;
+                stage=SceneStage::Target;
                 id app=sceneObject(springboard,@"_accessibilityFrontMostApplication");
                 int64_t appPid=0;
                 if(![sceneObject(app,@"bundleIdentifier") isEqual:bundle]||!sceneInteger(app,@"pid",appPid)||appPid!=context.pid)return;
-                // On recent OS versions the base identifier is resolved by
-                // FrontBoard's existing manager; no scene creation or fallback.
-                id identifier=sceneObject(app,@"_baseSceneIdentifier");
-                if(![identifier isKindOfClass:NSString.class]||![identifier length]||[identifier length]>512)return;
-                id scene=sceneObject(manager,@"sceneWithIdentifier:",identifier);
+                // SBApplication's existing mainScene is a second, documented
+                // runtime route; older versions may not expose the base ID.
+                // Neither route creates a scene. If both exist they must agree.
+                stage=SceneStage::SceneLookup;
+                id baseIdentifier=sceneObject(app,@"_baseSceneIdentifier");
+                id direct=sceneObject(app,@"mainScene");
+                if(baseIdentifier&&(![baseIdentifier isKindOfClass:NSString.class]||![baseIdentifier length]||[baseIdentifier length]>512))return;
+                id lookup=baseIdentifier&&manager?sceneObject(manager,@"sceneWithIdentifier:",baseIdentifier):nil;
+                if(direct&&lookup&&direct!=lookup)return;
+                id scene=direct?:lookup;
+                if(!scene)return;
+                stage=SceneStage::SceneIdentity;
+                id identifier=sceneObject(scene,@"identifier");
+                if(![identifier isKindOfClass:NSString.class]||![identifier length]||[identifier length]>512||
+                    (baseIdentifier&&![identifier isEqual:baseIdentifier]))return;
+                // Where the existing manager can resolve this identity, it
+                // must give the same object; do not accept conflicting paths.
+                id confirmed=manager?sceneObject(manager,@"sceneWithIdentifier:",identifier):nil;
+                if(confirmed&&confirmed!=scene)return;
                 int64_t valid=0,pid=0,foreground=0,background=1,orientation=0,frontOrientation=0;
-                if(!scene||![sceneObject(scene,@"identifier") isEqual:identifier]||!sceneInteger(scene,@"isValid",valid)||valid!=1||
-                    !sceneInteger(sceneObject(scene,@"clientProcess"),@"pid",pid)||pid!=context.pid)return;
-                id settings=sceneObject(scene,@"settings");
-                if(!sceneInteger(settings,@"isForeground",foreground)||foreground!=1||
-                    !sceneInteger(settings,@"isBackgrounded",background)||background!=0||
-                    !sceneInteger(settings,@"interfaceOrientation",orientation)||orientation<1||orientation>4||
+                stage=SceneStage::SceneValid;
+                if(!sceneInteger(scene,@"isValid",valid)||valid!=1)return;
+                stage=SceneStage::ClientPID;
+                if(!sceneInteger(sceneObject(scene,@"clientProcess"),@"pid",pid)||pid!=context.pid)return;
+                stage=SceneStage::Settings;
+                id settings=sceneObject(scene,@"settings");if(!settings)return;
+                stage=SceneStage::Foreground;
+                if(!sceneInteger(settings,@"isForeground",foreground)||foreground!=1)return;
+                stage=SceneStage::Background;
+                if(!sceneInteger(settings,@"isBackgrounded",background)||background!=0)return;
+                stage=SceneStage::Orientation;
+                if(!sceneInteger(settings,@"interfaceOrientation",orientation)||orientation<1||orientation>4||
                     !sceneInteger(springboard,@"_frontMostAppOrientation",frontOrientation)||frontOrientation!=orientation)return;
-                id display=sceneObject(settings,@"displayConfiguration");CGRect frame=CGRectZero;
-                if(!display||![display isEqual:mainDisplay]||!sceneFrame(settings,frame)||
-                    frame.origin.x!=0||frame.origin.y!=0||frame.size.width!=context.geometry.width||frame.size.height!=context.geometry.height)return;
+                stage=SceneStage::Display;
+                id settingsDisplay=sceneObject(settings,@"displayConfiguration");
+                id sceneDisplay=sceneObject(scene,@"display");
+                if((!settingsDisplay&&!sceneDisplay)||(settingsDisplay&&![settingsDisplay isEqual:mainDisplay])||
+                    (sceneDisplay&&![sceneDisplay isEqual:mainDisplay]))return;
+                stage=SceneStage::Frame;
+                CGRect frame=CGRectZero;
+                if(!sceneFrame(settings,frame)||frame.origin.x!=0||frame.origin.y!=0||
+                    frame.size.width!=context.geometry.width||frame.size.height!=context.geometry.height)return;
+                stage=SceneStage::Changed;
                 if(!attempt){pinnedApp=app;pinnedScene=scene;pinnedIdentifier=[identifier copy];pinnedOrientation=orientation;}
                 else if(pinnedApp!=app||pinnedScene!=scene||![pinnedIdentifier isEqual:identifier]||pinnedOrientation!=orientation)return;
             }
-            observed=!TLinkNativeStopped();
-        }catch(...){observed=false;}}
-        @catch(__unused NSException *e){observed=false;}
+            if(!TLinkNativeStopped()){
+                capturedApp=pinnedApp;capturedScene=pinnedScene;capturedDisplay=mainDisplay;
+                capturedIdentifier=pinnedIdentifier;capturedOrientation=pinnedOrientation;stage=SceneStage::Verified;
+            }
+        }catch(...){stage=SceneStage::Exception;}}
+        @catch(__unused NSException *e){stage=SceneStage::Exception;}
     };
     if([NSThread isMainThread])read();else TLinkNativeDispatchSync(dispatch_get_main_queue(),read);
     code=stop();if(code!=U::Code::OK)return code;
-    out=observed;return observed?U::Code::OK:U::Code::Unverified;
+    if(diagnostic)*diagnostic=stage;
+    out=stage==SceneStage::Verified;
+    if(out&&pin)*pin={capturedApp,capturedScene,capturedDisplay,capturedIdentifier,capturedOrientation};
+    return out?U::Code::OK:U::Code::Unverified;
 }
 inline U::Code open(const std::string &platform,const U::Owner &owner,const std::string &bundle,
     const U::Stop &stop,NativeScope &out){
@@ -227,7 +280,7 @@ inline U::Code open(const std::string &platform,const U::Owner &owner,const std:
         if(U::readiness(fixed)!=U::Code::OK)return U::Code::Unverified;
         NativeScope scope;scope.context=fixed;
         scope.raster=[platform,fixed,stop](RasterObservation &observed){return observeRaster(platform,fixed,stop,observed);};
-        scope.sceneObservation=[platform,fixed,stop](bool &observed){return observeScene(platform,fixed,stop,observed);};
+        scope.sceneObservation=[platform,fixed,stop](bool &observed,SceneStage &stage){return observeScene(platform,fixed,stop,observed,&stage);};
         scope.live=[fixed,birth,appEndpoint,deviceEndpoint,stop](U::Context &now){
             auto code=stop();if(code!=U::Code::OK)return code;
             const bool unlocked=screenUnlocked();
@@ -256,6 +309,71 @@ inline U::Code open(const std::string &platform,const U::Owner &owner,const std:
     }catch(...){return U::Code::BackendUnavailable;}}
     @catch(__unused NSException *e){return U::Code::BackendUnavailable;}
 }
+// Candidate effect construction. The caller must independently open the
+// production UITap gate and provide both UI and existing input authority.
+// Keep the AX snapshot labelled foreground_process; the exact scene pin is
+// separately revalidated, never fabricated from a PID or geometry generation.
+inline U::Code prepareTapScope(const std::string &platform,const U::Owner &owner,const std::string &bundle,
+    const U::Stop &stop,NativeScope &out){
+    if(platform!="rootfull")return U::Code::Unsupported;
+    NativeScope candidate;
+    auto code=open(platform,owner,bundle,stop,candidate);if(code!=U::Code::OK)return code;
+    const auto fixed=candidate.context;
+    ScenePin pin;bool verified=false;
+    code=observeScene(platform,fixed,stop,verified,nullptr,&pin);
+    if(code!=U::Code::OK||!verified||!pin.valid())return code==U::Code::OK?U::Code::Unverified:code;
+    const auto live=candidate.live;
+    const U::Stop sceneBinding=[platform,fixed,stop,live,pin](){
+        U::Context current;
+        auto c=live(current);if(c!=U::Code::OK)return c;
+        if(!U::sameContext(current,fixed))return U::Code::ContextChanged;
+        ScenePin fresh;bool observed=false;
+        c=observeScene(platform,fixed,stop,observed,nullptr,&fresh);if(c!=U::Code::OK)return c;
+        if(!observed||!sameScene(pin,fresh))return U::Code::ContextChanged;
+        c=live(current);if(c!=U::Code::OK)return c;
+        return U::sameContext(current,fixed)?U::Code::OK:U::Code::ContextChanged;
+    };
+    auto driver=T::nativeDriver(platform,"native",[stop]{return touchCode(stop());});
+    if(!driver||driver->remoteOperations())return U::Code::Unsupported;
+    const auto nativeOwner=driver->owner();const auto generation=driver->geometryGeneration();
+    if(!nativeOwner.valid()||!generation)return U::Code::Unverified;
+    // The core separately joins the exact scene before and after each
+    // proof. Input authority checks the current process, driver and owner;
+    // it must not repeat the expensive scene probes on every raster sample.
+    const U::Stop authorizeInput=[driver,nativeOwner,generation,live,fixed](){
+        U::Context current;
+        auto c=live(current);if(c!=U::Code::OK)return c;
+        if(!U::sameContext(current,fixed))return U::Code::ContextChanged;
+        if(!T::same(nativeOwner,driver->owner())||generation!=driver->geometryGeneration())return U::Code::ContextChanged;
+        switch(driver->availability()){
+            case T::Code::OK:return U::Code::OK;
+            case T::Code::Cancelled:return U::Code::Cancelled;
+            case T::Code::Timeout:return U::Code::Timeout;
+            case T::Code::PermissionDenied:return U::Code::PermissionDenied;
+            case T::Code::OwnerMismatch:return U::Code::OwnerMismatch;
+            case T::Code::ContextChanged:return U::Code::ContextChanged;
+            default:return U::Code::Unsupported;
+        }
+    };
+    code=authorizeInput();if(code!=U::Code::OK)return code;
+    candidate.foregroundSceneBinding=sceneBinding;candidate.inputAuthority=authorizeInput;
+    candidate.driver=driver;
+    candidate.map=[platform,fixed,stop,driver,nativeOwner,generation,authorizeInput](U::Point point,Mapping &mapping){
+        mapping={};
+        auto c=authorizeInput();if(c!=U::Code::OK)return c;
+        RasterObservation raster;
+        c=observeRaster(platform,fixed,stop,raster);if(c!=U::Code::OK)return c;
+        T::Point native;
+        if(raster.driverGeneration!=generation||!exactRasterPoint(raster,fixed,point,native))return U::Code::Unverified;
+        double width=0,height=0;
+        if(!driver->geometry(width,height)||width!=raster.width||height!=raster.height)return U::Code::ContextChanged;
+        c=authorizeInput();if(c!=U::Code::OK)return c;
+        mapping.proof={U::Proof::Verified,U::Proof::Verified,fixed,point,generation,generation,raster.displayGeneration};
+        mapping.owner=nativeOwner;mapping.touch=native;
+        return U::Code::OK;
+    };
+    out=std::move(candidate);return U::Code::OK;
+}
 inline void install(const std::string &platform,const std::function<U::Code(Operation)> &authority){
     Registered registration;registration.platform=platform;
     registration.liveAuthority=[authority](Operation op){
@@ -268,6 +386,11 @@ inline void install(const std::string &platform,const std::function<U::Code(Oper
     };
     registration.authorize=[platform](const U::Owner &owner,const std::string &bundle,const U::Stop &stop,NativeScope &scope){
         return open(platform,owner,bundle,stop,scope);};
+    // Prepared Root-only effect route. The explicit UITap capability remains
+    // closed pending physical scene/absence qualification; TrollStore has no
+    // SpringBoard scene authority here. No caller can fall back to reads.
+    if(platform=="rootfull")registration.authorizeEffect=[platform](const U::Owner &owner,const std::string &bundle,
+        const U::Stop &stop,NativeScope &scope){return prepareTapScope(platform,owner,bundle,stop,scope);};
     installNativeScope(std::move(registration));
 }
 }}}

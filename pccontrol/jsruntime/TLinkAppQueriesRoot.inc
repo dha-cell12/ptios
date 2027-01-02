@@ -38,6 +38,17 @@ __attribute__((constructor)) static void TLinkRegisterSDKAppRunningRoot(){
 __attribute__((constructor)) static void TLinkRegisterSDKUIRoot(){
     using namespace TLinkJSSDK;
     UIBatch::Foreground::install("rootfull",[](Operation op){
+        // Candidate effect authority is the intersection of caller script,
+        // AX selector/hit and existing touch task policy. The foreground
+        // registration still denies UITap until independently qualified.
+        if(op==Operation::UITap){
+            for(NSInteger task:{19,79,80,62}){
+                if(TLinkRootfullLicenseCachedAutomationTaskAllowed(task))continue;
+                NSString *denial=nil;
+                if(!TLinkRootfullLicenseTaskAllowed(task,&denial))return UIReady::Code::PermissionDenied;
+            }
+            return UIReady::Code::OK;
+        }
         NSInteger task=op==Operation::UISnapshot?78:op==Operation::UIAt?80:
             op==Operation::UIFind||op==Operation::WaitElement||op==Operation::WaitElementGone?79:0;
         if(!task)return UIReady::Code::Unsupported;

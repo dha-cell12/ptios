@@ -27,12 +27,39 @@ inline bool validRaster(const RasterObservation &r,const U::Context &context){
         std::floor(r.width)==r.width&&std::floor(r.height)==r.height&&
         r.width==r.basis.fixed.width*r.scale&&r.height==r.basis.fixed.height*r.scale;
 }
+// Choose an integral UI point inside a positive-area element, never its
+// exclusive right/bottom edge. The independent AX hit still decides.
+inline bool integralUIHitPoint(U::Rect rect,U::Point &point){
+    const auto axis=[](double origin,double extent){
+        const double center=std::round(origin+extent/2);
+        return center>=origin&&center<origin+extent?center:std::ceil(origin);
+    };
+    point={axis(rect.x,rect.width),axis(rect.y,rect.height)};
+    return std::isfinite(point.x)&&std::isfinite(point.y)&&U::contains(rect,point);
+}
 inline bool exactRasterPoint(const RasterObservation &r,const U::Context &context,U::Point point,T::Point &out){
     if(!validRaster(r,context)||!U::validPoint(point,context.geometry))return false;
     const auto fixed=CoordinateBasis::transform({point.x,point.y},r.basis.ui,r.basis.turn);
     const double x=fixed.x*r.scale,y=fixed.y*r.scale;
     if(!std::isfinite(x)||!std::isfinite(y)||std::floor(x)!=x||std::floor(y)!=y||x<0||y<0||x>=r.width||y>=r.height)return false;
     out={x,y,Coordinate::Space::TouchPixels};return true;
+}
+// Native-only qualitative scene stages; no app/scene identifiers are boxed.
+enum class SceneStage {NotAttempted,Unsupported,SpringBoard,MainDisplay,Target,SceneLookup,SceneIdentity,
+    SceneValid,ClientPID,Settings,Foreground,Background,Orientation,Display,Frame,Changed,Exception,Verified};
+inline const char *sceneStageName(SceneStage s){
+    switch(s){
+        case SceneStage::NotAttempted:return "not_attempted";case SceneStage::Unsupported:return "unsupported";
+        case SceneStage::SpringBoard:return "springboard";case SceneStage::MainDisplay:return "main_display";
+        case SceneStage::Target:return "target";case SceneStage::SceneLookup:return "scene_lookup";
+        case SceneStage::SceneIdentity:return "scene_identity";case SceneStage::SceneValid:return "scene_valid";
+        case SceneStage::ClientPID:return "client_pid";case SceneStage::Settings:return "settings";
+        case SceneStage::Foreground:return "foreground";case SceneStage::Background:return "background";
+        case SceneStage::Orientation:return "orientation";case SceneStage::Display:return "display";
+        case SceneStage::Frame:return "frame";case SceneStage::Changed:return "changed";
+        case SceneStage::Exception:return "exception";case SceneStage::Verified:return "verified";
+    }
+    return "not_attempted";
 }
 struct Session {
     U::Context context;
@@ -41,9 +68,10 @@ struct Session {
     std::function<U::Code(U::Token,U::Point,U::HitProof &)> hit;
     std::function<U::Code(U::Point,Mapping &)> map;
     U::Stop inputAuthority;
+    U::Stop foregroundSceneBinding; // exact pinned native scene, distinct from process-scope AX rows
     T::DriverPtr driver;
     std::function<U::Code(RasterObservation &)> raster;
-    std::function<U::Code(bool &)> sceneObservation;
+    std::function<U::Code(bool &,SceneStage &)> sceneObservation;
 };
 using Factory=std::function<U::Code(const U::Owner &,const std::string &,const U::Stop &,Session &)>;
 struct Result {
@@ -57,6 +85,7 @@ struct Result {
     T::Result effect;
     uint64_t generation=0;
     bool effectAttempted=false,hitVerified=false,inputRasterObserved=false,inputPointExact=false,sceneObserved=false;
+    SceneStage sceneStage=SceneStage::NotAttempted;
 };
 inline Result batchFailure(U::Code code){Result result;result.code=code;return result;}
 inline bool target(const std::string &bundle){
@@ -204,10 +233,10 @@ inline Result run(const U::Owner &owner,const Request &request,const Factory &fa
                 }
                 if(hitMatches&&session.sceneObservation){
                     bool observed=false;
-                    code=session.sceneObservation(observed);
+                    code=session.sceneObservation(observed,result.sceneStage);
                     if(code!=U::Code::OK&&code!=U::Code::Unsupported&&code!=U::Code::Unverified&&code!=U::Code::BackendUnavailable)
                         return batchFailure(code);
-                    result.sceneObserved=code==U::Code::OK&&observed;
+                    result.sceneObserved=code==U::Code::OK&&observed&&result.sceneStage==SceneStage::Verified;
                     code=U::rejoin(result.snapshot,context,session.endpoint,hitGuard);
                     if(code!=U::Code::OK)return batchFailure(code);
                 }
@@ -246,10 +275,31 @@ inline Result run(const U::Owner &owner,const Request &request,const Factory &fa
         if(!result.found.countComplete||result.found.matchCount!=1||result.found.selectedRow>=result.snapshot->rows().size())
             return batchFailure(U::Code::Unverified);
         const auto &rect=result.snapshot->rows()[result.found.selectedRow].rect;
-        const U::Point point{rect.x+rect.width/2,rect.y+rect.height/2};
+        // AX centers may be half-points (e.g. 85pt Calculator buttons).
+        // Select an interior integral UI point, then require the actual live
+        // AX hit and the exact raster mapping for this chosen point.
+        U::Point point;
+        if(!integralUIHitPoint(rect,point))return batchFailure(U::Code::Unverified);
         const auto token=result.snapshot->internalToken(result.found.selectedRow);
         Mapping pinned;bool mapped=false;
         const U::Stop prove=[&](){
+            // Re-evaluate the exact selector on the same live public token
+            // before every admission, not only its geometry or old label.
+            U::Guard liveGuard(context,session.endpoint,stop,clock);
+            auto checked=U::rejoin(result.snapshot,context,session.endpoint,liveGuard);if(checked!=U::Code::OK)return checked;
+            if(!result.snapshot->freshForEffect(liveGuard.now()))return U::Code::Expired;
+            U::ClassificationProof classification;
+            checked=session.endpoint->classify(token,classification);if(checked!=U::Code::OK)return checked;
+            if(!U::publicProof(classification,token,context))return U::Code::Unverified;
+            S::Descriptor current;
+            const auto &selected=result.snapshot->rows()[result.found.selectedRow];
+            checked=session.descriptor(token,classification,selected.role,selector,current);if(checked!=U::Code::OK)return checked;
+            checked=U::rejoin(result.snapshot,context,session.endpoint,liveGuard);if(checked!=U::Code::OK)return checked;
+            if(!U::sameContext(current.context,context)||!U::publicProof(current.proof,token,context)||
+                !S::validField(current.label)||!S::validField(current.value)||!S::validField(current.identifier))return U::Code::Unverified;
+            S::Match match=S::Match::Unknown;
+            checked=S::matchRow(selected,&current,selector,compare,stop,match);if(checked!=U::Code::OK)return checked;
+            if(match!=S::Match::Yes)return U::Code::ContextChanged;
             const auto input=[&](U::Point p,U::InputProof &out){
                 Mapping candidate;
                 auto c=session.map(p,candidate);if(c!=U::Code::OK)return c;
@@ -264,7 +314,7 @@ inline Result run(const U::Owner &owner,const Request &request,const Factory &fa
             };
             const auto hit=[&](U::Point p,U::HitProof &out){return session.hit(token,p,out);};
             const auto admission=U::proveTap(result.snapshot,context,session.endpoint,point,hit,input,
-                session.inputAuthority,stop,clock);
+                session.inputAuthority,stop,clock,session.foregroundSceneBinding);
             return admission.admitted&&!admission.dispatched?admission.code:
                 admission.code==U::Code::OK?U::Code::Unverified:admission.code;
         };
