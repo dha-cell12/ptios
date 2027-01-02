@@ -12,6 +12,8 @@ const [root,troll,bootstrap,native]=await Promise.all([
 assert.match(root,/installNativeEndpoint\(numericEndpoint\(NativePlatform::Rootfull/);
 assert.match(root,/TLinkRootfullLicenseTaskAllowed\(62,&denial\)/);
 assert.match(root,/TLinkRootfullLicenseTaskAllowed\(19,&denial\)/);
+assert.match(root,/performTouchFrame,RasterBasis::FixedUIKitRenderPixels\)\)/);
+assert.match(troll,/POCPerformTouchFrame,RasterBasis::FixedUIKitRenderPixels\)\)/);
 assert.match(troll,/installNativeEndpoint\(numericEndpoint\(NativePlatform::TrollStore/);
 assert.match(troll,/TLinkLicenseFeatureAllowed\(@"automation",&error\)/);
 assert.match(troll,/TLinkLicenseFeatureAllowed\(@"script",&error\)/);

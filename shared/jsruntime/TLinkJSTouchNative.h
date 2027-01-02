@@ -6,6 +6,8 @@
 
 namespace TLinkJSSDK { namespace Touch {
 enum class NativePlatform {None,Rootfull,TrollStore};
+// Source provenance, not inferred from width/height equality.
+enum class RasterBasis {Unknown,FixedUIKitRenderPixels};
 struct NativeEndpoint {
     NativePlatform platform=NativePlatform::None;
     uint64_t generation=0;
@@ -13,10 +15,13 @@ struct NativeEndpoint {
     std::function<bool(double &,double &)> geometry;
     std::function<Delivery(Phase,unsigned,const Point &,bool)> emit;
     std::function<Delivery(Phase,const Pair &,bool)> emitPair;
+    RasterBasis rasterBasis=RasterBasis::Unknown;
 };
 inline NativeEndpoint numericEndpoint(NativePlatform platform,std::function<Code()> authorize,
-    std::function<bool(double &,double &)> geometry,bool (*frame)(const TLinkTouchPoint *,int)){
+    std::function<bool(double &,double &)> geometry,bool (*frame)(const TLinkTouchPoint *,int),
+    RasterBasis rasterBasis=RasterBasis::Unknown){
     NativeEndpoint endpoint;endpoint.platform=platform;endpoint.authorize=std::move(authorize);endpoint.geometry=std::move(geometry);
+    endpoint.rasterBasis=rasterBasis;
     if(frame)endpoint.emit=[frame](Phase phase,unsigned finger,const Point &p,bool){
         const auto &claim=inputClaim();
         if(claim.broker!=&processInputBroker()||!claim.owner.valid()||!claim.lease)return Delivery::Rejected;

@@ -16,6 +16,8 @@ struct NativeScope {
     std::function<U::Code(U::Point,Mapping &)> map;
     U::Stop inputAuthority;
     T::DriverPtr driver;
+    std::function<U::Code(RasterObservation &)> raster;
+    std::function<U::Code(bool &)> sceneObservation;
 };
 using ScopeFactory=std::function<U::Code(const U::Owner &,const std::string &,const U::Stop &,NativeScope &)>;
 inline Factory nativeFactory(const ScopeFactory &authorize,bool keypadAllowed=false){
@@ -33,6 +35,7 @@ inline Factory nativeFactory(const ScopeFactory &authorize,bool keypadAllowed=fa
         if(source->hasHit())ready.hit=[source](U::Token token,U::Point point,U::HitProof &result){
             return source->verifyHit(token,point,result);};
         ready.map=std::move(scope.map);ready.inputAuthority=std::move(scope.inputAuthority);ready.driver=std::move(scope.driver);
+        ready.raster=std::move(scope.raster);ready.sceneObservation=std::move(scope.sceneObservation);
         out=std::move(ready);return U::Code::OK;
     };
 }
@@ -162,6 +165,8 @@ inline NSDictionary *box(Kind kind,const Result &result,const U::Stop &stop,cons
         body[@"state"]=result.at.state==U::MatchState::Candidate?@"candidate":result.at.state==U::MatchState::Ambiguous?
             @"ambiguous":result.at.state==U::MatchState::NoCandidate?@"absent_in_complete_scope":@"unknown";
         body[@"complete"]=@(result.snapshot->complete());body[@"hitVerified"]=@(result.hitVerified);
+        body[@"inputRasterObserved"]=@(result.inputRasterObserved);body[@"inputPointExact"]=@(result.inputPointExact);
+        body[@"inputMappingVerified"]=@NO;body[@"sceneObserved"]=@(result.sceneObserved);
         if(result.at.state==U::MatchState::Candidate&&result.at.indexes.size()==1&&result.at.indexes[0]<rows.size())
             body[@"candidate"]=rowJSON(rows[result.at.indexes[0]],result.at.indexes[0]);
     }else{

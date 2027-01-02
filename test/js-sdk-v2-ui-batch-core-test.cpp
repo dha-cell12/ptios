@@ -88,7 +88,10 @@ static void observedProfiles(){
 struct Rig {
     U::Owner owner{"test-session","test-run",1};U::Context context,live;
     U::Code stopped=U::Code::OK;std::shared_ptr<Driver> driver=std::make_shared<Driver>();
-    bool incomplete=false,mapping=true,hit=true,denied=false,processScope=false;
+    bool incomplete=false,mapping=true,hit=true,denied=false,processScope=false,publicEnumeration=false;
+    U::Classification excludedClass=U::Classification::Secure;
+    bool staleExclusion=false,changedList=false,changedExclusion=false;
+    unsigned exclusionReads=0;
     unsigned fields=0,opens=0;std::string label;
     B::Factory factory(){return [this](const U::Owner &o,const std::string &bundle,const U::Stop &,B::Session &s){
         ++opens;if(denied)return U::Code::PermissionDenied;
@@ -101,6 +104,9 @@ struct Rig {
         live=context;
         label=bundle=="example.one"?"Seven":"Start";
         auto endpoint=std::make_shared<U::Endpoint>();endpoint->identity=context.provider;
+        endpoint->publicEnumeration=publicEnumeration;
+        endpoint->confirmPublicEnumeration=[this](bool &same){same=!changedList;return U::Code::OK;};
+        exclusionReads=0;
         endpoint->current=[this](U::Context &out){out=live;return U::Code::OK;};
         endpoint->next=[this](size_t i,U::Next &out){
             if(i==0)out={U::NextKind::Entry,1,U::Proof::Unknown};
@@ -108,8 +114,14 @@ struct Rig {
             else out={U::NextKind::End,0,U::Proof::Verified};
             return U::Code::OK;};
         endpoint->classify=[this](U::Token token,U::ClassificationProof &out){
-            out={token==1?U::Classification::Public:U::Classification::Secure,token,
-                context.observationGeneration,context.authorityEpoch,context.privacyEpoch};return U::Code::OK;};
+            out={token==1?U::Classification::Public:excludedClass,token,
+                context.observationGeneration,context.authorityEpoch,context.privacyEpoch};
+            if(token!=1){
+                ++exclusionReads;
+                if(staleExclusion)out.privacyEpoch++;
+                if(changedExclusion&&exclusionReads>1)out.classification=U::Classification::Public;
+            }
+            return U::Code::OK;};
         endpoint->readPublic=[this](U::Token token,const U::ClassificationProof &p,U::PublicRow &row){
             assert(token==1&&U::publicProof(p,token,context));row={U::Role::Button,{10,10,20,20}};return U::Code::OK;};
         s.context=context;s.endpoint=endpoint;
@@ -124,7 +136,13 @@ struct Rig {
             m.proof={U::Proof::Verified,U::Proof::Verified,context,point,8,9,10};
             m.owner=driver->owner();m.touch={20,20,TLinkJSSDK::Coordinate::Space::TouchPixels};return U::Code::OK;
         };
-        s.inputAuthority=[](){return U::Code::OK;};s.driver=driver;return U::Code::OK;
+        s.inputAuthority=[](){return U::Code::OK;};s.driver=driver;
+        s.raster=[this](B::RasterObservation &out){
+            out.basis.ui={100,100};out.basis.fixed={100,100};out.scale=2;out.width=out.height=200;
+            out.displayGeneration=context.geometry.generation;out.driverGeneration=9;out.sourceVerified=true;return U::Code::OK;
+        };
+        s.sceneObservation=[](bool &out){out=true;return U::Code::OK;};
+        return U::Code::OK;
     };}
     B::Result run(B::Kind kind,const std::string &bundle,const std::string &text=""){
         B::Request req;req.kind=kind;req.bundle=bundle;req.selector.role=U::Role::Button;
@@ -133,6 +151,23 @@ struct Rig {
             [this]{return stopped;},[]{return uint64_t(100);});
     }
 };
+static void rasterEvidence(){
+    U::Context context;context.geometry={414,736,7};
+    B::RasterObservation r;r.basis.ui={414,736};r.basis.fixed={414,736};
+    r.scale=3;r.width=1242;r.height=2208;r.displayGeneration=7;r.driverGeneration=9;
+    T::Point mapped;
+    assert(!B::validRaster(r,context));
+    r.sourceVerified=true;assert(B::validRaster(r,context));
+    assert(B::exactRasterPoint(r,context,{259,712},mapped)&&mapped.x==777&&mapped.y==2136);
+    assert(!B::exactRasterPoint(r,context,{157.5,380.5},mapped));
+    r.width=1080;r.height=1920;assert(!B::validRaster(r,context)); // physical screen, not injector raster
+    r.width=1242;r.height=2208;r.displayGeneration++;assert(!B::validRaster(r,context));
+    r.displayGeneration=7;r.basis.ui={736,414};r.basis.turn=TLinkJSSDK::CoordinateBasis::QuarterTurn::Clockwise90;
+    context.geometry={736,414,7};assert(B::validRaster(r,context));
+    assert(B::exactRasterPoint(r,context,{100,200},mapped)&&mapped.x==642&&mapped.y==300);
+    assert(!B::exactRasterPoint(r,context,{100,0},mapped)); // transformed right edge
+    r.driverGeneration=0;assert(!B::validRaster(r,context));
+}
 static void streamingWitness(){
     Rig r;r.processScope=true;
     unsigned geometry=0,descriptors=0,classified=0,visits=0;
@@ -188,7 +223,7 @@ static void streamingWitness(){
     assert(r.driver->downs==0&&!r.driver->leased);
 }
 int main(){
-    privacy();observedProfiles();streamingWitness();Rig r;
+    privacy();observedProfiles();rasterEvidence();streamingWitness();Rig r;
     for(const auto &target:{std::string("example.one"),std::string("example.two")}){
         const std::string label=target=="example.one"?"Seven":"Start";
         assert(r.run(B::Kind::Snapshot,target).snapshot->complete());
@@ -202,10 +237,22 @@ int main(){
     assert(r.driver->downs==2&&r.driver->ups==2&&!r.driver->leased);
     r.processScope=true;
     assert(r.run(B::Kind::Find,"example.two","Start").found.state==S::State::Present);
-    assert(r.run(B::Kind::At,"example.two").hitVerified&&r.driver->downs==2);
+    auto readOnly=r.run(B::Kind::At,"example.two");
+    assert(readOnly.hitVerified&&readOnly.inputRasterObserved&&readOnly.inputPointExact&&readOnly.sceneObserved&&r.driver->downs==2);
     r.hit=false;assert(!r.run(B::Kind::At,"example.two").hitVerified&&r.driver->downs==2);r.hit=true;
     assert(r.run(B::Kind::WaitElementGone,"example.two","missing").wait.satisfied);
-    r.incomplete=true;assert(!r.run(B::Kind::WaitElementGone,"example.two","missing").wait.satisfied);r.incomplete=false;
+    r.incomplete=true;assert(!r.run(B::Kind::WaitElementGone,"example.two","missing").wait.satisfied);
+    r.publicEnumeration=true;
+    assert(r.run(B::Kind::WaitElementGone,"example.two","missing").wait.satisfied);
+    r.excludedClass=U::Classification::Private;
+    assert(r.run(B::Kind::WaitElementGone,"example.two","missing").wait.satisfied);
+    r.staleExclusion=true;assert(!r.run(B::Kind::WaitElementGone,"example.two","missing").wait.satisfied);
+    r.staleExclusion=false;r.changedList=true;
+    assert(!r.run(B::Kind::WaitElementGone,"example.two","missing").wait.satisfied);r.changedList=false;
+    r.changedExclusion=true;assert(!r.run(B::Kind::WaitElementGone,"example.two","missing").wait.satisfied);r.changedExclusion=false;
+    r.excludedClass=U::Classification::Unknown;
+    assert(!r.run(B::Kind::WaitElementGone,"example.two","missing").wait.satisfied);
+    r.excludedClass=U::Classification::Secure;r.incomplete=false;r.publicEnumeration=false;
     assert(r.run(B::Kind::Tap,"example.two","Start").code==U::Code::Unsupported&&r.driver->downs==2);
     r.processScope=false;
     r.incomplete=true;

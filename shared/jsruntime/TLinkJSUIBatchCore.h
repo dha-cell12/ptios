@@ -1,6 +1,7 @@
 #pragma once
 #include "TLinkJSUISelectorCompatCore.h"
 #include "TLinkJSTouchCore.h"
+#include "TLinkJSCoordinateBasisCore.h"
 
 namespace TLinkJSSDK { namespace UIBatch {
 namespace U=UIReady;
@@ -9,6 +10,30 @@ namespace T=Touch;
 enum class Kind {Snapshot,Find,At,Tap,WaitElement,WaitElementGone};
 struct Request {Kind kind=Kind::Snapshot;std::string bundle;S::Selector selector;U::Point point;};
 struct Mapping {U::InputProof proof;T::Owner owner;T::Point touch;};
+// The native driver explicitly declares its raster source. Independent
+// UIKit basis probes and exact scale/extent equality establish only a
+// coordinate observation, not a scene, physical hit or input authority.
+struct RasterObservation {
+    CoordinateBasis::Basis basis;
+    double scale=0,width=0,height=0;
+    uint64_t displayGeneration=0,driverGeneration=0;
+    bool sourceVerified=false;
+};
+inline bool validRaster(const RasterObservation &r,const U::Context &context){
+    return r.sourceVerified&&r.driverGeneration&&r.displayGeneration==context.geometry.generation&&
+        CoordinateBasis::valid(r.basis)&&r.basis.ui.width==context.geometry.width&&r.basis.ui.height==context.geometry.height&&
+        r.basis.fixed.width<=r.basis.fixed.height&&std::isfinite(r.scale)&&r.scale>=1&&r.scale<=8&&
+        std::isfinite(r.width)&&std::isfinite(r.height)&&r.width>0&&r.height>0&&r.width<=9999&&r.height<=9999&&
+        std::floor(r.width)==r.width&&std::floor(r.height)==r.height&&
+        r.width==r.basis.fixed.width*r.scale&&r.height==r.basis.fixed.height*r.scale;
+}
+inline bool exactRasterPoint(const RasterObservation &r,const U::Context &context,U::Point point,T::Point &out){
+    if(!validRaster(r,context)||!U::validPoint(point,context.geometry))return false;
+    const auto fixed=CoordinateBasis::transform({point.x,point.y},r.basis.ui,r.basis.turn);
+    const double x=fixed.x*r.scale,y=fixed.y*r.scale;
+    if(!std::isfinite(x)||!std::isfinite(y)||std::floor(x)!=x||std::floor(y)!=y||x<0||y<0||x>=r.width||y>=r.height)return false;
+    out={x,y,Coordinate::Space::TouchPixels};return true;
+}
 struct Session {
     U::Context context;
     U::EndpointPtr endpoint;
@@ -17,6 +42,8 @@ struct Session {
     std::function<U::Code(U::Point,Mapping &)> map;
     U::Stop inputAuthority;
     T::DriverPtr driver;
+    std::function<U::Code(RasterObservation &)> raster;
+    std::function<U::Code(bool &)> sceneObservation;
 };
 using Factory=std::function<U::Code(const U::Owner &,const std::string &,const U::Stop &,Session &)>;
 struct Result {
@@ -29,7 +56,7 @@ struct Result {
     U::WaitResult wait;
     T::Result effect;
     uint64_t generation=0;
-    bool effectAttempted=false,hitVerified=false;
+    bool effectAttempted=false,hitVerified=false,inputRasterObserved=false,inputPointExact=false,sceneObserved=false;
 };
 inline Result batchFailure(U::Code code){Result result;result.code=code;return result;}
 inline bool target(const std::string &bundle){
@@ -163,6 +190,27 @@ inline Result run(const U::Owner &owner,const Request &request,const Factory &fa
                     hit.token==token&&U::sameContext(context,hit.context);
                 code=verifyGeometry();if(code!=U::Code::OK)return batchFailure(code);
                 result.hitVerified=hitMatches;
+                if(hitMatches&&session.raster){
+                    RasterObservation evidence;
+                    code=session.raster(evidence);
+                    if(code!=U::Code::OK&&code!=U::Code::Unsupported&&code!=U::Code::Unverified&&code!=U::Code::BackendUnavailable)
+                        return batchFailure(code);
+                    const bool verified=code==U::Code::OK&&validRaster(evidence,context);
+                    code=U::rejoin(result.snapshot,context,session.endpoint,hitGuard);
+                    if(code!=U::Code::OK)return batchFailure(code);
+                    T::Point exact;
+                    result.inputRasterObserved=verified;
+                    result.inputPointExact=verified&&exactRasterPoint(evidence,context,request.point,exact);
+                }
+                if(hitMatches&&session.sceneObservation){
+                    bool observed=false;
+                    code=session.sceneObservation(observed);
+                    if(code!=U::Code::OK&&code!=U::Code::Unsupported&&code!=U::Code::Unverified&&code!=U::Code::BackendUnavailable)
+                        return batchFailure(code);
+                    result.sceneObserved=code==U::Code::OK&&observed;
+                    code=U::rejoin(result.snapshot,context,session.endpoint,hitGuard);
+                    if(code!=U::Code::OK)return batchFailure(code);
+                }
             }
             return result;
         }

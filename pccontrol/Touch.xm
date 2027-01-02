@@ -393,6 +393,6 @@ void initTouchGetScreenSize()
     },[](double &w,double &h){
         InputBroker::Configuration snapshot(processInputBroker(),false);if(!snapshot)return false;
         w=device_screen_width;h=device_screen_height;return true;
-    },performTouchFrame));
+    },performTouchFrame,RasterBasis::FixedUIKitRenderPixels));
     zx_touch_logf("initTouchGetScreenSize: screen=%.0fx%.0f", device_screen_width, device_screen_height);
 }

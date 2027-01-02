@@ -431,7 +431,7 @@ void POCTouchInit(void)
     },[](double &w,double &h){
         InputBroker::Configuration snapshot(processInputBroker(),false);if(!snapshot)return false;
         w=sScreenWidth;h=sScreenHeight;return true;
-    },POCPerformTouchFrame));
+    },POCPerformTouchFrame,RasterBasis::FixedUIKitRenderPixels));
     POCWriteRuntimeState();
     POCLogf("POCTouchInit done (variant=%d)", sDispatchVariant);
 }

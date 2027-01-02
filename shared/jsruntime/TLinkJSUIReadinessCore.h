@@ -95,14 +95,22 @@ struct ClassificationProof {
     Token token=0;
     uint64_t generation=0,authorityEpoch=0,privacyEpoch=0;
 };
-inline bool publicProof(const ClassificationProof &proof,Token token,const Context &context){
-    return proof.classification==Classification::Public&&token&&proof.token==token&&proof.generation==context.observationGeneration&&
+inline bool boundClassification(const ClassificationProof &proof,Token token,const Context &context){
+    return token&&proof.token==token&&proof.generation==context.observationGeneration&&
         proof.authorityEpoch==context.authorityEpoch&&proof.privacyEpoch==context.privacyEpoch;
+}
+inline bool publicProof(const ClassificationProof &proof,Token token,const Context &context){
+    return proof.classification==Classification::Public&&boundClassification(proof,token,context);
 }
 struct PublicRow {Role role=Role::Invalid;Rect rect;};
 inline bool validRow(const PublicRow &r,const Geometry &g){return roleName(r.role)&&validRect(r.rect,g);}
 struct Endpoint {
     uint64_t identity=0;
+    // Provider explicitly defines its enumeration as public-control scope;
+    // definitively excluded private/secure rows are outside that scope.
+    // Unknown, stale, invalid geometry and incomplete source still block absence.
+    bool publicEnumeration=false;
+    std::function<Code(bool &)> confirmPublicEnumeration;
     std::function<Code(Context &)> current;
     std::function<Code(size_t,Next &)> next;
     std::function<Code(Token,ClassificationProof &)> classify;
@@ -194,7 +202,8 @@ struct CaptureAccess {
             Guard guard(expected,endpoint,stop,clock);
             Code code=guard.check();if(code!=Code::OK)return {code,{}};
             std::vector<PublicRow> rows;std::vector<Token> tokens;std::set<Token> seen;
-            size_t scanned=0,excluded=0,rejected=0;bool complete=false,truncated=false;
+            std::vector<Token> verifiedExclusions;
+            size_t scanned=0,excluded=0,rejected=0;bool complete=false,truncated=false,uncertainExclusion=false;
             while(scanned<MaxScanned){
                 code=guard.check();if(code!=Code::OK)return {code,{}};
                 Next next;code=endpoint->next(scanned,next);
@@ -211,7 +220,15 @@ struct CaptureAccess {
                 if(code!=Code::OK)return {code,{}};
                 code=guard.check();if(code!=Code::OK)return {code,{}};
                 // Important: never query even geometry of secure/private/unknown.
-                if(classification.classification!=Classification::Public){++excluded;continue;}
+                if(classification.classification!=Classification::Public){
+                    ++excluded;
+                    const bool definitelyOutside=expected.scope==Scope::ForegroundProcess&&endpoint->publicEnumeration&&
+                        boundClassification(classification,next.token,expected)&&
+                        (classification.classification==Classification::Secure||classification.classification==Classification::Private);
+                    if(!definitelyOutside)uncertainExclusion=true;
+                    else verifiedExclusions.push_back(next.token);
+                    continue;
+                }
                 if(!publicProof(classification,next.token,expected))return {Code::Unverified,{}};
                 if(rows.size()==MaxRows){truncated=true;break;}
                 PublicRow row;code=endpoint->readPublic(next.token,classification,row);
@@ -227,7 +244,27 @@ struct CaptureAccess {
                 }
             }
             if(scanned==MaxScanned)truncated=true;
-            complete=complete&&!excluded&&!rejected&&!truncated;
+            complete=complete&&!uncertainExclusion&&!rejected&&!truncated;
+            // A completed native public scope needs a second membership
+            // observation, and excluded tokens must still be non-public.
+            // Reclassification never reads attributes beyond traits.
+            if(complete&&endpoint->publicEnumeration){
+                for(const Token token:verifiedExclusions){
+                    ClassificationProof fresh;
+                    code=endpoint->classify(token,fresh);if(code!=Code::OK)return {code,{}};
+                    code=guard.check();if(code!=Code::OK)return {code,{}};
+                    if(!boundClassification(fresh,token,expected)||
+                        (fresh.classification!=Classification::Secure&&fresh.classification!=Classification::Private)){
+                        complete=false;break;
+                    }
+                }
+                bool sameList=false;
+                if(complete&&endpoint->confirmPublicEnumeration){
+                    code=endpoint->confirmPublicEnumeration(sameList);if(code!=Code::OK)return {code,{}};
+                    code=guard.check();if(code!=Code::OK)return {code,{}};
+                }
+                complete=complete&&sameList;
+            }
             code=guard.check();if(code!=Code::OK)return {code,{}};
             SnapshotPtr snapshot(new Snapshot(expected,endpoint,std::move(rows),std::move(tokens),guard.started(),guard.now(),
                 scanned,excluded,rejected,complete,truncated));

@@ -315,3 +315,47 @@ hit, and reports hitVerified only if the returned element equals the retained
 candidate. Unexpected elements are never read. Native hit uses the inherited
 budget. This is read-only AX hit evidence, not physical input pixels, scene
 authority or a tap. The same test can now measure hit proof on both stock apps.
+
+
+## Native absence scope and input readiness (2027-01-02)
+
+On physical RootHide 21870769 (six binaries, 157 sections), Calculator
+find fell from 3487 to 1564 ms; Clock from 1513 to 1325 ms. Both returned
+verified AX hit and both 3/5 second waits matched on the first probe.
+Disappearance still timed out because the public scope was incomplete.
+
+Foreground native enumeration now distinguishes a conclusively classified
+secure/private row (outside the public-control selector domain) from an
+unknown or stale classification. Only a complete native list with no
+uncertain exclusions, invalid public bounds, truncation or unknown selector
+metadata can prove absence. Explicit keypad consent with missing PID/trait
+proof is uncertainty. Nothing reads or publishes private metadata or
+counts. This is the enumerated public-control scope, not the UIKit tree.
+
+The existing Root/TrollStore numeric injectors declare their actual raster
+source, fixed UIKit render pixels. A read-only ui.at following verified AX hit
+now checks the current registered driver extent, both live UIKit point-space
+transforms and exact UIKit scale, plus unchanged native screen and driver
+generation. It reports inputRasterObserved and inputPointExact, never a
+physical mapping or touch dispatch. The 6s Plus 414x736 points ×3 is
+1242x2208 injector pixels, distinct from 1080x1920 physical pixels.
+
+On Root only it can separately inspect the existing foreground app scene
+using FrontBoard's scene manager and base scene identifier, exact live
+PID, validity, active settings, full main-display frame and orientation.
+The checks are ABI-aware and bracketed; a missing getter or disagreement
+stays unverified. It publishes only sceneObserved. Reference for the
+runtime API shape: https://github.com/xybp888/iOS-Header/blob/master/13.0/PrivateFrameworks/FrontBoard.framework/FBScene.h
+and https://github.com/theos/headers/blob/master/SpringBoard/SBApplication.h .
+Neither is device evidence.
+
+The tap gate stays closed until the actual scene and input witness are
+qualified and bound to the same full public selector proof at dispatch.
+No global AX activation, legacy RAW fallback, touch lease, or scene creation
+is added. Retest on the existing Calculator and Clock; check the two
+input flags and sceneObserved, then use an actual visible transition for
+wait.elementGone rather than treating an incomplete observation as absence.
+Before asserting complete public scope, the provider reclassifies previously
+excluded tokens and compares a second native element-list sample for exact
+membership/order without reading any private attribute. Changed or missing
+evidence cannot satisfy disappearance.

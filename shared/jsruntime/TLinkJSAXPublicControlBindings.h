@@ -141,7 +141,14 @@ class NativeSource : public std::enable_shared_from_this<NativeSource> {
         // A missing attribute is uncertainty, not affirmative public proof.
         if(code==U::Code::Unverified){proof.classification=U::Classification::Unknown;return U::Code::OK;}
         if(code!=U::Code::OK)return code;
-        const auto c=AXPublicControl::classify(policy_,b,keypadProof(token,b));
+        auto c=AXPublicControl::classify(policy_,b,keypadProof(token,b));
+        // If an explicitly scoped public keypad might be eligible but PID
+        // or runtime modifier proof is missing, the exclusion is uncertain.
+        // It may not establish a complete absence.
+        if(keypadAllowed_&&c.kind==U::Classification::Private&&(b&policy_.keyboard)&&
+            !(b&(policy_.textEntry|policy_.editing|policy_.search|policy_.web))&&
+            (!policy_.keypadModifiers||b==(policy_.button|policy_.keyboard|policy_.keypadModifiers)))
+            c.kind=U::Classification::Unknown;
         proof={c.kind,token,expected_.observationGeneration,expected_.authorityEpoch,expected_.privacyEpoch};
         if(role)*role=c.role;if(keypad)*keypad=c.keypad;
         return check();
@@ -177,6 +184,24 @@ class NativeSource : public std::enable_shared_from_this<NativeSource> {
             if(data.length)out.value.assign((const char *)data.bytes,data.length);
             return S::validField(out)?U::Code::OK:U::Code::Unverified;
         }@finally{CFRelease(value);}
+    }
+    U::Code confirmEnumeration(bool &same){
+        same=false;CFTypeRef fresh=nullptr;
+        auto code=attribute(root_,3015,fresh);
+        if(code==U::Code::Unverified)return U::Code::OK;
+        if(code!=U::Code::OK)return code;
+        @try{
+            if(CFGetTypeID(fresh)!=CFArrayGetTypeID()||!elements_)return U::Code::OK;
+            const auto list=(CFArrayRef)fresh;const CFIndex count=CFArrayGetCount(list);
+            if(count<0||uint64_t(count)>U::MaxScanned||count!=CFArrayGetCount(elements_))return U::Code::OK;
+            for(CFIndex i=0;i<count;++i){
+                code=budgetStop();if(code!=U::Code::OK)return code;
+                CFTypeRef a=CFArrayGetValueAtIndex(elements_,i),b=CFArrayGetValueAtIndex(list,i);
+                if(!a||!b||CFGetTypeID(a)!=elementType_||CFGetTypeID(b)!=elementType_||!CFEqual(a,b))return U::Code::OK;
+            }
+            code=check();if(code==U::Code::OK)same=true;
+            return code;
+        }@finally{CFRelease(fresh);}
     }
 public:
     ~NativeSource(){if(elements_)CFRelease(elements_);if(root_)CFRelease(root_);if(handle_)dlclose(handle_);}
@@ -233,6 +258,11 @@ public:
         auto self=shared_from_this();
         auto endpoint=std::make_shared<U::Endpoint>();
         endpoint->identity=expected_.provider;
+        // This is the completed native AX public-control enumeration only,
+        // not a complete UIKit tree. Explicitly classified private/secure
+        // elements are never queried and are outside the selector domain.
+        endpoint->publicEnumeration=expected_.scope==U::Scope::ForegroundProcess;
+        endpoint->confirmPublicEnumeration=[self](bool &same){return self->confirmEnumeration(same);};
         endpoint->current=[self](U::Context &out){return self->check(&out);};
         endpoint->next=[self](size_t i,U::Next &out){
             auto code=self->check();if(code!=U::Code::OK)return code;
