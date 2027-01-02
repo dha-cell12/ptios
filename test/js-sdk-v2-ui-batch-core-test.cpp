@@ -1,4 +1,7 @@
 #include "../shared/jsruntime/TLinkJSAXPublicControlCore.h"
+// Mirror the native bootstrap include order: UIReady::failure is visible before
+// UIBatchCore, and ADL must not pick the Foundation serializer's overload.
+namespace TLinkJSSDK { namespace UIReady { int failure(Code); } }
 #include "../shared/jsruntime/TLinkJSUIBatchCore.h"
 #include <cassert>
 #include <cstdio>

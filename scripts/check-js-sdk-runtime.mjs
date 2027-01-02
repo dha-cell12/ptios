@@ -241,6 +241,10 @@ try {
     run('xcrun',['--sdk','iphoneos','clang++','-std=c++14','-arch','arm64','-miphoneos-version-min=15.0',
       '-fobjc-arc','-fobjc-arc-exceptions','-Wall','-Wextra','-Werror','-Wno-nullability-completeness',
       '-fsyntax-only',resolve(root,'test/js-sdk-v2-ui-foreground-syntax.mm')]);
+    // Match shipping Root/TrollStore macro and include order, not just isolated headers.
+    run('xcrun',['--sdk','iphoneos','clang++','-std=c++14','-arch','arm64','-miphoneos-version-min=15.0',
+      '-fobjc-arc','-fobjc-arc-exceptions','-Wno-error','-Wno-nullability-completeness',
+      '-DTLINK_SDK_AX_EXISTING_READ_LANE=1','-fsyntax-only',resolve(root,'shared/jsruntime/TLinkJSSDKBootstrap.mm')]);
     const feedbackRuntime=join(temp,'feedback-toast-runtime');
     run('xcrun',['clang++','-std=c++14','-fobjc-arc','-fobjc-arc-exceptions','-Wall','-Wextra','-Werror','-Wno-nullability-completeness',
       '-fsanitize=address,undefined','-fno-omit-frame-pointer','-framework','Foundation','-framework','CoreFoundation','-framework','JavaScriptCore',

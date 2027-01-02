@@ -31,7 +31,7 @@ struct Result {
     uint64_t generation=0;
     bool effectAttempted=false;
 };
-inline Result failure(U::Code code){Result result;result.code=code;return result;}
+inline Result batchFailure(U::Code code){Result result;result.code=code;return result;}
 inline bool target(const std::string &bundle){
     return U::validName(bundle,255)&&bundle.front()!='.'&&bundle.back()!='.'&&
         bundle.find('.')!=std::string::npos&&bundle.find("..")==std::string::npos&&bundle!="com.apple.springboard";
@@ -88,62 +88,62 @@ public:
 };
 inline Result run(const U::Owner &owner,const Request &request,const Factory &factory,
     const S::MatchText &compare,const U::Stop &stop,const U::Clock &clock){
-    if(!U::validOwner(owner))return failure(U::Code::OwnerMismatch);
-    if(!target(request.bundle))return failure(U::Code::InvalidArgument);
-    if(!factory||!stop||!clock)return failure(U::Code::Unsupported);
+    if(!U::validOwner(owner))return batchFailure(U::Code::OwnerMismatch);
+    if(!target(request.bundle))return batchFailure(U::Code::InvalidArgument);
+    if(!factory||!stop||!clock)return batchFailure(U::Code::Unsupported);
     const bool needsSelector=request.kind==Kind::Find||request.kind==Kind::Tap||
         request.kind==Kind::WaitElement||request.kind==Kind::WaitElementGone;
-    if(needsSelector&&!S::valid(request.selector))return failure(U::Code::InvalidArgument);
+    if(needsSelector&&!S::valid(request.selector))return batchFailure(U::Code::InvalidArgument);
     try{
-        auto code=stop();if(code!=U::Code::OK)return failure(code);
+        auto code=stop();if(code!=U::Code::OK)return batchFailure(code);
         Session session;code=factory(owner,request.bundle,stop,session);
-        if(code!=U::Code::OK)return failure(code);
+        if(code!=U::Code::OK)return batchFailure(code);
         const auto &context=session.context;
-        if(!U::sameOwner(context.owner,owner))return failure(U::Code::OwnerMismatch);
-        if(context.target!=request.bundle)return failure(U::Code::ContextChanged);
-        code=U::readiness(context);if(code!=U::Code::OK)return failure(code);
-        if(request.kind==Kind::At&&!U::validPoint(request.point,context.geometry))return failure(U::Code::InvalidArgument);
+        if(!U::sameOwner(context.owner,owner))return batchFailure(U::Code::OwnerMismatch);
+        if(context.target!=request.bundle)return batchFailure(U::Code::ContextChanged);
+        code=U::readiness(context);if(code!=U::Code::OK)return batchFailure(code);
+        if(request.kind==Kind::At&&!U::validPoint(request.point,context.geometry))return batchFailure(U::Code::InvalidArgument);
         const auto captured=U::capture(context,session.endpoint,stop,clock);
-        if(captured.code!=U::Code::OK)return failure(captured.code);
+        if(captured.code!=U::Code::OK)return batchFailure(captured.code);
         Result result;result.code=U::Code::OK;result.snapshot=captured.snapshot;
         result.generation=context.observationGeneration;result.context=context;result.endpoint=session.endpoint;
         if(request.kind==Kind::Snapshot)return result;
         if(request.kind==Kind::At){
             result.at=U::at(result.snapshot,context,session.endpoint,request.point,stop,clock);
-            result.code=result.at.code;return result.code==U::Code::OK?result:failure(result.code);
+            result.code=result.at.code;return result.code==U::Code::OK?result:batchFailure(result.code);
         }
-        if(!needsSelector||!session.descriptor)return failure(U::Code::Unsupported);
+        if(!needsSelector||!session.descriptor)return batchFailure(U::Code::Unsupported);
         U::Guard guard(context,session.endpoint,stop,clock);
         std::vector<S::Descriptor> descriptors;
         for(size_t i=0;i<result.snapshot->rows().size();++i){
             const auto &row=result.snapshot->rows()[i];
             if(request.selector.role!=U::Role::Invalid&&row.role!=request.selector.role)continue;
-            code=U::rejoin(result.snapshot,context,session.endpoint,guard);if(code!=U::Code::OK)return failure(code);
+            code=U::rejoin(result.snapshot,context,session.endpoint,guard);if(code!=U::Code::OK)return batchFailure(code);
             const auto token=result.snapshot->internalToken(i);
             U::ClassificationProof proof;
-            code=session.endpoint->classify(token,proof);if(code!=U::Code::OK)return failure(code);
-            code=U::rejoin(result.snapshot,context,session.endpoint,guard);if(code!=U::Code::OK)return failure(code);
-            if(!U::publicProof(proof,token,context))return failure(U::Code::Unverified);
+            code=session.endpoint->classify(token,proof);if(code!=U::Code::OK)return batchFailure(code);
+            code=U::rejoin(result.snapshot,context,session.endpoint,guard);if(code!=U::Code::OK)return batchFailure(code);
+            if(!U::publicProof(proof,token,context))return batchFailure(U::Code::Unverified);
             S::Descriptor descriptor;
-            code=session.descriptor(token,proof,request.selector,descriptor);if(code!=U::Code::OK)return failure(code);
-            code=U::rejoin(result.snapshot,context,session.endpoint,guard);if(code!=U::Code::OK)return failure(code);
+            code=session.descriptor(token,proof,request.selector,descriptor);if(code!=U::Code::OK)return batchFailure(code);
+            code=U::rejoin(result.snapshot,context,session.endpoint,guard);if(code!=U::Code::OK)return batchFailure(code);
             if(!U::sameContext(descriptor.context,context)||!U::publicProof(descriptor.proof,token,context))
-                return failure(U::Code::Unverified);
+                return batchFailure(U::Code::Unverified);
             descriptors.push_back(std::move(descriptor));
         }
         auto selector=request.selector;
         if(request.kind==Kind::Tap)selector.clickableOnly=true;
         result.found=S::find(result.snapshot,context,session.endpoint,selector,descriptors,compare,stop,clock);
-        if(result.found.code!=U::Code::OK)return failure(result.found.code);
+        if(result.found.code!=U::Code::OK)return batchFailure(result.found.code);
         if(request.kind==Kind::Find)return result;
         if(request.kind==Kind::WaitElement||request.kind==Kind::WaitElementGone){
             result.wait=S::wait(result.found,request.kind==Kind::WaitElementGone);
-            return result.wait.code==U::Code::OK?result:failure(result.wait.code);
+            return result.wait.code==U::Code::OK?result:batchFailure(result.wait.code);
         }
         if(!session.hit||!session.map||!session.inputAuthority||!session.driver||session.driver->remoteOperations())
-            return failure(U::Code::Unsupported);
+            return batchFailure(U::Code::Unsupported);
         if(!result.found.countComplete||result.found.matchCount!=1||result.found.selectedRow>=result.snapshot->rows().size())
-            return failure(U::Code::Unverified);
+            return batchFailure(U::Code::Unverified);
         const auto &rect=result.snapshot->rows()[result.found.selectedRow].rect;
         const U::Point point{rect.x+rect.width/2,rect.y+rect.height/2};
         const auto token=result.snapshot->internalToken(result.found.selectedRow);
@@ -167,21 +167,21 @@ inline Result run(const U::Owner &owner,const Request &request,const Factory &fa
             return admission.admitted&&!admission.dispatched?admission.code:
                 admission.code==U::Code::OK?U::Code::Unverified:admission.code;
         };
-        code=prove();if(code!=U::Code::OK||!mapped)return failure(code==U::Code::OK?U::Code::Unverified:code);
+        code=prove();if(code!=U::Code::OK||!mapped)return batchFailure(code==U::Code::OK?U::Code::Unverified:code);
         GuardedDriver driver(*session.driver,prove);
         const auto opened=driver.beginOperation(Operation::TouchTap);
-        if(opened!=T::Code::OK)return failure(U::Code::BackendUnavailable);
+        if(opened!=T::Code::OK)return batchFailure(U::Code::BackendUnavailable);
         struct End {GuardedDriver &driver;~End(){try{driver.endOperation();}catch(...){}}} end{driver};
         double width=0,height=0;
-        if(!driver.geometry(width,height))return failure(U::Code::BackendUnavailable);
+        if(!driver.geometry(width,height))return batchFailure(U::Code::BackendUnavailable);
         T::Command cmd;cmd.operation=Operation::TouchTap;cmd.durationMs=50;cmd.points.push_back(pinned.touch);
         T::Plan plan;
-        if(T::prepareCoordinates({cmd},width,height,plan)!=T::Code::OK)return failure(U::Code::Unverified);
+        if(T::prepareCoordinates({cmd},width,height,plan)!=T::Code::OK)return batchFailure(U::Code::Unverified);
         result.effect=T::execute(plan,pinned.owner,driver);
         result.effectAttempted=result.effect.started;
         // Never replay an effect or discard uncertainty. The caller boxes
         // the original broker outcome including cleanup and injected frames.
         return result;
-    }catch(...){return failure(U::Code::BackendUnavailable);}
+    }catch(...){return batchFailure(U::Code::BackendUnavailable);}
 }
 }}

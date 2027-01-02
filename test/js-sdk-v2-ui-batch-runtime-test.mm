@@ -1,4 +1,6 @@
 #import <Foundation/Foundation.h>
+// Same include order as the shipping SDK bootstrap.
+#include "../shared/jsruntime/TLinkJSDeferredReadinessBindings.h"
 #include "../shared/jsruntime/TLinkJSUIBatchBindings.h"
 #include <cassert>
 #include <cstdio>
